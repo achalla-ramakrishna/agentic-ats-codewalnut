@@ -58,8 +58,8 @@ public class ClaudeAssessmentDrafter implements AssessmentDrafter {
                 .system(SYSTEM)
                 .outputConfig(AssessmentDraft.class)
                 .addUserMessage(user)
-                .putAdditionalHeader("anthropic-beta", "server-side-fallback-2026-07-01")
-                .putAdditionalBodyProperty("fallbacks", JsonValue.from("default"))
+                .putAllAdditionalHeaders(Fallbacks.headers(model))
+                .putAllAdditionalBodyProperties(Fallbacks.body(model))
                 .build();
         StructuredMessage<AssessmentDraft> response;
         try {

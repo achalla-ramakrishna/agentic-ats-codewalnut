@@ -72,8 +72,8 @@ public class ClaudeResumeWriter implements ResumeWriter {
                         ContentBlockParam.ofDocument(ClaudeResumeAnalyzer.document(file)),
                         ContentBlockParam.ofText(TextBlockParam.builder()
                                 .text("Rewrite this résumé in CodeWalnut's format for the opening above.").build())))
-                .putAdditionalHeader("anthropic-beta", "server-side-fallback-2026-07-01")
-                .putAdditionalBodyProperty("fallbacks", JsonValue.from("default"))
+                .putAllAdditionalHeaders(Fallbacks.headers(model))
+                .putAllAdditionalBodyProperties(Fallbacks.body(model))
                 .build();
         StructuredMessage<BrandedResume> response;
         try {

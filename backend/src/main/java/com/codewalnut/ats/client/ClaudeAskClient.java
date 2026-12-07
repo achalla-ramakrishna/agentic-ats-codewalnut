@@ -94,8 +94,8 @@ public class ClaudeAskClient implements AskClient {
                         .text(SYSTEM.formatted(guide))
                         .cacheControl(CacheControlEphemeral.builder().build())
                         .build()))
-                .putAdditionalHeader("anthropic-beta", "server-side-fallback-2026-07-01")
-                .putAdditionalBodyProperty("fallbacks", JsonValue.from("default"));
+                .putAllAdditionalHeaders(Fallbacks.headers(model))
+                .putAllAdditionalBodyProperties(Fallbacks.body(model));
         tools.forEach(t -> params.addTool(tool(t)));
         for (Turn turn : history) {
             if (turn.fromUser()) {

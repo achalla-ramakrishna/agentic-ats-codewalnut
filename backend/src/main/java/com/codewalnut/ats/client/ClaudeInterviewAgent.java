@@ -113,10 +113,17 @@ public class ClaudeInterviewAgent implements InterviewAgent {
 
     private final AnthropicClient client;
     private final String model;
+    /** The per-answer "sounds read out?" check: a short judgement run after every spoken answer, so a cheaper model. */
+    private final String readCheckModel;
 
     public ClaudeInterviewAgent(AnthropicClient client, String model) {
+        this(client, model, model);
+    }
+
+    public ClaudeInterviewAgent(AnthropicClient client, String model, String readCheckModel) {
         this.client = client;
         this.model = model;
+        this.readCheckModel = readCheckModel;
     }
 
     @Override
@@ -141,7 +148,7 @@ public class ClaudeInterviewAgent implements InterviewAgent {
 
     @Override
     public ReadCheck readCheck(Job job, ReadCheckInput answer) {
-        return call(READ_SYSTEM, ReadCheck.class, readPrompt(job, answer), "check this answer", 2000L);
+        return call(readCheckModel, READ_SYSTEM, ReadCheck.class, readPrompt(job, answer), "check this answer", 2000L);
     }
 
     public static String readPrompt(Job job, ReadCheckInput a) {
@@ -151,18 +158,18 @@ public class ClaudeInterviewAgent implements InterviewAgent {
     }
 
     private <T> T call(String system, Class<T> type, String prompt, String what) {
-        return call(system, type, prompt, what, 16000L);
+        return call(model, system, type, prompt, what, 16000L);
     }
 
-    private <T> T call(String system, Class<T> type, String prompt, String what, long maxTokens) {
+    private <T> T call(String model, String system, Class<T> type, String prompt, String what, long maxTokens) {
         StructuredMessageCreateParams<T> params = MessageCreateParams.builder()
                 .model(model)
                 .maxTokens(maxTokens)
                 .system(system)
                 .outputConfig(type)
                 .addUserMessage(prompt)
-                .putAdditionalHeader("anthropic-beta", "server-side-fallback-2026-07-01")
-                .putAdditionalBodyProperty("fallbacks", JsonValue.from("default"))
+                .putAllAdditionalHeaders(Fallbacks.headers(model))
+                .putAllAdditionalBodyProperties(Fallbacks.body(model))
                 .build();
         StructuredMessage<T> response;
         try {

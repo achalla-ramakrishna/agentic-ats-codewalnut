@@ -79,8 +79,8 @@ public class ClaudeResumeAnalyzer implements ResumeAnalyzer {
                         ContentBlockParam.ofDocument(document(file)),
                         ContentBlockParam.ofText(TextBlockParam.builder()
                                 .text("Read this résumé against the opening above.").build())))
-                .putAdditionalHeader("anthropic-beta", "server-side-fallback-2026-07-01")
-                .putAdditionalBodyProperty("fallbacks", JsonValue.from("default"))
+                .putAllAdditionalHeaders(Fallbacks.headers(model))
+                .putAllAdditionalBodyProperties(Fallbacks.body(model))
                 .build();
         StructuredMessage<ResumeInsight> response;
         try {

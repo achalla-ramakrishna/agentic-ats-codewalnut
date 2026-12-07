@@ -83,8 +83,20 @@ key turns on **Upload résumés**, AI match scores and suggestions (ADR-0010).
 2. Railway variable (app service): `ANTHROPIC_API_KEY=<the key>` → Deploy.
 
 Without the key the **Ask AI** and **Upload résumés** buttons simply don't
-appear. Reading a résumé costs roughly ₹2–₹10, once per résumé; set
-`ATS_AI_WORKERS` (default 3) to read more at a time.
+appear. Set `ATS_AI_WORKERS` (default 3) to read more résumés at a time.
+
+**Which model each feature uses** (optional variables; the defaults keep costs low):
+
+| Variable | Feature | Default |
+| --- | --- | --- |
+| `ATS_MODEL_RESUMES` | Reading résumés and match scores | `claude-haiku-5-5` (~₹0.2 a résumé) |
+| `ATS_MODEL_READ_CHECK` | AI interview "sounds read out?" check after each answer | `claude-haiku-5-5` |
+| `ATS_MODEL_RANKING` | Ranking a Naukri import | `claude-haiku-5-5` |
+| `ATS_MODEL_ASK` | Ask ATS and the assistant | `claude-sonnet-5-5` |
+| `ATS_ASSISTANT_MODEL` | Everything else: AI interview reviews, drafting questions, tests and kits, client résumés | `claude-opus-5-5` |
+
+Set any of them to `claude-haiku-5-5`, `claude-sonnet-5-5` or `claude-opus-5-5` and redeploy. Haiku calls go without
+server-side fallbacks (Haiku doesn't offer them).
 
 ### AI interview videos (needed for AI interviews)
 

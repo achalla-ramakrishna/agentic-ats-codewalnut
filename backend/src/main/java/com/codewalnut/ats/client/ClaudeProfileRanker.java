@@ -60,8 +60,8 @@ public class ClaudeProfileRanker implements ProfileRanker {
                 .system(SYSTEM)
                 .outputConfig(Scores.class)
                 .addUserMessage(prompt(job, profiles))
-                .putAdditionalHeader("anthropic-beta", "server-side-fallback-2026-07-01")
-                .putAdditionalBodyProperty("fallbacks", JsonValue.from("default"))
+                .putAllAdditionalHeaders(Fallbacks.headers(model))
+                .putAllAdditionalBodyProperties(Fallbacks.body(model))
                 .build();
         StructuredMessage<Scores> response;
         try {

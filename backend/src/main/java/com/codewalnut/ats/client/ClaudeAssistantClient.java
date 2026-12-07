@@ -89,8 +89,8 @@ public class ClaudeAssistantClient implements AssistantClient {
                                 .cacheControl(CacheControlEphemeral.builder().build())
                                 .build()),
                         ContentBlockParam.ofText(TextBlockParam.builder().text(instructionBlock(request)).build())))
-                .putAdditionalHeader("anthropic-beta", "server-side-fallback-2026-07-01")
-                .putAdditionalBodyProperty("fallbacks", JsonValue.from("default"))
+                .putAllAdditionalHeaders(Fallbacks.headers(model))
+                .putAllAdditionalBodyProperties(Fallbacks.body(model))
                 .build();
         StructuredMessage<AssistantPlan> response;
         try {
