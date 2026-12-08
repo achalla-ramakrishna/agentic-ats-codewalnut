@@ -154,7 +154,7 @@ public class IntegrationsConfig {
     @Bean
     @Profile("!dev & !demo")
     public AskClient askClient(@Value("${ANTHROPIC_API_KEY:}") String apiKey,
-            @Value("${CLAUDE_MODEL:${ats.ai.models.ask}}") String model) {
+            @Value("${ats.ai.models.ask}") String model) {
         return anthropic(apiKey).<AskClient>map(c -> new ClaudeAskClient(c, model))
                 .orElseGet(DisabledAskClient::new);
     }
@@ -163,7 +163,7 @@ public class IntegrationsConfig {
     @Bean
     @Profile("!dev & !demo")
     public AssistantClient assistantClient(@Value("${ANTHROPIC_API_KEY:}") String apiKey,
-            @Value("${CLAUDE_MODEL:${ats.ai.models.ask}}") String model) {
+            @Value("${ats.ai.models.ask}") String model) {
         return anthropic(apiKey).<AssistantClient>map(c -> new ClaudeAssistantClient(c, model))
                 .orElseGet(DisabledAssistantClient::new);
     }
@@ -172,7 +172,7 @@ public class IntegrationsConfig {
     @Bean
     @Profile("!dev & !demo")
     public ResumeAnalyzer resumeAnalyzer(@Value("${ANTHROPIC_API_KEY:}") String apiKey,
-            @Value("${CLAUDE_MODEL:${ats.ai.models.resumes}}") String model) {
+            @Value("${ats.ai.models.resumes}") String model) {
         return anthropic(apiKey).<ResumeAnalyzer>map(c -> new ClaudeResumeAnalyzer(c, model))
                 .orElseGet(DisabledResumeAnalyzer::new);
     }
@@ -180,7 +180,7 @@ public class IntegrationsConfig {
     /** Job-portal profiles (Naukri) are ranked by Claude when ANTHROPIC_API_KEY is set; otherwise by rules. */
     @Bean
     public ProfileRanker profileRanker(@Value("${ANTHROPIC_API_KEY:}") String apiKey,
-            @Value("${CLAUDE_MODEL:${ats.ai.models.ranking}}") String model, Environment environment) {
+            @Value("${ats.ai.models.ranking}") String model, Environment environment) {
         if (environment.acceptsProfiles(org.springframework.core.env.Profiles.of("dev", "demo"))) {
             return new DisabledProfileRanker();
         }
