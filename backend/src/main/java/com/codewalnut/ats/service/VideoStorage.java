@@ -51,6 +51,11 @@ public class VideoStorage {
             return wanted;
         }
         Path fallback = Path.of(System.getProperty("java.io.tmpdir"), "ats-media").toAbsolutePath().normalize();
+        // Create it now, so the folder exists (and its space can be measured) before the first upload.
+        if (!writable(fallback)) {
+            log.error("Can't write interview videos to {} or to {}: uploads will fail until ATS_MEDIA_DIR points to a writable folder.",
+                wanted, fallback);
+        }
         log.error("Can't write interview videos to {} (ATS_MEDIA_DIR). Using {} instead, which is lost on every deploy. "
                 + "On Railway: mount a volume and set ATS_MEDIA_DIR to a folder on it (see docs/deploy-railway.md).", wanted, fallback);
         return fallback;
