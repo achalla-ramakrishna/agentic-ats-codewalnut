@@ -89,13 +89,15 @@ appear. Set `ATS_AI_WORKERS` (default 3) to read more résumés at a time.
 
 | Variable | Feature | Default |
 | --- | --- | --- |
-| `ATS_MODEL_RESUMES` | Reading résumés and match scores | `claude-haiku-5-5` (~₹0.2 a résumé) |
-| `ATS_MODEL_READ_CHECK` | AI interview "sounds read out?" check after each answer | `claude-haiku-5-5` |
-| `ATS_MODEL_RANKING` | Ranking a Naukri import | `claude-haiku-5-5` |
-| `ATS_MODEL_ASK` | Ask ATS and the assistant | `claude-sonnet-5-5` |
-| `ATS_ASSISTANT_MODEL` | Everything else: AI interview reviews, drafting questions, tests and kits, client résumés | `claude-opus-5-5` |
+| `CLAUDE_MODEL` | Every AI feature below, unless it has its own variable | `claude-haiku-5-5` (the cheapest) |
+| `ATS_MODEL_RESUMES` | Reading résumés and match scores | `CLAUDE_MODEL` (~₹0.2 a résumé on Haiku) |
+| `ATS_MODEL_READ_CHECK` | AI interview "sounds read out?" check after each answer | `CLAUDE_MODEL` |
+| `ATS_MODEL_RANKING` | Ranking a Naukri import | `CLAUDE_MODEL` |
+| `ATS_MODEL_ASK` | Ask ATS and the assistant | `CLAUDE_MODEL` |
+| `ATS_ASSISTANT_MODEL` | Everything else: AI interview reviews, drafting questions, tests and kits, client résumés | `CLAUDE_MODEL` |
 
-Set any of them to `claude-haiku-5-5`, `claude-sonnet-5-5` or `claude-opus-5-5` and redeploy. Haiku calls go without
+Set any of them to `claude-haiku-5-5`, `claude-sonnet-5-5` or `claude-opus-5-5` and redeploy. A feature's own
+variable wins over `CLAUDE_MODEL`, so remove it to let `CLAUDE_MODEL` apply. Haiku calls go without
 server-side fallbacks (Haiku doesn't offer them).
 
 ### AI interview videos (needed for AI interviews)
