@@ -118,7 +118,7 @@ public class IntegrationsConfig {
     @Bean
     @Profile("!dev & !demo")
     public ResumeWriter resumeWriter(@Value("${ANTHROPIC_API_KEY:}") String apiKey,
-            @Value("${CLAUDE_MODEL:${ats.assistant.model:claude-opus-5-5}}") String model) {
+            @Value("${ats.assistant.model:${CLAUDE_MODEL:claude-haiku-5-5}}") String model) {
         return anthropic(apiKey).<ResumeWriter>map(c -> new ClaudeResumeWriter(c, model))
                 .orElseGet(DisabledResumeWriter::new);
     }
@@ -133,7 +133,7 @@ public class IntegrationsConfig {
     @Bean
     @Profile("!dev & !demo")
     public AssessmentDrafter assessmentDrafter(@Value("${ANTHROPIC_API_KEY:}") String apiKey,
-            @Value("${CLAUDE_MODEL:${ats.assistant.model:claude-opus-5-5}}") String model) {
+            @Value("${ats.assistant.model:${CLAUDE_MODEL:claude-haiku-5-5}}") String model) {
         return anthropic(apiKey).<AssessmentDrafter>map(c -> new ClaudeAssessmentDrafter(c, model))
                 .orElseGet(DisabledAssessmentDrafter::new);
     }
@@ -191,8 +191,8 @@ public class IntegrationsConfig {
     /** The AI interview agent (ADR-0030): Claude when ANTHROPIC_API_KEY is set; otherwise the built-in question set and basic review. */
     @Bean
     public com.codewalnut.ats.client.InterviewAgent interviewAgent(@Value("${ANTHROPIC_API_KEY:}") String apiKey,
-            @Value("${CLAUDE_MODEL:${ats.assistant.model:claude-opus-5-5}}") String model,
-            @Value("${CLAUDE_MODEL:${ats.ai.models.read-check}}") String readCheckModel, Environment environment) {
+            @Value("${ats.assistant.model:${CLAUDE_MODEL:claude-haiku-5-5}}") String model,
+            @Value("${ats.ai.models.read-check}") String readCheckModel, Environment environment) {
         if (environment.acceptsProfiles(org.springframework.core.env.Profiles.of("dev", "demo"))) {
             return new com.codewalnut.ats.client.BuiltInInterviewAgent();
         }
