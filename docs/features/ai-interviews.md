@@ -101,6 +101,7 @@ revealed_at, takes, think_seconds, focus_losses, reading, reading_reason) and `a
 
 | Date | Change |
 | --- | --- |
+| 2026-12-08 | Video storage creates its fallback folder when ATS_MEDIA_DIR is not writable, so the folder exists before the first upload (AINT-04) |
 | 2026-11-15 | Reading checks: hidden questions, thinking time, one retake, per-answer AI check and alert while running, End interview now (AINT-24, ADR-0031) |
 | 2026-11-14 | Archived AI interviews can be deleted for good with answers and videos (ASMT-41) |
 | 2026-11-24 | Four hand-written front-end / Java intern sets (AINT-26) |

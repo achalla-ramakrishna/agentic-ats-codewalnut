@@ -40,4 +40,14 @@ class VideoStorageTest {
             Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("rwxr-xr-x"));
         }
     }
+
+    @Test
+    void theFallbackFolderExistsBeforeTheFirstUpload() throws Exception {
+        // A file where the folder should be: no one can create the folder, not even root (as in CI or on Railway).
+        Path blocked = Files.writeString(dir.resolve("not-a-folder"), "x");
+        Path chosen = VideoStorage.usable(blocked.resolve("media"));
+        assertThat(chosen).isNotEqualTo(blocked.resolve("media"));
+        assertThat(Files.isDirectory(chosen)).isTrue();
+        assertThat(Files.isWritable(chosen)).isTrue();
+    }
 }
