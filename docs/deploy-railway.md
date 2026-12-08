@@ -95,7 +95,8 @@ appear. Set `ATS_AI_WORKERS` (default 3) to read more résumés at a time.
 | `ATS_MODEL_ASK` | Ask ATS and the assistant | `claude-sonnet-5-5` |
 | `ATS_ASSISTANT_MODEL` | Everything else: AI interview reviews, drafting questions, tests and kits, client résumés | `claude-opus-5-5` |
 
-Set any of them to `claude-haiku-5-5`, `claude-sonnet-5-5` or `claude-opus-5-5` and redeploy. Haiku calls go without
+Set any of them to `claude-haiku-5-5`, `claude-sonnet-5-5` or `claude-opus-5-5` and redeploy. `CLAUDE_MODEL`, when set,
+overrides all five (e.g. `CLAUDE_MODEL=claude-haiku-5-5` puts everything, interview reviews included, on Haiku). Haiku calls go without
 server-side fallbacks (Haiku doesn't offer them).
 
 ### AI interview videos (needed for AI interviews)

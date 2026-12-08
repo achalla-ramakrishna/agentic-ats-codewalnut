@@ -68,6 +68,7 @@ ats:
     # Which Claude model each AI feature uses (per million tokens: Haiku 5.5 $0.10 in / $0.50 out, Sonnet 5.5
     # $2 / $10, Opus 5.5 $4 / $20). High-volume work runs on Haiku; interview reviews, question drafting and
     # client résumés stay on ATS_ASSISTANT_MODEL (Opus by default). Change any of them on Railway without code.
+    # CLAUDE_MODEL, when set, overrides all of them (e.g. CLAUDE_MODEL=claude-haiku-5-5 for the lowest cost).
     models:
       resumes: ${ATS_MODEL_RESUMES:claude-haiku-5-5}
       read-check: ${ATS_MODEL_READ_CHECK:claude-haiku-5-5}
