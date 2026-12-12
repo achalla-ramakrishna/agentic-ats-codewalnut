@@ -96,6 +96,7 @@ public class NewHirePortalService {
     private final CompanyRepository companyRepository;
     private final DocumentService documentService;
     private final OnboardingService onboardingService;
+    private final OnboardingApprovalService approvals;
     private final AuditService auditService;
     private final CompanyScope companyScope;
     private final NewHireAssistant assistant;
@@ -106,7 +107,8 @@ public class NewHirePortalService {
             OnboardingArticleRepository articleRepository, AppUserRepository userRepository,
             ApplicationRepository applicationRepository, CandidateRepository candidateRepository,
             CandidateDocumentRepository documentRepository, CompanyRepository companyRepository,
-            DocumentService documentService, OnboardingService onboardingService, AuditService auditService,
+            DocumentService documentService, OnboardingService onboardingService, OnboardingApprovalService approvals,
+            AuditService auditService,
             CompanyScope companyScope, NewHireAssistant assistant, PlatformTransactionManager transactionManager) {
         this.packetRepository = packetRepository;
         this.taskRepository = taskRepository;
@@ -118,6 +120,7 @@ public class NewHirePortalService {
         this.companyRepository = companyRepository;
         this.documentService = documentService;
         this.onboardingService = onboardingService;
+        this.approvals = approvals;
         this.auditService = auditService;
         this.companyScope = companyScope;
         this.assistant = assistant;
@@ -328,13 +331,13 @@ public class NewHirePortalService {
         OnboardingTask task = mine.task();
         task.setAnswersJson(OnboardingAsks.writeAnswers(answers));
         boolean complete = OnboardingAsks.complete(OnboardingAsks.parse(task.getAsksJson()), answers);
-        if (complete && !task.getStatus().finished()) {
-            task.setStatus(OnboardingTaskStatus.DONE);
-            task.setCompletedAt(Instant.now());
-            task.setCompletedById(null);
-        } else if (!complete && task.getStatus() == OnboardingTaskStatus.DONE) {
-            task.setStatus(OnboardingTaskStatus.IN_PROGRESS);
-            task.setCompletedAt(null);
+        boolean submitted = task.getStatus().finished() || task.getStatus() == OnboardingTaskStatus.WAITING_APPROVAL;
+        if (complete && !submitted) {
+            approvals.submit(task, mine.packet(), null); // ONB-20: checked, then done or waiting for a person
+        } else if (complete && task.getStatus() == OnboardingTaskStatus.WAITING_APPROVAL) {
+            approvals.submit(task, mine.packet(), null); // changed while waiting: check again
+        } else if (!complete && submitted) {
+            approvals.reopen(task, OnboardingTaskStatus.IN_PROGRESS);
         } else if (!complete && task.getStatus() == OnboardingTaskStatus.TODO && !answers.isEmpty()) {
             task.setStatus(OnboardingTaskStatus.IN_PROGRESS);
         }
@@ -365,7 +368,7 @@ public class NewHirePortalService {
         Map<UUID, AppUser> people = people(tasks);
         List<OnboardingTask> mineTasks = tasks.stream().filter(t -> t.getDoneBy() == OnboardingDoer.NEW_HIRE).toList();
         UUID next = mineTasks.stream()
-                .filter(t -> !t.getStatus().finished())
+                .filter(t -> !doneForThem(t))
                 .min(Comparator.comparing(OnboardingTask::getDueDate, Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparing(OnboardingTask::getPosition))
                 .map(OnboardingTask::getId)
@@ -395,9 +398,16 @@ public class NewHirePortalService {
                 + " (" + t.getCategory().label().toLowerCase(Locale.ROOT) + ")") + ".";
         LocalDate today = LocalDate.now(clock);
         return new YourTask(t.getId(), t.getTitle(), t.getDescription(), t.getCategory().label(), t.getDueDate(),
-                t.getDueDate() != null && !t.getStatus().finished() && t.getDueDate().isBefore(today),
-                t.getStatus().finished(), OnboardingAsks.views(OnboardingAsks.parse(t.getAsksJson())),
-                OnboardingService.answerViews(t, onboardingService.documents(List.of(t))), whoSees);
+                t.getDueDate() != null && !doneForThem(t) && t.getDueDate().isBefore(today),
+                doneForThem(t), OnboardingAsks.views(OnboardingAsks.parse(t.getAsksJson())),
+                OnboardingService.answerViews(t, onboardingService.documents(List.of(t))), whoSees,
+                t.getStatus() == OnboardingTaskStatus.WAITING_APPROVAL,
+                t.getStatus().finished() ? null : t.getSentBackReason());
+    }
+
+    /** The new hire's part is done once they have given everything, even while someone checks it (ONB-20). */
+    private static boolean doneForThem(OnboardingTask t) {
+        return t.getStatus().finished() || t.getStatus() == OnboardingTaskStatus.WAITING_APPROVAL;
     }
 
     /** The new hire's joining, in plain text for the assistant: only what they may see. */

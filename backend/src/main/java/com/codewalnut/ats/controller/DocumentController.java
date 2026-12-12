@@ -74,14 +74,18 @@ public class DocumentController {
 
     /** The file as a download (or inline view), never cached, never content-sniffed. */
     static ResponseEntity<byte[]> file(CandidateDocument document, boolean inline) {
+        return file(document.getFileName(), document.getContentType(), document.getData(), inline);
+    }
+
+    static ResponseEntity<byte[]> file(String fileName, String contentType, byte[] data, boolean inline) {
         ContentDisposition disposition = (inline ? ContentDisposition.inline() : ContentDisposition.attachment())
-                .filename(document.getFileName())
+                .filename(fileName, java.nio.charset.StandardCharsets.UTF_8)
                 .build();
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
                 .header("X-Content-Type-Options", "nosniff")
                 .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
-                .contentType(MediaType.parseMediaType(document.getContentType()))
-                .body(document.getData());
+                .contentType(MediaType.parseMediaType(contentType))
+                .body(data);
     }
 }

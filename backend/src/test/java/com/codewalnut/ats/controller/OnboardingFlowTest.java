@@ -143,8 +143,14 @@ class OnboardingFlowTest {
         // ONB-08: the owner marks their task done; someone else's task is refused; owners can't move due dates.
         String done = ok(FINANCE, patch("/api/v1/onboarding/packets/" + packetId + "/tasks/" + payroll),
                 "{\"status\":\"DONE\",\"note\":\"Bank details verified\"}");
-        assertThat((String) JsonPath.read(done, "$.status")).isEqualTo("DONE");
+        // ONB-20: payroll is a Finance task, so a person approves it; the one who did it can't.
+        assertThat((String) JsonPath.read(done, "$.status")).isEqualTo("WAITING_APPROVAL");
         assertThat((String) JsonPath.read(done, "$.completedBy.email")).isEqualTo("finance@codewalnut.test");
+        call(FINANCE, post("/api/v1/onboarding/packets/" + packetId + "/tasks/" + payroll + "/approve"), null)
+                .andExpect(status().isForbidden());
+        String approved = ok(ADMIN, post("/api/v1/onboarding/packets/" + packetId + "/tasks/" + payroll + "/approve"), null);
+        assertThat((String) JsonPath.read(approved, "$.status")).isEqualTo("DONE");
+        assertThat((String) JsonPath.read(approved, "$.work.approval.approvedBy.email")).isEqualTo("admin@codewalnut.test");
         call(IT, patch("/api/v1/onboarding/packets/" + packetId + "/tasks/" + payroll), "{\"status\":\"TODO\"}")
                 .andExpect(status().isForbidden());
         call(IT, patch("/api/v1/onboarding/packets/" + packetId + "/tasks/" + laptop), "{\"dueDate\":\"2027-02-01\"}")

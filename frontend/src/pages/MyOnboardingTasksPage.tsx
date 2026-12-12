@@ -1,5 +1,21 @@
 import { useCallback, useEffect, useState } from 'react'
-import { documentUrl, formatDate, isFinished, myTasks, STATUS_LABEL, updateTask, type MyTask, type TaskStatus } from '../api/onboarding'
+import { Link } from 'react-router-dom'
+import {
+  attachFiles,
+  documentUrl,
+  formatDate,
+  getApprovals,
+  isFinished,
+  myTasks,
+  removeFile,
+  STATUS_LABEL,
+  taskFileUrl,
+  updateTask,
+  type ApprovalItem,
+  type MyTask,
+  type TaskStatus,
+} from '../api/onboarding'
+import { ApprovalActions, ApprovalBadge, ChecksList, FileChips, UploadButton } from '../components/OnboardingWork'
 import { Button, Card, PageHeader } from '../components/ui'
 import './Onboarding.css'
 
@@ -8,6 +24,7 @@ const STATUSES: TaskStatus[] = ['TODO', 'IN_PROGRESS', 'DONE', 'NOT_NEEDED']
 function MyTaskCard({ item, onChanged, onError }: { item: MyTask; onChanged: () => void; onError: (m: string) => void }) {
   const { task } = item
   const [note, setNote] = useState(task.note ?? '')
+  const statuses = task.status === 'WAITING_APPROVAL' ? (['WAITING_APPROVAL', ...STATUSES] as TaskStatus[]) : STATUSES
   const [saving, setSaving] = useState(false)
 
   async function save(input: { status?: TaskStatus; note?: string }) {
@@ -19,6 +36,15 @@ function MyTaskCard({ item, onChanged, onError }: { item: MyTask; onChanged: () 
       onError(e instanceof Error ? e.message : 'Could not save')
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function files(action: () => Promise<unknown>) {
+    try {
+      await action()
+      onChanged()
+    } catch (e) {
+      onError(e instanceof Error ? e.message : 'Could not change the files')
     }
   }
 
@@ -40,6 +66,15 @@ function MyTaskCard({ item, onChanged, onError }: { item: MyTask; onChanged: () 
             </span>
           </div>
           {task.description && <div className="onb-task-desc">{task.description}</div>}
+          {task.work.doneMeans && !isFinished(task.status) && (
+            <div className="onb-task-desc">
+              <span className="muted">Done means:</span>
+              <p className="onb-done-means">{task.work.doneMeans}</p>
+            </div>
+          )}
+          <div className="row" style={{ gap: 'var(--space-2)', marginTop: 'var(--space-1)' }}>
+            <ApprovalBadge task={task} />
+          </div>
           {item.fromNewHire.length > 0 && (
             <div className="onb-shared" aria-label={`Shared by ${item.newHireName}`}>
               <div className="muted">Shared by {item.newHireName.split(' ')[0]}:</div>
@@ -69,13 +104,20 @@ function MyTaskCard({ item, onChanged, onError }: { item: MyTask; onChanged: () 
           disabled={saving}
           onChange={(e) => void save({ status: e.target.value as TaskStatus })}
         >
-          {STATUSES.map((s) => (
+          {statuses.map((s) => (
             <option key={s} value={s}>
               {STATUS_LABEL[s]}
             </option>
           ))}
         </select>
       </div>
+      <FileChips
+        files={task.work.files}
+        urlFor={(f) => taskFileUrl(item.packetId, task.id, f.id)}
+        canRemove={(f) => f.kind === 'EVIDENCE' && !isFinished(task.status)}
+        onRemove={(f) => void files(() => removeFile(item.packetId, task.id, f.id))}
+      />
+      <ChecksList task={task} />
       <div className="row">
         <input
           className="input"
@@ -88,7 +130,18 @@ function MyTaskCard({ item, onChanged, onError }: { item: MyTask; onChanged: () 
           Save note
         </Button>
         {!isFinished(task.status) && (
-          <Button size="sm" disabled={saving} onClick={() => void save({ status: 'DONE' })}>
+          <UploadButton
+            label="Attach proof"
+            onError={onError}
+            onUploaded={(uploaded) => files(() => attachFiles(item.packetId, task.id, uploaded.map((f) => f.id)))}
+          />
+        )}
+        {!isFinished(task.status) && task.status !== 'WAITING_APPROVAL' && (
+          <Button
+            size="sm"
+            disabled={saving}
+            onClick={() => void save(note !== (task.note ?? '') ? { status: 'DONE', note } : { status: 'DONE' })}
+          >
             Mark done
           </Button>
         )}
@@ -100,12 +153,17 @@ function MyTaskCard({ item, onChanged, onError }: { item: MyTask; onChanged: () 
 /** ONB-08: everything assigned to me, open first, soonest due first. */
 export function MyOnboardingTasksPage() {
   const [items, setItems] = useState<MyTask[] | null>(null)
+  const [approvals, setApprovals] = useState<ApprovalItem[]>([])
   const [error, setError] = useState<string | null>(null)
 
   const load = useCallback(() => {
     myTasks()
       .then(setItems)
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not load your tasks'))
+    // ONB-21: named approvers see what waits for them here; admins also have the Approvals page.
+    getApprovals()
+      .then((inbox) => setApprovals(inbox.superAdmin ? [] : inbox.waiting))
+      .catch(() => setApprovals([]))
   }, [])
 
   useEffect(load, [load])
@@ -121,13 +179,37 @@ export function MyOnboardingTasksPage() {
           {error}
         </div>
       )}
+      {approvals.length > 0 && (
+        <Card>
+          <h2>Waiting for your approval ({approvals.length})</h2>
+          <div className="stack">
+            {approvals.map((a) => (
+              <div key={a.task.id} className="onb-template-task stack">
+                <div>
+                  <div className="onb-task-title">{a.task.title}</div>
+                  <div className="onb-hire-header">
+                    <span>
+                      For <Link to={`/onboarding/packets/${a.packetId}`}>{a.newHireName}</Link>
+                    </span>
+                    {a.clientName && <span>{a.clientName}</span>}
+                    {a.task.note && <span>“{a.task.note}”</span>}
+                  </div>
+                </div>
+                <FileChips files={a.task.work.files} urlFor={(f) => taskFileUrl(a.packetId, a.task.id, f.id)} />
+                <ChecksList task={a.task} />
+                <ApprovalActions packetId={a.packetId} task={a.task} onChanged={load} onError={setError} />
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
       <Card>
         <h2>To do ({open.length})</h2>
         {!items && !error && <p className="muted">Loading…</p>}
         {items && open.length === 0 && <p className="muted">Nothing waiting on you.</p>}
         <div className="stack">
           {open.map((item) => (
-            <MyTaskCard key={`${item.task.id}-${item.task.status}-${item.task.note ?? ''}`} item={item} onChanged={load} onError={setError} />
+            <MyTaskCard key={`${item.task.id}-${item.task.status}-${item.task.note ?? ''}-${item.task.work.files.length}`} item={item} onChanged={load} onError={setError} />
           ))}
         </div>
       </Card>
@@ -136,7 +218,7 @@ export function MyOnboardingTasksPage() {
           <h2>Finished ({done.length})</h2>
           <div className="stack">
             {done.map((item) => (
-              <MyTaskCard key={`${item.task.id}-${item.task.status}-${item.task.note ?? ''}`} item={item} onChanged={load} onError={setError} />
+              <MyTaskCard key={`${item.task.id}-${item.task.status}-${item.task.note ?? ''}-${item.task.work.files.length}`} item={item} onChanged={load} onError={setError} />
             ))}
           </div>
         </Card>

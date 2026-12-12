@@ -4,6 +4,8 @@ package com.codewalnut.ats.domain;
 public enum OnboardingTaskStatus {
     TODO("To do"),
     IN_PROGRESS("In progress"),
+    /** Marked done; waiting for a person to approve it (ONB-20). Not finished. */
+    WAITING_APPROVAL("Waiting for approval"),
     DONE("Done"),
     NOT_NEEDED("Not needed");
 

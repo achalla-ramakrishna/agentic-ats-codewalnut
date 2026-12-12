@@ -69,6 +69,17 @@ public class OnboardingPacket extends CompanyOwned {
     @Column(name = "created_by_id", nullable = false)
     private UUID createdById;
 
+    /** What the packet is called (ONB-23); null = the new hire's name. */
+    @Column(length = 250)
+    private String name;
+
+    /** The super admin's Day-1 sign-off (ONB-22). */
+    @Column(name = "signed_off_at")
+    private Instant signedOffAt;
+
+    @Column(name = "signed_off_by_id")
+    private UUID signedOffById;
+
     /** ONB-17: whether the portal invite was emailed (PENDING, SENT, NOT_SENT; null for older packets). */
     @Enumerated(EnumType.STRING)
     @Column(name = "invite_status", length = 20)

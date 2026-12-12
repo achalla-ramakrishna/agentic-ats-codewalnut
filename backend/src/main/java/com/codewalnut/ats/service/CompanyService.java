@@ -51,6 +51,7 @@ public class CompanyService {
     private final AuditService auditService;
     private final TransactionTemplate transactions;
     private final QuestionBankService questionBank;
+    private final OnboardingTypeService onboardingTypes;
 
     public Optional<CurrentCompany> current() {
         return CompanyContext.current().flatMap(companyRepository::findById)
@@ -108,6 +109,7 @@ public class CompanyService {
             memberRepository.save(CompanyMember.builder().user(admin).roles(EnumSet.of(Role.ADMIN)).build());
             auditService.record(actor, AuditAction.COMPANY_CREATED, "Company", company.getId(),
                     Map.of("slug", slug, "modules", company.modulesView(), "admin", adminEmail));
+            onboardingTypes.seedDefaults(); // ONB-18: every company starts with the default task types
         }));
         if (company.getModules().contains(com.codewalnut.ats.domain.ProductModule.HIRE)) {
             questionBank.loadBuiltIn(company.getId());

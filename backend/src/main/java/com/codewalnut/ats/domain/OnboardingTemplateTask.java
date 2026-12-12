@@ -65,6 +65,26 @@ public class OnboardingTemplateTask extends CompanyOwned {
     @Column(name = "asks_json", columnDefinition = "TEXT")
     private String asksJson;
 
+    @Column(name = "type_id")
+    private UUID typeId;
+
+    /** What "done" means, one check per line, for the AI to check against the evidence (ONB-20). */
+    @Column(name = "done_means", columnDefinition = "TEXT")
+    private String doneMeans;
+
+    /** Overrides the type's approval level; null = the type's. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "approval_level", length = 20)
+    private OnboardingApprovalLevel approvalLevel;
+
+    /** Overrides the type's approver; null = the type's. */
+    @Column(name = "approver_id")
+    private UUID approverId;
+
+    /** Attached files as JSON (see {@code OnboardingFiles}); null = none. */
+    @Column(name = "files_json", columnDefinition = "TEXT")
+    private String filesJson;
+
     @Column(name = "due_offset_days")
     private Integer dueOffsetDays;
 

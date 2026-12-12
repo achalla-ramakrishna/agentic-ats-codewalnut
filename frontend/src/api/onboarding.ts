@@ -3,7 +3,8 @@ import { api } from './client'
 /** Onboarding (ONB): templates of tasks, one packet per new hire, tasks assigned to people. */
 
 export type Category = 'PAPERWORK' | 'PAYROLL' | 'INSURANCE' | 'IT_EQUIPMENT' | 'ACCESS' | 'TEAM' | 'TRAINING' | 'CLIENT' | 'OTHER'
-export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'DONE' | 'NOT_NEEDED'
+export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'WAITING_APPROVAL' | 'DONE' | 'NOT_NEEDED'
+export type ApprovalLevel = 'NONE' | 'AI_CHECKED' | 'HUMAN'
 export type PacketStatus = 'ACTIVE' | 'COMPLETED' | 'CANCELLED'
 
 export interface Person {
@@ -21,6 +22,132 @@ export interface OnboardingOptions {
   assignees: Person[]
   categories: Option[]
   statuses: Option[]
+  types: TaskType[]
+  approvalLevels: Option[]
+}
+
+/** ONB-18: a company's kinds of task, each with how much approval it needs and who approves. */
+export interface TaskType {
+  id: string
+  name: string
+  kind: Category
+  kindLabel: string
+  approvalLevel: ApprovalLevel
+  approvalLabel: string
+  /** null = the company's admins approve. */
+  approver: Person | null
+  backupApprover: Person | null
+  active: boolean
+  position: number
+}
+
+export interface SaveTaskType {
+  name: string
+  kind: Category
+  approvalLevel: ApprovalLevel
+  approverId?: string | null
+  backupApproverId?: string | null
+  active?: boolean
+}
+
+/** ONB-19: REFERENCE = a form or policy from the template; EVIDENCE = proof of the work. */
+export interface TaskFile {
+  id: string
+  name: string
+  contentType: string
+  size: number
+  kind: 'REFERENCE' | 'EVIDENCE' | null
+  addedBy: string | null
+  addedAt: string | null
+}
+
+export interface Check {
+  check: string
+  passed: boolean
+  reason: string | null
+}
+
+/** ONB-20, ONB-21: where a task's approval stands. */
+export interface Approval {
+  level: ApprovalLevel
+  levelLabel: string
+  approver: Person | null
+  backupApprover: Person | null
+  adminsApprove: boolean
+  submittedAt: string | null
+  verdict: string | null
+  checkedByAi: boolean
+  checks: Check[]
+  approvedBy: Person | null
+  approvedByAi: boolean
+  approvedAt: string | null
+  undoUntil: string | null
+  sentBackReason: string | null
+  sentBackAt: string | null
+  canApprove: boolean
+  canUndo: boolean
+}
+
+export interface TaskWork {
+  typeId: string | null
+  typeName: string
+  doneMeans: string | null
+  approvalOverride: ApprovalLevel | null
+  approverOverrideId: string | null
+  files: TaskFile[]
+  approval: Approval
+}
+
+export interface Readiness {
+  total: number
+  done: number
+  notNeeded: number
+  waiting: number
+  open: number
+  approvedByAi: number
+  approvedByPeople: number
+  sentBack: number
+  ready: boolean
+  summary: string[]
+  signedOffAt: string | null
+  signedOffBy: Person | null
+  canSignOff: boolean
+}
+
+export interface ApprovalItem {
+  task: Task
+  packetId: string
+  packetName: string | null
+  newHireName: string
+  clientName: string | null
+  joiningDate: string | null
+  waitingDays: number
+  escalated: boolean
+}
+
+export interface ApprovalInbox {
+  waiting: ApprovalItem[]
+  approvedByAi: ApprovalItem[]
+  superAdmin: boolean
+}
+
+export interface DraftTask {
+  title: string
+  description: string | null
+  typeId: string | null
+  assigneeId: string | null
+  dueDate: string | null
+  doneMeans: string | null
+}
+
+export interface Suggestion {
+  title: string
+  typeId: string | null
+  typeName: string
+  description: string | null
+  doneMeans: string | null
+  seenIn: number
+  ofPackets: number
 }
 
 /** ONB-11: what a task done by the new hire asks for. ID numbers are never asked as text, only as documents. */
@@ -83,6 +210,12 @@ export interface TemplateTask {
   dueOffsetDays: number | null
   newHire: boolean
   asks: Ask[]
+  typeId: string | null
+  doneMeans: string | null
+  /** Overrides the type's approval level; null = the type's. */
+  approvalLevel: ApprovalLevel | null
+  approver: Person | null
+  files: TaskFile[]
 }
 
 export interface TemplateSummary {
@@ -105,7 +238,12 @@ export interface Template {
 export interface TemplateTaskInput {
   title: string
   description?: string | null
-  category: Category
+  category?: Category | null
+  typeId?: string | null
+  doneMeans?: string | null
+  approvalLevel?: ApprovalLevel | null
+  approverId?: string | null
+  fileIds?: string[]
   defaultAssigneeId?: string | null
   dueOffsetDays?: number | null
   newHire?: boolean
@@ -150,6 +288,7 @@ export interface Task {
   asks: Ask[]
   /** What the new hire shared; null when you may not see it. */
   answers: Answer[] | null
+  work: TaskWork
 }
 
 export interface PacketSummary {
@@ -167,6 +306,8 @@ export interface PacketSummary {
   overdue: number
   createdBy: Person | null
   createdAt: string
+  /** ONB-23: the packet's name, e.g. "Priya Sharma · Java engineer · Sabre". */
+  name: string | null
 }
 
 export interface Packet {
@@ -178,6 +319,7 @@ export interface Packet {
   newHireLastSeenAt: string | null
   /** ONB-17: the portal invite email. status null = packet from before invites were sent automatically. */
   invite?: PacketInvite | null
+  readiness: Readiness
 }
 
 export interface PacketInvite {
@@ -197,6 +339,8 @@ export interface CreatePacket {
   clientName?: string
   joiningDate?: string | null
   assignments?: { templateTaskId: string; assigneeId: string | null }[]
+  name?: string
+  addOnTemplateIds?: string[]
 }
 
 export interface UpdatePacket {
@@ -214,6 +358,8 @@ export interface UpdateTask {
   description?: string
   dueDate?: string
   clearDueDate?: boolean
+  typeId?: string
+  doneMeans?: string
 }
 
 export interface MyTask {
@@ -230,6 +376,7 @@ export interface MyTask {
 export const STATUS_LABEL: Record<TaskStatus, string> = {
   TODO: 'To do',
   IN_PROGRESS: 'In progress',
+  WAITING_APPROVAL: 'Waiting for approval',
   DONE: 'Done',
   NOT_NEEDED: 'Not needed',
 }
@@ -274,7 +421,12 @@ export const addTask = (
   input: {
     title: string
     description?: string
-    category: Category
+    category?: Category | null
+    typeId?: string | null
+    doneMeans?: string | null
+    approvalLevel?: ApprovalLevel | null
+    approverId?: string | null
+    fileIds?: string[]
     assigneeId?: string | null
     dueDate?: string | null
     newHire?: boolean
@@ -349,3 +501,61 @@ export const createArticle = (input: { title: string; body: string }) =>
 export const updateArticle = (id: string, input: { title: string; body: string }) =>
   api<Article>(`/onboarding/handbook/${id}`, { method: 'PUT', body: json(input) })
 export const deleteArticle = (id: string) => api<void>(`/onboarding/handbook/${id}`, { method: 'DELETE' })
+
+/** ONB-18: task types. */
+export const listTypes = () => api<TaskType[]>('/onboarding/types')
+export const createType = (input: SaveTaskType) => api<TaskType>('/onboarding/types', { method: 'POST', body: json(input) })
+export const updateType = (id: string, input: SaveTaskType) =>
+  api<TaskType>(`/onboarding/types/${id}`, { method: 'PUT', body: json(input) })
+
+/** ONB-19: files are uploaded first, then attached to a template task or a packet task. */
+export function uploadFile(file: File) {
+  const body = new FormData()
+  body.append('file', file)
+  return api<TaskFile>('/onboarding/files', { method: 'POST', body })
+}
+export const attachFiles = (packetId: string, taskId: string, fileIds: string[]) =>
+  api<Task>(`/onboarding/packets/${packetId}/tasks/${taskId}/files`, { method: 'POST', body: json({ fileIds }) })
+export const removeFile = (packetId: string, taskId: string, fileId: string) =>
+  api<Task>(`/onboarding/packets/${packetId}/tasks/${taskId}/files/${fileId}`, { method: 'DELETE' })
+export const taskFileUrl = (packetId: string, taskId: string, fileId: string) =>
+  `/api/v1/onboarding/packets/${packetId}/tasks/${taskId}/files/${fileId}?inline=true`
+export const templateFileUrl = (templateId: string, fileId: string) =>
+  `/api/v1/onboarding/templates/${templateId}/files/${fileId}?inline=true`
+
+/** ONB-20..22: approvals and the Day-1 sign-off. */
+export const getApprovals = () => api<ApprovalInbox>('/onboarding/approvals')
+export const approveMany = (taskIds: string[]) =>
+  api<ApprovalInbox>('/onboarding/approvals/approve-many', { method: 'POST', body: json({ taskIds }) })
+export const approveTask = (packetId: string, taskId: string) =>
+  api<Task>(`/onboarding/packets/${packetId}/tasks/${taskId}/approve`, { method: 'POST' })
+export const sendBackTask = (packetId: string, taskId: string, reason: string) =>
+  api<Task>(`/onboarding/packets/${packetId}/tasks/${taskId}/send-back`, { method: 'POST', body: json({ reason }) })
+export const undoApproval = (packetId: string, taskId: string) =>
+  api<Task>(`/onboarding/packets/${packetId}/tasks/${taskId}/undo-approval`, { method: 'POST' })
+export const signOff = (packetId: string) => api<Packet>(`/onboarding/packets/${packetId}/sign-off`, { method: 'POST' })
+
+/** ONB-23, ONB-24: tasks drafted from a sentence, and what earlier packets for the client needed. */
+export const draftTasks = (packetId: string, text: string) =>
+  api<{ tasks: DraftTask[]; ai: boolean }>(`/onboarding/packets/${packetId}/tasks/draft`, {
+    method: 'POST',
+    body: json({ text }),
+  })
+export const getSuggestions = (packetId: string) => api<Suggestion[]>(`/onboarding/packets/${packetId}/suggestions`)
+
+export const isWaiting = (status: TaskStatus) => status === 'WAITING_APPROVAL'
+
+/** "Approved by the AI", "Waiting for Priya", "Sent back": a short line about a task's approval. */
+export function approvalLine(task: Task): string | null {
+  const a = task.work?.approval
+  if (!a || a.level === 'NONE') return null
+  if (task.status === 'WAITING_APPROVAL') {
+    return `Waiting for ${a.approver ? personLabel(a.approver) : 'an admin'} to approve`
+  }
+  if (task.status === 'DONE' && a.approvedByAi) return 'Approved on the AI’s checks'
+  if (task.status === 'DONE' && a.approvedBy) return `Approved by ${personLabel(a.approvedBy)}`
+  if (a.sentBackReason && !isFinished(task.status)) return `Sent back: ${a.sentBackReason}`
+  return a.level === 'HUMAN'
+    ? `${a.approver ? personLabel(a.approver) : 'An admin'} approves when done`
+    : 'AI-checked when done'
+}

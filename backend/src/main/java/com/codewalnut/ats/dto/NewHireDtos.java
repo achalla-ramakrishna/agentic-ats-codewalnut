@@ -26,7 +26,8 @@ public final class NewHireDtos {
             UUID nextTaskId, List<YourTask> yourTasks, List<TeamTask> teamTasks, List<String> suggestedQuestions) {}
 
     public record YourTask(UUID id, String title, String description, String categoryLabel, LocalDate dueDate,
-            boolean overdue, boolean done, List<AskView> asks, List<AnswerView> answers, String whoSees) {}
+            boolean overdue, boolean done, List<AskView> asks, List<AnswerView> answers, String whoSees,
+            boolean beingChecked, String sentBackReason) {}
 
     /** A staff task, shown so the new hire knows what is being prepared; no notes. */
     public record TeamTask(String title, String categoryLabel, String owner, boolean done, String statusLabel,

@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { MyTask, OnboardingOptions, Packet, Template } from '../api/onboarding'
+import type { ApprovalInbox, MyTask, OnboardingOptions, Packet, Readiness, Task, TaskWork, Template } from '../api/onboarding'
 import type { Me } from '../api/types'
 import { App } from '../App'
 import { AuthProvider } from '../auth/AuthContext'
@@ -33,6 +33,26 @@ const financeOwner: Me = {
 const finance = { id: 'fin-id', name: 'Dev Finance Owner', email: 'finance@codewalnut.test' }
 const it_ = { id: 'it-id', name: 'Dev IT Owner', email: 'it@codewalnut.test' }
 
+const work = (patch: Partial<TaskWork> = {}): TaskWork => ({
+  typeId: 'type-fin',
+  typeName: 'Finance',
+  doneMeans: null,
+  approvalOverride: null,
+  approverOverrideId: null,
+  files: [],
+  approval: {
+    level: 'HUMAN', levelLabel: 'A person approves', approver: null, backupApprover: null, adminsApprove: true,
+    submittedAt: null, verdict: null, checkedByAi: false, checks: [], approvedBy: null, approvedByAi: false,
+    approvedAt: null, undoUntil: null, sentBackReason: null, sentBackAt: null, canApprove: false, canUndo: false,
+  },
+  ...patch,
+})
+
+const readiness: Readiness = {
+  total: 2, done: 0, notNeeded: 0, waiting: 0, open: 2, approvedByAi: 0, approvedByPeople: 0, sentBack: 0,
+  ready: false, summary: ['0 of 2 tasks done', '2 still to do'], signedOffAt: null, signedOffBy: null, canSignOff: false,
+}
+
 const options: OnboardingOptions = {
   assignees: [finance, it_],
   categories: [
@@ -45,6 +65,15 @@ const options: OnboardingOptions = {
     { id: 'DONE', label: 'Done' },
     { id: 'NOT_NEEDED', label: 'Not needed' },
   ],
+  types: [
+    { id: 'type-fin', name: 'Finance', kind: 'PAYROLL', kindLabel: 'Payroll', approvalLevel: 'HUMAN', approvalLabel: 'A person approves', approver: null, backupApprover: null, active: true, position: 1 },
+    { id: 'type-infra', name: 'Infra', kind: 'IT_EQUIPMENT', kindLabel: 'Laptop and equipment', approvalLevel: 'AI_CHECKED', approvalLabel: 'AI-checked', approver: null, backupApprover: null, active: true, position: 2 },
+  ],
+  approvalLevels: [
+    { id: 'NONE', label: 'No approval' },
+    { id: 'AI_CHECKED', label: 'AI-checked' },
+    { id: 'HUMAN', label: 'A person approves' },
+  ],
 }
 
 const template: Template = {
@@ -53,8 +82,8 @@ const template: Template = {
   description: null,
   active: true,
   tasks: [
-    { id: 'tt1', position: 1, title: 'Payroll information', description: null, category: 'PAYROLL', categoryLabel: 'Payroll', defaultAssignee: finance, dueOffsetDays: -5, newHire: false, asks: [] },
-    { id: 'tt2', position: 2, title: 'Laptop and accessories', description: null, category: 'IT_EQUIPMENT', categoryLabel: 'Laptop and equipment', defaultAssignee: null, dueOffsetDays: -1, newHire: false, asks: [] },
+    { id: 'tt1', position: 1, title: 'Payroll information', description: null, category: 'PAYROLL', categoryLabel: 'Payroll', defaultAssignee: finance, dueOffsetDays: -5, newHire: false, asks: [], typeId: 'type-fin', doneMeans: null, approvalLevel: null, approver: null, files: [] },
+    { id: 'tt2', position: 2, title: 'Laptop and accessories', description: null, category: 'IT_EQUIPMENT', categoryLabel: 'Laptop and equipment', defaultAssignee: null, dueOffsetDays: -1, newHire: false, asks: [], typeId: 'type-infra', doneMeans: null, approvalLevel: null, approver: null, files: [] },
   ],
 }
 
@@ -74,12 +103,14 @@ const packet: Packet = {
     overdue: 0,
     createdBy: { id: 'hr-id', name: 'Dev Onboarding Coordinator', email: 'hr@codewalnut.test' },
     createdAt: '2026-12-12T00:00:00Z',
+    name: 'Asha Rao · Java Developer',
   },
   newHireEmail: 'asha@example.com',
   applicationId: 'app1',
   tasks: [],
   newHireFirstSeenAt: null,
   newHireLastSeenAt: null,
+  readiness,
 }
 
 function renderAt(path: string) {
@@ -107,6 +138,7 @@ describe('Onboarding', () => {
         body: [{ applicationId: 'app1', name: 'Asha Rao', email: 'asha@example.com', jobTitle: 'Java Developer', clientName: null, stage: 'OFFER_SENT', stageLabel: 'Offer sent', updatedAt: '2026-12-11T00:00:00Z' }],
       },
       { method: 'POST', path: '/onboarding/packets', status: 201, body: packet },
+      { path: '/onboarding/packets/p1/suggestions', body: [] },
       { path: '/onboarding/packets/p1', body: packet },
       { path: '/onboarding/packets', body: [] },
     ])
@@ -156,6 +188,7 @@ describe('Onboarding', () => {
         newHire: false,
         asks: [],
         answers: null,
+        work: work({ approval: { ...work().approval, sentBackReason: 'Bank proof is blurry', sentBackAt: '2026-12-12T09:00:00Z' } }),
       },
       packetId: 'p1',
       newHireName: 'Asha Rao',
@@ -168,12 +201,15 @@ describe('Onboarding', () => {
       { path: '/auth/session', body: { type: 'STAFF' } },
       { path: '/me', body: financeOwner },
       { path: '/onboarding/my-tasks', body: [mine] },
+      { path: '/onboarding/approvals', body: { waiting: [], approvedByAi: [], superAdmin: false } },
       { method: 'PATCH', path: '/onboarding/packets/p1/tasks/t1', body: { ...mine.task, status: 'DONE' } },
     ])
     renderAt('/onboarding/my-tasks')
 
     expect(await screen.findByText('Payroll information')).toBeInTheDocument()
     expect(screen.getByText('Asha Rao')).toBeInTheDocument()
+    // ONB-21: a task sent back shows why.
+    expect(screen.getByText('Sent back: Bank proof is blurry')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Mark done' }))
 
     const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')!
@@ -186,6 +222,7 @@ describe('Onboarding', () => {
       id: 't9', position: 1, title: 'Your payroll details', description: null, category: 'PAYROLL' as const,
       categoryLabel: 'Payroll', assignee: null, dueDate: '2027-01-04', overdue: false, status: 'TODO' as const,
       statusLabel: 'To do', note: null, completedBy: null, completedAt: null, newHire: true, asks: [], answers: null,
+      work: work(),
     }
     const notSent: Packet = {
       ...packet,
@@ -198,6 +235,7 @@ describe('Onboarding', () => {
       { path: '/me', body: coordinator },
       { path: '/onboarding/options', body: options },
       { method: 'POST', path: '/onboarding/packets/p1/invite', body: { ...notSent, invite: { status: 'SENT', sentAt: '2026-12-12T10:00:00Z', sentTo: 'asha@example.com', sentBy: 'hr@codewalnut.test', problem: null } } },
+      { path: '/onboarding/packets/p1/suggestions', body: [] },
       { path: '/onboarding/packets/p1', body: notSent },
     ])
     renderAt('/onboarding/packets/p1')
@@ -211,5 +249,102 @@ describe('Onboarding', () => {
     expect(await within(card).findByText('asha@example.com')).toBeInTheDocument()
     expect(within(card).getByText(/Invite emailed to/)).toBeInTheDocument()
     expect(within(card).getByRole('button', { name: 'Send again' })).toBeInTheDocument()
+  })
+
+  it('approves in one go only the tasks whose every check passed (ONB-21)', async () => {
+    const admin: Me = {
+      ...coordinator,
+      id: 'admin-id',
+      email: 'admin@codewalnut.test',
+      roles: ['ADMIN'],
+      capabilities: ['MANAGE_ONBOARDING', 'WORK_ONBOARDING_TASKS', 'SIGN_OFF_ONBOARDING'],
+      navigation: [{ key: 'onboarding-approvals', label: 'Onboarding approvals', path: '/onboarding/approvals' }],
+    }
+    const waitingTask = (id: string, title: string, passed: boolean): Task => ({
+      id, position: 1, title, description: null, category: 'PAYROLL', categoryLabel: 'Finance', assignee: finance,
+      dueDate: null, overdue: false, status: 'WAITING_APPROVAL', statusLabel: 'Waiting for approval', note: 'Done',
+      completedBy: finance, completedAt: '2026-12-12T08:00:00Z', newHire: false, asks: [], answers: null,
+      work: work({
+        approval: {
+          ...work().approval, submittedAt: '2026-12-12T08:00:00Z', verdict: passed ? 'All checks passed.' : 'One check failed.',
+          checkedByAi: true, checks: [{ check: 'Salary account added', passed, reason: passed ? 'In the note' : 'Not mentioned' }],
+          canApprove: true,
+        },
+      }),
+    })
+    const item = (task: Task) => ({ task, packetId: 'p1', packetName: null, newHireName: 'Asha Rao', clientName: 'Sabre', joiningDate: '2027-01-11', waitingDays: 0, escalated: false })
+    const inbox: ApprovalInbox = {
+      waiting: [item(waitingTask('t1', 'Payroll set up', true)), item(waitingTask('t2', 'PF registration', false))],
+      approvedByAi: [],
+      superAdmin: true,
+    }
+    const fetchMock = fakeFetch([
+      { path: '/auth/session', body: { type: 'STAFF' } },
+      { path: '/me', body: admin },
+      { method: 'POST', path: '/onboarding/approvals/approve-many', body: { ...inbox, waiting: [inbox.waiting[1]] } },
+      { path: '/onboarding/approvals', body: inbox },
+    ])
+    renderAt('/onboarding/approvals')
+
+    expect(await screen.findByText('Payroll set up')).toBeInTheDocument()
+    expect(screen.getByText('Not mentioned', { exact: false })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Approve all 1 that passed checks' }))
+
+    const post = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/approve-many'))!
+    expect(JSON.parse(post[1]!.body as string)).toEqual({ taskIds: ['t1'] })
+    await screen.findByText('Waiting for approval (1)')
+    expect(screen.queryByText('Payroll set up')).not.toBeInTheDocument()
+  })
+
+  it('drafts tasks from a sentence and adds only the ones kept (ONB-23)', async () => {
+    const fetchMock = fakeFetch([
+      { path: '/auth/session', body: { type: 'STAFF' } },
+      { path: '/me', body: coordinator },
+      { path: '/onboarding/options', body: options },
+      {
+        method: 'POST', path: '/onboarding/packets/p1/tasks/draft',
+        body: { ai: true, tasks: [
+          { title: 'Sabre VPN', description: null, typeId: 'type-infra', assigneeId: 'it-id', dueDate: '2027-01-08', doneMeans: 'VPN login works' },
+          { title: 'Sabre security course', description: null, typeId: null, assigneeId: null, dueDate: null, doneMeans: null },
+        ] },
+      },
+      { method: 'POST', path: '/onboarding/packets/p1/tasks', body: packet },
+      { path: '/onboarding/packets/p1/suggestions', body: [] },
+      { path: '/onboarding/packets/p1', body: packet },
+    ])
+    renderAt('/onboarding/packets/p1')
+
+    await userEvent.type(await screen.findByLabelText('Describe the tasks'), 'Add Sabre VPN and the Sabre security course')
+    await userEvent.click(screen.getByRole('button', { name: 'Draft tasks' }))
+    expect(await screen.findByText('Sabre VPN')).toBeInTheDocument()
+    await userEvent.click(screen.getAllByRole('checkbox')[1])
+    await userEvent.click(screen.getByRole('button', { name: 'Add 1 task' }))
+
+    const adds = fetchMock.mock.calls.filter(([url, init]) => String(url).endsWith('/onboarding/packets/p1/tasks') && init?.method === 'POST')
+    expect(adds).toHaveLength(1)
+    expect(JSON.parse(adds[0][1]!.body as string)).toMatchObject({ title: 'Sabre VPN', typeId: 'type-infra', assigneeId: 'it-id', doneMeans: 'VPN login works' })
+  })
+
+  it('lets an admin sign off Day 1 once everything is done (ONB-22)', async () => {
+    const ready: Packet = {
+      ...packet,
+      readiness: { ...readiness, done: 2, open: 0, approvedByPeople: 1, approvedByAi: 1, ready: true, canSignOff: true, summary: ['2 of 2 tasks done', '1 approved on the AI’s checks', '1 approved by a person'] },
+    }
+    const signed: Packet = { ...ready, readiness: { ...ready.readiness, canSignOff: false, signedOffAt: '2026-12-12T10:00:00Z', signedOffBy: { id: 'admin-id', name: 'Dev Admin', email: 'admin@codewalnut.test' } } }
+    const fetchMock = fakeFetch([
+      { path: '/auth/session', body: { type: 'STAFF' } },
+      { path: '/me', body: coordinator },
+      { path: '/onboarding/options', body: options },
+      { method: 'POST', path: '/onboarding/packets/p1/sign-off', body: signed },
+      { path: '/onboarding/packets/p1/suggestions', body: [] },
+      { path: '/onboarding/packets/p1', body: ready },
+    ])
+    renderAt('/onboarding/packets/p1')
+
+    const card = await screen.findByLabelText('Day-1 readiness')
+    expect(within(card).getByText('1 approved on the AI’s checks')).toBeInTheDocument()
+    await userEvent.click(within(card).getByRole('button', { name: 'Sign off Day 1' }))
+    expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/sign-off') && init?.method === 'POST')).toBe(true)
+    expect(await within(card).findByText(/Signed off for Day 1 by Dev Admin/)).toBeInTheDocument()
   })
 })

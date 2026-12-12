@@ -16,6 +16,20 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-12-onboarding-approvals',
+    date: '2026-12-12',
+    title: 'Onboarding tasks: types, files and approvals that mostly do themselves',
+    summary:
+      'Each task now has a type, can carry forms and proof, and says what “done” means. When it’s marked done the AI checks it: simple tasks are approved straight away (you can undo for a day), finance, client and legal tasks wait for a person with the checks in front of them. An admin signs off Day 1 once per new hire.',
+    steps: [
+      'Admins: Onboarding Grove → Task types to set who approves each type.',
+      'Templates: pick a type, list what “done” means, attach forms.',
+      'On a packet: describe extra tasks in a sentence, add suggested ones, and sign off Day 1 when ready.',
+      'Approvers: approve or send back from My tasks (admins also have Approvals).',
+    ],
+    capability: 'WORK_ONBOARDING_TASKS',
+  },
+  {
     id: '2026-12-12-invite-sent-automatically',
     date: '2026-12-12',
     title: 'New hires get their portal invite automatically',

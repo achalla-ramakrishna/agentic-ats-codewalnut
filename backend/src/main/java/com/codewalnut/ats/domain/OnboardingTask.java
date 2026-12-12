@@ -61,6 +61,54 @@ public class OnboardingTask extends CompanyOwned {
     @Column(name = "asks_json", columnDefinition = "TEXT")
     private String asksJson;
 
+    @Column(name = "type_id")
+    private UUID typeId;
+
+    /** What "done" means, one check per line, for the AI to check against the evidence (ONB-20). */
+    @Column(name = "done_means", columnDefinition = "TEXT")
+    private String doneMeans;
+
+    /** Overrides the type's approval level; null = the type's. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "approval_level", length = 20)
+    private OnboardingApprovalLevel approvalLevel;
+
+    /** Overrides the type's approver; null = the type's. */
+    @Column(name = "approver_id")
+    private UUID approverId;
+
+    /** Attached files as JSON (see {@code OnboardingFiles}); null = none. */
+    @Column(name = "files_json", columnDefinition = "TEXT")
+    private String filesJson;
+
+    /** When it was marked done and went for approval. */
+    @Column(name = "submitted_at")
+    private Instant submittedAt;
+
+    /** The AI's checks and verdict, as JSON (see {@code OnboardingChecks}). */
+    @Column(name = "check_json", columnDefinition = "TEXT")
+    private String checkJson;
+
+    @Column(name = "approved_by_id")
+    private UUID approvedById;
+
+    @Builder.Default
+    @Column(name = "approved_by_ai", nullable = false)
+    private boolean approvedByAi = false;
+
+    @Column(name = "approved_at")
+    private Instant approvedAt;
+
+    /** Until when an approval by the AI can be undone. */
+    @Column(name = "undo_until")
+    private Instant undoUntil;
+
+    @Column(name = "sent_back_reason", length = 1000)
+    private String sentBackReason;
+
+    @Column(name = "sent_back_at")
+    private Instant sentBackAt;
+
     /** The new hire's confirmed answers, as a JSON object {askKey: value}; document asks hold the document id. */
     @Column(name = "answers_json", columnDefinition = "TEXT")
     private String answersJson;

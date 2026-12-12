@@ -13,4 +13,8 @@ public interface OnboardingTaskRepository extends JpaRepository<OnboardingTask, 
     List<OnboardingTask> findByPacketIdIn(Collection<UUID> packetIds);
 
     List<OnboardingTask> findByAssigneeIdOrderByDueDateAscPositionAsc(UUID assigneeId);
+
+    List<OnboardingTask> findByStatusOrderBySubmittedAtAsc(com.codewalnut.ats.domain.OnboardingTaskStatus status);
+
+    List<OnboardingTask> findByApprovedByAiTrueAndUndoUntilAfterOrderByApprovedAtDesc(java.time.Instant now);
 }

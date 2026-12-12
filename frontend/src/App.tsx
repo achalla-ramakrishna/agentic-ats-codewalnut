@@ -41,6 +41,8 @@ import { WelcomePage } from './pages/WelcomePage'
 import { OnboardingPage } from './pages/OnboardingPage'
 import { OnboardingPacketPage } from './pages/OnboardingPacketPage'
 import { OnboardingTemplatesPage } from './pages/OnboardingTemplatesPage'
+import { OnboardingTypesPage } from './pages/OnboardingTypesPage'
+import { OnboardingApprovalsPage } from './pages/OnboardingApprovalsPage'
 import { MyOnboardingTasksPage } from './pages/MyOnboardingTasksPage'
 
 /** Screen per navigation key. The server decides which keys a user gets. */
@@ -66,7 +68,9 @@ const SCREENS: Record<string, ReactElement> = {
   'onboarding-dashboard': <OnboardingDashboardPage />,
   onboarding: <OnboardingPage />,
   'my-onboarding-tasks': <MyOnboardingTasksPage />,
+  'onboarding-approvals': <OnboardingApprovalsPage />,
   'onboarding-templates': <OnboardingTemplatesPage />,
+  'onboarding-types': <OnboardingTypesPage />,
   'onboarding-handbook': <OnboardingHandbookPage />,
 }
 

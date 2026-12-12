@@ -200,6 +200,19 @@ public class IntegrationsConfig {
                 .orElseGet(com.codewalnut.ats.client.BuiltInNewHireAssistant::new);
     }
 
+    /** Onboarding work (ADR-0040): Claude checks finished tasks and drafts tasks; otherwise simple word matching. */
+    @Bean
+    public com.codewalnut.ats.client.OnboardingWorkAssistant onboardingWorkAssistant(
+            @Value("${ANTHROPIC_API_KEY:}") String apiKey, @Value("${ats.ai.models.new-hire}") String model,
+            Environment environment) {
+        if (environment.acceptsProfiles(org.springframework.core.env.Profiles.of("dev", "demo"))) {
+            return new com.codewalnut.ats.client.BuiltInOnboardingWorkAssistant();
+        }
+        return anthropic(apiKey).<com.codewalnut.ats.client.OnboardingWorkAssistant>map(
+                        c -> new com.codewalnut.ats.client.ClaudeOnboardingWorkAssistant(c, model))
+                .orElseGet(com.codewalnut.ats.client.BuiltInOnboardingWorkAssistant::new);
+    }
+
     /** The AI interview agent (ADR-0030): Claude when ANTHROPIC_API_KEY is set; otherwise the built-in question set and basic review. */
     @Bean
     public com.codewalnut.ats.client.InterviewAgent interviewAgent(@Value("${ANTHROPIC_API_KEY:}") String apiKey,

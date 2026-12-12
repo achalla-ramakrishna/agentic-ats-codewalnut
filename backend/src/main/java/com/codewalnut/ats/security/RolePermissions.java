@@ -69,7 +69,7 @@ public final class RolePermissions {
         return switch (capability) {
             // ID documents are needed by both modules (hiring checks, onboarding paperwork), so either grants them.
             case MANAGE_USERS, VIEW_AUDIT_LOG, MANAGE_PLATFORM, VIEW_ID_DOCUMENTS -> java.util.Optional.empty();
-            case MANAGE_ONBOARDING, WORK_ONBOARDING_TASKS ->
+            case MANAGE_ONBOARDING, WORK_ONBOARDING_TASKS, SIGN_OFF_ONBOARDING ->
                     java.util.Optional.of(com.codewalnut.ats.domain.ProductModule.ONBOARD);
             default -> java.util.Optional.of(com.codewalnut.ats.domain.ProductModule.HIRE);
         };

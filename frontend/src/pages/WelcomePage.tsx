@@ -215,8 +215,12 @@ function TaskCard({
           <strong>{task.title}</strong>
           <span className="muted">
             {task.done
-              ? 'Done'
-              : `${missing.length} thing${missing.length === 1 ? '' : 's'} to share${task.dueDate ? ` · by ${formatDate(task.dueDate)}` : ''}`}
+              ? task.beingChecked
+                ? 'Done · being checked'
+                : 'Done'
+              : task.sentBackReason
+                ? `Please fix: ${task.sentBackReason}`
+                : `${missing.length} thing${missing.length === 1 ? '' : 's'} to share${task.dueDate ? ` · by ${formatDate(task.dueDate)}` : ''}`}
           </span>
         </span>
         {task.overdue && <Badge tone="danger">Overdue</Badge>}

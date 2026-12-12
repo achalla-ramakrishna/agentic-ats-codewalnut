@@ -194,6 +194,12 @@ class NewHirePortalFlowTest {
         String packet = ok(admin, get("/api/v1/onboarding/packets/" + packetId), null);
         assertThat((List<String>) JsonPath.read(packet, "$.tasks[?(@.newHire == true)].answers[*].value"))
                 .contains("HDFC0001234", "cheque.png");
+        // ONB-20: payroll details need a person's approval, so the task waits; the admin approves it.
+        assertThat((List<String>) JsonPath.read(packet, "$.tasks[?(@.newHire == true)].status"))
+                .containsExactly("WAITING_APPROVAL");
+        assertThat((Integer) JsonPath.read(packet, "$.summary.done")).isZero();
+        ok(admin, post("/api/v1/onboarding/packets/" + packetId + "/tasks/" + task + "/approve"), null);
+        packet = ok(admin, get("/api/v1/onboarding/packets/" + packetId), null);
         assertThat((Integer) JsonPath.read(packet, "$.summary.done")).isEqualTo(1);
         String myTasks = ok(admin, get("/api/v1/onboarding/my-tasks"), null);
         assertThat((List<String>) JsonPath.read(myTasks,

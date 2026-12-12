@@ -9,14 +9,18 @@ import {
   NEW_HIRE_DOCUMENTS,
   offsetLabel,
   personLabel,
+  templateFileUrl,
   updateTemplate,
+  type ApprovalLevel,
   type AskInput,
   type AskType,
-  type Category,
   type OnboardingOptions,
+  type TaskFile,
+  type TaskType,
   type Template,
   type TemplateSummary,
 } from '../api/onboarding'
+import { FileChips, UploadButton } from '../components/OnboardingWork'
 import { Badge, Button, Card, PageHeader } from '../components/ui'
 import './Onboarding.css'
 
@@ -24,7 +28,13 @@ interface DraftTask {
   key: string
   title: string
   description: string
-  category: Category
+  typeId: string
+  doneMeans: string
+  /** '' = the type's approval level. */
+  approvalLevel: ApprovalLevel | ''
+  /** '' = the type's approver. */
+  approverId: string
+  files: TaskFile[]
   /** A person's id, '' for "assign per hire", or NEW_HIRE for the new hire's own portal. */
   defaultAssigneeId: string
   dueOffsetDays: string
@@ -34,18 +44,25 @@ interface DraftTask {
 let nextKey = 0
 const newKey = () => `t${++nextKey}`
 
-const blankTask = (): DraftTask => ({
+const blankTask = (typeId = ''): DraftTask => ({
   key: newKey(),
   title: '',
   description: '',
-  category: 'OTHER',
+  typeId,
+  doneMeans: '',
+  approvalLevel: '',
+  approverId: '',
+  files: [],
   defaultAssigneeId: '',
   dueOffsetDays: '',
   asks: [],
 })
 
-function toDraft(template: Template | null): { name: string; description: string; active: boolean; tasks: DraftTask[] } {
-  if (!template) return { name: '', description: '', active: true, tasks: [blankTask()] }
+function toDraft(
+  template: Template | null,
+  firstType: string,
+): { name: string; description: string; active: boolean; tasks: DraftTask[] } {
+  if (!template) return { name: '', description: '', active: true, tasks: [blankTask(firstType)] }
   return {
     name: template.name,
     description: template.description ?? '',
@@ -54,7 +71,11 @@ function toDraft(template: Template | null): { name: string; description: string
       key: newKey(),
       title: t.title,
       description: t.description ?? '',
-      category: t.category,
+      typeId: t.typeId ?? '',
+      doneMeans: t.doneMeans ?? '',
+      approvalLevel: t.approvalLevel ?? '',
+      approverId: t.approver?.id ?? '',
+      files: t.files,
       defaultAssigneeId: t.newHire ? NEW_HIRE : (t.defaultAssignee?.id ?? ''),
       dueOffsetDays: t.dueOffsetDays === null ? '' : String(t.dueOffsetDays),
       asks: t.asks.map((a) => ({
@@ -138,6 +159,62 @@ function AsksEditor({ asks, onChange }: { asks: AskInput[]; onChange: (asks: Ask
   )
 }
 
+/**
+ * ONB-20: what "done" means, which the AI checks when the task is marked done, and how much approval it needs. The
+ * type sets the approval; a task can ask for more or less, or name a different approver.
+ */
+function TaskApproval({
+  task,
+  types,
+  options,
+  onChange,
+}: {
+  task: DraftTask
+  types: TaskType[]
+  options: OnboardingOptions
+  onChange: (patch: Partial<DraftTask>) => void
+}) {
+  const type = types.find((t) => t.id === task.typeId)
+  const typeApprover = type?.approver ? personLabel(type.approver) : 'an admin'
+  return (
+    <div className="onb-grid">
+      <label className="field">
+        What “done” means
+        <textarea
+          className="input"
+          rows={3}
+          value={task.doneMeans}
+          placeholder={'One check per line, e.g.\nLaptop serial number recorded\nCharger handed over'}
+          onChange={(e) => onChange({ doneMeans: e.target.value })}
+        />
+        <span className="muted">The AI checks each line against the note and files when the task is marked done.</span>
+      </label>
+      <label className="field">
+        Approval
+        <select className="input" value={task.approvalLevel} onChange={(e) => onChange({ approvalLevel: e.target.value as ApprovalLevel | '' })}>
+          <option value="">As the type: {type?.approvalLabel ?? '—'}</option>
+          {options.approvalLevels.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        Approver
+        <select className="input" value={task.approverId} onChange={(e) => onChange({ approverId: e.target.value })}>
+          <option value="">As the type: {typeApprover}</option>
+          {options.assignees.map((p) => (
+            <option key={p.id} value={p.id}>
+              {personLabel(p)}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  )
+}
+
 /** ONB-01, ONB-02: a template's tasks, who usually does each, and when it falls due relative to joining. */
 function TemplateEditor({
   template,
@@ -150,7 +227,9 @@ function TemplateEditor({
   onSaved: (t: Template) => void
   onClose: () => void
 }) {
-  const initial = toDraft(template)
+  const types = options.types
+  const firstType = types.find((t) => t.active)?.id ?? ''
+  const initial = toDraft(template, firstType)
   const [name, setName] = useState(initial.name)
   const [description, setDescription] = useState(initial.description)
   const [active, setActive] = useState(initial.active)
@@ -177,7 +256,11 @@ function TemplateEditor({
       tasks: tasks.map((t) => ({
         title: t.title,
         description: t.description || null,
-        category: t.category,
+        typeId: t.typeId || null,
+        doneMeans: t.doneMeans || null,
+        approvalLevel: t.approvalLevel || null,
+        approverId: t.approverId || null,
+        fileIds: t.files.map((f) => f.id),
         defaultAssigneeId: t.defaultAssigneeId === NEW_HIRE ? null : t.defaultAssigneeId || null,
         dueOffsetDays: t.dueOffsetDays === '' ? null : Number(t.dueOffsetDays),
         newHire: t.defaultAssigneeId === NEW_HIRE,
@@ -228,13 +311,15 @@ function TemplateEditor({
                 <input className="input" value={task.title} onChange={(e) => change(task.key, { title: e.target.value })} required />
               </label>
               <label className="field">
-                Kind
-                <select className="input" value={task.category} onChange={(e) => change(task.key, { category: e.target.value as Category })}>
-                  {options.categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                    </option>
-                  ))}
+                Type
+                <select className="input" value={task.typeId} onChange={(e) => change(task.key, { typeId: e.target.value })} required>
+                  {types
+                    .filter((t) => t.active || t.id === task.typeId)
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
                 </select>
               </label>
               <label className="field">
@@ -270,6 +355,22 @@ function TemplateEditor({
             {task.defaultAssigneeId === NEW_HIRE && (
               <AsksEditor asks={task.asks} onChange={(asks) => change(task.key, { asks })} />
             )}
+            <TaskApproval task={task} types={types} options={options} onChange={(patch) => change(task.key, patch)} />
+            <div className="stack" style={{ gap: 'var(--space-2)' }}>
+              <span className="muted">Forms and policies for this task (the owner can open them)</span>
+              <FileChips
+                files={task.files}
+                urlFor={(f) => (template && template.tasks.some((t) => t.files.some((x) => x.id === f.id)) ? templateFileUrl(template.id, f.id) : null)}
+                onRemove={(f) => change(task.key, { files: task.files.filter((x) => x.id !== f.id) })}
+              />
+              <div>
+                <UploadButton
+                  label="+ Attach a file"
+                  onError={setError}
+                  onUploaded={(files) => change(task.key, { files: [...task.files, ...files] })}
+                />
+              </div>
+            </div>
             <div className="row">
               <Button size="sm" variant="ghost" disabled={index === 0} onClick={() => move(index, -1)}>
                 ↑ Up
@@ -284,7 +385,7 @@ function TemplateEditor({
           </div>
         ))}
         <div>
-          <Button variant="secondary" onClick={() => setTasks([...tasks, blankTask()])}>
+          <Button variant="secondary" onClick={() => setTasks([...tasks, blankTask(firstType)])}>
             + Add task
           </Button>
         </div>

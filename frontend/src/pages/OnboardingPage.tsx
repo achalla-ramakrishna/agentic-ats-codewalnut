@@ -54,6 +54,9 @@ function NewPacketForm({
   const [jobTitle, setJobTitle] = useState(candidate?.jobTitle ?? '')
   const [clientName, setClientName] = useState(candidate?.clientName ?? '')
   const [joiningDate, setJoiningDate] = useState('')
+  const [packetName, setPacketName] = useState('')
+  const [addOnIds, setAddOnIds] = useState<string[]>([])
+  const [addOns, setAddOns] = useState<Template[]>([])
   const [assignees, setAssignees] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -73,6 +76,36 @@ function NewPacketForm({
     }
   }, [templateId])
 
+  // ONB-23: add-on templates, e.g. a client's own steps, stacked after the main one.
+  useEffect(() => {
+    let live = true
+    Promise.all(addOnIds.map((id) => getTemplate(id)))
+      .then((list) => {
+        if (!live) return
+        setAddOns(list)
+        setAssignees((current) => {
+          const next = { ...current }
+          list.flatMap((t) => t.tasks).forEach((task) => {
+            if (!(task.id in next)) next[task.id] = task.defaultAssignee?.id ?? ''
+          })
+          return next
+        })
+      })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not load the template'))
+    return () => {
+      live = false
+    }
+  }, [addOnIds])
+
+  const seen = new Set<string>()
+  const tasks = [...(template?.tasks ?? []), ...addOns.filter((t) => t.id !== templateId).flatMap((t) => t.tasks)].filter((task) => {
+    const key = task.title.trim().toLowerCase()
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+  const autoName = [name.trim(), jobTitle.trim(), clientName.trim()].filter(Boolean).join(' · ')
+
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
     if (!template) return
@@ -87,7 +120,9 @@ function NewPacketForm({
         jobTitle: jobTitle || undefined,
         clientName: clientName || undefined,
         joiningDate: joiningDate || null,
-        assignments: template.tasks.map((task) => ({ templateTaskId: task.id, assigneeId: assignees[task.id] || null })),
+        assignments: tasks.filter((t) => !t.newHire).map((task) => ({ templateTaskId: task.id, assigneeId: assignees[task.id] || null })),
+        name: packetName.trim() || undefined,
+        addOnTemplateIds: addOnIds.filter((id) => id !== templateId),
       })
       navigate(`/onboarding/packets/${packet.summary.id}`)
     } catch (e) {
@@ -118,6 +153,10 @@ function NewPacketForm({
             </select>
           </label>
           <label className="field">
+            Packet name
+            <input className="input" value={packetName} onChange={(e) => setPacketName(e.target.value)} placeholder={autoName || 'Name · role · client'} />
+          </label>
+          <label className="field">
             New hire
             <input className="input" value={name} onChange={(e) => setName(e.target.value)} required />
           </label>
@@ -138,6 +177,25 @@ function NewPacketForm({
             <input className="input" type="date" value={joiningDate} onChange={(e) => setJoiningDate(e.target.value)} />
           </label>
         </div>
+        {active.length > 1 && (
+          <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend>Add tasks from other templates too (optional)</legend>
+            <div className="row" style={{ flexWrap: 'wrap', gap: 'var(--space-3)' }}>
+              {active
+                .filter((t) => t.id !== templateId)
+                .map((t) => (
+                  <label key={t.id} className="row" style={{ gap: 4 }}>
+                    <input
+                      type="checkbox"
+                      checked={addOnIds.includes(t.id)}
+                      onChange={(e) => setAddOnIds(e.target.checked ? [...addOnIds, t.id] : addOnIds.filter((x) => x !== t.id))}
+                    />
+                    {t.name}
+                  </label>
+                ))}
+            </div>
+          </fieldset>
+        )}
         {template && (
           <div className="table-wrap">
             <table className="table">
@@ -149,7 +207,7 @@ function NewPacketForm({
                 </tr>
               </thead>
               <tbody>
-                {template.tasks.map((task) => (
+                {tasks.map((task) => (
                   <tr key={task.id}>
                     <td>
                       <div className="onb-task-title">{task.title}</div>

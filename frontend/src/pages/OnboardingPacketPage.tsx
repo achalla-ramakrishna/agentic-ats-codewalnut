@@ -3,7 +3,13 @@ import { Link, useParams } from 'react-router-dom'
 import {
   addTask,
   assignTask,
+  attachFiles,
   cancelPacket,
+  draftTasks,
+  getSuggestions,
+  removeFile,
+  signOff,
+  taskFileUrl,
   documentUrl,
   formatDate,
   getOptions,
@@ -14,13 +20,15 @@ import {
   sendInvite,
   updatePacket,
   updateTask,
-  type Category,
+  type DraftTask,
   type OnboardingOptions,
+  type Suggestion,
   type Packet,
   type Task,
   type TaskStatus,
 } from '../api/onboarding'
 import { connectGoogleUrl } from '../api/interviews'
+import { ApprovalActions, ApprovalBadge, ChecksList, FileChips, UploadButton } from '../components/OnboardingWork'
 import { Badge, Button, Card, PageHeader } from '../components/ui'
 import { Progress } from './OnboardingPage'
 import './Onboarding.css'
@@ -56,8 +64,34 @@ function TaskRow({
       <td>
         <div className="onb-task-title">{task.title}</div>
         {task.description && <div className="onb-task-desc">{task.description}</div>}
-        <div className="muted">{task.categoryLabel}</div>
+        <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+          <span className="muted">{task.categoryLabel}</span>
+          <ApprovalBadge task={task} />
+        </div>
+        {task.work.doneMeans && (
+          <details>
+            <summary className="muted">What “done” means</summary>
+            <p className="onb-done-means">{task.work.doneMeans}</p>
+          </details>
+        )}
         {task.newHire && <NewHireAnswers packetId={packetId} task={task} />}
+        <FileChips
+          files={task.work.files}
+          urlFor={(f) => taskFileUrl(packetId, task.id, f.id)}
+          canRemove={(f) => !locked && (f.kind === 'REFERENCE' || !isFinished(task.status))}
+          onRemove={(f) => void run(() => removeFile(packetId, task.id, f.id))}
+        />
+        {!locked && !isFinished(task.status) && (
+          <div style={{ marginTop: 'var(--space-1)' }}>
+            <UploadButton
+              label="+ File"
+              onError={onError}
+              onUploaded={(files) => run(() => attachFiles(packetId, task.id, files.map((f) => f.id)))}
+            />
+          </div>
+        )}
+        <ChecksList task={task} />
+        {!locked && <ApprovalActions packetId={packetId} task={task} onChanged={onChanged} onError={onError} />}
       </td>
       <td>
         <select
@@ -101,7 +135,7 @@ function TaskRow({
           value={task.status}
           onChange={(e) => void run(() => updateTask(packetId, task.id, { status: e.target.value as TaskStatus }))}
         >
-          {options.statuses.map((s) => (
+          {options.statuses.filter((s) => s.id !== 'WAITING_APPROVAL' || task.status === 'WAITING_APPROVAL').map((s) => (
             <option key={s.id} value={s.id}>
               {s.label}
             </option>
@@ -261,8 +295,10 @@ Sign in with Google using ${packet.newHireEmail ?? 'this email address'}. There 
 }
 
 function AddTaskForm({ packetId, options, onAdded }: { packetId: string; options: OnboardingOptions; onAdded: () => void }) {
+  const activeTypes = options.types.filter((t) => t.active)
   const [title, setTitle] = useState('')
-  const [category, setCategory] = useState<Category>('OTHER')
+  const [typeId, setTypeId] = useState(activeTypes[0]?.id ?? '')
+  const [doneMeans, setDoneMeans] = useState('')
   const [assigneeId, setAssigneeId] = useState('')
   const [dueDate, setDueDate] = useState('')
   const [askFor, setAskFor] = useState('')
@@ -280,13 +316,15 @@ function AddTaskForm({ packetId, options, onAdded }: { packetId: string; options
         .map((label) => ({ label, type: 'TEXT' as const }))
       await addTask(packetId, {
         title,
-        category,
+        typeId: typeId || null,
+        doneMeans: doneMeans || null,
         assigneeId: newHire ? null : assigneeId || null,
         dueDate: dueDate || null,
         newHire,
         asks: newHire ? asks : undefined,
       })
       setTitle('')
+      setDoneMeans('')
       setAssigneeId('')
       setDueDate('')
       setAskFor('')
@@ -310,11 +348,11 @@ function AddTaskForm({ packetId, options, onAdded }: { packetId: string; options
           <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Client VPN access" required />
         </label>
         <label className="field">
-          Kind
-          <select className="input" value={category} onChange={(e) => setCategory(e.target.value as Category)}>
-            {options.categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
+          Type
+          <select className="input" value={typeId} onChange={(e) => setTypeId(e.target.value)}>
+            {activeTypes.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
               </option>
             ))}
           </select>
@@ -346,11 +384,224 @@ function AddTaskForm({ packetId, options, onAdded }: { packetId: string; options
             />
           </label>
         )}
+        <label className="field">
+          Done means (optional)
+          <input className="input" value={doneMeans} onChange={(e) => setDoneMeans(e.target.value)} placeholder="e.g. VPN login works" />
+        </label>
         <Button type="submit" variant="secondary" disabled={!title.trim()}>
           Add task
         </Button>
       </div>
     </form>
+  )
+}
+
+/**
+ * ONB-23: describe the tasks in a sentence ("Add Sabre VPN and the Sabre security course"); the AI drafts them with a
+ * type, owner and due date, and nothing is added until the coordinator says so.
+ */
+function DescribeTasks({ packetId, options, onAdded }: { packetId: string; options: OnboardingOptions; onAdded: () => void }) {
+  const [text, setText] = useState('')
+  const [drafts, setDrafts] = useState<(DraftTask & { keep: boolean })[] | null>(null)
+  const [ai, setAi] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const typeName = (id: string | null) => options.types.find((t) => t.id === id)?.name ?? 'Other'
+  const person = (id: string | null) => options.assignees.find((p) => p.id === id)
+
+  async function draft() {
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await draftTasks(packetId, text)
+      setDrafts(result.tasks.map((t) => ({ ...t, keep: true })))
+      setAi(result.ai)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not draft tasks')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function add() {
+    if (!drafts) return
+    setBusy(true)
+    setError(null)
+    try {
+      for (const d of drafts.filter((x) => x.keep)) {
+        await addTask(packetId, {
+          title: d.title,
+          description: d.description ?? undefined,
+          typeId: d.typeId,
+          category: d.typeId ? null : 'OTHER',
+          assigneeId: d.assigneeId,
+          dueDate: d.dueDate,
+          doneMeans: d.doneMeans,
+        })
+      }
+      setDrafts(null)
+      setText('')
+      onAdded()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not add the tasks')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="stack onb-draft" aria-label="Describe tasks to add">
+      <strong>Describe tasks to add</strong>
+      {error && (
+        <div role="alert" className="alert alert-error">
+          {error}
+        </div>
+      )}
+      <div className="row">
+        <input
+          className="input"
+          aria-label="Describe the tasks"
+          value={text}
+          placeholder="e.g. Add Sabre VPN and the Sabre security course, due before joining"
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && text.trim()) {
+              e.preventDefault()
+              void draft()
+            }
+          }}
+        />
+        <Button variant="secondary" disabled={busy || !text.trim()} onClick={() => void draft()}>
+          Draft tasks
+        </Button>
+      </div>
+      {drafts && drafts.length === 0 && <p className="muted">No tasks found in that; try naming each task.</p>}
+      {drafts && drafts.length > 0 && (
+        <>
+          <span className="muted">{ai ? 'Drafted by the AI. Check them, then add.' : 'Drafted from your words (AI is off). Check them, then add.'}</span>
+          <ul className="onb-files" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+            {drafts.map((d, i) => (
+              <li key={i}>
+                <label className="row" style={{ gap: 'var(--space-2)' }}>
+                  <input
+                    type="checkbox"
+                    checked={d.keep}
+                    onChange={(e) => setDrafts(drafts.map((x, j) => (j === i ? { ...x, keep: e.target.checked } : x)))}
+                  />
+                  <strong>{d.title}</strong>
+                  <span className="muted">
+                    {typeName(d.typeId)}
+                    {person(d.assigneeId) ? ` · ${personLabel(person(d.assigneeId) ?? null)}` : ' · unassigned'}
+                    {d.dueDate ? ` · due ${formatDate(d.dueDate)}` : ''}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <div className="row">
+            <Button disabled={busy || !drafts.some((d) => d.keep)} onClick={() => void add()}>
+              Add {drafts.filter((d) => d.keep).length} task{drafts.filter((d) => d.keep).length === 1 ? '' : 's'}
+            </Button>
+            <Button variant="ghost" onClick={() => setDrafts(null)}>
+              Discard
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** ONB-24: what earlier packets for the same client needed that this one doesn't have yet. */
+function Suggestions({ packet, onAdded }: { packet: Packet; onAdded: () => void }) {
+  const [items, setItems] = useState<Suggestion[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const id = packet.summary.id
+  const count = packet.tasks.length
+
+  useEffect(() => {
+    getSuggestions(id)
+      .then((list) => setItems(Array.isArray(list) ? list : []))
+      .catch(() => setItems([]))
+  }, [id, count])
+
+  if (items.length === 0) return null
+
+  async function add(s: Suggestion) {
+    try {
+      await addTask(id, {
+        title: s.title,
+        description: s.description ?? undefined,
+        typeId: s.typeId,
+        category: s.typeId ? null : 'OTHER',
+        doneMeans: s.doneMeans,
+      })
+      onAdded()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not add the task')
+    }
+  }
+
+  return (
+    <div className="stack onb-draft" aria-label="Suggested tasks">
+      <strong>Earlier {packet.summary.clientName} hires also needed</strong>
+      {error && (
+        <div role="alert" className="alert alert-error">
+          {error}
+        </div>
+      )}
+      {items.map((s) => (
+        <div key={s.title} className="row" style={{ justifyContent: 'space-between' }}>
+          <span>
+            {s.title} <span className="muted">· {s.typeName} · in {s.seenIn} of {s.ofPackets} earlier packets</span>
+          </span>
+          <Button size="sm" variant="secondary" onClick={() => void add(s)}>
+            Add
+          </Button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** ONB-22: how ready the new hire is for Day 1, and the super admin's one sign-off. */
+function Readiness({ packet, onChange }: { packet: Packet; onChange: (p: Packet) => void }) {
+  const r = packet.readiness
+  const [error, setError] = useState<string | null>(null)
+  if (!r) return null
+  return (
+    <Card className="stack onb-readiness" aria-label="Day-1 readiness">
+      <h2>Day 1</h2>
+      {error && (
+        <div role="alert" className="alert alert-error">
+          {error}
+        </div>
+      )}
+      <ul>
+        {r.summary.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+      {r.signedOffAt ? (
+        <p className="onb-invite-ok">
+          ✓ Signed off for Day 1 by {personLabel(r.signedOffBy)} on {new Date(r.signedOffAt).toLocaleDateString()}
+        </p>
+      ) : r.canSignOff ? (
+        <div>
+          <Button
+            onClick={() =>
+              void signOff(packet.summary.id)
+                .then(onChange)
+                .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not sign off'))
+            }
+          >
+            Sign off Day 1
+          </Button>
+        </div>
+      ) : (
+        <p className="muted">{r.ready ? 'Ready: an admin signs off Day 1.' : 'An admin signs off Day 1 once every task is done and approved.'}</p>
+      )}
+    </Card>
   )
 }
 
@@ -497,6 +748,7 @@ export function OnboardingPacketPage() {
               Joining: <strong>{formatDate(s.joiningDate)}</strong>
             </span>
             {packet.newHireEmail && <span>{packet.newHireEmail}</span>}
+            {s.name && s.name !== s.newHireName && <span>Packet: {s.name}</span>}
             <span>Template: {s.templateName ?? '—'}</span>
             <span>Started by {personLabel(s.createdBy)}</span>
             <Badge tone={s.status === 'CANCELLED' ? 'danger' : s.status === 'COMPLETED' ? 'primary' : 'neutral'}>{s.statusLabel}</Badge>
@@ -514,6 +766,7 @@ export function OnboardingPacketPage() {
           )}
         </div>
       </Card>
+      {!locked && <Readiness packet={packet} onChange={setPacket} />}
       {!locked && <Invite packet={packet} onChange={setPacket} />}
       <Card>
         <h2>Tasks</h2>
@@ -535,7 +788,7 @@ export function OnboardingPacketPage() {
             <tbody>
               {packet.tasks.map((task) => (
                 <TaskRow
-                  key={`${task.id}-${task.note ?? ''}`}
+                  key={`${task.id}-${task.note ?? ''}-${task.status}`}
                   packetId={s.id}
                   task={task}
                   options={options}
@@ -547,6 +800,8 @@ export function OnboardingPacketPage() {
             </tbody>
           </table>
         </div>
+        {!locked && <Suggestions packet={packet} onAdded={load} />}
+        {!locked && <DescribeTasks packetId={s.id} options={options} onAdded={load} />}
         {!locked && <AddTaskForm packetId={s.id} options={options} onAdded={load} />}
       </Card>
     </div>

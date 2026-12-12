@@ -53,6 +53,13 @@ tasks from **My onboarding tasks**.
 | ONB-15 | Onboarding dashboard for coordinators: overall completion, who is at risk and why (overdue tasks, or joining within 7 days under 70%), who joins in the next 14 days, packets behind a straight-line pace to the joining date, time to onboard (median, fastest, slowest over 90 days), and open work by task type, owner and client. Each hire links to their packet. | MVP |
 | ONB-16 | Questions: the new hire asks anything about joining and gets an answer from the company's onboarding handbook and their own packet, with the source named; if it isn't there, they are told so and who to ask. Coordinators write the handbook (Onboarding handbook page). | MVP |
 | ONB-17 | Invite sent automatically: when a packet starts (or its email is added or corrected later) and the new hire has a step to do, the coordinator's Gmail emails them their portal invite, listing their steps. If it can't go (Google not connected, Gmail error), the packet still starts and shows why, with Connect Google and Send invite; Send again re-sends it, and a copy is offered for WhatsApp. | MVP |
+| ONB-18 | Task types: each company has its own list (ten defaults), each with a built-in group, an approval level (none, AI-checked, a person approves) and an optional approver and backup. Admins manage them (Task types page). Template and packet tasks pick a type. | MVP |
+| ONB-19 | Files: template tasks carry forms and policies; packet tasks also take proof of the work, added by the owner or a coordinator while the task is open. Up to 10 MB each, PDF, Word, Excel, text, CSV or images; visible to coordinators, the owner and the approvers. | MVP |
+| ONB-20 | Done means and AI check: a template task lists what "done" means. Marking a task done runs the check against the note, the new hire's answers and the proof. With no approval it is done; AI-checked tasks whose checks all pass are approved automatically (undo within 24 hours), otherwise they wait for a person; tasks needing a person always wait, with the checks shown. | MVP |
+| ONB-21 | Approvals: approvers see what waits for them with the checks (My tasks, and an Approvals page for admins), and approve, send back with a reason or undo the AI's approval. "Approve all that passed" approves only tasks whose checks all passed. Nobody approves a task they completed; waits over two working days are flagged. | MVP |
+| ONB-22 | Day-1 sign-off: the packet shows how ready the hire is (done, approved by the AI or a person, sent back, waiting, still to do); once every task is finished an admin signs off Day 1 once. Reopening a task clears it. | MVP |
+| ONB-23 | Building a packet: it has a name (default "New hire · role · client"), can stack add-on templates after the main one without duplicate tasks, and coordinators can describe tasks in a sentence for the AI to draft and then add the ones they keep. | MVP |
+| ONB-24 | Suggestions: on a packet with a client, tasks that earlier packets for the same client had and this one doesn't, most common first, each with one-click Add. | MVP |
 
 ## Business rules
 
@@ -87,7 +94,12 @@ tasks from **My onboarding tasks**.
 `POST /onboarding/packets/{id}/cancel`, `POST /onboarding/packets/{id}/invite`, `POST /onboarding/packets/{id}/tasks`,
 `PUT /onboarding/packets/{id}/tasks/{taskId}/assignee`, `PATCH /onboarding/packets/{id}/tasks/{taskId}`,
 `GET /onboarding/my-tasks`, `GET /onboarding/dashboard`, `GET /onboarding/packets/{id}/documents/{documentId}`,
-`GET|POST /onboarding/handbook`, `PUT|DELETE /onboarding/handbook/{id}`.
+`GET|POST /onboarding/handbook`, `PUT|DELETE /onboarding/handbook/{id}`,
+`GET|POST /onboarding/types`, `PUT /onboarding/types/{id}`, `POST /onboarding/files`,
+`POST /onboarding/packets/{id}/tasks/{taskId}/files`, `GET|DELETE /onboarding/packets/{id}/tasks/{taskId}/files/{fileId}`,
+`GET /onboarding/templates/{id}/files/{fileId}`, `GET /onboarding/approvals`, `POST /onboarding/approvals/approve-many`,
+`POST /onboarding/packets/{id}/tasks/{taskId}/approve|send-back|undo-approval`, `POST /onboarding/packets/{id}/sign-off`,
+`POST /onboarding/packets/{id}/tasks/draft`, `GET /onboarding/packets/{id}/suggestions`.
 
 New hire (candidate session): `GET /portal/onboarding`, `POST /portal/onboarding/tasks/{taskId}/read` (nothing saved),
 `POST /portal/onboarding/tasks/{taskId}/documents`, `PUT /portal/onboarding/tasks/{taskId}/answers`,
@@ -111,3 +123,4 @@ Payroll or HRMS integration, the readiness academy and knowledge features (see t
 | 2026-12-12 | Onboarding dashboard (ONB-15): `GET /api/v1/onboarding/dashboard`, coordinators and admins only. |
 | 2026-12-12 | New-hire portal and handbook (ONB-11, ONB-16; ADR-0037). The starter template gains four new-hire tasks. |
 | 2026-12-12 | The portal invite is emailed automatically when a packet starts (ONB-17; ADR-0039). |
+| 2026-12-12 | Task types, files, AI-checked and human approvals, Day-1 sign-off, packet names, add-on templates, drafting tasks from a sentence and suggestions (ONB-18…ONB-24; ADR-0040). |

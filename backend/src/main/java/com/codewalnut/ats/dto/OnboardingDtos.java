@@ -44,7 +44,8 @@ public final class OnboardingDtos {
     public record AnswerView(String key, String label, String type, String value, UUID documentId, String documentKind) {}
 
     public record TemplateTaskView(UUID id, int position, String title, String description, String category,
-            String categoryLabel, Person defaultAssignee, Integer dueOffsetDays, boolean newHire, List<AskView> asks) {}
+            String categoryLabel, Person defaultAssignee, Integer dueOffsetDays, boolean newHire, List<AskView> asks,
+            UUID typeId, String doneMeans, String approvalLevel, Person approver, List<FileView> files) {}
 
     public record TemplateSummary(UUID id, String name, String description, boolean active, int taskCount,
             Instant updatedAt) {}
@@ -54,11 +55,24 @@ public final class OnboardingDtos {
     public record TemplateTaskInput(
             @NotBlank @Size(max = 200) String title,
             @Size(max = 4000) String description,
-            @NotNull OnboardingCategory category,
+            OnboardingCategory category,
             UUID defaultAssigneeId,
             @Min(-365) @Max(365) Integer dueOffsetDays,
             Boolean newHire,
-            @Size(max = 20) List<@Valid AskInput> asks) {}
+            @Size(max = 20) List<@Valid AskInput> asks,
+            UUID typeId,
+            @Size(max = 2000) String doneMeans,
+            com.codewalnut.ats.domain.OnboardingApprovalLevel approvalLevel,
+            UUID approverId,
+            @Size(max = 20) List<UUID> fileIds) {
+
+        /** The fields every template task had before types, files and approvals (ONB-18..20). */
+        public TemplateTaskInput(String title, String description, OnboardingCategory category, UUID defaultAssigneeId,
+                Integer dueOffsetDays, Boolean newHire, List<AskInput> asks) {
+            this(title, description, category, defaultAssigneeId, dueOffsetDays, newHire, asks, null, null, null, null,
+                    null);
+        }
+    }
 
     public record SaveTemplateRequest(
             @NotBlank @Size(max = 200) String name,
@@ -67,7 +81,66 @@ public final class OnboardingDtos {
             @NotNull @Size(max = 100) List<@Valid TemplateTaskInput> tasks) {}
 
     /** Everything the onboarding screens need to pick from. */
-    public record OnboardingOptions(List<Person> assignees, List<Option> categories, List<Option> statuses) {}
+    public record OnboardingOptions(List<Person> assignees, List<Option> categories, List<Option> statuses,
+            List<TypeView> types, List<Option> approvalLevels) {}
+
+    // ---- Task types, files and approvals (ONB-18..ONB-24, ADR-0040)
+
+    /** approver null = the company's admins approve. */
+    public record TypeView(UUID id, String name, String kind, String kindLabel, String approvalLevel,
+            String approvalLabel, Person approver, Person backupApprover, boolean active, int position) {}
+
+    public record SaveTypeRequest(
+            @NotBlank @Size(max = 80) String name,
+            OnboardingCategory kind,
+            com.codewalnut.ats.domain.OnboardingApprovalLevel approvalLevel,
+            UUID approverId,
+            UUID backupApproverId,
+            Boolean active) {}
+
+    /** kind: REFERENCE (from the template) or EVIDENCE (proof of the work). */
+    public record FileView(UUID id, String name, String contentType, long size, String kind, String addedBy,
+            Instant addedAt) {}
+
+    public record CheckView(String check, boolean passed, String reason) {}
+
+    /**
+     * Where a task's approval stands. level: NONE, AI_CHECKED or HUMAN; approver null with adminsApprove = the
+     * company's admins; canApprove = the person looking may approve it now.
+     */
+    public record ApprovalView(String level, String levelLabel, Person approver, Person backupApprover,
+            boolean adminsApprove, Instant submittedAt, String verdict, boolean checkedByAi, List<CheckView> checks,
+            Person approvedBy, boolean approvedByAi, Instant approvedAt, Instant undoUntil, String sentBackReason,
+            Instant sentBackAt, boolean canApprove, boolean canUndo) {}
+
+    /** The type, what "done" means, files and approval of a task. */
+    public record TaskWork(UUID typeId, String typeName, String doneMeans, String approvalOverride,
+            UUID approverOverrideId, List<FileView> files, ApprovalView approval) {}
+
+    public record SendBackRequest(@NotBlank @Size(max = 1000) String reason) {}
+
+    public record ApproveManyRequest(@NotNull @Size(min = 1, max = 100) List<UUID> taskIds) {}
+
+    public record ApprovalItem(TaskView task, UUID packetId, String packetName, String newHireName, String clientName,
+            LocalDate joiningDate, int waitingDays, boolean escalated) {}
+
+    public record ApprovalInbox(List<ApprovalItem> waiting, List<ApprovalItem> approvedByAi, boolean superAdmin) {}
+
+    /** The Day-1 readiness summary and sign-off (ONB-22). */
+    public record Readiness(int total, int done, int notNeeded, int waiting, int open, int approvedByAi,
+            int approvedByPeople, int sentBack, boolean ready, List<String> summary, Instant signedOffAt,
+            Person signedOffBy, boolean canSignOff) {}
+
+    public record DraftTasksRequest(@NotBlank @Size(max = 2000) String text) {}
+
+    public record DraftTaskView(String title, String description, UUID typeId, UUID assigneeId, LocalDate dueDate,
+            String doneMeans) {}
+
+    public record DraftResult(List<DraftTaskView> tasks, boolean ai) {}
+
+    /** A task that earlier packets for the same client had and this one doesn't (ONB-24). */
+    public record Suggestion(String title, UUID typeId, String typeName, String description, String doneMeans,
+            int seenIn, int ofPackets) {}
 
     // ---- Starting a packet (ONB-04, ONB-05)
 
@@ -86,7 +159,16 @@ public final class OnboardingDtos {
             @Size(max = 200) String jobTitle,
             @Size(max = 200) String clientName,
             LocalDate joiningDate,
-            @Size(max = 100) List<@Valid TaskAssignment> assignments) {}
+            @Size(max = 100) List<@Valid TaskAssignment> assignments,
+            @Size(max = 250) String name,
+            @Size(max = 5) List<UUID> addOnTemplateIds) {
+
+        public CreatePacketRequest(UUID templateId, UUID applicationId, String newHireName, String newHireEmail,
+                String jobTitle, String clientName, LocalDate joiningDate, List<TaskAssignment> assignments) {
+            this(templateId, applicationId, newHireName, newHireEmail, jobTitle, clientName, joiningDate, assignments,
+                    null, null);
+        }
+    }
 
     public record UpdatePacketRequest(
             @NotBlank @Size(max = 200) String newHireName,
@@ -101,14 +183,14 @@ public final class OnboardingDtos {
     public record TaskView(UUID id, int position, String title, String description, String category,
             String categoryLabel, Person assignee, LocalDate dueDate, boolean overdue, String status,
             String statusLabel, String note, Person completedBy, Instant completedAt, boolean newHire,
-            List<AskView> asks, List<AnswerView> answers) {}
+            List<AskView> asks, List<AnswerView> answers, TaskWork work) {}
 
     public record PacketSummary(UUID id, String newHireName, String jobTitle, String clientName, LocalDate joiningDate,
             String templateName, String status, String statusLabel, int done, int total, int unassigned, int overdue,
-            Person createdBy, Instant createdAt) {}
+            Person createdBy, Instant createdAt, String name) {}
 
     public record PacketView(PacketSummary summary, String newHireEmail, UUID applicationId, List<TaskView> tasks,
-            Instant newHireFirstSeenAt, Instant newHireLastSeenAt, InviteView invite) {}
+            Instant newHireFirstSeenAt, Instant newHireLastSeenAt, InviteView invite, Readiness readiness) {}
 
     /** ONB-17. status: null (older packet), PENDING, SENT or NOT_SENT (problem says why). */
     public record InviteView(String status, Instant sentAt, String sentTo, String sentBy, String problem) {}
@@ -116,11 +198,22 @@ public final class OnboardingDtos {
     public record AddTaskRequest(
             @NotBlank @Size(max = 200) String title,
             @Size(max = 4000) String description,
-            @NotNull OnboardingCategory category,
+            OnboardingCategory category,
             UUID assigneeId,
             LocalDate dueDate,
             Boolean newHire,
-            @Size(max = 20) List<@Valid AskInput> asks) {}
+            @Size(max = 20) List<@Valid AskInput> asks,
+            UUID typeId,
+            @Size(max = 2000) String doneMeans,
+            com.codewalnut.ats.domain.OnboardingApprovalLevel approvalLevel,
+            UUID approverId,
+            @Size(max = 20) List<UUID> fileIds) {
+
+        public AddTaskRequest(String title, String description, OnboardingCategory category, UUID assigneeId,
+                LocalDate dueDate, Boolean newHire, List<AskInput> asks) {
+            this(title, description, category, assigneeId, dueDate, newHire, asks, null, null, null, null, null);
+        }
+    }
 
     /** assigneeId null = unassigned. */
     /** newHire true hands the task to the new hire (assigneeId ignored). */
@@ -136,7 +229,15 @@ public final class OnboardingDtos {
             @Size(max = 200) String title,
             @Size(max = 4000) String description,
             LocalDate dueDate,
-            Boolean clearDueDate) {}
+            Boolean clearDueDate,
+            UUID typeId,
+            @Size(max = 2000) String doneMeans) {
+
+        public UpdateTaskRequest(OnboardingTaskStatus status, String note, String title, String description,
+                LocalDate dueDate, Boolean clearDueDate) {
+            this(status, note, title, description, dueDate, clearDueDate, null, null);
+        }
+    }
 
     /** A task in "My onboarding tasks", with the hire it is for. */
     public record MyTask(TaskView task, UUID packetId, String newHireName, String jobTitle, String clientName,

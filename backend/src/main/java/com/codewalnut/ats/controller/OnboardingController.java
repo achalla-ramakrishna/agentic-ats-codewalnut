@@ -42,6 +42,8 @@ public class OnboardingController {
     private final CurrentUserService currentUserService;
     private final com.codewalnut.ats.service.OnboardingHandbookService handbookService;
     private final com.codewalnut.ats.service.OnboardingInviteService inviteService;
+    private final com.codewalnut.ats.service.OnboardingTypeService typeService;
+    private final com.codewalnut.ats.service.OnboardingFileService fileService;
 
     /** ONB-15: how much onboarding is complete, and what is stuck. */
     @GetMapping("/dashboard")
@@ -157,6 +159,105 @@ public class OnboardingController {
     public org.springframework.http.ResponseEntity<byte[]> document(@PathVariable UUID id, @PathVariable UUID documentId,
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean inline) {
         return DocumentController.file(onboarding.document(currentUserService.require(), id, documentId), inline);
+    }
+
+    // ---- Task types, files and approvals (ONB-18..ONB-24)
+
+    @GetMapping("/types")
+    public List<com.codewalnut.ats.dto.OnboardingDtos.TypeView> types() {
+        return typeService.list(currentUserService.require());
+    }
+
+    @PostMapping("/types")
+    @ResponseStatus(HttpStatus.CREATED)
+    public com.codewalnut.ats.dto.OnboardingDtos.TypeView createType(
+            @Valid @RequestBody com.codewalnut.ats.dto.OnboardingDtos.SaveTypeRequest request) {
+        return typeService.create(currentUserService.require(), request);
+    }
+
+    @PutMapping("/types/{typeId}")
+    public com.codewalnut.ats.dto.OnboardingDtos.TypeView updateType(@PathVariable UUID typeId,
+            @Valid @RequestBody com.codewalnut.ats.dto.OnboardingDtos.SaveTypeRequest request) {
+        return typeService.update(currentUserService.require(), typeId, request);
+    }
+
+    @PostMapping(path = "/files", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public com.codewalnut.ats.dto.OnboardingDtos.FileView upload(
+            @org.springframework.web.bind.annotation.RequestParam("file")
+            org.springframework.web.multipart.MultipartFile file) {
+        return fileService.upload(currentUserService.require(), file);
+    }
+
+    public record AttachRequest(@jakarta.validation.constraints.NotNull
+            @jakarta.validation.constraints.Size(min = 1, max = 10) List<UUID> fileIds) {}
+
+    @PostMapping("/packets/{id}/tasks/{taskId}/files")
+    public TaskView attach(@PathVariable UUID id, @PathVariable UUID taskId, @Valid @RequestBody AttachRequest request) {
+        return onboarding.attachEvidence(currentUserService.require(), id, taskId, request.fileIds());
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/packets/{id}/tasks/{taskId}/files/{fileId}")
+    public TaskView removeFile(@PathVariable UUID id, @PathVariable UUID taskId, @PathVariable UUID fileId) {
+        return onboarding.removeFile(currentUserService.require(), id, taskId, fileId);
+    }
+
+    @GetMapping("/packets/{id}/tasks/{taskId}/files/{fileId}")
+    public org.springframework.http.ResponseEntity<byte[]> taskFile(@PathVariable UUID id, @PathVariable UUID taskId,
+            @PathVariable UUID fileId,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean inline) {
+        var f = onboarding.taskFile(currentUserService.require(), id, taskId, fileId);
+        return DocumentController.file(f.getFileName(), f.getContentType(), f.getData(), inline);
+    }
+
+    @GetMapping("/templates/{id}/files/{fileId}")
+    public org.springframework.http.ResponseEntity<byte[]> templateFile(@PathVariable UUID id, @PathVariable UUID fileId,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean inline) {
+        var f = onboarding.templateFile(currentUserService.require(), id, fileId);
+        return DocumentController.file(f.getFileName(), f.getContentType(), f.getData(), inline);
+    }
+
+    @GetMapping("/approvals")
+    public com.codewalnut.ats.dto.OnboardingDtos.ApprovalInbox approvals() {
+        return onboarding.inbox(currentUserService.require());
+    }
+
+    @PostMapping("/approvals/approve-many")
+    public com.codewalnut.ats.dto.OnboardingDtos.ApprovalInbox approveMany(
+            @Valid @RequestBody com.codewalnut.ats.dto.OnboardingDtos.ApproveManyRequest request) {
+        return onboarding.approveMany(currentUserService.require(), request.taskIds());
+    }
+
+    @PostMapping("/packets/{id}/tasks/{taskId}/approve")
+    public TaskView approve(@PathVariable UUID id, @PathVariable UUID taskId) {
+        return onboarding.approve(currentUserService.require(), id, taskId);
+    }
+
+    @PostMapping("/packets/{id}/tasks/{taskId}/send-back")
+    public TaskView sendBack(@PathVariable UUID id, @PathVariable UUID taskId,
+            @Valid @RequestBody com.codewalnut.ats.dto.OnboardingDtos.SendBackRequest request) {
+        return onboarding.sendBack(currentUserService.require(), id, taskId, request.reason());
+    }
+
+    @PostMapping("/packets/{id}/tasks/{taskId}/undo-approval")
+    public TaskView undoApproval(@PathVariable UUID id, @PathVariable UUID taskId) {
+        return onboarding.undoApproval(currentUserService.require(), id, taskId);
+    }
+
+    @PostMapping("/packets/{id}/sign-off")
+    public PacketView signOff(@PathVariable UUID id) {
+        return onboarding.signOff(currentUserService.require(), id);
+    }
+
+    @PostMapping("/packets/{id}/tasks/draft")
+    public com.codewalnut.ats.dto.OnboardingDtos.DraftResult draftTasks(@PathVariable UUID id,
+            @Valid @RequestBody com.codewalnut.ats.dto.OnboardingDtos.DraftTasksRequest request) {
+        return onboarding.draftTasks(currentUserService.require(), id, request.text());
+    }
+
+    @GetMapping("/packets/{id}/suggestions")
+    public List<com.codewalnut.ats.dto.OnboardingDtos.Suggestion> suggestions(@PathVariable UUID id) {
+        return onboarding.suggestions(currentUserService.require(), id);
     }
 
     // ---- Handbook (ONB-16)

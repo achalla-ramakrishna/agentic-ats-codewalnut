@@ -19,6 +19,10 @@ export interface YourTask {
   asks: Ask[]
   answers: Answer[]
   whoSees: string
+  /** ONB-20: given in full, and someone at the company is checking it. */
+  beingChecked?: boolean
+  /** Why the company asked for a change; shown until it is redone. */
+  sentBackReason?: string | null
 }
 
 export interface TeamTask {
