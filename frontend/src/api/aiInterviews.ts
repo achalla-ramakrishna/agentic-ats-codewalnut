@@ -89,6 +89,13 @@ export interface VideoStorage {
 
 export const videoStorage = () => api<VideoStorage>('/ai-interviews/storage')
 export const closedVideos = (jobId: string) => api<{ candidates: number; videos: number; bytes: number }>(`/jobs/${jobId}/ai-interviews/closed-videos`)
+/** Videos of AI interviews finished more than `days` ago, in all openings (shortlisted kept unless asked). */
+export const oldVideos = (days: number, includeShortlisted: boolean) =>
+  api<{ candidates: number; videos: number; bytes: number }>(`/ai-interviews/old-videos?days=${days}&includeShortlisted=${includeShortlisted}`)
+export const deleteOldVideos = (days: number, includeShortlisted: boolean) =>
+  api<{ candidates: number; videos: number; bytes: number }>(`/ai-interviews/old-videos?days=${days}&includeShortlisted=${includeShortlisted}`, {
+    method: 'DELETE',
+  })
 export const deleteClosedVideos = (jobId: string) =>
   api<{ candidates: number; videos: number; bytes: number }>(`/jobs/${jobId}/ai-interviews/closed-videos`, { method: 'DELETE' })
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { bytes, closedVideos, deleteClosedVideos, videoStorage, type VideoStorage } from '../api/aiInterviews'
+import { bytes, closedVideos, deleteClosedVideos, deleteOldVideos, oldVideos, videoStorage, type VideoStorage } from '../api/aiInterviews'
 import { Button } from './ui'
 
 /**
@@ -11,12 +11,40 @@ export function VideoSpace({ jobId, canEdit }: { jobId: string; canEdit: boolean
   const [closed, setClosed] = useState<{ candidates: number; videos: number; bytes: number } | null>(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+  const [days, setDays] = useState(7)
+  const [withShortlisted, setWithShortlisted] = useState(false)
+  const [old, setOld] = useState<{ candidates: number; videos: number; bytes: number } | null>(null)
 
   const load = useCallback(() => {
     videoStorage().then(setSpace).catch(() => setSpace(null))
     if (canEdit) closedVideos(jobId).then(setClosed).catch(() => setClosed(null))
   }, [jobId, canEdit])
   useEffect(load, [load])
+  useEffect(() => {
+    if (!canEdit) return
+    oldVideos(days, withShortlisted).then(setOld).catch(() => setOld(null))
+  }, [canEdit, days, withShortlisted, space])
+
+  async function freeOld() {
+    if (
+      !old ||
+      !window.confirm(
+        `Delete ${old.videos} videos of ${old.candidates} AI interview(s) finished more than ${days} days ago, in all openings, freeing ${bytes(old.bytes)}?` +
+          `${withShortlisted ? '' : ' Shortlisted (and later) candidates’ videos are kept.'} Transcripts, written answers, scores and reviews stay. This can’t be undone.`,
+      )
+    )
+      return
+    setBusy(true)
+    try {
+      const r = await deleteOldVideos(days, withShortlisted)
+      setMessage(`Deleted ${r.videos} videos and freed ${bytes(r.bytes)}.`)
+      load()
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : 'Could not delete the videos')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function free() {
     if (!closed || !window.confirm(`Delete ${closed.videos} videos of ${closed.candidates} rejected or withdrawn candidate(s), freeing ${bytes(closed.bytes)}? Their transcripts, written answers and reviews stay.`)) return
@@ -56,6 +84,28 @@ export function VideoSpace({ jobId, canEdit }: { jobId: string; canEdit: boolean
       {known && (
         <div className={`space-bar${low ? ' low' : ''}`} aria-hidden="true">
           <span style={{ width: `${Math.round(usedShare * 100)}%` }} />
+        </div>
+      )}
+      {canEdit && (
+        <div className="row" role="group" aria-label="Free space" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', fontSize: 13 }}>
+          <span>Free space: delete videos of AI interviews finished more than</span>
+          <input
+            type="number"
+            min={1}
+            max={365}
+            value={days}
+            aria-label="Days"
+            onChange={(e) => setDays(Math.max(1, Math.min(365, Number(e.target.value) || 1)))}
+            style={{ width: 60 }}
+          />
+          <span>days ago, all openings</span>
+          <label className="row" style={{ gap: 4 }}>
+            <input type="checkbox" checked={withShortlisted} onChange={(e) => setWithShortlisted(e.target.checked)} /> include shortlisted
+          </label>
+          <Button size="sm" variant="secondary" disabled={busy || !old || old.videos === 0} onClick={() => void freeOld()}>
+            {old && old.videos > 0 ? `Free ${bytes(old.bytes)} (${old.candidates} interviews)` : 'Nothing to free'}
+          </Button>
+          <span className="muted">Transcripts, scores and reviews stay.</span>
         </div>
       )}
       {space.warning && (

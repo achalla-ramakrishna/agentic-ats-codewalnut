@@ -55,6 +55,20 @@ public class AiInterviewController {
         return interviews.storage(currentUserService.require());
     }
 
+    /** What deleting the videos of AI interviews finished more than `days` ago (all openings) would free. */
+    @GetMapping("/api/v1/ai-interviews/old-videos")
+    public com.codewalnut.ats.dto.AiInterviewDtos.Cleanup oldVideos(@RequestParam(value = "days", defaultValue = "7") int days,
+            @RequestParam(value = "includeShortlisted", defaultValue = "false") boolean includeShortlisted) {
+        return interviews.oldVideosPreview(currentUserService.require(), days, includeShortlisted);
+    }
+
+    /** Free space: delete those videos; transcripts, scores and reviews stay. */
+    @org.springframework.web.bind.annotation.DeleteMapping("/api/v1/ai-interviews/old-videos")
+    public com.codewalnut.ats.dto.AiInterviewDtos.Cleanup deleteOldVideos(@RequestParam(value = "days", defaultValue = "7") int days,
+            @RequestParam(value = "includeShortlisted", defaultValue = "false") boolean includeShortlisted) {
+        return interviews.deleteOldVideos(currentUserService.require(), days, includeShortlisted);
+    }
+
     /** What deleting the opening's rejected and withdrawn candidates' videos would free. */
     @GetMapping("/api/v1/jobs/{id}/ai-interviews/closed-videos")
     public com.codewalnut.ats.dto.AiInterviewDtos.Cleanup closedVideos(@PathVariable UUID id) {
