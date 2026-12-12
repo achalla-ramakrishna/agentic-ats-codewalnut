@@ -73,6 +73,12 @@ export function useAuth(): AuthContextValue {
   return value
 }
 
+/** Whether the signed-in staff member has a capability (false when nobody is signed in). */
+export function useCan(capability: string): boolean {
+  const { state } = useAuth()
+  return state.status === 'signed-in' && state.me.capabilities.includes(capability)
+}
+
 /** For staff screens rendered only when a staff member is signed in. */
 export function useMe(): Me {
   const { state } = useAuth()

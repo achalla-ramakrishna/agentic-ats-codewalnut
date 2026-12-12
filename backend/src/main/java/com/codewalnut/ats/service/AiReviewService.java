@@ -78,7 +78,10 @@ public class AiReviewService {
     /** One interview to review: answers with videos, the AI review and the verdicts so far. */
     @Transactional
     public ReviewPage page(AppUser actor, UUID inviteId) {
-        accessPolicy.require(actor, Capability.REVIEW_AI_INTERVIEWS);
+        // Reviewers, and the hiring team who see candidates (a shared link, AINT-28); only reviewers give verdicts.
+        if (!accessPolicy.has(actor, Capability.REVIEW_AI_INTERVIEWS)) {
+            accessPolicy.require(actor, Capability.VIEW_CANDIDATES);
+        }
         AssessmentInvite invite = submittedInterview(inviteId);
         var app = invite.getApplication();
         return new ReviewPage(invite.getId(), app.getCandidate().getName(), app.getJob().getId(), app.getJob().getTitle(),

@@ -7,6 +7,7 @@ import { Dots } from './InterviewReviewCard'
 import { Verdicts } from './Verdicts'
 import { QuestionSetPreview } from './QuestionSetPreview'
 import { VideoSpace } from './VideoSpace'
+import { ShareInterview } from './ShareInterview'
 import { WhatsAppLinks } from './WhatsAppLinks'
 import { useStages } from './useStages'
 import { Badge, Button, Card } from './ui'
@@ -36,6 +37,7 @@ export function AiInterviewPanel({
   jobId,
   canEdit,
   canReview = false,
+  jobTitle,
   onOpen,
   onChanged,
   onClose,
@@ -44,6 +46,8 @@ export function AiInterviewPanel({
   canEdit: boolean
   /** May give a verdict on finished interviews (AINT-21): shows a Review link. */
   canReview?: boolean
+  /** For the message when sharing an interview with the team. */
+  jobTitle?: string
   onOpen: (applicationId: string) => void
   onChanged: () => void
   /** Shows a Close button (not needed when the panel is a tab). */
@@ -460,6 +464,11 @@ export function AiInterviewPanel({
                     </td>
                     <td style={{ textAlign: 'left' }}>
                       <Verdicts verdicts={r.verdicts ?? []} />
+                      {r.status === 'SUBMITTED' && (
+                        <div>
+                          <ShareInterview inviteId={r.inviteId} candidateName={r.candidateName} jobTitle={jobTitle ?? 'this role'} />
+                        </div>
+                      )}
                       {canReview && r.status === 'SUBMITTED' && (
                         <div>
                           <Link to={`/ai-reviews/${r.inviteId}`} style={{ fontSize: 12 }}>

@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeFetch } from '../test/fakeFetch'
 import { AiReviewPage, AiReviewsPage } from './AiReviewsPage'
 
+const can = vi.hoisted(() => ({ review: true }))
+vi.mock('../auth/AuthContext', () => ({ useCan: () => can.review }))
+
 const row = (inviteId: string, candidateName: string, mine: string | null) => ({
   inviteId, candidateName, jobId: 'j1', jobTitle: 'Senior Java Developer', stage: 'SCREENING', submittedAt: '2026-11-13T10:00:00Z',
   aiScore: 72, evaluation: 'DONE', mine, verdicts: mine ? [{ reviewerName: 'Dev AI Reviewer', decision: mine }] : [],
@@ -36,6 +39,26 @@ describe('AI interview reviews (AINT-21)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Reviewed by me (1)' }))
     expect(screen.getByText('Arun Sample')).toBeInTheDocument()
     expect(screen.getByText(/✅ Dev/)).toBeInTheDocument()
+  })
+
+  it('lets the hiring team open a shared interview and share it, without the verdict form (AINT-28)', async () => {
+    can.review = false
+    fakeFetch([{ path: '/ai-reviews/i1', body: page() }])
+    render(
+      <MemoryRouter initialEntries={['/ai-reviews/i1']}>
+        <Routes>
+          <Route path="/ai-reviews/:id" element={<AiReviewPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByRole('heading', { name: 'Meera Sample' })).toBeInTheDocument()
+    expect(screen.queryByRole('form', { name: 'Your verdict' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '← Back to the opening' })).toHaveAttribute('href', '/jobs/j1?tab=interview')
+    await userEvent.click(screen.getByRole('button', { name: '🔗 Share' }))
+    expect(screen.getByLabelText('Interview link')).toHaveValue(`${window.location.origin}/ai-reviews/i1`)
+    expect(screen.getByRole('link', { name: '💬 WhatsApp' }).getAttribute('href')).toContain(encodeURIComponent('/ai-reviews/i1'))
+    expect(screen.getByRole('link', { name: '✉️ Email' }).getAttribute('href')).toMatch(/^mailto:\?subject=AI%20interview%3A%20Meera%20Sample/)
+    can.review = true
   })
 
   it('marks answers and saves a verdict; not selecting needs a reason', async () => {

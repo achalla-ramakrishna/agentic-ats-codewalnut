@@ -265,6 +265,10 @@ class AiInterviewFlowTest {
                 .andExpect(jsonPath("$.interviews[?(@.inviteId == '" + invite + "')].candidateName").value("Meera Sample"))
                 .andExpect(jsonPath("$.interviews[?(@.candidateName == 'Arun Sample')]").isEmpty());
         mockMvc.perform(get("/api/v1/ai-reviews").with(RECRUITER)).andExpect(status().isForbidden());
+        // AINT-28: a shared link opens for the hiring team (who see candidates); verdicts stay with reviewers.
+        mockMvc.perform(get("/api/v1/ai-reviews/" + invite).with(RECRUITER)).andExpect(status().isOk());
+        json(RECRUITER, "PUT", "/api/v1/ai-reviews/" + invite, "{\"decision\":\"SELECT\"}").andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/ai-reviews/" + invite).with(user("interviewer@codewalnut.test"))).andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/ai-reviews/" + invite).with(REVIEWER))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.jobId").value(job))

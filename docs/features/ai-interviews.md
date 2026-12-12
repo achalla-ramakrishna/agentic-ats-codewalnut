@@ -60,6 +60,7 @@ team talks live only to the best few (e.g. 10 of 200).
 | AINT-25 | **Review again with AI** for the whole opening: one click re-reviews every submitted interview the AI hasn't reviewed (failed, e.g. while the account had no credit, or given the basic rules review). Refused when no AI key is set. `POST /jobs/{id}/ai-interviews/review-again`. | Done |
 | AINT-26 | **Intern sets**: openings for a front-end / Java intern or fresher (title or description says intern, fresher or trainee, plus front end, React, web, UI or software engineer) get four hand-written campus-style sets (A–D, 90 minutes, about 30 questions each): introduction, experience and projects on video; fill-in-the-blanks on JavaScript, CSS, React, Java, SQL and Git; code-output multiple choice (JS event loop, closures, React keys and state, Java equality and collections, SQL joins); three concept questions on video; two coding problems typed in; a small front-end design question from airline booking (flight search, seat selection, login, airport autocomplete); teamwork and AI tools; availability (Dec 2026 – May 2027, Bangalore), programme and stipend. Preview per opening. | Done |
 | AINT-27 | **Free space across openings**: on any opening's AI interview tab, *Free space* deletes the videos of AI interviews finished more than N days ago (default 7) in every opening, after a preview and confirmation. Shortlisted and later candidates' videos are kept unless *include shortlisted* is ticked. Transcripts, written answers, scores, reviews and verdicts stay; no AI is used. Recruiters only; audited. `GET`/`DELETE /ai-interviews/old-videos?days=&includeShortlisted=`. | Done |
+| AINT-28 | **Share an interview with the team**: *🔗 Share* on each finished interview in the opening's ranking and on its review page gives the link (`/ai-reviews/{id}`) to copy, or opens WhatsApp or the mail app with a short message and the link. Opening it needs a sign-in: hiring staff who see candidates can watch it (no verdict form), reviewers can also give a verdict. Not a public link. | Done |
 | AINT-08 | Automatic retention: delete interview videos N days after the opening closes. | v1 |
 
 ## Business rules
@@ -102,6 +103,7 @@ revealed_at, takes, think_seconds, focus_losses, reading, reading_reason) and `a
 
 | Date | Change |
 | --- | --- |
+| 2026-12-12 | Share an AI interview with the team: copy, WhatsApp or email a link (AINT-28) |
 | 2026-12-12 | Space for videos also on the Dashboard (AINT-19) |
 | 2026-12-12 | Free space: delete videos of interviews finished more than N days ago, all openings (AINT-27) |
 | 2026-12-08 | Video storage creates its fallback folder when ATS_MEDIA_DIR is not writable, so the folder exists before the first upload (AINT-04) |

@@ -13,6 +13,8 @@ import {
   type QueueRow,
   type ReviewPage,
 } from '../api/aiReviews'
+import { useCan } from '../auth/AuthContext'
+import { ShareInterview } from '../components/ShareInterview'
 import { TestAnswers } from '../components/TestsSection'
 import { Verdicts, verdictTone as tone } from '../components/Verdicts'
 import { Badge, Button, Card, PageHeader } from '../components/ui'
@@ -137,6 +139,7 @@ export function AiReviewsPage() {
 export function AiReviewPage() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
+  const canReview = useCan('REVIEW_AI_INTERVIEWS')
   const [page, setPage] = useState<ReviewPage | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [decision, setDecision] = useState<Decision | null>(null)
@@ -210,9 +213,17 @@ export function AiReviewPage() {
   const needsReason = decision !== null && decision !== 'SELECT'
   return (
     <>
-      <PageHeader title={page.candidateName} description={`AI interview · ${page.jobTitle} · finished ${when(d.invite.submittedAt)}`} />
+      <PageHeader
+        title={page.candidateName}
+        description={`AI interview · ${page.jobTitle} · finished ${when(d.invite.submittedAt)}`}
+        actions={<ShareInterview inviteId={page.inviteId} candidateName={page.candidateName} jobTitle={page.jobTitle} />}
+      />
       <div className="stack" style={{ gap: 12 }}>
-        <Link to="/ai-reviews">← All AI interview reviews</Link>
+        {canReview ? (
+          <Link to="/ai-reviews">← All AI interview reviews</Link>
+        ) : (
+          <Link to={`/jobs/${page.jobId}?tab=interview`}>← Back to the opening</Link>
+        )}
         {others.length > 0 && (
           <Card className="stack" style={{ gap: 6 }} aria-label="Other reviewers">
             <strong>Other reviewers</strong>
@@ -237,7 +248,7 @@ export function AiReviewPage() {
             sections={d.sections}
             activity={d.activity}
             interview={d.review}
-            answerExtra={(a) => (
+            answerExtra={(a) => canReview && (
               <div className="row" style={{ gap: 4, flexWrap: 'wrap' }} role="group" aria-label={`Your mark for question ${a.position}`}>
                 {MARKS.map((m) => (
                   <Button
@@ -261,6 +272,7 @@ export function AiReviewPage() {
             )}
           />
         </Card>
+        {canReview && (
         <Card className="stack" style={{ gap: 10 }}>
           <form className="stack" style={{ gap: 10 }} onSubmit={(e) => void save(e, false)} aria-label="Your verdict">
             <strong>Your verdict</strong>
@@ -316,6 +328,7 @@ export function AiReviewPage() {
             </span>
           </form>
         </Card>
+        )}
       </div>
     </>
   )
