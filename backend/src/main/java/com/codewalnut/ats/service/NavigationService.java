@@ -39,6 +39,7 @@ public class NavigationService {
             new Entry("onboarding", "Onboarding", "/onboarding", Capability.MANAGE_ONBOARDING, ONBOARDING),
             new Entry("my-onboarding-tasks", "My onboarding tasks", "/onboarding/my-tasks", Capability.WORK_ONBOARDING_TASKS, ONBOARDING),
             new Entry("onboarding-templates", "Onboarding templates", "/onboarding/templates", Capability.MANAGE_ONBOARDING, ONBOARDING),
+            new Entry("onboarding-handbook", "Onboarding handbook", "/onboarding/handbook", Capability.MANAGE_ONBOARDING, ONBOARDING),
             new Entry("admin-updates", "Admin updates", "/admin/updates", Capability.VIEW_ADMIN_UPDATES, ADMIN),
             new Entry("users", "Users", "/admin/users", Capability.MANAGE_USERS, ADMIN),
             new Entry("view-as", "View as", "/admin/view-as", Capability.MANAGE_USERS, ADMIN),

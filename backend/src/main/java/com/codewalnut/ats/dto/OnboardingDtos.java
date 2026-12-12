@@ -26,8 +26,25 @@ public final class OnboardingDtos {
 
     // ---- Templates (ONB-01, ONB-02)
 
+    // ---- What a new-hire task asks for (ONB-11)
+
+    public record AskView(String key, String label, String hint, String type, String documentKind,
+            String documentLabel, boolean required) {}
+
+    /** key is kept when editing an existing ask, so answers still match; leave it out for a new one. */
+    public record AskInput(
+            @Size(max = 60) String key,
+            @NotBlank @Size(max = 120) String label,
+            @Size(max = 300) String hint,
+            com.codewalnut.ats.service.OnboardingAsks.Type type,
+            com.codewalnut.ats.domain.DocumentKind documentKind,
+            Boolean required) {}
+
+    /** A confirmed answer; for a document, the file's name and id (value is then the file name). */
+    public record AnswerView(String key, String label, String type, String value, UUID documentId, String documentKind) {}
+
     public record TemplateTaskView(UUID id, int position, String title, String description, String category,
-            String categoryLabel, Person defaultAssignee, Integer dueOffsetDays) {}
+            String categoryLabel, Person defaultAssignee, Integer dueOffsetDays, boolean newHire, List<AskView> asks) {}
 
     public record TemplateSummary(UUID id, String name, String description, boolean active, int taskCount,
             Instant updatedAt) {}
@@ -39,7 +56,9 @@ public final class OnboardingDtos {
             @Size(max = 4000) String description,
             @NotNull OnboardingCategory category,
             UUID defaultAssigneeId,
-            @Min(-365) @Max(365) Integer dueOffsetDays) {}
+            @Min(-365) @Max(365) Integer dueOffsetDays,
+            Boolean newHire,
+            @Size(max = 20) List<@Valid AskInput> asks) {}
 
     public record SaveTemplateRequest(
             @NotBlank @Size(max = 200) String name,
@@ -78,25 +97,31 @@ public final class OnboardingDtos {
 
     // ---- Packets and tasks (ONB-06…ONB-09)
 
+    /** answers is null when the viewer may not see what the new hire shared. */
     public record TaskView(UUID id, int position, String title, String description, String category,
             String categoryLabel, Person assignee, LocalDate dueDate, boolean overdue, String status,
-            String statusLabel, String note, Person completedBy, Instant completedAt) {}
+            String statusLabel, String note, Person completedBy, Instant completedAt, boolean newHire,
+            List<AskView> asks, List<AnswerView> answers) {}
 
     public record PacketSummary(UUID id, String newHireName, String jobTitle, String clientName, LocalDate joiningDate,
             String templateName, String status, String statusLabel, int done, int total, int unassigned, int overdue,
             Person createdBy, Instant createdAt) {}
 
-    public record PacketView(PacketSummary summary, String newHireEmail, UUID applicationId, List<TaskView> tasks) {}
+    public record PacketView(PacketSummary summary, String newHireEmail, UUID applicationId, List<TaskView> tasks,
+            Instant newHireFirstSeenAt, Instant newHireLastSeenAt) {}
 
     public record AddTaskRequest(
             @NotBlank @Size(max = 200) String title,
             @Size(max = 4000) String description,
             @NotNull OnboardingCategory category,
             UUID assigneeId,
-            LocalDate dueDate) {}
+            LocalDate dueDate,
+            Boolean newHire,
+            @Size(max = 20) List<@Valid AskInput> asks) {}
 
     /** assigneeId null = unassigned. */
-    public record AssignTaskRequest(UUID assigneeId) {}
+    /** newHire true hands the task to the new hire (assigneeId ignored). */
+    public record AssignTaskRequest(UUID assigneeId, Boolean newHire) {}
 
     /**
      * Any field left null stays as it is. Assignees may change status and note; the coordinator may also change
@@ -112,5 +137,14 @@ public final class OnboardingDtos {
 
     /** A task in "My onboarding tasks", with the hire it is for. */
     public record MyTask(TaskView task, UUID packetId, String newHireName, String jobTitle, String clientName,
-            LocalDate joiningDate) {}
+            LocalDate joiningDate, List<AnswerView> fromNewHire) {}
+
+    // ---- Handbook (ONB-16)
+
+    public record ArticleView(UUID id, int position, String title, String body, String updatedBy, Instant updatedAt) {}
+
+    public record SaveArticleRequest(
+            @NotBlank @Size(max = 200) String title,
+            @NotBlank @Size(max = 20000) String body,
+            Integer position) {}
 }

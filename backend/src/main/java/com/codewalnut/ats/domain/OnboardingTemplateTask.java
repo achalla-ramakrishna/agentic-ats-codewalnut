@@ -55,6 +55,16 @@ public class OnboardingTemplateTask extends CompanyOwned {
     private UUID defaultAssigneeId;
 
     /** Days from the joining date (negative = before); null = no due date. */
+    /** STAFF: assigned to a person; NEW_HIRE: the new hire does it in the portal (ONB-11). */
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "done_by", nullable = false, length = 20)
+    private OnboardingDoer doneBy = OnboardingDoer.STAFF;
+
+    /** What the task asks the new hire for, as JSON (see {@code OnboardingAsks}); null = nothing. */
+    @Column(name = "asks_json", columnDefinition = "TEXT")
+    private String asksJson;
+
     @Column(name = "due_offset_days")
     private Integer dueOffsetDays;
 

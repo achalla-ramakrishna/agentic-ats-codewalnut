@@ -4,10 +4,12 @@ import {
   addTask,
   assignTask,
   cancelPacket,
+  documentUrl,
   formatDate,
   getOptions,
   getPacket,
   isFinished,
+  NEW_HIRE,
   personLabel,
   updatePacket,
   updateTask,
@@ -53,16 +55,18 @@ function TaskRow({
         <div className="onb-task-title">{task.title}</div>
         {task.description && <div className="onb-task-desc">{task.description}</div>}
         <div className="muted">{task.categoryLabel}</div>
+        {task.newHire && <NewHireAnswers packetId={packetId} task={task} />}
       </td>
       <td>
         <select
           className="input"
           aria-label={`Assignee for ${task.title}`}
           disabled={locked}
-          value={task.assignee?.id ?? ''}
+          value={task.newHire ? NEW_HIRE : (task.assignee?.id ?? '')}
           onChange={(e) => void run(() => assignTask(packetId, task.id, e.target.value || null))}
         >
           <option value="">Unassigned</option>
+          <option value={NEW_HIRE}>The new hire</option>
           {/* Keep someone who lost the role visible, so the select shows the truth. */}
           {task.assignee && !options.assignees.some((p) => p.id === task.assignee?.id) && (
             <option value={task.assignee.id}>{personLabel(task.assignee)}</option>
@@ -120,21 +124,123 @@ function TaskRow({
   )
 }
 
+/** What the new hire shared on their task (ONB-11), and what is still missing. */
+function NewHireAnswers({ packetId, task }: { packetId: string; task: Task }) {
+  const answers = task.answers ?? []
+  const answered = new Set(answers.map((a) => a.key))
+  const missing = task.asks.filter((a) => a.required && !answered.has(a.key))
+  return (
+    <div className="onb-shared">
+      {answers.length > 0 && (
+        <dl>
+          {answers.map((a) => (
+            <div key={a.key}>
+              <dt>{a.label}</dt>
+              <dd>
+                {a.documentId ? (
+                  <a href={documentUrl(packetId, a.documentId)} target="_blank" rel="noreferrer">
+                    {a.value}
+                  </a>
+                ) : (
+                  a.value
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {missing.length > 0 && (
+        <div className="muted">Waiting for: {missing.map((a) => a.label).join(', ')}</div>
+      )}
+    </div>
+  )
+}
+
+/** The new hire's invite to their portal, and whether they have opened it yet. */
+function Invite({ packet }: { packet: Packet }) {
+  const [copied, setCopied] = useState(false)
+  const s = packet.summary
+  const link = `${window.location.origin}/welcome`
+  const firstName = s.newHireName.split(' ')[0]
+  const forNewHire = packet.tasks.filter((t) => t.newHire)
+  if (forNewHire.length === 0) return null
+  const message = `Hi ${firstName}, welcome aboard! Your onboarding is ready: ${link}
+
+Sign in with Google using ${packet.newHireEmail ?? 'this email address'}. There are no forms: for each step, upload a document or just tell us in your own words, check what we read and save. You can ask any question about joining there too.`
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(message)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2500)
+    } catch {
+      setCopied(false)
+    }
+  }
+
+  const left = forNewHire.filter((t) => !isFinished(t.status)).length
+  return (
+    <Card className="stack" aria-label="New hire's portal">
+      <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+        <h2>{firstName}'s portal</h2>
+        <span className="muted">
+          {packet.newHireLastSeenAt
+            ? `Last opened ${new Date(packet.newHireLastSeenAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`
+            : 'Not opened yet'}
+          {' · '}
+          {left === 0 ? 'all their steps are done' : `${left} of ${forNewHire.length} steps left for them`}
+        </span>
+      </div>
+      {packet.newHireEmail ? (
+        <>
+          <p className="muted">
+            {firstName} does {forNewHire.length} step{forNewHire.length === 1 ? '' : 's'} in their own portal at{' '}
+            <code>{link}</code>, signed in with Google as <strong>{packet.newHireEmail}</strong> (a personal email is
+            fine). Send them the invite by email or WhatsApp.
+          </p>
+          <div className="row">
+            <Button variant="secondary" onClick={() => void copy()}>
+              {copied ? 'Copied' : 'Copy invite message'}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <p className="alert alert-info">Add {firstName}'s personal email (Edit details) to invite them to their portal.</p>
+      )}
+    </Card>
+  )
+}
+
 function AddTaskForm({ packetId, options, onAdded }: { packetId: string; options: OnboardingOptions; onAdded: () => void }) {
   const [title, setTitle] = useState('')
   const [category, setCategory] = useState<Category>('OTHER')
   const [assigneeId, setAssigneeId] = useState('')
   const [dueDate, setDueDate] = useState('')
+  const [askFor, setAskFor] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const newHire = assigneeId === NEW_HIRE
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
     setError(null)
     try {
-      await addTask(packetId, { title, category, assigneeId: assigneeId || null, dueDate: dueDate || null })
+      const asks = askFor
+        .split(',')
+        .map((label) => label.trim())
+        .filter(Boolean)
+        .map((label) => ({ label, type: 'TEXT' as const }))
+      await addTask(packetId, {
+        title,
+        category,
+        assigneeId: newHire ? null : assigneeId || null,
+        dueDate: dueDate || null,
+        newHire,
+        asks: newHire ? asks : undefined,
+      })
       setTitle('')
       setAssigneeId('')
       setDueDate('')
+      setAskFor('')
       onAdded()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not add the task')
@@ -168,6 +274,7 @@ function AddTaskForm({ packetId, options, onAdded }: { packetId: string; options
           Assign to
           <select className="input" value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)}>
             <option value="">Unassigned</option>
+            <option value={NEW_HIRE}>The new hire</option>
             {options.assignees.map((p) => (
               <option key={p.id} value={p.id}>
                 {personLabel(p)}
@@ -179,6 +286,17 @@ function AddTaskForm({ packetId, options, onAdded }: { packetId: string; options
           Due
           <input className="input" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
         </label>
+        {newHire && (
+          <label className="field">
+            Ask them for (optional, separated by commas)
+            <input
+              className="input"
+              value={askFor}
+              onChange={(e) => setAskFor(e.target.value)}
+              placeholder="e.g. T-shirt size, Laptop preference"
+            />
+          </label>
+        )}
         <Button type="submit" variant="secondary" disabled={!title.trim()}>
           Add task
         </Button>
@@ -347,9 +465,13 @@ export function OnboardingPacketPage() {
           )}
         </div>
       </Card>
+      {!locked && <Invite packet={packet} />}
       <Card>
         <h2>Tasks</h2>
-        <p className="muted">Assigned people see their tasks under My onboarding tasks and mark them done there.</p>
+        <p className="muted">
+          Assigned people see their tasks under My onboarding tasks and mark them done there. Tasks for the new hire
+          are done in their own portal.
+        </p>
         <div className="table-wrap">
           <table className="table">
             <thead>

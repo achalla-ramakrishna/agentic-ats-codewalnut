@@ -46,11 +46,12 @@ tasks from **My onboarding tasks**.
 | ONB-08 | My onboarding tasks: the tasks assigned to me in packets that are not cancelled, open first then by due date, with the hire, role, client and joining date. The assignee (or a coordinator) sets status (to do, in progress, done, not needed) and a note; finishing records who and when. | MVP |
 | ONB-09 | A packet is completed when every task is done or not needed and goes back in progress if one is reopened. A cancelled packet can't be changed. | MVP |
 | ONB-10 | Email or WhatsApp to an assignee when a task is assigned or falls due. | v1 |
-| ONB-11 | New-hire portal: the new hire fills forms and uploads documents for their own tasks. | v1 |
+| ONB-11 | New-hire portal (ADR-0037): the new hire signs in with Google using the email on their packet, sees their joining, their own steps, how the team is getting ready and their contact. Tasks are done by staff or by the new hire; a new-hire task lists what it asks for (text, date or a document). The new hire uploads a document or writes in their own words, the assistant reads it, and they check and save; nothing is saved before they confirm. ID numbers are never asked for or kept as text. Coordinators copy an invite and see when the new hire last opened the portal and what they shared; the owner of a task of the same kind sees it too. | MVP |
 | ONB-12 | Packs (client, role, location) layered on a template; organisation scoping for other customers. | v1 |
 | ONB-13 | One person can hold hiring and onboarding roles; Recruiter, Hiring manager, Account manager, Interviewer and Approver can also work onboarding tasks assigned to them (ADR-0033). | MVP |
 | ONB-14 | The sidebar groups entries under Hiring, Onboarding and Admin when a person sees more than one module; the Users page groups roles the same way. | MVP |
 | ONB-15 | Onboarding dashboard for coordinators: overall completion, who is at risk and why (overdue tasks, or joining within 7 days under 70%), who joins in the next 14 days, packets behind a straight-line pace to the joining date, time to onboard (median, fastest, slowest over 90 days), and open work by task type, owner and client. Each hire links to their packet. | MVP |
+| ONB-16 | Questions: the new hire asks anything about joining and gets an answer from the company's onboarding handbook and their own packet, with the source named; if it isn't there, they are told so and who to ask. Coordinators write the handbook (Onboarding handbook page). | MVP |
 
 ## Business rules
 
@@ -58,6 +59,8 @@ tasks from **My onboarding tasks**.
 - A default assignee who later loses the task-owner role is left unassigned when a packet starts, rather than failing.
 - Task owners see only their own tasks, never the whole packet or other people's notes.
 - Every create, assignment, update and cancellation is audited.
+- A new hire sees only their own packet and its new-hire tasks; staff tasks show title, owner's first name and status, never notes.
+- The new hire's answers are audited as which items changed, never the values.
 
 ## Edge cases & failure states
 
@@ -82,7 +85,12 @@ tasks from **My onboarding tasks**.
 `GET /onboarding/ready`, `GET|POST /onboarding/packets`, `GET|PUT /onboarding/packets/{id}`,
 `POST /onboarding/packets/{id}/cancel`, `POST /onboarding/packets/{id}/tasks`,
 `PUT /onboarding/packets/{id}/tasks/{taskId}/assignee`, `PATCH /onboarding/packets/{id}/tasks/{taskId}`,
-`GET /onboarding/my-tasks`, `GET /onboarding/dashboard`.
+`GET /onboarding/my-tasks`, `GET /onboarding/dashboard`, `GET /onboarding/packets/{id}/documents/{documentId}`,
+`GET|POST /onboarding/handbook`, `PUT|DELETE /onboarding/handbook/{id}`.
+
+New hire (candidate session): `GET /portal/onboarding`, `POST /portal/onboarding/tasks/{taskId}/read` (nothing saved),
+`POST /portal/onboarding/tasks/{taskId}/documents`, `PUT /portal/onboarding/tasks/{taskId}/answers`,
+`POST /portal/onboarding/packets/{packetId}/ask`.
 
 ## Out of scope
 
@@ -100,3 +108,4 @@ Payroll or HRMS integration, the readiness academy and knowledge features (see t
 | 2026-12-12 | First release: templates, packets from templates, assignment, My onboarding tasks (ONB-01…ONB-09). |
 | 2026-12-12 | Same sign-in for both modules: staff roles work onboarding tasks; sidebar and roles grouped by module (ONB-07, ONB-13, ONB-14; ADR-0033). |
 | 2026-12-12 | Onboarding dashboard (ONB-15): `GET /api/v1/onboarding/dashboard`, coordinators and admins only. |
+| 2026-12-12 | New-hire portal and handbook (ONB-11, ONB-16; ADR-0037). The starter template gains four new-hire tasks. |

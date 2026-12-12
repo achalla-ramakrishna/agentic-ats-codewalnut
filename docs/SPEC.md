@@ -63,7 +63,7 @@ review what CodeWalnut submits to them, via secure links (ADR-0002).
 | Account Manager | Owner of a client relationship | Client records, client requisitions, approve submissions, relay decisions |
 | Interviewer | Engineers on panels | Assigned interviews, scorecards |
 | Approver | Finance / leadership | Approve requisitions and offers above thresholds |
-| Onboarding coordinator | HR | Onboarding templates and packets; assigns onboarding tasks (ONB) |
+| Onboarding coordinator | HR | Onboarding templates, packets and handbook; assigns onboarding tasks; sees ID documents new hires upload (ONB) |
 | Onboarding task owner | Finance, insurance, IT, admin | Works the onboarding tasks assigned to them (ONB-08). Hiring staff roles can also be assigned tasks (ADR-0033). |
 | AI interview reviewer | Senior engineers / architects | Watch completed AI interviews and say who goes to the next round (AINT-21); sees nothing else |
 | Client Reviewer | External, client side | Review submissions via link, feedback, interview slots |

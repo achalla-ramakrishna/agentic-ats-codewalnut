@@ -188,6 +188,18 @@ public class IntegrationsConfig {
                 .orElseGet(DisabledProfileRanker::new);
     }
 
+    /** The new-hire helper (ADR-0037): Claude when ANTHROPIC_API_KEY is set; otherwise simple patterns and article search. */
+    @Bean
+    public com.codewalnut.ats.client.NewHireAssistant newHireAssistant(@Value("${ANTHROPIC_API_KEY:}") String apiKey,
+            @Value("${ats.ai.models.new-hire}") String model, Environment environment) {
+        if (environment.acceptsProfiles(org.springframework.core.env.Profiles.of("dev", "demo"))) {
+            return new com.codewalnut.ats.client.BuiltInNewHireAssistant();
+        }
+        return anthropic(apiKey).<com.codewalnut.ats.client.NewHireAssistant>map(
+                        c -> new com.codewalnut.ats.client.ClaudeNewHireAssistant(c, model))
+                .orElseGet(com.codewalnut.ats.client.BuiltInNewHireAssistant::new);
+    }
+
     /** The AI interview agent (ADR-0030): Claude when ANTHROPIC_API_KEY is set; otherwise the built-in question set and basic review. */
     @Bean
     public com.codewalnut.ats.client.InterviewAgent interviewAgent(@Value("${ANTHROPIC_API_KEY:}") String apiKey,

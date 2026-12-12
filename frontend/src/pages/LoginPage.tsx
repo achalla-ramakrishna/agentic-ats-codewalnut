@@ -5,7 +5,8 @@ import { useAuth } from '../auth/AuthContext'
 import { Button, Card } from '../components/ui'
 import './LoginPage.css'
 
-export function LoginPage() {
+/** welcome: opened from a new hire's onboarding invite (ONB-11). */
+export function LoginPage({ welcome = false }: { welcome?: boolean } = {}) {
   const { refresh } = useAuth()
   const [config, setConfig] = useState<AuthConfig | null>(null)
   const [devEmail, setDevEmail] = useState('')
@@ -42,11 +43,18 @@ export function LoginPage() {
     <div className="login">
       <Card>
         <div>
-          <h1>CodeWalnut</h1>
-          <p className="muted">
-            Candidates: continue with any Google account, including personal Gmail. CodeWalnut staff: use your
-            work account.
-          </p>
+          <h1>{welcome ? 'Welcome aboard' : 'CodeWalnut'}</h1>
+          {welcome ? (
+            <p className="muted">
+              Sign in with Google using the email address your invite was sent to, including a personal Gmail. Your
+              onboarding steps are waiting for you.
+            </p>
+          ) : (
+            <p className="muted">
+              Candidates: continue with any Google account, including personal Gmail. CodeWalnut staff: use your
+              work account.
+            </p>
+          )}
         </div>
         {error && (
           <div role="alert" className="alert alert-error">

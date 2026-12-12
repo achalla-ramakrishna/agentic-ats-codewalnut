@@ -53,8 +53,8 @@ const template: Template = {
   description: null,
   active: true,
   tasks: [
-    { id: 'tt1', position: 1, title: 'Payroll information', description: null, category: 'PAYROLL', categoryLabel: 'Payroll', defaultAssignee: finance, dueOffsetDays: -5 },
-    { id: 'tt2', position: 2, title: 'Laptop and accessories', description: null, category: 'IT_EQUIPMENT', categoryLabel: 'Laptop and equipment', defaultAssignee: null, dueOffsetDays: -1 },
+    { id: 'tt1', position: 1, title: 'Payroll information', description: null, category: 'PAYROLL', categoryLabel: 'Payroll', defaultAssignee: finance, dueOffsetDays: -5, newHire: false, asks: [] },
+    { id: 'tt2', position: 2, title: 'Laptop and accessories', description: null, category: 'IT_EQUIPMENT', categoryLabel: 'Laptop and equipment', defaultAssignee: null, dueOffsetDays: -1, newHire: false, asks: [] },
   ],
 }
 
@@ -78,6 +78,8 @@ const packet: Packet = {
   newHireEmail: 'asha@example.com',
   applicationId: 'app1',
   tasks: [],
+  newHireFirstSeenAt: null,
+  newHireLastSeenAt: null,
 }
 
 function renderAt(path: string) {
@@ -151,12 +153,16 @@ describe('Onboarding', () => {
         note: null,
         completedBy: null,
         completedAt: null,
+        newHire: false,
+        asks: [],
+        answers: null,
       },
       packetId: 'p1',
       newHireName: 'Asha Rao',
       jobTitle: 'Java Developer',
       clientName: null,
       joiningDate: '2027-01-11',
+      fromNewHire: [],
     }
     const fetchMock = fakeFetch([
       { path: '/auth/session', body: { type: 'STAFF' } },

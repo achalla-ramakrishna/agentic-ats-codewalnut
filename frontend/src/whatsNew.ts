@@ -16,6 +16,20 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-12-new-hire-portal',
+    date: '2026-12-12',
+    title: 'New hires do their part themselves, without forms',
+    summary:
+      'Each new hire gets their own portal. They upload a document or tell us in their own words, check what the assistant read and save; they see who is preparing what, and ask any question about joining. You see what they shared on their packet.',
+    steps: [
+      'Open a packet → Copy invite message → send it to the new hire by email or WhatsApp.',
+      'Templates → set "Usually done by" to The new hire, and list what to ask them for.',
+      'Onboarding handbook → add the answers new hires ask for most; their questions are answered from it.',
+    ],
+    link: { to: '/onboarding/handbook', label: 'Open the handbook' },
+    capability: 'MANAGE_ONBOARDING',
+  },
+  {
     id: '2026-12-12-onboarding-dashboard',
     date: '2026-12-12',
     title: 'See how far onboarding has got',

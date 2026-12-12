@@ -34,6 +34,8 @@ import './components/AppShell.css'
 import { UsersPage } from './pages/UsersPage'
 import { WhatsNewPage } from './pages/WhatsNewPage'
 import { OnboardingDashboardPage } from './pages/OnboardingDashboardPage'
+import { OnboardingHandbookPage } from './pages/OnboardingHandbookPage'
+import { WelcomePage } from './pages/WelcomePage'
 import { OnboardingPage } from './pages/OnboardingPage'
 import { OnboardingPacketPage } from './pages/OnboardingPacketPage'
 import { OnboardingTemplatesPage } from './pages/OnboardingTemplatesPage'
@@ -63,6 +65,7 @@ const SCREENS: Record<string, ReactElement> = {
   onboarding: <OnboardingPage />,
   'my-onboarding-tasks': <MyOnboardingTasksPage />,
   'onboarding-templates': <OnboardingTemplatesPage />,
+  'onboarding-handbook': <OnboardingHandbookPage />,
 }
 
 /** After signing in from a job link, go back to that job page. */
@@ -77,12 +80,13 @@ function useReturnAfterSignIn(ready: boolean) {
     } catch {
       target = null
     }
-    if (target && (target.startsWith('/apply/') || target.startsWith('/tests/') || target.startsWith('/coding/'))) navigate(target, { replace: true })
+    if (target && (target === '/welcome' || target.startsWith('/apply/') || target.startsWith('/tests/') || target.startsWith('/coding/')))
+      navigate(target, { replace: true })
   }, [ready, navigate])
 }
 
-/** A test link opened while signed out: sign in, then come back to the test. */
-function LoginForTest() {
+/** A test link (or a new hire's invite) opened while signed out: sign in, then come back to it. */
+function LoginForTest({ welcome = false }: { welcome?: boolean }) {
   const location = useLocation()
   useEffect(() => {
     try {
@@ -91,7 +95,7 @@ function LoginForTest() {
       // Storage blocked: after sign-in the candidate finds the test on their home page.
     }
   }, [location.pathname])
-  return <LoginPage />
+  return <LoginPage welcome={welcome} />
 }
 
 export function App() {
@@ -133,6 +137,7 @@ function AppRoutes() {
         <Route path="/apply/:slug" element={<PublicJobPage />} />
         <Route path="/tests/:id" element={<TakeTestPage />} />
         <Route path="/coding/:token" element={<CodingRoomPage />} />
+        <Route path="/welcome" element={<WelcomePage candidate={state.candidate} />} />
         <Route path="*" element={<CandidateHomePage candidate={state.candidate} />} />
       </Routes>
     )
@@ -146,6 +151,7 @@ function AppRoutes() {
         <Route path="/apply/:slug" element={<PublicJobPage />} />
         <Route path="/tests/:id" element={<LoginForTest />} />
         <Route path="/coding/:token" element={<LoginForTest />} />
+        <Route path="/welcome" element={<LoginForTest welcome />} />
         <Route path="*" element={<LoginPage />} />
       </Routes>
     )

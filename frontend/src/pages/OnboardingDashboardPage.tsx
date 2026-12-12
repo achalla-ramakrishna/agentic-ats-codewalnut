@@ -169,7 +169,7 @@ export function OnboardingDashboardPage() {
                     </thead>
                     <tbody>
                       {data.byOwner.map((o) => (
-                        <tr key={o.userId}>
+                        <tr key={o.userId ?? 'new-hires'}>
                           <td>{o.name ?? o.email ?? 'Someone'}</td>
                           <td>{o.openTasks}</td>
                           <td>{o.overdueTasks > 0 ? <Badge tone="danger">{o.overdueTasks}</Badge> : 0}</td>

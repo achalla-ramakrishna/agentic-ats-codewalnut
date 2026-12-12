@@ -51,6 +51,20 @@ public class OnboardingTask extends CompanyOwned {
     @Column(name = "assignee_id")
     private UUID assigneeId;
 
+    /** STAFF: assigned to a person; NEW_HIRE: the new hire does it in the portal (ONB-11). */
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "done_by", nullable = false, length = 20)
+    private OnboardingDoer doneBy = OnboardingDoer.STAFF;
+
+    /** What the task asks the new hire for, as JSON (see {@code OnboardingAsks}); null = nothing. */
+    @Column(name = "asks_json", columnDefinition = "TEXT")
+    private String asksJson;
+
+    /** The new hire's confirmed answers, as a JSON object {askKey: value}; document asks hold the document id. */
+    @Column(name = "answers_json", columnDefinition = "TEXT")
+    private String answersJson;
+
     @Column(name = "due_date")
     private LocalDate dueDate;
 

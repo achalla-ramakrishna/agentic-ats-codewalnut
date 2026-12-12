@@ -1,0 +1,239 @@
+/* The new hire's portal (ONB-11). Phone first: one column, large tap targets, one main action per step. */
+.welcome .candidate-main {
+  max-width: 720px;
+  gap: var(--space-4);
+}
+.welcome h1 {
+  margin: 0;
+  font-size: var(--text-2xl);
+}
+.welcome h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+.welcome .spacer {
+  flex: 1;
+}
+.welcome .link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--color-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.welcome .chip {
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  border-radius: 999px;
+  padding: var(--space-2) var(--space-3);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  text-align: left;
+}
+.welcome .chip:hover {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.welcome-hero {
+  display: grid;
+  gap: var(--space-4);
+  background: linear-gradient(135deg, var(--color-primary-soft), var(--color-surface));
+}
+.welcome-role {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-lg);
+}
+.welcome-date {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+}
+.welcome-progress-label {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-2);
+}
+.welcome-bar {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--color-surface-muted);
+  overflow: hidden;
+}
+.welcome-bar > div {
+  height: 100%;
+  background: var(--color-primary);
+  border-radius: 999px;
+  transition: width 0.4s ease;
+}
+.welcome-next {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+.welcome-done h2 {
+  color: var(--color-primary);
+}
+
+.welcome-task {
+  padding: 0;
+  overflow: hidden;
+}
+.welcome-task-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.welcome-task-head:hover {
+  background: var(--color-surface-muted);
+}
+.welcome-task-title {
+  display: grid;
+  flex: 1;
+}
+.welcome-task.done .welcome-task-title strong {
+  color: var(--color-text-muted);
+}
+.welcome-task-body {
+  padding: 0 var(--space-4) var(--space-4);
+}
+.welcome-task-body p {
+  margin: 0;
+}
+
+.welcome-tick {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--color-border);
+  color: var(--color-primary-text);
+  font-size: 12px;
+  font-weight: 700;
+}
+.done > .welcome-tick,
+.welcome-task.done .welcome-tick,
+.answered > .welcome-tick {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.welcome-asks,
+.welcome-team {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.welcome-asks li,
+.welcome-team li {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+.welcome-asks li > span:last-child {
+  display: grid;
+}
+.welcome-answer {
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+.welcome-hint {
+  font-size: var(--text-sm);
+}
+
+.welcome-drop {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 2px dashed var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+.welcome-drop.dragging {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+.welcome-drop-actions {
+  flex-wrap: wrap;
+}
+.welcome-privacy {
+  font-size: var(--text-sm);
+}
+
+.welcome-confirm {
+  padding: var(--space-4);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-md);
+  background: var(--color-primary-soft);
+}
+.welcome-undo {
+  margin: 0;
+}
+
+.welcome-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.welcome-exchange {
+  display: grid;
+  gap: var(--space-2);
+}
+.welcome-question {
+  justify-self: end;
+  max-width: 85%;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-primary);
+  color: var(--color-primary-text);
+}
+.welcome-answer-block {
+  max-width: 92%;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+.welcome-answer-block p {
+  margin: 0 0 var(--space-2);
+}
+.welcome-sources,
+.welcome-handoff {
+  font-size: var(--text-sm);
+  margin: var(--space-2) 0 0;
+}
+.welcome-ask-form .input {
+  flex: 1;
+  min-width: 0;
+}
+.welcome-foot {
+  text-align: center;
+}
+
+@media (max-width: 560px) {
+  .welcome .candidate-main {
+    padding: var(--space-4) var(--space-3);
+  }
+  .welcome-drop-actions .btn {
+    flex: 1;
+  }
+}
+.welcome-next {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}

@@ -2,11 +2,16 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import {
   createTemplate,
   getOptions,
+  ASK_TYPE_LABEL,
   getTemplate,
   listTemplates,
+  NEW_HIRE,
+  NEW_HIRE_DOCUMENTS,
   offsetLabel,
   personLabel,
   updateTemplate,
+  type AskInput,
+  type AskType,
   type Category,
   type OnboardingOptions,
   type Template,
@@ -20,14 +25,24 @@ interface DraftTask {
   title: string
   description: string
   category: Category
+  /** A person's id, '' for "assign per hire", or NEW_HIRE for the new hire's own portal. */
   defaultAssigneeId: string
   dueOffsetDays: string
+  asks: AskInput[]
 }
 
 let nextKey = 0
 const newKey = () => `t${++nextKey}`
 
-const blankTask = (): DraftTask => ({ key: newKey(), title: '', description: '', category: 'OTHER', defaultAssigneeId: '', dueOffsetDays: '' })
+const blankTask = (): DraftTask => ({
+  key: newKey(),
+  title: '',
+  description: '',
+  category: 'OTHER',
+  defaultAssigneeId: '',
+  dueOffsetDays: '',
+  asks: [],
+})
 
 function toDraft(template: Template | null): { name: string; description: string; active: boolean; tasks: DraftTask[] } {
   if (!template) return { name: '', description: '', active: true, tasks: [blankTask()] }
@@ -40,10 +55,87 @@ function toDraft(template: Template | null): { name: string; description: string
       title: t.title,
       description: t.description ?? '',
       category: t.category,
-      defaultAssigneeId: t.defaultAssignee?.id ?? '',
+      defaultAssigneeId: t.newHire ? NEW_HIRE : (t.defaultAssignee?.id ?? ''),
       dueOffsetDays: t.dueOffsetDays === null ? '' : String(t.dueOffsetDays),
+      asks: t.asks.map((a) => ({
+        key: a.key,
+        label: a.label,
+        hint: a.hint,
+        type: a.type,
+        documentKind: a.documentKind,
+        required: a.required,
+      })),
     })),
   }
+}
+
+/**
+ * ONB-11: what a task done by the new hire asks for. No form is shown to them: they upload a document or write in
+ * their own words, and the assistant fills these in for them to check. ID numbers are only ever asked as documents.
+ */
+function AsksEditor({ asks, onChange }: { asks: AskInput[]; onChange: (asks: AskInput[]) => void }) {
+  const set = (index: number, patch: Partial<AskInput>) => onChange(asks.map((a, i) => (i === index ? { ...a, ...patch } : a)))
+  return (
+    <div className="onb-asks stack" aria-label="What to ask the new hire for">
+      <strong>What to ask the new hire for</strong>
+      <span className="muted">
+        They see no form: they upload a document or write in their own words, and we fill these in for them to check.
+        Ask for Aadhaar, PAN and bank details as documents, never as numbers.
+      </span>
+      {asks.map((a, index) => (
+        <div key={index} className="row onb-ask-row">
+          <input
+            className="input"
+            aria-label={`Item ${index + 1}`}
+            value={a.label}
+            placeholder="e.g. Emergency contact"
+            onChange={(e) => set(index, { label: e.target.value })}
+          />
+          <select
+            className="input onb-input-sm"
+            aria-label={`Kind of item ${index + 1}`}
+            value={a.type}
+            onChange={(e) => {
+              const type = e.target.value as AskType
+              set(index, { type, documentKind: type === 'DOCUMENT' ? (a.documentKind ?? 'OTHER') : null })
+            }}
+          >
+            {(Object.keys(ASK_TYPE_LABEL) as AskType[]).map((t) => (
+              <option key={t} value={t}>
+                {ASK_TYPE_LABEL[t]}
+              </option>
+            ))}
+          </select>
+          {a.type === 'DOCUMENT' && (
+            <select
+              className="input onb-input-sm"
+              aria-label={`Document for item ${index + 1}`}
+              value={a.documentKind ?? 'OTHER'}
+              onChange={(e) => set(index, { documentKind: e.target.value })}
+            >
+              {NEW_HIRE_DOCUMENTS.map((d) => (
+                <option key={d.kind} value={d.kind}>
+                  {d.label}
+                </option>
+              ))}
+            </select>
+          )}
+          <label className="row" style={{ gap: 4 }}>
+            <input type="checkbox" checked={a.required !== false} onChange={(e) => set(index, { required: e.target.checked })} />
+            Needed
+          </label>
+          <Button size="sm" variant="ghost" onClick={() => onChange(asks.filter((_, i) => i !== index))}>
+            Remove
+          </Button>
+        </div>
+      ))}
+      <div>
+        <Button size="sm" variant="secondary" onClick={() => onChange([...asks, { label: '', type: 'TEXT', required: true }])}>
+          + Add an item
+        </Button>
+      </div>
+    </div>
+  )
 }
 
 /** ONB-01, ONB-02: a template's tasks, who usually does each, and when it falls due relative to joining. */
@@ -86,8 +178,10 @@ function TemplateEditor({
         title: t.title,
         description: t.description || null,
         category: t.category,
-        defaultAssigneeId: t.defaultAssigneeId || null,
+        defaultAssigneeId: t.defaultAssigneeId === NEW_HIRE ? null : t.defaultAssigneeId || null,
         dueOffsetDays: t.dueOffsetDays === '' ? null : Number(t.dueOffsetDays),
+        newHire: t.defaultAssigneeId === NEW_HIRE,
+        asks: t.defaultAssigneeId === NEW_HIRE ? t.asks.filter((a) => a.label.trim()) : [],
       })),
     }
     try {
@@ -147,6 +241,7 @@ function TemplateEditor({
                 Usually done by
                 <select className="input" value={task.defaultAssigneeId} onChange={(e) => change(task.key, { defaultAssigneeId: e.target.value })}>
                   <option value="">Assign per hire</option>
+                  <option value={NEW_HIRE}>The new hire (in their portal)</option>
                   {options.assignees.map((p) => (
                     <option key={p.id} value={p.id}>
                       {personLabel(p)}
@@ -172,6 +267,9 @@ function TemplateEditor({
               What to do
               <input className="input" value={task.description} onChange={(e) => change(task.key, { description: e.target.value })} />
             </label>
+            {task.defaultAssigneeId === NEW_HIRE && (
+              <AsksEditor asks={task.asks} onChange={(asks) => change(task.key, { asks })} />
+            )}
             <div className="row">
               <Button size="sm" variant="ghost" disabled={index === 0} onClick={() => move(index, -1)}>
                 ↑ Up

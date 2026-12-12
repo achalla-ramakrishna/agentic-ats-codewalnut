@@ -25,6 +25,9 @@ public interface CandidateDocumentRepository extends JpaRepository<CandidateDocu
 
     List<Info> findByCandidateIdOrderByUploadedAtDesc(UUID candidateId);
 
+    /** Metadata of the given files (e.g. the documents a new hire uploaded for onboarding). */
+    List<Info> findByIdIn(Collection<UUID> ids);
+
     @Query("select distinct d.candidateId, d.kind from CandidateDocument d where d.candidateId in :ids")
     List<Object[]> kindsFor(Collection<UUID> ids);
 }

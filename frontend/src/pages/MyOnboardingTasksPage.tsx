@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { formatDate, isFinished, myTasks, STATUS_LABEL, updateTask, type MyTask, type TaskStatus } from '../api/onboarding'
+import { documentUrl, formatDate, isFinished, myTasks, STATUS_LABEL, updateTask, type MyTask, type TaskStatus } from '../api/onboarding'
 import { Button, Card, PageHeader } from '../components/ui'
 import './Onboarding.css'
 
@@ -40,6 +40,27 @@ function MyTaskCard({ item, onChanged, onError }: { item: MyTask; onChanged: () 
             </span>
           </div>
           {task.description && <div className="onb-task-desc">{task.description}</div>}
+          {item.fromNewHire.length > 0 && (
+            <div className="onb-shared" aria-label={`Shared by ${item.newHireName}`}>
+              <div className="muted">Shared by {item.newHireName.split(' ')[0]}:</div>
+              <dl>
+                {item.fromNewHire.map((a) => (
+                  <div key={a.key}>
+                    <dt>{a.label}</dt>
+                    <dd>
+                      {a.documentId ? (
+                        <a href={documentUrl(item.packetId, a.documentId)} target="_blank" rel="noreferrer">
+                          {a.value}
+                        </a>
+                      ) : (
+                        a.value
+                      )}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          )}
         </div>
         <select
           className="input onb-input-sm"

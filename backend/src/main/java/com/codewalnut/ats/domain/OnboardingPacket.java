@@ -69,6 +69,13 @@ public class OnboardingPacket extends CompanyOwned {
     @Column(name = "created_by_id", nullable = false)
     private UUID createdById;
 
+    /** When the new hire first and last opened their portal (ONB-11). */
+    @Column(name = "new_hire_first_seen_at")
+    private Instant newHireFirstSeenAt;
+
+    @Column(name = "new_hire_last_seen_at")
+    private Instant newHireLastSeenAt;
+
     @Column(name = "completed_at")
     private Instant completedAt;
 

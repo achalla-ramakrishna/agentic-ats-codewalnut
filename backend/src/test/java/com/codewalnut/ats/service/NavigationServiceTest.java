@@ -43,7 +43,7 @@ class NavigationServiceTest {
 
     @Test
     void onboardingRolesSeeOnlyOnboarding() {
-        assertThat(keysFor(Role.ONBOARDING_COORDINATOR)).containsExactly("onboarding-dashboard", "onboarding", "my-onboarding-tasks", "onboarding-templates");
+        assertThat(keysFor(Role.ONBOARDING_COORDINATOR)).containsExactly("onboarding-dashboard", "onboarding", "my-onboarding-tasks", "onboarding-templates", "onboarding-handbook");
         assertThat(keysFor(Role.ONBOARDING_TASK_OWNER)).containsExactly("my-onboarding-tasks");
         assertThat(keysFor(Role.RECRUITER)).contains("my-onboarding-tasks").doesNotContain("onboarding", "onboarding-templates");
     }
@@ -62,7 +62,7 @@ class NavigationServiceTest {
     void adminSeesEverythingInOrder() {
         assertThat(keysFor(Role.ADMIN)).containsExactly("dashboard", "ask", "jobs", "candidates", "workflow", "messages", "clients",
                 "interviews", "interview-questions", "ai-reviews", "tests", "approvals", "reports",
-                "onboarding-dashboard", "onboarding", "my-onboarding-tasks", "onboarding-templates", "admin-updates", "users", "view-as", "audit-log");
+                "onboarding-dashboard", "onboarding", "my-onboarding-tasks", "onboarding-templates", "onboarding-handbook", "admin-updates", "users", "view-as", "audit-log");
     }
 
     @Test

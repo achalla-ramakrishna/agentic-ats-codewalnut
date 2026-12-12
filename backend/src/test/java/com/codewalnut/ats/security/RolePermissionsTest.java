@@ -30,6 +30,14 @@ class RolePermissionsTest {
     }
 
     @Test
+    void coordinatorsSeeTheIdDocumentsNewHiresUploadInEitherModule() {
+        // ADR-0037: onboarding paperwork needs ID documents too, so they belong to no single module.
+        assertThat(RolePermissions.moduleOf(Capability.VIEW_ID_DOCUMENTS)).isEmpty();
+        assertThat(RolePermissions.capabilitiesFor(List.of(Role.ONBOARDING_COORDINATOR))).contains(Capability.VIEW_ID_DOCUMENTS);
+        assertThat(RolePermissions.capabilitiesFor(List.of(Role.ONBOARDING_TASK_OWNER))).doesNotContain(Capability.VIEW_ID_DOCUMENTS);
+    }
+
+    @Test
     void interviewerSeesOnlyDashboardInterviewsAndTheirOnboardingTasks() {
         assertThat(RolePermissions.capabilitiesFor(List.of(Role.INTERVIEWER)))
                 .containsExactlyInAnyOrder(Capability.VIEW_DASHBOARD, Capability.VIEW_INTERVIEWS, Capability.WORK_ONBOARDING_TASKS);

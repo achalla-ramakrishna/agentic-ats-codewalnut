@@ -15,6 +15,7 @@ export type DocumentKind =
   | 'PAN'
   | 'DEGREE_CERTIFICATE'
   | 'PHOTO'
+  | 'BANK_PROOF'
   | 'OTHER'
 export type WorkMode = 'ONSITE' | 'HYBRID' | 'REMOTE'
 
@@ -237,12 +238,13 @@ export const DOCUMENT_LABELS: Record<DocumentKind, string> = {
   PAN: 'PAN card',
   DEGREE_CERTIFICATE: 'Degree certificate / marksheet',
   PHOTO: 'Passport-size photo',
+  BANK_PROOF: 'Cancelled cheque / passbook',
   OTHER: 'Other document',
 }
 
 /** Background-verification documents, in display order. Aadhaar and PAN are government IDs. */
 export const BGV_KINDS: DocumentKind[] = ['AADHAAR', 'PAN', 'DEGREE_CERTIFICATE', 'PHOTO', 'OTHER']
-export const ID_KINDS: DocumentKind[] = ['AADHAAR', 'PAN']
+export const ID_KINDS: DocumentKind[] = ['AADHAAR', 'PAN', 'BANK_PROOF']
 /** Kinds a candidate can upload themselves (everything except the CodeWalnut résumé). */
 export const CANDIDATE_KINDS: DocumentKind[] = ['ORIGINAL_RESUME', ...BGV_KINDS]
 

@@ -74,6 +74,7 @@ ats:
       read-check: ${ATS_MODEL_READ_CHECK:${CLAUDE_MODEL:claude-haiku-5-5}}
       ranking: ${ATS_MODEL_RANKING:${CLAUDE_MODEL:claude-haiku-5-5}}
       ask: ${ATS_MODEL_ASK:${CLAUDE_MODEL:claude-haiku-5-5}}
+      new-hire: ${ATS_MODEL_NEW_HIRE:${CLAUDE_MODEL:claude-haiku-5-5}}
     workers: ${ATS_AI_WORKERS:3}
   # Coding questions run in a self-hosted Judge0 sandbox (ADR-0016, docs/deploy-judge0.md).
   # Unset: coding questions can be written but not run or graded.

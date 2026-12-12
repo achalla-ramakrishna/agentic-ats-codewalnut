@@ -81,7 +81,8 @@ public class OnboardingDashboardService {
 
         int finished = (int) activeTasks.stream().filter(t -> t.getStatus().finished()).count();
         int overdue = (int) activeTasks.stream().filter(t -> overdue(t, today)).count();
-        int unassigned = (int) activeTasks.stream().filter(t -> !t.getStatus().finished() && t.getAssigneeId() == null).count();
+        int unassigned = (int) activeTasks.stream().filter(t -> !t.getStatus().finished() && t.getAssigneeId() == null
+                && t.getDoneBy() == com.codewalnut.ats.domain.OnboardingDoer.STAFF).count();
         int completedRecently = (int) packets.stream()
                 .filter(p -> p.getStatus() == OnboardingPacketStatus.COMPLETED && p.getCompletedAt() != null
                         && p.getCompletedAt().isAfter(now.minus(Duration.ofDays(30))))
@@ -120,7 +121,8 @@ public class OnboardingDashboardService {
             reasons.add(daysToJoin < 0 ? "joined " + (-daysToJoin) + " days ago at " + pct + "%"
                     : daysToJoin == 0 ? "joins today at " + pct + "%" : "joins in " + daysToJoin + " days at " + pct + "%");
         }
-        long unassigned = tasks.stream().filter(t -> !t.getStatus().finished() && t.getAssigneeId() == null).count();
+        long unassigned = tasks.stream().filter(t -> !t.getStatus().finished() && t.getAssigneeId() == null
+                && t.getDoneBy() == com.codewalnut.ats.domain.OnboardingDoer.STAFF).count();
         if (unassigned > 0 && !reasons.isEmpty()) {
             reasons.add(unassigned + " not assigned");
         }
@@ -193,12 +195,22 @@ public class OnboardingDashboardService {
         if (!ids.isEmpty()) {
             userRepository.findAllById(ids).forEach(u -> users.put(u.getId(), u));
         }
-        return open.entrySet().stream()
+        List<OwnerLoad> result = new java.util.ArrayList<>(open.entrySet().stream()
                 .map(e -> {
                     AppUser u = users.get(e.getKey());
                     return new OwnerLoad(e.getKey(), u == null ? null : u.getName(), u == null ? null : u.getEmail(),
                             e.getValue().size(), (int) e.getValue().stream().filter(t -> overdue(t, today)).count());
                 })
+                .toList());
+        // Tasks the new hires do themselves (ONB-11), as one row, so waiting on them is visible too.
+        List<OnboardingTask> newHire = activeTasks.stream()
+                .filter(t -> !t.getStatus().finished() && t.getDoneBy() == com.codewalnut.ats.domain.OnboardingDoer.NEW_HIRE)
+                .toList();
+        if (!newHire.isEmpty()) {
+            result.add(new OwnerLoad(null, "New hires", null, newHire.size(),
+                    (int) newHire.stream().filter(t -> overdue(t, today)).count()));
+        }
+        return result.stream()
                 .sorted(Comparator.comparing(OwnerLoad::overdueTasks).reversed()
                         .thenComparing(Comparator.comparing(OwnerLoad::openTasks).reversed()))
                 .toList();

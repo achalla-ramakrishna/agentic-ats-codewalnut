@@ -23,6 +23,55 @@ export interface OnboardingOptions {
   statuses: Option[]
 }
 
+/** ONB-11: what a task done by the new hire asks for. ID numbers are never asked as text, only as documents. */
+export type AskType = 'TEXT' | 'LONG_TEXT' | 'DATE' | 'DOCUMENT'
+
+export interface Ask {
+  key: string
+  label: string
+  hint: string | null
+  type: AskType
+  documentKind: string | null
+  documentLabel: string | null
+  required: boolean
+}
+
+export interface AskInput {
+  key?: string | null
+  label: string
+  hint?: string | null
+  type: AskType
+  documentKind?: string | null
+  required?: boolean
+}
+
+/** A confirmed answer from the new hire; for a document, value is the file name. */
+export interface Answer {
+  key: string
+  label: string
+  type: AskType
+  value: string
+  documentId: string | null
+  documentKind: string | null
+}
+
+/** Documents a new hire can be asked for. */
+export const NEW_HIRE_DOCUMENTS: { kind: string; label: string }[] = [
+  { kind: 'PHOTO', label: 'Passport-size photo' },
+  { kind: 'DEGREE_CERTIFICATE', label: 'Degree certificate / marksheet' },
+  { kind: 'AADHAAR', label: 'Aadhaar card (masked)' },
+  { kind: 'PAN', label: 'PAN card' },
+  { kind: 'BANK_PROOF', label: 'Cancelled cheque / passbook' },
+  { kind: 'OTHER', label: 'Other document' },
+]
+
+export const ASK_TYPE_LABEL: Record<AskType, string> = {
+  TEXT: 'Short answer',
+  LONG_TEXT: 'Longer answer',
+  DATE: 'Date',
+  DOCUMENT: 'Document',
+}
+
 export interface TemplateTask {
   id: string
   position: number
@@ -32,6 +81,8 @@ export interface TemplateTask {
   categoryLabel: string
   defaultAssignee: Person | null
   dueOffsetDays: number | null
+  newHire: boolean
+  asks: Ask[]
 }
 
 export interface TemplateSummary {
@@ -57,6 +108,8 @@ export interface TemplateTaskInput {
   category: Category
   defaultAssigneeId?: string | null
   dueOffsetDays?: number | null
+  newHire?: boolean
+  asks?: AskInput[]
 }
 
 export interface SaveTemplate {
@@ -92,6 +145,11 @@ export interface Task {
   note: string | null
   completedBy: Person | null
   completedAt: string | null
+  /** Done by the new hire in their portal (ONB-11), not assigned to staff. */
+  newHire: boolean
+  asks: Ask[]
+  /** What the new hire shared; null when you may not see it. */
+  answers: Answer[] | null
 }
 
 export interface PacketSummary {
@@ -116,6 +174,8 @@ export interface Packet {
   newHireEmail: string | null
   applicationId: string | null
   tasks: Task[]
+  newHireFirstSeenAt: string | null
+  newHireLastSeenAt: string | null
 }
 
 export interface CreatePacket {
@@ -153,6 +213,8 @@ export interface MyTask {
   jobTitle: string | null
   clientName: string | null
   joiningDate: string | null
+  /** What the new hire shared for this kind of work, e.g. their bank details for payroll. */
+  fromNewHire: Answer[]
 }
 
 export const STATUS_LABEL: Record<TaskStatus, string> = {
@@ -198,10 +260,29 @@ export const updatePacket = (id: string, input: UpdatePacket) =>
 export const cancelPacket = (id: string) => api<Packet>(`/onboarding/packets/${id}/cancel`, { method: 'POST' })
 export const addTask = (
   packetId: string,
-  input: { title: string; description?: string; category: Category; assigneeId?: string | null; dueDate?: string | null },
+  input: {
+    title: string
+    description?: string
+    category: Category
+    assigneeId?: string | null
+    dueDate?: string | null
+    newHire?: boolean
+    asks?: AskInput[]
+  },
 ) => api<Packet>(`/onboarding/packets/${packetId}/tasks`, { method: 'POST', body: json(input) })
+/** assigneeId 'NEW_HIRE' hands the task to the new hire. */
 export const assignTask = (packetId: string, taskId: string, assigneeId: string | null) =>
-  api<Packet>(`/onboarding/packets/${packetId}/tasks/${taskId}/assignee`, { method: 'PUT', body: json({ assigneeId }) })
+  api<Packet>(`/onboarding/packets/${packetId}/tasks/${taskId}/assignee`, {
+    method: 'PUT',
+    body: json(assigneeId === NEW_HIRE ? { newHire: true } : { assigneeId }),
+  })
+
+/** The value used in assignee pickers for "the new hire does this". */
+export const NEW_HIRE = 'NEW_HIRE'
+
+/** A file the new hire uploaded, for HR and the owner of the matching task. */
+export const documentUrl = (packetId: string, documentId: string) =>
+  `/api/v1/onboarding/packets/${packetId}/documents/${documentId}?inline=true`
 export const updateTask = (packetId: string, taskId: string, input: UpdateTask) =>
   api<Task>(`/onboarding/packets/${packetId}/tasks/${taskId}`, { method: 'PATCH', body: json(input) })
 export const myTasks = () => api<MyTask[]>('/onboarding/my-tasks')
@@ -235,8 +316,25 @@ export interface OnboardingDashboard {
   atRisk: HireProgress[]
   timeToOnboard: { completedPackets: number; medianDays: number | null; fastestDays: number | null; slowestDays: number | null }
   byCategory: { category: string; label: string; openTasks: number; overdueTasks: number; averageDaysToFinish: number | null }[]
-  byOwner: { userId: string; name: string | null; email: string | null; openTasks: number; overdueTasks: number }[]
+  byOwner: { userId: string | null; name: string | null; email: string | null; openTasks: number; overdueTasks: number }[]
   byClient: { clientName: string | null; activePackets: number; percentComplete: number; overdueTasks: number }[]
 }
 
 export const getDashboard = () => api<OnboardingDashboard>('/onboarding/dashboard')
+
+/** ONB-16: the onboarding handbook new hires' questions are answered from. */
+export interface Article {
+  id: string
+  position: number
+  title: string
+  body: string
+  updatedBy: string | null
+  updatedAt: string
+}
+
+export const listArticles = () => api<Article[]>('/onboarding/handbook')
+export const createArticle = (input: { title: string; body: string }) =>
+  api<Article>('/onboarding/handbook', { method: 'POST', body: json(input) })
+export const updateArticle = (id: string, input: { title: string; body: string }) =>
+  api<Article>(`/onboarding/handbook/${id}`, { method: 'PUT', body: json(input) })
+export const deleteArticle = (id: string) => api<void>(`/onboarding/handbook/${id}`, { method: 'DELETE' })

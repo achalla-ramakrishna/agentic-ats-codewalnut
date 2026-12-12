@@ -241,7 +241,7 @@ class OnboardingFlowTest {
         // Allow: admins have everything; coordinators and task owners see their navigation.
         call(ADMIN, get("/api/v1/onboarding/packets"), null).andExpect(status().isOk());
         List<String> hrNav = JsonPath.read(ok(HR, get("/api/v1/me"), null), "$.navigation[*].key");
-        assertThat(hrNav).containsExactly("onboarding-dashboard", "onboarding", "my-onboarding-tasks", "onboarding-templates");
+        assertThat(hrNav).containsExactly("onboarding-dashboard", "onboarding", "my-onboarding-tasks", "onboarding-templates", "onboarding-handbook");
         List<String> financeNav = JsonPath.read(ok(FINANCE, get("/api/v1/me"), null), "$.navigation[*].key");
         assertThat(financeNav).containsExactly("my-onboarding-tasks");
     }

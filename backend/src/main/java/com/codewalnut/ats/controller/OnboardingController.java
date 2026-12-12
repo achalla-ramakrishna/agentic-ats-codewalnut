@@ -40,6 +40,7 @@ public class OnboardingController {
     private final OnboardingService onboarding;
     private final com.codewalnut.ats.service.OnboardingDashboardService dashboardService;
     private final CurrentUserService currentUserService;
+    private final com.codewalnut.ats.service.OnboardingHandbookService handbookService;
 
     /** ONB-15: how much onboarding is complete, and what is stuck. */
     @GetMapping("/dashboard")
@@ -119,6 +120,39 @@ public class OnboardingController {
     public TaskView updateTask(@PathVariable UUID id, @PathVariable UUID taskId,
             @Valid @RequestBody UpdateTaskRequest request) {
         return onboarding.updateTask(currentUserService.require(), id, taskId, request);
+    }
+
+    /** A file the new hire uploaded for a task (ONB-11). */
+    @GetMapping("/packets/{id}/documents/{documentId}")
+    public org.springframework.http.ResponseEntity<byte[]> document(@PathVariable UUID id, @PathVariable UUID documentId,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean inline) {
+        return DocumentController.file(onboarding.document(currentUserService.require(), id, documentId), inline);
+    }
+
+    // ---- Handbook (ONB-16)
+
+    @GetMapping("/handbook")
+    public List<com.codewalnut.ats.dto.OnboardingDtos.ArticleView> handbook() {
+        return handbookService.list(currentUserService.require());
+    }
+
+    @PostMapping("/handbook")
+    @ResponseStatus(HttpStatus.CREATED)
+    public com.codewalnut.ats.dto.OnboardingDtos.ArticleView addArticle(
+            @Valid @RequestBody com.codewalnut.ats.dto.OnboardingDtos.SaveArticleRequest request) {
+        return handbookService.create(currentUserService.require(), request);
+    }
+
+    @PutMapping("/handbook/{id}")
+    public com.codewalnut.ats.dto.OnboardingDtos.ArticleView updateArticle(@PathVariable UUID id,
+            @Valid @RequestBody com.codewalnut.ats.dto.OnboardingDtos.SaveArticleRequest request) {
+        return handbookService.update(currentUserService.require(), id, request);
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/handbook/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteArticle(@PathVariable UUID id) {
+        handbookService.delete(currentUserService.require(), id);
     }
 
     @GetMapping("/my-tasks")

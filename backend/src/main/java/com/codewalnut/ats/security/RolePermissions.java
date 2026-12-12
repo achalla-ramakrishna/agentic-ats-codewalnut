@@ -47,7 +47,7 @@ public final class RolePermissions {
         MATRIX.put(Role.APPROVER, EnumSet.of(VIEW_DASHBOARD, VIEW_APPROVALS, WORK_ONBOARDING_TASKS));
         // Deliberately nothing else: reviewers may be outside CodeWalnut and see only AI interviews (AINT-22).
         MATRIX.put(Role.AI_INTERVIEW_REVIEWER, EnumSet.of(REVIEW_AI_INTERVIEWS));
-        MATRIX.put(Role.ONBOARDING_COORDINATOR, EnumSet.of(MANAGE_ONBOARDING, WORK_ONBOARDING_TASKS));
+        MATRIX.put(Role.ONBOARDING_COORDINATOR, EnumSet.of(MANAGE_ONBOARDING, WORK_ONBOARDING_TASKS, VIEW_ID_DOCUMENTS));
         MATRIX.put(Role.ONBOARDING_TASK_OWNER, EnumSet.of(WORK_ONBOARDING_TASKS));
     }
 
@@ -67,7 +67,8 @@ public final class RolePermissions {
      */
     public static java.util.Optional<com.codewalnut.ats.domain.ProductModule> moduleOf(Capability capability) {
         return switch (capability) {
-            case MANAGE_USERS, VIEW_AUDIT_LOG, MANAGE_PLATFORM -> java.util.Optional.empty();
+            // ID documents are needed by both modules (hiring checks, onboarding paperwork), so either grants them.
+            case MANAGE_USERS, VIEW_AUDIT_LOG, MANAGE_PLATFORM, VIEW_ID_DOCUMENTS -> java.util.Optional.empty();
             case MANAGE_ONBOARDING, WORK_ONBOARDING_TASKS ->
                     java.util.Optional.of(com.codewalnut.ats.domain.ProductModule.ONBOARD);
             default -> java.util.Optional.of(com.codewalnut.ats.domain.ProductModule.HIRE);

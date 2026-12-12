@@ -11,6 +11,7 @@ public enum DocumentKind {
     PAN("PAN card", true, true, true),
     DEGREE_CERTIFICATE("Degree certificate / marksheet", false, true, true),
     PHOTO("Passport-size photo", false, true, true),
+    BANK_PROOF("Cancelled cheque / passbook", true, true, true),
     OTHER("Other document", false, true, true);
 
     private final String label;
