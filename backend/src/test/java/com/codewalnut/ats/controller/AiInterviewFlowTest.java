@@ -592,4 +592,54 @@ class AiInterviewFlowTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value(Matchers.containsString("mobile number")));
     }
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Test
+    void freesSpaceByDeletingOldVideosButKeepsShortlistedOnesAndTranscripts() throws Exception {
+        String job = JsonPath.read(body(json(RECRUITER, "POST", "/api/v1/jobs",
+                "{\"title\":\"Old Videos " + tag + "\",\"hiringType\":\"INTERNAL\"}")), "$.id");
+        String test = JsonPath.read(body(json(RECRUITER, "POST", "/api/v1/ai-interviews", "{\"jobId\":\"" + job + "\"}")),
+                "$.interview.summary.id");
+        json(RECRUITER, "POST", "/api/v1/assessments/" + test + "/publish", "").andExpect(status().isOk());
+        String[] apps = new String[2];
+        String[] invites = new String[2];
+        String[] videoIds = new String[2];
+        for (int i = 0; i < 2; i++) {
+            String email = "old" + i + "." + tag + "@gmail.com";
+            apps[i] = JsonPath.read(body(json(RECRUITER, "POST", "/api/v1/jobs/" + job + "/applications",
+                    "{\"name\":\"Old Sample " + i + "\",\"email\":\"" + email + "\",\"stage\":\"SCREENING\"}")), "$.id");
+            invites[i] = JsonPath.read(body(json(RECRUITER, "POST", "/api/v1/applications/" + apps[i] + "/tests",
+                    "{\"assessmentId\":\"" + test + "\",\"dueDays\":3,\"sendEmail\":false,\"sendWhatsApp\":false}")), "$.invite.id");
+            MockHttpSession session = candidateSession(email);
+            String taking = body(candidate(session, "POST", "/api/v1/candidate/tests/" + invites[i] + "/start", ""));
+            String q = ((List<String>) JsonPath.read(taking, "$.questions[?(@.kind == 'VIDEO')].id")).get(0);
+            videoIds[i] = JsonPath.read(body(upload(session, invites[i], q, WEBM, "my answer " + i)), "$.videoId");
+            candidate(session, "POST", "/api/v1/candidate/tests/" + invites[i] + "/submit", "{\"answers\":{}}").andExpect(status().isOk());
+            jdbc.update("update assessment_invite set submitted_at = ? where id = unhex(replace(?, '-', ''))",
+                    java.sql.Timestamp.from(java.time.Instant.now().minus(java.time.Duration.ofDays(10))), invites[i]);
+        }
+        mockMvc.perform(patch("/api/v1/applications/" + apps[0] + "/stage").with(RECRUITER).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"stage\":\"SHORTLISTED\"}"))
+                .andExpect(status().isOk());
+
+        // AINT-27: managers only; 1–365 days; a preview first; shortlisted candidates' videos are kept by default.
+        mockMvc.perform(get("/api/v1/ai-interviews/old-videos?days=7").with(HM)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/ai-interviews/old-videos?days=0").with(RECRUITER)).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/ai-interviews/old-videos?days=7").with(RECRUITER))
+                .andExpect(jsonPath("$.videos").value(Matchers.greaterThanOrEqualTo(1)));
+        mockMvc.perform(get("/api/v1/ai-interviews/old-videos?days=30").with(RECRUITER)).andExpect(status().isOk());
+        mockMvc.perform(delete("/api/v1/ai-interviews/old-videos?days=7").with(RECRUITER).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.videos").value(Matchers.greaterThanOrEqualTo(1)));
+        mockMvc.perform(get("/api/v1/tests/" + invites[1] + "/videos/" + videoIds[1]).with(RECRUITER)).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/tests/" + invites[1]).with(RECRUITER))
+                .andExpect(jsonPath("$.answers[0].given[0]").value(""))
+                .andExpect(jsonPath("$.answers[0].given[1]").value("my answer 1"));
+        mockMvc.perform(get("/api/v1/tests/" + invites[0] + "/videos/" + videoIds[0]).with(RECRUITER)).andExpect(status().isOk());
+        // Asked to include shortlisted candidates too.
+        mockMvc.perform(delete("/api/v1/ai-interviews/old-videos?days=7&includeShortlisted=true").with(RECRUITER).with(csrf()))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/tests/" + invites[0] + "/videos/" + videoIds[0]).with(RECRUITER)).andExpect(status().isNotFound());
+    }
 }

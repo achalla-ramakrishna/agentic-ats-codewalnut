@@ -677,10 +677,64 @@ public class AiInterviewService {
     @Transactional
     public com.codewalnut.ats.dto.AiInterviewDtos.Cleanup deleteClosedVideos(AppUser actor, UUID jobId) {
         accessPolicy.require(actor, Capability.MANAGE_JOBS);
+        com.codewalnut.ats.dto.AiInterviewDtos.Cleanup done = deleteVideos(closedInterviews(jobId));
+        auditService.record(actor, AuditAction.INTERVIEW_VIDEOS_DELETED, "JobOpening", jobId,
+                Map.of("candidates", done.candidates(), "videos", done.videos(), "bytes", done.bytes()));
+        return done;
+    }
+
+    /** Stages where people may still want to watch the videos: kept unless asked otherwise (AINT-27). */
+    static final java.util.Set<com.codewalnut.ats.domain.Stage> MOVING_FORWARD = java.util.EnumSet.of(
+            com.codewalnut.ats.domain.Stage.SHORTLISTED, com.codewalnut.ats.domain.Stage.SUBMITTED_TO_CLIENT,
+            com.codewalnut.ats.domain.Stage.CLIENT_INTERVIEW, com.codewalnut.ats.domain.Stage.SELECTED,
+            com.codewalnut.ats.domain.Stage.OFFER_SENT, com.codewalnut.ats.domain.Stage.OFFER_ACCEPTED,
+            com.codewalnut.ats.domain.Stage.JOINED);
+
+    /** Finished AI interviews (all openings) submitted more than {@code days} ago that still have videos. */
+    private List<AssessmentInvite> oldInterviews(int days, boolean includeShortlisted) {
+        if (days < 1 || days > 365) {
+            throw new IllegalArgumentException("days: between 1 and 365");
+        }
+        java.time.Instant before = java.time.Instant.now().minus(java.time.Duration.ofDays(days));
+        return inviteRepository.findByStatus(AssessmentInvite.Status.SUBMITTED).stream()
+                .filter(i -> i.getAssessment().getCategory() == Assessment.Category.INTERVIEW)
+                .filter(i -> i.getSubmittedAt() != null && i.getSubmittedAt().isBefore(before))
+                .filter(i -> includeShortlisted || !MOVING_FORWARD.contains(i.getApplication().getStage()))
+                .toList();
+    }
+
+    /** What deleting old interview videos would free, before doing it. */
+    @Transactional(readOnly = true)
+    public com.codewalnut.ats.dto.AiInterviewDtos.Cleanup oldVideosPreview(AppUser actor, int days, boolean includeShortlisted) {
+        accessPolicy.require(actor, Capability.MANAGE_JOBS);
+        List<InterviewVideo> videos = videoRepository.findByInviteIdIn(
+                oldInterviews(days, includeShortlisted).stream().map(AssessmentInvite::getId).toList());
+        return new com.codewalnut.ats.dto.AiInterviewDtos.Cleanup(
+                (int) videos.stream().map(InterviewVideo::getInviteId).distinct().count(), videos.size(),
+                videos.stream().mapToLong(InterviewVideo::getSizeBytes).sum());
+    }
+
+    /**
+     * Frees space for new AI interviews (AINT-27): deletes the video files of interviews finished more than
+     * {@code days} ago, in every opening, keeping shortlisted (and later) candidates' videos unless asked. Transcripts,
+     * written answers, scores, reviews and verdicts stay. No AI is used.
+     */
+    @Transactional
+    public com.codewalnut.ats.dto.AiInterviewDtos.Cleanup deleteOldVideos(AppUser actor, int days, boolean includeShortlisted) {
+        accessPolicy.require(actor, Capability.MANAGE_JOBS);
+        com.codewalnut.ats.dto.AiInterviewDtos.Cleanup done = deleteVideos(oldInterviews(days, includeShortlisted));
+        auditService.record(actor, AuditAction.INTERVIEW_VIDEOS_DELETED, "AiInterviews", null,
+                Map.of("olderThanDays", days, "includeShortlisted", includeShortlisted, "candidates", done.candidates(),
+                        "videos", done.videos(), "bytes", done.bytes()));
+        return done;
+    }
+
+    /** Deletes these interviews' video files and rows; each answer keeps its transcript with an empty video id. */
+    private com.codewalnut.ats.dto.AiInterviewDtos.Cleanup deleteVideos(List<AssessmentInvite> invites) {
         int candidates = 0;
         int count = 0;
         long bytes = 0;
-        for (AssessmentInvite invite : closedInterviews(jobId)) {
+        for (AssessmentInvite invite : invites) {
             List<InterviewVideo> videos = videoRepository.findByInviteId(invite.getId());
             if (videos.isEmpty()) {
                 continue;
@@ -700,8 +754,6 @@ public class AiInterviewService {
             }
             invite.setAnswersJson(write(answers));
         }
-        auditService.record(actor, AuditAction.INTERVIEW_VIDEOS_DELETED, "JobOpening", jobId,
-                Map.of("candidates", candidates, "videos", count, "bytes", bytes));
         return new com.codewalnut.ats.dto.AiInterviewDtos.Cleanup(candidates, count, bytes);
     }
 

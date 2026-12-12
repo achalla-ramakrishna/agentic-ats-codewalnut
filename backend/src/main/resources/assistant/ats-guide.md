@@ -134,6 +134,9 @@ part of Shortlisted; selected and offer accepted are part of Offer sent; withdra
 - Candidates missed the AI interview deadline: opening → 🎥 AI interview → untick Only submitted → Tick
   everyone who hasn't taken it → 📅 Extend due date → 15 days → keep "Email each their link" ticked → Extend.
   Someone whose interview was submitted half-done: open them → Let them finish.
+- Room for more AI interviews: any opening → 🎥 AI interview → Free space: pick the days (e.g. 7) → Free …
+  → OK. Deletes videos of interviews finished before then in all openings; shortlisted candidates' videos are
+  kept unless "include shortlisted" is ticked. Transcripts, scores and reviews stay.
 - Free space from old tests and AI interviews: Tests → Status: Archived → Tick all shown → Clean up N
   ticked → OK (or open one → 🗑 Delete for good). It deletes them with every candidate's answers, scores,
   videos, reviews and verdicts; candidates stay. Only archived tests can be deleted this way.
