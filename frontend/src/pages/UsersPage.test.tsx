@@ -88,3 +88,19 @@ describe('UsersPage', () => {
     expect(await within(form).findByRole('alert')).toHaveTextContent('A user with this email already exists')
   })
 })
+
+describe('UsersPage role groups (ADR-0033)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('groups roles by module so one person can be given hiring and onboarding roles', async () => {
+    fakeFetch([
+      { path: '/auth/session', body: { type: 'STAFF' } },
+      { path: '/me', body: admin },
+      { path: '/users', body: users },
+    ])
+    renderUsers()
+    const groups = await screen.findAllByRole('group', { name: 'Onboarding' })
+    expect(within(groups[0]).getByLabelText('Onboarding coordinator')).toBeInTheDocument()
+    expect(within(screen.getAllByRole('group', { name: 'Hiring' })[0]).getByLabelText('Recruiter')).toBeInTheDocument()
+  })
+})

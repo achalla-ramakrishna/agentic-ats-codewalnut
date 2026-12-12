@@ -1,6 +1,6 @@
 # ADR-0032: Onboarding is a module of this app, with packets copied from templates
 
-- **Status**: accepted
+- **Status**: accepted; partly superseded by ADR-0033 (staff roles can be given onboarding tasks)
 - **Date**: 2026-12-12
 - **Relates to**: docs/features/onboarding.md (ONB), ADR-0002 (clients as records), ADR-0013 (view as)
 

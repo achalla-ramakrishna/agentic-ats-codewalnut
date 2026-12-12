@@ -16,6 +16,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-12-one-sign-in-both-modules',
+    date: '2026-12-12',
+    title: 'Hiring and onboarding in one place',
+    summary: 'The same sign-in now covers both modules. Recruiters, hiring managers, account managers, interviewers and approvers can be given onboarding tasks, and the sidebar groups pages under Hiring, Onboarding and Admin.',
+    steps: [
+      'My onboarding tasks → see any onboarding task assigned to you and mark it done.',
+      'Admins: Users → tick roles from both Hiring and Onboarding for the same person.',
+    ],
+    link: { to: '/onboarding/my-tasks', label: 'Open My onboarding tasks' },
+    capability: 'WORK_ONBOARDING_TASKS',
+  },
+  {
     id: '2026-12-12-onboarding',
     date: '2026-12-12',
     title: 'Onboarding: a packet of tasks for every new hire',

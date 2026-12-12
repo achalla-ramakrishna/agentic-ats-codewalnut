@@ -20,12 +20,12 @@ class NavigationServiceTest {
 
     @Test
     void interviewerNavigation() {
-        assertThat(keysFor(Role.INTERVIEWER)).containsExactly("dashboard", "ask", "interviews", "interview-questions");
+        assertThat(keysFor(Role.INTERVIEWER)).containsExactly("dashboard", "ask", "interviews", "interview-questions", "my-onboarding-tasks");
     }
 
     @Test
     void approverNavigation() {
-        assertThat(keysFor(Role.APPROVER)).containsExactly("dashboard", "ask", "approvals");
+        assertThat(keysFor(Role.APPROVER)).containsExactly("dashboard", "ask", "approvals", "my-onboarding-tasks");
         assertThat(keysFor(Role.APPROVER)).doesNotContain("interview-questions");
     }
 
@@ -45,7 +45,17 @@ class NavigationServiceTest {
     void onboardingRolesSeeOnlyOnboarding() {
         assertThat(keysFor(Role.ONBOARDING_COORDINATOR)).containsExactly("onboarding", "my-onboarding-tasks", "onboarding-templates");
         assertThat(keysFor(Role.ONBOARDING_TASK_OWNER)).containsExactly("my-onboarding-tasks");
-        assertThat(keysFor(Role.RECRUITER)).doesNotContain("onboarding", "my-onboarding-tasks");
+        assertThat(keysFor(Role.RECRUITER)).contains("my-onboarding-tasks").doesNotContain("onboarding", "onboarding-templates");
+    }
+
+    @Test
+    void onePersonCanWorkInBothModules() {
+        List<NavItem> items = navigationService.navigationFor(
+                RolePermissions.capabilitiesFor(List.of(Role.RECRUITER, Role.ONBOARDING_COORDINATOR)));
+        assertThat(items).extracting(NavItem::key).contains("candidates", "jobs", "onboarding", "my-onboarding-tasks", "onboarding-templates");
+        assertThat(items).extracting(NavItem::module).containsSubsequence("HIRING", "ONBOARDING").doesNotContain("ADMIN");
+        assertThat(items).filteredOn(i -> i.key().startsWith("onboarding") || i.key().equals("my-onboarding-tasks"))
+                .extracting(NavItem::module).containsOnly("ONBOARDING");
     }
 
     @Test

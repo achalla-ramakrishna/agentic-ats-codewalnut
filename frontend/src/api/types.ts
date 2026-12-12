@@ -1,97 +1,135 @@
 export type Role =
-  | 'ADMIN'
-  | 'RECRUITER'
-  | 'HIRING_MANAGER'
-  | 'ACCOUNT_MANAGER'
-  | 'INTERVIEWER'
-  | 'APPROVER'
-  | 'AI_INTERVIEW_REVIEWER'
-  | 'ONBOARDING_COORDINATOR'
-  | 'ONBOARDING_TASK_OWNER'
+  | "ADMIN"
+  | "RECRUITER"
+  | "HIRING_MANAGER"
+  | "ACCOUNT_MANAGER"
+  | "INTERVIEWER"
+  | "APPROVER"
+  | "AI_INTERVIEW_REVIEWER"
+  | "ONBOARDING_COORDINATOR"
+  | "ONBOARDING_TASK_OWNER";
 
 export const ROLE_LABELS: Record<Role, string> = {
-  ADMIN: 'Admin',
-  RECRUITER: 'Recruiter',
-  HIRING_MANAGER: 'Hiring Manager',
-  ACCOUNT_MANAGER: 'Account Manager',
-  INTERVIEWER: 'Interviewer',
-  APPROVER: 'Approver',
-  AI_INTERVIEW_REVIEWER: 'AI interview reviewer',
-  ONBOARDING_COORDINATOR: 'Onboarding coordinator',
-  ONBOARDING_TASK_OWNER: 'Onboarding task owner',
-}
+  ADMIN: "Admin",
+  RECRUITER: "Recruiter",
+  HIRING_MANAGER: "Hiring Manager",
+  ACCOUNT_MANAGER: "Account Manager",
+  INTERVIEWER: "Interviewer",
+  APPROVER: "Approver",
+  AI_INTERVIEW_REVIEWER: "AI interview reviewer",
+  ONBOARDING_COORDINATOR: "Onboarding coordinator",
+  ONBOARDING_TASK_OWNER: "Onboarding task owner",
+};
 
-export const ALL_ROLES = Object.keys(ROLE_LABELS) as Role[]
+export const ALL_ROLES = Object.keys(ROLE_LABELS) as Role[];
+
+export type NavModule = "HIRING" | "ONBOARDING" | "ADMIN";
+
+export const NAV_MODULE_LABELS: Record<NavModule, string> = {
+  HIRING: "Hiring",
+  ONBOARDING: "Onboarding",
+  ADMIN: "Admin",
+};
 
 export interface NavItem {
-  key: string
-  label: string
-  path: string
+  key: string;
+  label: string;
+  path: string;
+  /** Which module the entry belongs to (ADR-0033). */
+  module?: NavModule;
 }
 
+/** Roles grouped by module, for the Users page. */
+export const ROLE_GROUPS: { label: string; roles: Role[] }[] = [
+  { label: "Admin (both modules)", roles: ["ADMIN"] },
+  {
+    label: "Hiring",
+    roles: [
+      "RECRUITER",
+      "HIRING_MANAGER",
+      "ACCOUNT_MANAGER",
+      "INTERVIEWER",
+      "APPROVER",
+      "AI_INTERVIEW_REVIEWER",
+    ],
+  },
+  {
+    label: "Onboarding",
+    roles: ["ONBOARDING_COORDINATOR", "ONBOARDING_TASK_OWNER"],
+  },
+];
+
 export interface Me {
-  id: string
-  email: string
-  name: string | null
-  roles: Role[]
-  capabilities: string[]
-  navigation: NavItem[]
+  id: string;
+  email: string;
+  name: string | null;
+  roles: Role[];
+  capabilities: string[];
+  navigation: NavItem[];
 }
 
 export interface AuthConfig {
-  googleEnabled: boolean
-  googleRedirectUri: string | null
-  devLoginEnabled: boolean
-  accessCodeRequired: boolean
-  devUsers: { email: string; label: string }[]
+  googleEnabled: boolean;
+  googleRedirectUri: string | null;
+  devLoginEnabled: boolean;
+  accessCodeRequired: boolean;
+  devUsers: { email: string; label: string }[];
   /** Why this browser's last Google sign-in was refused (shown once). */
-  signInRefused?: { email: string | null; reason: 'NOT_PROVISIONED' | 'DEACTIVATED' | 'ACCOUNT_MISMATCH' | 'UNVERIFIED' | 'OTHER' } | null
+  signInRefused?: {
+    email: string | null;
+    reason:
+      | "NOT_PROVISIONED"
+      | "DEACTIVATED"
+      | "ACCOUNT_MISMATCH"
+      | "UNVERIFIED"
+      | "OTHER";
+  } | null;
 }
 
 export interface User {
-  id: string
-  email: string
-  name: string | null
-  roles: Role[]
-  active: boolean
-  lastLoginAt: string | null
-  createdAt: string
+  id: string;
+  email: string;
+  name: string | null;
+  roles: Role[];
+  active: boolean;
+  lastLoginAt: string | null;
+  createdAt: string;
 }
 
 export interface AuditEntry {
-  id: string
-  createdAt: string
-  actorEmail: string | null
-  action: string
-  entityType: string | null
-  entityId: string | null
-  details: string | null
+  id: string;
+  createdAt: string;
+  actorEmail: string | null;
+  action: string;
+  entityType: string | null;
+  entityId: string | null;
+  details: string | null;
 }
 
 export interface Page<T> {
-  items: T[]
-  page: number
-  size: number
-  totalItems: number
-  totalPages: number
+  items: T[];
+  page: number;
+  size: number;
+  totalItems: number;
+  totalPages: number;
 }
 
-export type SessionType = 'STAFF' | 'CANDIDATE' | 'CLIENT'
+export type SessionType = "STAFF" | "CANDIDATE" | "CLIENT";
 
 /** Set while an admin views the app as someone else (ADR-0013). */
 export interface ViewAsInfo {
-  kind: 'CANDIDATE' | 'CLIENT' | 'ROLE'
-  label: string
-  expiresAt: string
+  kind: "CANDIDATE" | "CLIENT" | "ROLE";
+  label: string;
+  expiresAt: string;
 }
 
 export interface Session {
-  type: SessionType | null
-  viewAs?: ViewAsInfo | null
+  type: SessionType | null;
+  viewAs?: ViewAsInfo | null;
 }
 
 export interface CandidateMe {
-  id: string
-  email: string
-  name: string | null
+  id: string;
+  email: string;
+  name: string | null;
 }

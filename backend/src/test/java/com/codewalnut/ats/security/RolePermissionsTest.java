@@ -16,9 +16,21 @@ class RolePermissionsTest {
     }
 
     @Test
-    void interviewerSeesOnlyDashboardAndInterviews() {
+    void interviewerSeesOnlyDashboardInterviewsAndTheirOnboardingTasks() {
         assertThat(RolePermissions.capabilitiesFor(List.of(Role.INTERVIEWER)))
-                .containsExactlyInAnyOrder(Capability.VIEW_DASHBOARD, Capability.VIEW_INTERVIEWS);
+                .containsExactlyInAnyOrder(Capability.VIEW_DASHBOARD, Capability.VIEW_INTERVIEWS, Capability.WORK_ONBOARDING_TASKS);
+    }
+
+    @Test
+    void staffRolesCanBeGivenOnboardingTasksButOnlyCoordinatorsRunOnboarding() {
+        for (Role role : EnumSet.of(Role.RECRUITER, Role.HIRING_MANAGER, Role.ACCOUNT_MANAGER, Role.INTERVIEWER, Role.APPROVER)) {
+            assertThat(RolePermissions.capabilitiesFor(List.of(role)))
+                    .as(role.name())
+                    .contains(Capability.WORK_ONBOARDING_TASKS)
+                    .doesNotContain(Capability.MANAGE_ONBOARDING);
+        }
+        assertThat(RolePermissions.capabilitiesFor(List.of(Role.AI_INTERVIEW_REVIEWER)))
+                .doesNotContain(Capability.WORK_ONBOARDING_TASKS, Capability.MANAGE_ONBOARDING);
     }
 
     @Test

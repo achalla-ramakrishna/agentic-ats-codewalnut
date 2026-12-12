@@ -42,12 +42,14 @@ tasks from **My onboarding tasks**.
 | ONB-04 | "Ready to onboard" lists candidates at Offer sent or Joined who have no packet (cancelled packets don't count). A candidate can have only one packet that is not cancelled. | MVP |
 | ONB-05 | Starting a packet copies the template's tasks. Each task gets the template's default assignee unless the creator picks someone else; due date = joining date + offset. The packet records its creator and the template's name at that moment. | MVP |
 | ONB-06 | Coordinators can add tasks to a packet, change a task's title, description and due date, and edit the hire's details. Moving the joining date moves open tasks' due dates by the same number of days. | MVP |
-| ONB-07 | Only coordinators assign and reassign tasks. A task can only go to an active user who holds the Onboarding task owner or coordinator role (or Admin). | MVP |
+| ONB-07 | Only coordinators assign and reassign tasks. A task can go to any active CodeWalnut staff member (any role except AI interview reviewer only), ADR-0033. | MVP |
 | ONB-08 | My onboarding tasks: the tasks assigned to me in packets that are not cancelled, open first then by due date, with the hire, role, client and joining date. The assignee (or a coordinator) sets status (to do, in progress, done, not needed) and a note; finishing records who and when. | MVP |
 | ONB-09 | A packet is completed when every task is done or not needed and goes back in progress if one is reopened. A cancelled packet can't be changed. | MVP |
 | ONB-10 | Email or WhatsApp to an assignee when a task is assigned or falls due. | v1 |
 | ONB-11 | New-hire portal: the new hire fills forms and uploads documents for their own tasks. | v1 |
 | ONB-12 | Packs (client, role, location) layered on a template; organisation scoping for other customers. | v1 |
+| ONB-13 | One person can hold hiring and onboarding roles; Recruiter, Hiring manager, Account manager, Interviewer and Approver can also work onboarding tasks assigned to them (ADR-0033). | MVP |
+| ONB-14 | The sidebar groups entries under Hiring, Onboarding and Admin when a person sees more than one module; the Users page groups roles the same way. | MVP |
 
 ## Business rules
 
@@ -95,3 +97,4 @@ Payroll or HRMS integration, the readiness academy and knowledge features (see t
 | Date | Change |
 | --- | --- |
 | 2026-12-12 | First release: templates, packets from templates, assignment, My onboarding tasks (ONB-01…ONB-09). |
+| 2026-12-12 | Same sign-in for both modules: staff roles work onboarding tasks; sidebar and roles grouped by module (ONB-07, ONB-13, ONB-14; ADR-0033). |

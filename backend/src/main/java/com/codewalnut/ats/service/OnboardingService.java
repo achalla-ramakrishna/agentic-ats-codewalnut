@@ -559,7 +559,7 @@ public class OnboardingService {
         }
         if (eligible(ids).size() != ids.size()) {
             throw new IllegalArgumentException(
-                    "assignee: tasks can only go to active users with the Onboarding task owner or coordinator role");
+                    "assignee: tasks can only go to active CodeWalnut staff (not AI interview reviewers)");
         }
     }
 

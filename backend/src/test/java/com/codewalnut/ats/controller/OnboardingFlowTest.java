@@ -123,11 +123,11 @@ class OnboardingFlowTest {
                 "{\"templateId\":\"" + templateId + "\",\"applicationId\":\"" + applicationId + "\"}")
                 .andExpect(status().isConflict());
 
-        // ONB-07: the creator assigns the remaining task; it can't go to someone without an onboarding role.
-        String recruiterId = JsonPath.<List<String>>read(ok(ADMIN, get("/api/v1/users"), null),
-                "$[?(@.email == 'recruiter@codewalnut.test')].id").get(0);
+        // ONB-07: the creator assigns the remaining task; it can't go to an AI interview reviewer (ADR-0033).
+        String reviewerId = JsonPath.<List<String>>read(ok(ADMIN, get("/api/v1/users"), null),
+                "$[?(@.email == 'reviewer@codewalnut.test')].id").get(0);
         call(HR, put("/api/v1/onboarding/packets/" + packetId + "/tasks/" + form + "/assignee"),
-                "{\"assigneeId\":\"" + recruiterId + "\"}").andExpect(status().isBadRequest());
+                "{\"assigneeId\":\"" + reviewerId + "\"}").andExpect(status().isBadRequest());
         String assigned = ok(HR, put("/api/v1/onboarding/packets/" + packetId + "/tasks/" + form + "/assignee"),
                 "{\"assigneeId\":\"" + financeId + "\"}");
         assertThat((Integer) JsonPath.read(assigned, "$.summary.unassigned")).isZero();
@@ -227,10 +227,12 @@ class OnboardingFlowTest {
 
     @Test
     void onlyOnboardingRolesReachOnboarding() throws Exception {
-        // Deny: a recruiter has neither onboarding capability.
+        // ADR-0033: a recruiter works their own onboarding tasks but doesn't run packets or templates.
         call(RECRUITER, get("/api/v1/onboarding/packets"), null).andExpect(status().isForbidden());
         call(RECRUITER, get("/api/v1/onboarding/templates"), null).andExpect(status().isForbidden());
-        call(RECRUITER, get("/api/v1/onboarding/my-tasks"), null).andExpect(status().isForbidden());
+        call(RECRUITER, get("/api/v1/onboarding/my-tasks"), null).andExpect(status().isOk());
+        // Deny: AI interview reviewers stay limited to their reviews.
+        call(user("reviewer@codewalnut.test"), get("/api/v1/onboarding/my-tasks"), null).andExpect(status().isForbidden());
         // Deny: task owners work their tasks but don't run packets or templates.
         call(FINANCE, get("/api/v1/onboarding/packets"), null).andExpect(status().isForbidden());
         call(FINANCE, get("/api/v1/onboarding/ready"), null).andExpect(status().isForbidden());
