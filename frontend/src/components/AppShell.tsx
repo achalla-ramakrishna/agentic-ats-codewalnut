@@ -1,49 +1,90 @@
-import { Fragment, type ReactNode } from 'react'
-import { NavLink } from 'react-router-dom'
+import type { ReactNode } from 'react'
+import { NavLink, useLocation } from 'react-router-dom'
 import { useAuth, useMe } from '../auth/AuthContext'
-import { NAV_MODULE_LABELS, ROLE_LABELS } from '../api/types'
+import { ROLE_LABELS, type NavItem } from '../api/types'
+import { WORKSPACES, type Workspace } from '../workspaces'
 import { CompanySwitcher } from './CompanySwitcher'
 import { Badge, Button } from './ui'
 import { useNewResults } from './useNewResults'
 import { useWhatsNew } from './useWhatsNew'
 import './AppShell.css'
 
-/** Layout for signed-in users. Navigation comes from the server (GET /me). */
-export function AppShell({ children }: { children: ReactNode }) {
+/** Shorter labels inside Onboarding Grove, where "Onboarding" is already the context. */
+const SHORT_LABELS: Record<string, string> = {
+  'onboarding-dashboard': 'Dashboard',
+  onboarding: 'Packets',
+  'my-onboarding-tasks': 'My tasks',
+  'onboarding-templates': 'Templates',
+  'onboarding-handbook': 'Handbook',
+}
+
+/**
+ * Layout for signed-in users. Navigation comes from the server (GET /me); only the chosen workspace's screens are
+ * shown, with Admin screens below (ADR-0038).
+ */
+export function AppShell({
+  children,
+  workspace = null,
+  workspaces = [],
+  onSwitch,
+}: {
+  children: ReactNode
+  workspace?: Workspace | null
+  workspaces?: Workspace[]
+  onSwitch?: (workspace: Workspace) => void
+}) {
   const me = useMe()
   const { signOut } = useAuth()
   const { unseen } = useWhatsNew()
   const { results: newResults } = useNewResults(me.capabilities.includes('MANAGE_JOBS') && me.navigation.some((n) => n.key === 'tests'))
 
-  // One person can work in both modules (ADR-0033); headings appear once there is more than one.
-  const showSections = new Set(me.navigation.map((n) => n.module).filter(Boolean)).size > 1
+  const { pathname } = useLocation()
+  const navPaths = me.navigation.map((item) => item.path)
+  const isAdmin = (item: NavItem) => item.module === 'ADMIN' || item.module === 'PLATFORM'
+  const main = me.navigation.filter((item) => !isAdmin(item) && (!workspace || !item.module || item.module === workspace))
+  const admin = me.navigation.filter(isAdmin)
+  const other = workspaces.find((w) => w !== workspace)
+
+  function link(item: NavItem) {
+    const label = workspace === 'ONBOARDING' ? (SHORT_LABELS[item.key] ?? item.label) : item.label
+    return (
+      <NavLink
+        key={item.key}
+        to={item.path}
+        end={item.path === '/'}
+        className={({ isActive }) => {
+          // A parent like /onboarding is not active on a sibling screen that has its own link (/onboarding/dashboard).
+          const onSibling = navPaths.some((p) => p !== item.path && p.startsWith(`${item.path}/`) && pathname.startsWith(p))
+          return [item.key === 'tests' ? 'nav-with-count' : '', isActive && !onSibling ? 'active' : ''].filter(Boolean).join(' ') || undefined
+        }}
+      >
+        {label}
+        {item.key === 'tests' && newResults.length > 0 && (
+          <span className="nav-count" aria-label={`${newResults.length} new test result${newResults.length === 1 ? '' : 's'}`}>
+            {newResults.length}
+          </span>
+        )}
+      </NavLink>
+    )
+  }
 
   return (
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">
           <img src="/favicon.svg" alt="" />
-          <span>CodeWalnut ATS</span>
+          <span>{workspace ? WORKSPACES[workspace].name : 'Grove'}</span>
         </div>
         <CompanySwitcher />
+        {other && workspace && onSwitch && (
+          <button type="button" className="workspace-switch" onClick={() => onSwitch(other)}>
+            Switch to {WORKSPACES[other].name}
+          </button>
+        )}
         <nav className="nav" aria-label="Main">
-          {me.navigation.map((item, index) => {
-            const previous = me.navigation[index - 1]
-            const heading = showSections && item.module && item.module !== previous?.module ? NAV_MODULE_LABELS[item.module] : null
-            return (
-              <Fragment key={item.key}>
-                {heading && <span className="nav-section">{heading}</span>}
-                <NavLink to={item.path} end={item.path === '/'} className={item.key === 'tests' ? 'nav-with-count' : undefined}>
-                  {item.label}
-                  {item.key === 'tests' && newResults.length > 0 && (
-                    <span className="nav-count" aria-label={`${newResults.length} new test result${newResults.length === 1 ? '' : 's'}`}>
-                      {newResults.length}
-                    </span>
-                  )}
-                </NavLink>
-              </Fragment>
-            )
-          })}
+          {main.map(link)}
+          {admin.length > 0 && main.length > 0 && <span className="nav-section">Admin</span>}
+          {admin.map(link)}
           <NavLink to="/whats-new" className="nav-whats-new">
             What&apos;s new
             {unseen.length > 0 && (

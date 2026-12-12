@@ -16,6 +16,17 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-12-choose-workspace',
+    date: '2026-12-12',
+    title: 'ATS Grove and Onboarding Grove, one at a time',
+    summary:
+      'If you work in both hiring and onboarding, you now pick one after signing in, and the sidebar shows only that one. Admin screens stay at the bottom of either.',
+    steps: [
+      'Sign in → choose ATS Grove or Onboarding Grove.',
+      'To change, use "Switch to …" under the company name at the top of the sidebar.',
+    ],
+  },
+  {
     id: '2026-12-12-new-hire-portal',
     date: '2026-12-12',
     title: 'New hires do their part themselves, without forms',

@@ -1,7 +1,9 @@
-import { useEffect, type ReactElement } from 'react'
+import { useEffect, useState, type ReactElement } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './auth/AuthContext'
 import { AppShell } from './components/AppShell'
+import { ModuleChooser } from './components/ModuleChooser'
+import { homeOf, rememberWorkspace, storedWorkspace, workspaceOfPath, workspacesOf, type Workspace } from './workspaces'
 import { AdminUpdatesPage } from './pages/AdminUpdatesPage'
 import { AuditLogPage } from './pages/AuditLogPage'
 import { PlatformCompaniesPage } from './pages/PlatformCompaniesPage'
@@ -167,13 +169,51 @@ function AppRoutes() {
 
 function StaffApp() {
   const { state } = useAuth()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [chosen, setChosen] = useState<Workspace | null>(storedWorkspace)
+  const navigation = state.status === 'signed-in' ? state.me.navigation : []
+  const available = workspacesOf(navigation)
+  const fromPath = workspaceOfPath(location.pathname, navigation)
+  // A link into a workspace opens that workspace; otherwise the one they chose; one workspace needs no choice.
+  const workspace: Workspace | null =
+    fromPath && available.includes(fromPath)
+      ? fromPath
+      : chosen && available.includes(chosen)
+        ? chosen
+        : available.length === 1
+          ? available[0]
+          : null
+
+  useEffect(() => {
+    if (workspace && available.length > 1) rememberWorkspace(workspace)
+  }, [workspace, available.length])
+
   if (state.status !== 'signed-in') return null
+
+  function open(next: Workspace) {
+    setChosen(next)
+    rememberWorkspace(next)
+    navigate(homeOf(next, navigation))
+  }
+
+  // Someone with both workspaces picks one first; Admin screens and What's new stay reachable without choosing.
+  if (available.length > 1 && !workspace && (location.pathname === '/' || location.pathname === '/login')) {
+    return <ModuleChooser workspaces={available} onChoose={open} />
+  }
+
+  const hasDashboard = navigation.some((item) => item.key === 'dashboard')
+  const home = workspace ? homeOf(workspace, navigation) : (navigation[0]?.path ?? '/')
+  const redirectHome = home !== '/' && !(workspace === 'HIRING' && hasDashboard) && !(!workspace && hasDashboard)
+
   return (
-    <AppShell>
+    <AppShell workspace={workspace} workspaces={available} onSwitch={open}>
       <Routes>
-        {state.me.navigation.map((item) => (
-          <Route key={item.key} path={item.path} element={SCREENS[item.key] ?? <NoAccessPage />} />
-        ))}
+        {state.me.navigation
+          .filter((item) => !(redirectHome && item.path === '/'))
+          .map((item) => (
+            <Route key={item.key} path={item.path} element={SCREENS[item.key] ?? <NoAccessPage />} />
+          ))}
         {state.me.navigation.some((item) => item.key === 'jobs') && <Route path="/jobs/:id" element={<JobDetailPage />} />}
         {state.me.navigation.some((item) => item.key === 'interviews') && (
           <Route path="/interviews/:id/feedback" element={<InterviewFeedbackPage />} />
@@ -185,9 +225,7 @@ function StaffApp() {
         {state.me.navigation.some((item) => item.key === 'onboarding') && (
           <Route path="/onboarding/packets/:id" element={<OnboardingPacketPage />} />
         )}
-        {!state.me.navigation.some((item) => item.key === 'dashboard') && state.me.navigation.length > 0 && (
-          <Route path="/" element={<Navigate to={state.me.navigation[0].path} replace />} />
-        )}
+        {redirectHome && <Route path="/" element={<Navigate to={home} replace />} />}
         <Route path="/whats-new" element={<WhatsNewPage />} />
         <Route path="/login" element={<Navigate to="/" replace />} />
         <Route path="*" element={<NoAccessPage />} />

@@ -112,7 +112,7 @@ export function OnboardingDashboardPage() {
             <Tile label="Completed in 30 days" value={String(data.overall.completedLast30Days)} note="Packets with every task finished" />
           </div>
 
-          <div className="grid-2">
+          <div className="onb-grid">
             <Card className="stack">
               <h2>At risk</h2>
               <HireList hires={data.atRisk} empty="Nothing is stuck." showReason />
@@ -123,7 +123,7 @@ export function OnboardingDashboardPage() {
             </Card>
           </div>
 
-          <div className="grid-2">
+          <div className="onb-grid">
             <Card className="stack">
               <h2>Bottlenecks</h2>
               {data.byCategory.length === 0 ? (

@@ -192,3 +192,25 @@
   margin: 0;
   white-space: pre-wrap;
 }
+
+.onb-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .onb-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.onb-hire-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.onb-hire-side {
+  flex-shrink: 0;
+}
