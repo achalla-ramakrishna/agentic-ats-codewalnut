@@ -5,6 +5,7 @@ import { getInbox, type InboxItem } from '../api/messages'
 import { getDashboard, type Dashboard } from '../api/tracker'
 import { useMe } from '../auth/AuthContext'
 import { StageBar } from '../components/StageBar'
+import { VideoSpace } from '../components/VideoSpace'
 import { useWhatsNew } from '../components/useWhatsNew'
 import { Card, PageHeader } from '../components/ui'
 import { useStages } from '../components/useStages'
@@ -46,6 +47,9 @@ export function DashboardPage() {
             </button>
           </span>
         </div>
+      )}
+      {me.capabilities.includes('VIEW_CANDIDATES') && (
+        <VideoSpace canEdit={me.capabilities.includes('MANAGE_JOBS')} asCard />
       )}
       {data && data.openJobs.length === 0 && (
         <Card>
