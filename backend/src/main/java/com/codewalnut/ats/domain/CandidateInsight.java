@@ -28,7 +28,7 @@ import org.hibernate.annotations.UuidGenerator;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class CandidateInsight {
+public class CandidateInsight extends CompanyOwned {
 
     public enum Status { PENDING, DONE, FAILED, NO_RESUME }
 

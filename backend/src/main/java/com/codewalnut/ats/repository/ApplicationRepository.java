@@ -17,6 +17,9 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID> 
 
     List<Application> findByCandidateIdOrderByCreatedAtDesc(UUID candidateId);
 
+    /** Candidates at a given stage, e.g. Offer sent, for starting onboarding (ONB-04). */
+    List<Application> findByStageInOrderByUpdatedAtDesc(java.util.Collection<Stage> stages);
+
     /** For people with neither email nor phone: the same name in the same opening counts as the same person. */
     boolean existsByJobIdAndCandidateNameIgnoreCase(UUID jobId, String name);
 

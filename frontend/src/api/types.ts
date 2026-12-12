@@ -1,4 +1,13 @@
-export type Role = 'ADMIN' | 'RECRUITER' | 'HIRING_MANAGER' | 'ACCOUNT_MANAGER' | 'INTERVIEWER' | 'APPROVER' | 'AI_INTERVIEW_REVIEWER'
+export type Role =
+  | 'ADMIN'
+  | 'RECRUITER'
+  | 'HIRING_MANAGER'
+  | 'ACCOUNT_MANAGER'
+  | 'INTERVIEWER'
+  | 'APPROVER'
+  | 'AI_INTERVIEW_REVIEWER'
+  | 'ONBOARDING_COORDINATOR'
+  | 'ONBOARDING_TASK_OWNER'
 
 export const ROLE_LABELS: Record<Role, string> = {
   ADMIN: 'Admin',
@@ -8,14 +17,54 @@ export const ROLE_LABELS: Record<Role, string> = {
   INTERVIEWER: 'Interviewer',
   APPROVER: 'Approver',
   AI_INTERVIEW_REVIEWER: 'AI interview reviewer',
+  ONBOARDING_COORDINATOR: 'Onboarding coordinator',
+  ONBOARDING_TASK_OWNER: 'Onboarding task owner',
 }
 
 export const ALL_ROLES = Object.keys(ROLE_LABELS) as Role[]
+
+export type NavModule = 'HIRING' | 'ONBOARDING' | 'ADMIN' | 'PLATFORM'
+
+export const NAV_MODULE_LABELS: Record<NavModule, string> = {
+  HIRING: 'Hiring',
+  ONBOARDING: 'Onboarding',
+  ADMIN: 'Admin',
+  PLATFORM: 'Platform',
+}
 
 export interface NavItem {
   key: string
   label: string
   path: string
+  /** Which module the entry belongs to (ADR-0033). */
+  module?: NavModule
+}
+
+/** Roles grouped by module, for the Users page. */
+export const ROLE_GROUPS: { label: string; roles: Role[] }[] = [
+  { label: 'Admin (whole company)', roles: ['ADMIN'] },
+  {
+    label: 'Hiring',
+    roles: ['RECRUITER', 'HIRING_MANAGER', 'ACCOUNT_MANAGER', 'INTERVIEWER', 'APPROVER', 'AI_INTERVIEW_REVIEWER'],
+  },
+  { label: 'Onboarding', roles: ['ONBOARDING_COORDINATOR', 'ONBOARDING_TASK_OWNER'] },
+]
+
+export type ProductModule = 'HIRE' | 'ONBOARD'
+
+export const PRODUCT_MODULE_LABELS: Record<ProductModule, string> = { HIRE: 'Hire', ONBOARD: 'Onboard' }
+
+/** The company a person is working in (ADR-0034). */
+export interface CurrentCompany {
+  id: string
+  name: string
+  slug: string
+  modules: ProductModule[]
+}
+
+export interface CompanyOption {
+  id: string
+  name: string
 }
 
 export interface Me {
@@ -25,6 +74,10 @@ export interface Me {
   roles: Role[]
   capabilities: string[]
   navigation: NavItem[]
+  /** Null for a platform admin who belongs to no company. */
+  company?: CurrentCompany | null
+  /** Companies they can switch to. */
+  companies?: CompanyOption[]
 }
 
 export interface AuthConfig {

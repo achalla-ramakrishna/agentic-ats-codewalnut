@@ -25,7 +25,7 @@ import org.hibernate.annotations.UuidGenerator;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class AiInterviewVerdict {
+public class AiInterviewVerdict extends CompanyOwned {
 
     public enum Decision {
         SELECT("Select for next round"),

@@ -1,27 +1,34 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { createUser, listUsers, updateUser } from '../api/users'
-import { ALL_ROLES, ROLE_LABELS, type Role, type User } from '../api/types'
+import { ROLE_GROUPS, ROLE_LABELS, type Role, type User } from '../api/types'
 import { useMe } from '../auth/AuthContext'
 import { Badge, Button, Card, PageHeader } from '../components/ui'
 
 function RolePicker({ value, onChange, idPrefix }: { value: Role[]; onChange: (roles: Role[]) => void; idPrefix: string }) {
   return (
-    <fieldset className="row" style={{ border: 0, padding: 0, margin: 0 }}>
+    <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 6 }}>
       <legend className="visually-hidden">Roles</legend>
-      {ALL_ROLES.map((role) => {
-        const id = `${idPrefix}-${role}`
-        return (
-          <label key={role} htmlFor={id} className="row" style={{ gap: 4 }}>
-            <input
-              id={id}
-              type="checkbox"
-              checked={value.includes(role)}
-              onChange={(e) => onChange(e.target.checked ? [...value, role] : value.filter((r) => r !== role))}
-            />
-            {ROLE_LABELS[role]}
-          </label>
-        )
-      })}
+      {ROLE_GROUPS.map((group) => (
+        <div key={group.label} className="row" style={{ flexWrap: 'wrap', gap: 12 }} role="group" aria-label={group.label}>
+          <span className="muted" style={{ minWidth: 150, fontSize: '0.85rem' }}>
+            {group.label}
+          </span>
+          {group.roles.map((role) => {
+            const id = `${idPrefix}-${role}`
+            return (
+              <label key={role} htmlFor={id} className="row" style={{ gap: 4 }}>
+                <input
+                  id={id}
+                  type="checkbox"
+                  checked={value.includes(role)}
+                  onChange={(e) => onChange(e.target.checked ? [...value, role] : value.filter((r) => r !== role))}
+                />
+                {ROLE_LABELS[role]}
+              </label>
+            )
+          })}
+        </div>
+      ))}
     </fieldset>
   )
 }

@@ -80,6 +80,7 @@ public class ResumeIntelligenceService {
     private final ResumeProcessor processor;
     private final ResumeAnalyzer analyzer;
     private final AiWorkQueue queue;
+    private final com.codewalnut.ats.security.CompanyScope companyScope;
     private final AccessPolicy accessPolicy;
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
@@ -298,7 +299,7 @@ public class ResumeIntelligenceService {
             if (!application.getStage().isExit() && application.getJob().getStatus() != JobStatus.CLOSED) {
                 UUID id = application.getId();
                 processor.markPending(id);
-                queue.submit(() -> processInsight(id));
+                queue.submit(() -> companyScope.runAsOwnerOf(Application.class, id, () -> processInsight(id)));
             }
         }
     }
@@ -340,13 +341,13 @@ public class ResumeIntelligenceService {
 
     private com.codewalnut.ats.dto.InsightDtos.Retried retry(UUID jobId, Instant since) {
         List<UUID> intakes = processor.requeueIntakes(intakeRepository.findRetryableIds(since, jobId));
-        intakes.forEach(id -> queue.submit(() -> processIntake(id)));
+        intakes.forEach(id -> queue.submit(() -> companyScope.runAsOwnerOf(ResumeIntake.class, id, () -> processIntake(id))));
         List<UUID> readings = insightRepository.findRetryableApplicationIds(since).stream()
                 .filter(id -> jobId == null || applicationRepository.findById(id).map(a -> a.getJob().getId().equals(jobId)).orElse(false))
                 .toList();
         for (UUID id : readings) {
             processor.markPending(id);
-            queue.submit(() -> processInsight(id));
+            queue.submit(() -> companyScope.runAsOwnerOf(Application.class, id, () -> processInsight(id)));
         }
         if (!intakes.isEmpty() || !readings.isEmpty()) {
             log.info("Trying again: {} résumé upload(s) and {} reading(s) the AI couldn't do", intakes.size(), readings.size());
@@ -365,8 +366,8 @@ public class ResumeIntelligenceService {
         if (!intakes.isEmpty() || !insights.isEmpty()) {
             log.info("Resuming {} résumé upload(s) and {} reading(s)", intakes.size(), insights.size());
         }
-        intakes.forEach(id -> queue.submit(() -> processIntake(id)));
-        insights.forEach(id -> queue.submit(() -> processInsight(id)));
+        intakes.forEach(id -> queue.submit(() -> companyScope.runAsOwnerOf(ResumeIntake.class, id, () -> processIntake(id))));
+        insights.forEach(id -> queue.submit(() -> companyScope.runAsOwnerOf(Application.class, id, () -> processInsight(id))));
     }
 
     // ---- results ----

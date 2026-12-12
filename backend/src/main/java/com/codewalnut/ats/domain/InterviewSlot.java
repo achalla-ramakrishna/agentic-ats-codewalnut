@@ -26,7 +26,7 @@ import org.hibernate.annotations.UuidGenerator;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
 @Builder
-public class InterviewSlot {
+public class InterviewSlot extends CompanyOwned {
 
     @Id
     @UuidGenerator

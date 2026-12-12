@@ -22,7 +22,7 @@ import org.hibernate.annotations.UuidGenerator;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class Client {
+public class Client extends CompanyOwned {
 
     @Id
     @UuidGenerator

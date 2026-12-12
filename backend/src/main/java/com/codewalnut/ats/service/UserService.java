@@ -1,14 +1,16 @@
 package com.codewalnut.ats.service;
 
-import com.codewalnut.ats.config.AuthProperties;
 import com.codewalnut.ats.domain.AppUser;
 import com.codewalnut.ats.domain.AuditAction;
+import com.codewalnut.ats.domain.CompanyMember;
 import com.codewalnut.ats.domain.Role;
 import com.codewalnut.ats.dto.CreateUserRequest;
 import com.codewalnut.ats.dto.UpdateUserRequest;
+import com.codewalnut.ats.dto.UserResponse;
 import com.codewalnut.ats.repository.AppUserRepository;
 import com.codewalnut.ats.repository.CandidateRepository;
 import com.codewalnut.ats.repository.ClientContactRepository;
+import com.codewalnut.ats.repository.CompanyMemberRepository;
 import com.codewalnut.ats.security.AccessPolicy;
 import com.codewalnut.ats.security.Capability;
 import java.util.EnumSet;
@@ -22,14 +24,19 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * The Users page: a company admin manages their own company's members and the roles they hold there (ADR-0035).
+ * A person is one global sign-in; adding someone who already uses another company only adds a membership here.
+ */
 @Service
 @RequiredArgsConstructor
 public class UserService {
 
     private final AppUserRepository userRepository;
+    private final CompanyMemberRepository memberRepository;
     private final AccessPolicy accessPolicy;
     private final AuditService auditService;
-    private final AuthProperties authProperties;
+    private final AuthService authService;
     private final CandidateRepository candidateRepository;
     private final ClientContactRepository contactRepository;
 
@@ -37,22 +44,23 @@ public class UserService {
     static final Set<Role> EXTERNAL_ROLES = EnumSet.of(Role.AI_INTERVIEW_REVIEWER);
 
     @Transactional(readOnly = true)
-    public List<AppUser> list(AppUser actor) {
+    public List<UserResponse> list(AppUser actor) {
         accessPolicy.require(actor, Capability.MANAGE_USERS);
-        return userRepository.findAllByOrderByEmailAsc();
+        return memberRepository.findAllByOrderByUserEmailAsc().stream().map(UserService::response).toList();
     }
 
     @Transactional
-    public AppUser create(AppUser actor, CreateUserRequest request) {
+    public UserResponse create(AppUser actor, CreateUserRequest request) {
         accessPolicy.require(actor, Capability.MANAGE_USERS);
         String email = request.email().trim().toLowerCase(Locale.ROOT);
-        if (userRepository.existsByEmail(email)) {
+        AppUser user = userRepository.findByEmail(email).orElse(null);
+        if (user != null && memberRepository.findByUserId(user.getId()).isPresent()) {
             throw new ConflictException("A user with this email already exists");
         }
-        if (!authProperties.isAllowedEmail(email)) {
+        if (!authService.isStaffDomain(email)) {
             if (!EXTERNAL_ROLES.containsAll(request.roles())) {
                 throw new IllegalArgumentException(
-                        "email: a non-CodeWalnut address can only be an AI interview reviewer (it sees AI interviews and nothing else)");
+                        "email: an address outside your company's domains can only be an AI interview reviewer (it sees AI interviews and nothing else)");
             }
             if (candidateRepository.findByEmail(email).isPresent()) {
                 throw new ConflictException("This email belongs to a candidate; use another address for the reviewer");
@@ -61,21 +69,24 @@ public class UserService {
                 throw new ConflictException("This email belongs to a client contact; use another address for the reviewer");
             }
         }
-        AppUser user = userRepository.save(AppUser.builder()
-                .email(email)
-                .name(request.name())
+        if (user == null) {
+            user = userRepository.save(AppUser.builder().email(email).name(request.name()).build());
+        }
+        CompanyMember member = memberRepository.save(CompanyMember.builder()
+                .user(user)
                 .roles(EnumSet.copyOf(request.roles()))
                 .build());
         auditService.record(actor, AuditAction.USER_CREATED, "AppUser", user.getId(),
-                Map.of("email", email, "roles", user.getRoles()));
-        return user;
+                Map.of("email", email, "roles", member.rolesView()));
+        return response(member);
     }
 
     @Transactional
-    public AppUser update(AppUser actor, UUID id, UpdateUserRequest request) {
+    public UserResponse update(AppUser actor, UUID id, UpdateUserRequest request) {
         accessPolicy.require(actor, Capability.MANAGE_USERS);
-        AppUser user = userRepository.findById(id)
+        CompanyMember member = memberRepository.findByUserId(id)
                 .orElseThrow(() -> new NotFoundException("User not found"));
+        AppUser user = member.getUser();
         boolean self = user.getId().equals(actor.getId());
         Map<String, Object> changes = new LinkedHashMap<>();
 
@@ -84,19 +95,19 @@ public class UserService {
             if (self && !roles.contains(Role.ADMIN)) {
                 throw new IllegalArgumentException("roles: you cannot remove your own Admin role");
             }
-            if (!authProperties.isAllowedEmail(user.getEmail()) && !EXTERNAL_ROLES.containsAll(roles)) {
-                throw new IllegalArgumentException("roles: a non-CodeWalnut address can only be an AI interview reviewer");
+            if (!authService.isStaffDomain(user.getEmail()) && !EXTERNAL_ROLES.containsAll(roles)) {
+                throw new IllegalArgumentException("roles: an address outside your company's domains can only be an AI interview reviewer");
             }
-            changes.put("roles", Map.of("from", user.rolesView(), "to", roles));
-            user.getRoles().clear();
-            user.getRoles().addAll(roles);
+            changes.put("roles", Map.of("from", member.rolesView(), "to", roles));
+            member.getRoles().clear();
+            member.getRoles().addAll(roles);
         }
-        if (request.active() != null && request.active() != user.isActive()) {
+        if (request.active() != null && request.active() != member.isActive()) {
             if (self && !request.active()) {
                 throw new IllegalArgumentException("active: you cannot deactivate yourself");
             }
-            changes.put("active", Map.of("from", user.isActive(), "to", request.active()));
-            user.setActive(request.active());
+            changes.put("active", Map.of("from", member.isActive(), "to", request.active()));
+            member.setActive(request.active());
         }
         if (request.name() != null && !request.name().equals(user.getName())) {
             changes.put("name", "changed");
@@ -105,6 +116,12 @@ public class UserService {
         if (!changes.isEmpty()) {
             auditService.record(actor, AuditAction.USER_UPDATED, "AppUser", user.getId(), changes);
         }
-        return user;
+        return response(member);
+    }
+
+    private static UserResponse response(CompanyMember member) {
+        AppUser user = member.getUser();
+        return new UserResponse(user.getId(), user.getEmail(), user.getName(), member.rolesView(),
+                member.isActive() && user.isActive(), user.getLastLoginAt(), member.getCreatedAt());
     }
 }

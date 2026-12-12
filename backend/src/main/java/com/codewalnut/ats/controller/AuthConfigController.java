@@ -5,7 +5,6 @@ import com.codewalnut.ats.domain.AppUser;
 import com.codewalnut.ats.domain.Role;
 import com.codewalnut.ats.dto.AuthConfigResponse;
 import com.codewalnut.ats.dto.AuthConfigResponse.DevUser;
-import com.codewalnut.ats.repository.AppUserRepository;
 import com.codewalnut.ats.security.SignInRefusal;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
@@ -26,15 +25,17 @@ public class AuthConfigController {
 
     private final ObjectProvider<ClientRegistrationRepository> clientRegistrations;
     private final ObjectProvider<DevLoginController> devLogin;
-    private final AppUserRepository userRepository;
+    private final com.codewalnut.ats.security.Members members;
     private final AuthProperties authProperties;
 
     @GetMapping("/api/v1/auth/config")
     public AuthConfigResponse config(HttpServletRequest request) {
         boolean devLoginEnabled = devLogin.getIfAvailable() != null;
         List<DevUser> devUsers = devLoginEnabled
-                ? userRepository.findAllByOrderByEmailAsc().stream()
+                ? com.codewalnut.ats.security.CompanyContext.runAs(
+                                com.codewalnut.ats.security.CompanyContext.home(), members::activeUsers).stream()
                         .filter(AppUser::isActive)
+                        .sorted(java.util.Comparator.comparing(AppUser::getEmail))
                         .map(u -> new DevUser(u.getEmail(), u.rolesView().stream()
                                 .map(Role::getLabel).collect(Collectors.joining(", "))))
                         .collect(Collectors.toCollection(ArrayList::new))

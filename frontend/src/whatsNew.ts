@@ -16,6 +16,65 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-12-onboarding-dashboard',
+    date: '2026-12-12',
+    title: 'See how far onboarding has got',
+    summary: 'A new Onboarding dashboard shows how much onboarding is complete, who is at risk of not being ready on Day 1 and why, who joins soon, and which tasks and owners are holding things up.',
+    steps: [
+      'Onboarding dashboard → check the At risk list first; each line says why.',
+      'Click a name to open their packet and reassign or chase the late task.',
+    ],
+    link: { to: '/onboarding/dashboard', label: 'Open the dashboard' },
+    capability: 'MANAGE_ONBOARDING',
+  },
+  {
+    id: '2026-12-12-companies',
+    date: '2026-12-12',
+    title: 'One platform for many companies',
+    summary: 'CodeWalnut is now the first company on the platform. Add another company, choose its modules (Hire, Onboard) and its first admin; its people, data and roles stay its own.',
+    steps: [
+      'Companies → Add a company → name, first admin’s email, modules → Add company.',
+      'Tick or untick a module on a company to switch it on or off for its people.',
+      'People who belong to two companies switch between them at the top of the sidebar.',
+    ],
+    link: { to: '/platform/companies', label: 'Open Companies' },
+    capability: 'MANAGE_PLATFORM',
+  },
+  {
+    id: '2026-12-12-one-sign-in-both-modules',
+    date: '2026-12-12',
+    title: 'Hiring and onboarding in one place',
+    summary: 'The same sign-in now covers both modules. Recruiters, hiring managers, account managers, interviewers and approvers can be given onboarding tasks, and the sidebar groups pages under Hiring, Onboarding and Admin.',
+    steps: [
+      'My onboarding tasks → see any onboarding task assigned to you and mark it done.',
+      'Admins: Users → tick roles from both Hiring and Onboarding for the same person.',
+    ],
+    link: { to: '/onboarding/my-tasks', label: 'Open My onboarding tasks' },
+    capability: 'WORK_ONBOARDING_TASKS',
+  },
+  {
+    id: '2026-12-12-onboarding',
+    date: '2026-12-12',
+    title: 'Onboarding: a packet of tasks for every new hire',
+    summary: 'Start onboarding for a candidate at Offer sent. The packet copies its tasks from a template (employment form, payroll, health insurance, laptop, access, training) and you assign each task to the person who does it.',
+    steps: [
+      'Onboarding → Ready to onboard → Start onboarding → pick the template and joining date, choose who does each task → Start onboarding.',
+      'Open the packet to reassign tasks, change due dates or add a task the template doesn’t have.',
+      'Onboarding templates → edit the CodeWalnut engineer template or create your own.',
+    ],
+    link: { to: '/onboarding', label: 'Open Onboarding' },
+    capability: 'MANAGE_ONBOARDING',
+  },
+  {
+    id: '2026-12-12-my-onboarding-tasks',
+    date: '2026-12-12',
+    title: 'Your onboarding tasks in one list',
+    summary: 'Tasks assigned to you for new hires, such as payroll details, insurance enrolment or a laptop handover, show under My onboarding tasks with the hire’s joining date.',
+    steps: ['My onboarding tasks → set the status or add a note → Mark done when it’s finished.'],
+    link: { to: '/onboarding/my-tasks', label: 'Open my tasks' },
+    capability: 'WORK_ONBOARDING_TASKS',
+  },
+  {
     id: '2026-11-25-whatsapp-link',
     date: '2026-11-25',
     title: 'WhatsApp the AI interview link',

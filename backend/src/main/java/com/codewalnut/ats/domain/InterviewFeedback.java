@@ -25,7 +25,7 @@ import org.hibernate.annotations.UuidGenerator;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class InterviewFeedback {
+public class InterviewFeedback extends CompanyOwned {
 
     /** HELD: the interview took place. The others record why there is no assessment. */
     public enum Attendance { HELD, CANDIDATE_NO_SHOW, INTERVIEWER_COULD_NOT_JOIN, ENDED_EARLY }

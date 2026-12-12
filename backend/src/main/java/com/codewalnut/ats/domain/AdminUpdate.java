@@ -24,7 +24,7 @@ import org.hibernate.annotations.UuidGenerator;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class AdminUpdate {
+public class AdminUpdate extends CompanyOwned {
 
     public enum Kind { FEEDBACK_SUBMITTED, STAGE_REACHED }
 

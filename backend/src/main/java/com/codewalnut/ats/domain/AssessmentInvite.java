@@ -27,7 +27,7 @@ import org.hibernate.annotations.UuidGenerator;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class AssessmentInvite {
+public class AssessmentInvite extends CompanyOwned {
 
     /** EXPIRED: not started by the due date. CANCELLED: withdrawn by staff. */
     public enum Status { SENT, STARTED, SUBMITTED, EXPIRED, CANCELLED }

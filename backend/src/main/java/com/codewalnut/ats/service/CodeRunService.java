@@ -51,16 +51,18 @@ public class CodeRunService {
     private final CodeRunner runner;
     private final AccessPolicy accessPolicy;
     private final ExecutorService executor;
+    private final com.codewalnut.ats.security.CompanyScope companyScope;
     private final Set<UUID> inFlight = ConcurrentHashMap.newKeySet();
 
     public CodeRunService(AssessmentInviteService invites, AssessmentQuestionRepository questionRepository, CodingSpecs codingSpecs,
-            CodeRunner runner, AccessPolicy accessPolicy, @Value("${ats.coding.async:true}") boolean async,
+            CodeRunner runner, AccessPolicy accessPolicy, com.codewalnut.ats.security.CompanyScope companyScope, @Value("${ats.coding.async:true}") boolean async,
             @Value("${ats.coding.workers:2}") int workers) {
         this.invites = invites;
         this.questionRepository = questionRepository;
         this.codingSpecs = codingSpecs;
         this.runner = runner;
         this.accessPolicy = accessPolicy;
+        this.companyScope = companyScope;
         this.executor = async ? Executors.newFixedThreadPool(Math.max(1, workers), r -> {
             Thread t = new Thread(r, "code-grader");
             t.setDaemon(true);
@@ -121,10 +123,11 @@ public class CodeRunService {
 
     /** Grades in the background (inline when ats.coding.async is false, as in tests). */
     public void submit(UUID inviteId) {
+        Runnable work = () -> companyScope.runAsOwnerOf(com.codewalnut.ats.domain.AssessmentInvite.class, inviteId, () -> grade(inviteId));
         if (executor == null) {
-            grade(inviteId);
+            work.run();
         } else {
-            executor.submit(() -> grade(inviteId));
+            executor.submit(work);
         }
     }
 

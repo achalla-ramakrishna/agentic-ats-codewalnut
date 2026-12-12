@@ -24,7 +24,7 @@ import org.hibernate.annotations.UuidGenerator;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class CodingRoom {
+public class CodingRoom extends CompanyOwned {
 
     public enum Status { OPEN, ENDED }
 

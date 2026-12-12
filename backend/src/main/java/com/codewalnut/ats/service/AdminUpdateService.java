@@ -9,6 +9,8 @@ import com.codewalnut.ats.domain.Candidate;
 import com.codewalnut.ats.domain.Interview;
 import com.codewalnut.ats.domain.InterviewFeedback;
 import com.codewalnut.ats.domain.Role;
+import com.codewalnut.ats.security.CompanyContext;
+import com.codewalnut.ats.security.Members;
 import com.codewalnut.ats.domain.Stage;
 import com.codewalnut.ats.dto.FeedbackDtos.FeedbackView;
 import com.codewalnut.ats.dto.FeedbackDtos.Rating;
@@ -76,6 +78,7 @@ public class AdminUpdateService {
     private final InterviewRepository interviewRepository;
     private final InterviewFeedbackRepository feedbackRepository;
     private final AccessPolicy accessPolicy;
+    private final Members members;
     private final MailClient mailClient;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate newTransaction;
@@ -83,7 +86,7 @@ public class AdminUpdateService {
 
     public AdminUpdateService(AdminUpdateRepository updateRepository, AppUserRepository userRepository,
             AssessmentInviteRepository inviteRepository, InterviewRepository interviewRepository,
-            InterviewFeedbackRepository feedbackRepository, AccessPolicy accessPolicy, MailClient mailClient,
+            InterviewFeedbackRepository feedbackRepository, AccessPolicy accessPolicy, Members members, MailClient mailClient,
             ApplicationEventPublisher events, PlatformTransactionManager transactionManager,
             @Value("${ats.admin-updates.stages:SHORTLISTED,OFFER_SENT,JOINED}") Set<Stage> keyStages) {
         this.updateRepository = updateRepository;
@@ -92,6 +95,7 @@ public class AdminUpdateService {
         this.interviewRepository = interviewRepository;
         this.feedbackRepository = feedbackRepository;
         this.accessPolicy = accessPolicy;
+        this.members = members;
         this.mailClient = mailClient;
         this.events = events;
         this.newTransaction = new TransactionTemplate(transactionManager);
@@ -178,7 +182,8 @@ public class AdminUpdateService {
         if (u == null) {
             return;
         }
-        List<String> to = userRepository.findAllByOrderByEmailAsc().stream()
+        // The admins of the company the update belongs to (ADR-0035).
+        List<String> to = CompanyContext.runAs(u.getCompanyId(), members::activeUsers).stream()
                 .filter(x -> x.isActive() && x.rolesView().contains(Role.ADMIN))
                 .map(AppUser::getEmail)
                 .filter(e -> !e.equalsIgnoreCase(u.getActorEmail()))

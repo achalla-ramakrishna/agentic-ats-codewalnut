@@ -10,15 +10,41 @@ import org.junit.jupiter.api.Test;
 class RolePermissionsTest {
 
     @Test
-    void adminHasEveryCapability() {
+    void companyAdminHasEveryCapabilityButRunningThePlatform() {
         assertThat(RolePermissions.capabilitiesFor(List.of(Role.ADMIN)))
-                .containsExactlyInAnyOrder(Capability.values());
+                .containsExactlyInAnyOrderElementsOf(EnumSet.complementOf(EnumSet.of(Capability.MANAGE_PLATFORM)));
     }
 
     @Test
-    void interviewerSeesOnlyDashboardAndInterviews() {
+    void noRoleRunsThePlatform() {
+        for (Role role : Role.values()) {
+            assertThat(RolePermissions.capabilitiesFor(List.of(role))).as(role.name()).doesNotContain(Capability.MANAGE_PLATFORM);
+        }
+    }
+
+    @Test
+    void capabilitiesBelongToModules() {
+        assertThat(RolePermissions.moduleOf(Capability.MANAGE_ONBOARDING)).contains(com.codewalnut.ats.domain.ProductModule.ONBOARD);
+        assertThat(RolePermissions.moduleOf(Capability.VIEW_CANDIDATES)).contains(com.codewalnut.ats.domain.ProductModule.HIRE);
+        assertThat(RolePermissions.moduleOf(Capability.MANAGE_USERS)).isEmpty();
+    }
+
+    @Test
+    void interviewerSeesOnlyDashboardInterviewsAndTheirOnboardingTasks() {
         assertThat(RolePermissions.capabilitiesFor(List.of(Role.INTERVIEWER)))
-                .containsExactlyInAnyOrder(Capability.VIEW_DASHBOARD, Capability.VIEW_INTERVIEWS);
+                .containsExactlyInAnyOrder(Capability.VIEW_DASHBOARD, Capability.VIEW_INTERVIEWS, Capability.WORK_ONBOARDING_TASKS);
+    }
+
+    @Test
+    void staffRolesCanBeGivenOnboardingTasksButOnlyCoordinatorsRunOnboarding() {
+        for (Role role : EnumSet.of(Role.RECRUITER, Role.HIRING_MANAGER, Role.ACCOUNT_MANAGER, Role.INTERVIEWER, Role.APPROVER)) {
+            assertThat(RolePermissions.capabilitiesFor(List.of(role)))
+                    .as(role.name())
+                    .contains(Capability.WORK_ONBOARDING_TASKS)
+                    .doesNotContain(Capability.MANAGE_ONBOARDING);
+        }
+        assertThat(RolePermissions.capabilitiesFor(List.of(Role.AI_INTERVIEW_REVIEWER)))
+                .doesNotContain(Capability.WORK_ONBOARDING_TASKS, Capability.MANAGE_ONBOARDING);
     }
 
     @Test

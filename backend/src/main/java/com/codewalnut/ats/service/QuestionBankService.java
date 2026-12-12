@@ -73,6 +73,8 @@ public class QuestionBankService {
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
     private final com.codewalnut.ats.service.CodingSpecs codingSpecs;
+    private final com.codewalnut.ats.repository.CompanyRepository companyRepository;
+    private final org.springframework.transaction.support.TransactionTemplate transactions;
 
     // ---- the built-in bank ----
 
@@ -82,8 +84,22 @@ public class QuestionBankService {
      * content; tests keep their own copies, so archiving changes nothing already sent.
      */
     @EventListener(ApplicationReadyEvent.class)
-    @Transactional
     public void loadBuiltIn() {
+        // Each company with the Hire module has its own bank, starting from the built-in questions (ADR-0034).
+        for (com.codewalnut.ats.domain.Company company : companyRepository.findAll()) {
+            if (company.getModules().contains(com.codewalnut.ats.domain.ProductModule.HIRE)) {
+                loadBuiltIn(company.getId());
+            }
+        }
+    }
+
+    /** Loads the built-in questions into one company's bank. Call outside a transaction. */
+    public void loadBuiltIn(java.util.UUID companyId) {
+        com.codewalnut.ats.security.CompanyContext.runAs(companyId,
+                () -> transactions.executeWithoutResult(status -> loadBuiltInNow()));
+    }
+
+    private void loadBuiltInNow() {
         List<Seed> seeds = new ArrayList<>(AptitudeBank.all());
         seeds.addAll(TechBank.all());
         seeds.addAll(com.codewalnut.ats.bank.CodingBank.all());

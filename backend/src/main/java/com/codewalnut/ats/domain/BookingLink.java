@@ -20,7 +20,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
 @Builder
-public class BookingLink {
+public class BookingLink extends CompanyOwned {
 
     @Id
     @Column(length = 64)
