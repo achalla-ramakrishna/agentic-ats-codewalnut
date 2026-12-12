@@ -30,7 +30,7 @@ import org.hibernate.annotations.UuidGenerator;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class ResumeIntake {
+public class ResumeIntake extends CompanyOwned {
 
     public enum Status { PENDING, DONE, FAILED }
 

@@ -1,8 +1,13 @@
 package com.codewalnut.ats.security;
 
 import com.codewalnut.ats.domain.AppUser;
+import com.codewalnut.ats.domain.CompanyMember;
+import com.codewalnut.ats.domain.Role;
 import com.codewalnut.ats.repository.AppUserRepository;
+import java.util.EnumSet;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -22,6 +27,7 @@ import org.springframework.stereotype.Component;
 public class CurrentUserService {
 
     private final AppUserRepository userRepository;
+    private final Members members;
 
     public AppUser require() {
         var viewAs = ViewAs.current();
@@ -36,6 +42,7 @@ public class CurrentUserService {
                     .email(admin.getEmail())
                     .name(admin.getName() + " (as " + viewAs.get().label() + ")")
                     .active(true)
+                    .platformAdmin(false)
                     .roles(new java.util.HashSet<>(java.util.Set.of(viewAs.get().role())))
                     .build();
         }
@@ -54,8 +61,22 @@ public class CurrentUserService {
             throw new AccessDeniedException("Staff only");
         }
         String email = auth.getName().toLowerCase(Locale.ROOT);
-        return userRepository.findByEmail(email)
+        AppUser user = userRepository.findByEmail(email)
                 .filter(AppUser::isActive)
                 .orElseThrow(() -> new UnauthenticatedException("User is not provisioned or inactive"));
+        // The company of this session (ADR-0034): kept while they are still an active member, otherwise the
+        // company they last used or their first one. Roles are those they hold there (ADR-0035).
+        UUID selected = CompanyContext.selected().filter(id -> !CompanyContext.NONE.equals(id)).orElse(null);
+        var membership = selected == null ? Optional.<CompanyMember>empty() : members.activeMembership(selected, user.getId());
+        if (membership.isEmpty()) {
+            membership = members.defaultCompany(user)
+                    .flatMap(company -> members.activeMembership(company.getId(), user.getId()));
+            CompanyContext.select(membership.map(CompanyMember::getCompanyId).orElse(CompanyContext.NONE));
+        }
+        if (membership.isEmpty() && !user.isPlatformAdmin()) {
+            throw new UnauthenticatedException("User has no company access");
+        }
+        user.setRoles(membership.map(CompanyMember::rolesView).orElse(EnumSet.noneOf(Role.class)));
+        return user;
     }
 }

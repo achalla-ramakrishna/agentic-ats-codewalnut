@@ -28,7 +28,7 @@ import org.hibernate.annotations.UuidGenerator;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
 @Builder
-public class ApplicationEvent {
+public class ApplicationEvent extends CompanyOwned {
 
     @Id
     @UuidGenerator

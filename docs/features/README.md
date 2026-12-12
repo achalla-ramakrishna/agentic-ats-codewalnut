@@ -48,4 +48,5 @@ here holds the detailed, testable requirements for one feature.
 | WF | [Workflow: contacts, history, next steps](workflow.md) | v1 | Done |
 | PORTAL | [Candidate portal](candidate-portal.md) | v1 | Draft |
 | RPT | [Reports](reports.md) | v1 | Draft |
+| PLAT | [Platform: companies, modules, members and roles](platform.md) | Platform foundation | In progress (first release) |
 | ONB | [Onboarding: templates, packets, task assignment](onboarding.md) | Onboarding phase 1 | In progress (first release) |

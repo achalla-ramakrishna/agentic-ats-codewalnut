@@ -35,6 +35,9 @@ class AskFlowTest {
     private static final RequestPostProcessor INTERVIEWER = user("interviewer@codewalnut.test");
 
     @Autowired
+    com.codewalnut.ats.security.Members members;
+
+    @Autowired
     private MockMvc mockMvc;
 
     @Autowired
@@ -106,7 +109,7 @@ class AskFlowTest {
     @Test
     void everyToolAnswersWithJson() throws Exception {
         String job = opening();
-        var admin = users.findByEmail("admin@codewalnut.test").orElseThrow();
+        var admin = members.withRoles(users.findByEmail("admin@codewalnut.test").orElseThrow());
         String found = askService.tool(admin, "search_candidates", Map.of("query", "Zara " + tag, "jobId", job));
         String applicationId = JsonPath.read(found, "$.candidates[0].applicationId");
         assertThat((Integer) JsonPath.read(found, "$.count")).isEqualTo(1);
@@ -173,8 +176,8 @@ class AskFlowTest {
     @Test
     void checksEachProposalAndRunsMessagesAsThePerson() throws Exception {
         String job = opening();
-        var recruiter = users.findByEmail("recruiter@codewalnut.test").orElseThrow();
-        var interviewer = users.findByEmail("interviewer@codewalnut.test").orElseThrow();
+        var recruiter = members.withRoles(users.findByEmail("recruiter@codewalnut.test").orElseThrow());
+        var interviewer = members.withRoles(users.findByEmail("interviewer@codewalnut.test").orElseThrow());
         String found = askService.tool(recruiter, "search_candidates", Map.of("query", "Yusuf " + tag, "jobId", job));
         String yusuf = JsonPath.read(found, "$.candidates[0].applicationId");
 

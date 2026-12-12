@@ -23,7 +23,7 @@ import org.hibernate.annotations.UuidGenerator;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class CodeWalnutResume {
+public class CodeWalnutResume extends CompanyOwned {
 
     @Id
     @UuidGenerator

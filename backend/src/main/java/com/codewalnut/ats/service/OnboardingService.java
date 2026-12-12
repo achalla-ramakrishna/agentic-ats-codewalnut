@@ -80,6 +80,7 @@ public class OnboardingService {
     private final AppUserRepository userRepository;
     private final ApplicationRepository applicationRepository;
     private final AccessPolicy accessPolicy;
+    private final com.codewalnut.ats.security.Members members;
     private final AuditService auditService;
     private final Clock clock = Clock.system(INDIA);
 
@@ -88,7 +89,7 @@ public class OnboardingService {
     @Transactional(readOnly = true)
     public OnboardingOptions options(AppUser actor) {
         accessPolicy.require(actor, Capability.MANAGE_ONBOARDING);
-        List<Person> assignees = userRepository.findAllByOrderByEmailAsc().stream()
+        List<Person> assignees = members.activeUsers().stream()
                 .filter(u -> accessPolicy.has(u, Capability.WORK_ONBOARDING_TASKS))
                 .map(OnboardingService::person)
                 .sorted(Comparator.comparing(p -> displayName(p).toLowerCase(java.util.Locale.ROOT)))
@@ -559,7 +560,7 @@ public class OnboardingService {
         }
         if (eligible(ids).size() != ids.size()) {
             throw new IllegalArgumentException(
-                    "assignee: tasks can only go to active CodeWalnut staff (not AI interview reviewers)");
+                    "assignee: tasks can only go to active staff of your company (not AI interview reviewers)");
         }
     }
 
@@ -568,8 +569,8 @@ public class OnboardingService {
             return Set.of();
         }
         Set<UUID> result = new HashSet<>();
-        for (AppUser user : userRepository.findAllById(ids)) {
-            if (accessPolicy.has(user, Capability.WORK_ONBOARDING_TASKS)) {
+        for (AppUser user : members.activeUsers()) {
+            if (ids.contains(user.getId()) && accessPolicy.has(user, Capability.WORK_ONBOARDING_TASKS)) {
                 result.add(user.getId());
             }
         }

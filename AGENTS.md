@@ -114,6 +114,12 @@ Frontend (from `frontend/`):
   chunk 6, `SubmissionService` snapshots): contact details, profile and
   documents only when staff tick them for that candidate (ADR-0007). Every
   client-facing endpoint has a cross-client deny test.
+- **Company isolation** (ADR-0034): every table holding a company's data
+  extends `CompanyOwned` (Hibernate scopes queries and stamps inserts); never
+  filter by company by hand. Background work runs as the company that owns
+  the record (`CompanyScope.runAsOwnerOf` / `CompanyContext.runAs`). New
+  company-owned endpoints get a cross-company test like `CompanyFlowTest`.
+- **UX rules**: new screens and flows follow `docs/ux-rules.md` (ADR-0036).
 - **Government IDs** (Aadhaar, PAN) are visible only with
   `VIEW_ID_DOCUMENTS`; ask for the masked Aadhaar and never store ID numbers
   as fields.

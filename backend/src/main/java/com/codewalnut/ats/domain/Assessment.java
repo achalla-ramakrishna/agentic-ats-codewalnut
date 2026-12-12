@@ -28,7 +28,7 @@ import org.hibernate.annotations.UuidGenerator;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class Assessment {
+public class Assessment extends CompanyOwned {
 
     public enum Category { APTITUDE, JAVA, PYTHON, JAVASCRIPT, REACT, ANGULAR, SQL, CS_FUNDAMENTALS, SYSTEM_DESIGN, NODEJS, QA_AUTOMATION, DEVOPS,
         DATA_ANALYTICS, DSA, CODING, WEB_API, INTERVIEW, OTHER }

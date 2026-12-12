@@ -29,7 +29,7 @@ import org.hibernate.annotations.UuidGenerator;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class OnboardingPacket {
+public class OnboardingPacket extends CompanyOwned {
 
     @Id
     @UuidGenerator

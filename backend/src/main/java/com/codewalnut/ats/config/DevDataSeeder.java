@@ -1,8 +1,11 @@
 package com.codewalnut.ats.config;
 
 import com.codewalnut.ats.domain.AppUser;
+import com.codewalnut.ats.domain.CompanyMember;
 import com.codewalnut.ats.domain.Role;
 import com.codewalnut.ats.repository.AppUserRepository;
+import com.codewalnut.ats.repository.CompanyMemberRepository;
+import com.codewalnut.ats.security.CompanyContext;
 import java.util.EnumSet;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -10,15 +13,20 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
-/** Seeds one obviously-fake user per role (plus a multi-role lead) in the dev and demo profiles only. */
+/**
+ * Seeds one obviously-fake user per role (plus a multi-role lead) in the dev and demo profiles only, as members of
+ * the home company (CodeWalnut). The dev admin is also a platform admin.
+ */
 @Component
 @Profile({"dev", "demo"})
 @RequiredArgsConstructor
 public class DevDataSeeder implements ApplicationRunner {
 
     private final AppUserRepository userRepository;
+    private final CompanyMemberRepository memberRepository;
+    private final TransactionTemplate transactions;
 
     private record Seed(String email, String name, EnumSet<Role> roles) {}
 
@@ -38,16 +46,19 @@ public class DevDataSeeder implements ApplicationRunner {
             new Seed("it@codewalnut.test", "Dev IT Owner", EnumSet.of(Role.ONBOARDING_TASK_OWNER)));
 
     @Override
-    @Transactional
     public void run(ApplicationArguments args) {
-        for (Seed seed : SEEDS) {
-            if (!userRepository.existsByEmail(seed.email())) {
-                userRepository.save(AppUser.builder()
-                        .email(seed.email())
-                        .name(seed.name())
-                        .roles(EnumSet.copyOf(seed.roles()))
-                        .build());
+        CompanyContext.runAs(CompanyContext.home(), () -> transactions.executeWithoutResult(status -> {
+            for (Seed seed : SEEDS) {
+                if (!userRepository.existsByEmail(seed.email())) {
+                    AppUser user = userRepository.save(AppUser.builder()
+                            .email(seed.email())
+                            .name(seed.name())
+                            .platformAdmin(seed.roles().contains(Role.ADMIN))
+                            .lastCompanyId(CompanyContext.home())
+                            .build());
+                    memberRepository.save(CompanyMember.builder().user(user).roles(EnumSet.copyOf(seed.roles())).build());
+                }
             }
-        }
+        }));
     }
 }

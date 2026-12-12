@@ -33,7 +33,7 @@ import org.hibernate.annotations.UuidGenerator;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class ClientShare {
+public class ClientShare extends CompanyOwned {
 
     @Id
     @UuidGenerator

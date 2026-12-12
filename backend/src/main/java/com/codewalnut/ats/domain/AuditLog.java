@@ -29,7 +29,7 @@ import org.hibernate.annotations.UuidGenerator;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
 @Builder
-public class AuditLog {
+public class AuditLog extends CompanyOwned {
 
     @Id
     @UuidGenerator

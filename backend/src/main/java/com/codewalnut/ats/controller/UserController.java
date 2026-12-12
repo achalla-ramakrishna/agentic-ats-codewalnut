@@ -29,17 +29,17 @@ public class UserController {
 
     @GetMapping
     public List<UserResponse> list() {
-        return userService.list(currentUserService.require()).stream().map(UserResponse::from).toList();
+        return userService.list(currentUserService.require());
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public UserResponse create(@Valid @RequestBody CreateUserRequest request) {
-        return UserResponse.from(userService.create(currentUserService.require(), request));
+        return userService.create(currentUserService.require(), request);
     }
 
     @PatchMapping("/{id}")
     public UserResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateUserRequest request) {
-        return UserResponse.from(userService.update(currentUserService.require(), id, request));
+        return userService.update(currentUserService.require(), id, request);
     }
 }

@@ -1,17 +1,12 @@
 package com.codewalnut.ats.domain;
 
-import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
-import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -25,8 +20,9 @@ import lombok.Setter;
 import org.hibernate.annotations.UuidGenerator;
 
 /**
- * A CodeWalnut staff member who can sign in. A person can hold several roles (e.g. a delivery
- * lead who is both Hiring Manager and Interviewer); their capabilities are the union.
+ * A person who signs in as staff: one Google identity across the platform. Which companies they belong to and
+ * the roles they hold in each live in {@link CompanyMember} (ADR-0035); their capabilities in a company are the
+ * union of their roles there.
  */
 @Entity
 @Table(name = "app_user")
@@ -56,12 +52,22 @@ public class AppUser {
     @Column(nullable = false)
     private boolean active = true;
 
+    /**
+     * The roles this person holds in the company of the current request, filled in from their membership by
+     * {@code CurrentUserService} and {@code Members}; not stored here (ADR-0035). Empty on a freshly loaded user.
+     */
     @Builder.Default
-    @ElementCollection(fetch = FetchType.EAGER)
-    @CollectionTable(name = "app_user_role", joinColumns = @JoinColumn(name = "user_id"))
-    @Enumerated(EnumType.STRING)
-    @Column(name = "role", nullable = false, length = 30)
+    @Transient
     private Set<Role> roles = new HashSet<>();
+
+    /** Runs the platform itself: companies and their modules (ADR-0034). Not a company role. */
+    @Builder.Default
+    @Column(name = "platform_admin", nullable = false)
+    private boolean platformAdmin = false;
+
+    /** The company this person last worked in, chosen again at their next sign-in. */
+    @Column(name = "last_company_id")
+    private UUID lastCompanyId;
 
     @Column(name = "last_login_at")
     private Instant lastLoginAt;

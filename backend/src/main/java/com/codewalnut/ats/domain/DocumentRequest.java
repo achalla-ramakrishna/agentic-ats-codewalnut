@@ -24,7 +24,7 @@ import org.hibernate.annotations.UuidGenerator;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class DocumentRequest {
+public class DocumentRequest extends CompanyOwned {
 
     @Id
     @UuidGenerator

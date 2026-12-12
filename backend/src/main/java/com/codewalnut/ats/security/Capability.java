@@ -29,5 +29,7 @@ public enum Capability {
     /** Onboarding: templates, packets and assigning their tasks (ONB-01…ONB-07). */
     MANAGE_ONBOARDING,
     /** Onboarding: see and work the tasks assigned to you; only holders can be assigned tasks (ONB-08). */
-    WORK_ONBOARDING_TASKS
+    WORK_ONBOARDING_TASKS,
+    /** The platform itself: companies, their modules and domains. Platform admins only, never a company role (ADR-0034). */
+    MANAGE_PLATFORM
 }

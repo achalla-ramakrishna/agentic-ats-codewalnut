@@ -10,9 +10,23 @@ import org.junit.jupiter.api.Test;
 class RolePermissionsTest {
 
     @Test
-    void adminHasEveryCapability() {
+    void companyAdminHasEveryCapabilityButRunningThePlatform() {
         assertThat(RolePermissions.capabilitiesFor(List.of(Role.ADMIN)))
-                .containsExactlyInAnyOrder(Capability.values());
+                .containsExactlyInAnyOrderElementsOf(EnumSet.complementOf(EnumSet.of(Capability.MANAGE_PLATFORM)));
+    }
+
+    @Test
+    void noRoleRunsThePlatform() {
+        for (Role role : Role.values()) {
+            assertThat(RolePermissions.capabilitiesFor(List.of(role))).as(role.name()).doesNotContain(Capability.MANAGE_PLATFORM);
+        }
+    }
+
+    @Test
+    void capabilitiesBelongToModules() {
+        assertThat(RolePermissions.moduleOf(Capability.MANAGE_ONBOARDING)).contains(com.codewalnut.ats.domain.ProductModule.ONBOARD);
+        assertThat(RolePermissions.moduleOf(Capability.VIEW_CANDIDATES)).contains(com.codewalnut.ats.domain.ProductModule.HIRE);
+        assertThat(RolePermissions.moduleOf(Capability.MANAGE_USERS)).isEmpty();
     }
 
     @Test

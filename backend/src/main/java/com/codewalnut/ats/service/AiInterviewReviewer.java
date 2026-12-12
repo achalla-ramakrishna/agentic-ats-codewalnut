@@ -26,11 +26,13 @@ public class AiInterviewReviewer {
     private final AiInterviewService interviews;
     private final InterviewAgent agent;
     private final ExecutorService executor;
+    private final com.codewalnut.ats.security.CompanyScope companyScope;
     private final Set<UUID> inFlight = ConcurrentHashMap.newKeySet();
 
-    public AiInterviewReviewer(AiInterviewService interviews, InterviewAgent agent, @Value("${ats.interview.async:true}") boolean async) {
+    public AiInterviewReviewer(AiInterviewService interviews, InterviewAgent agent, com.codewalnut.ats.security.CompanyScope companyScope, @Value("${ats.interview.async:true}") boolean async) {
         this.interviews = interviews;
         this.agent = agent;
+        this.companyScope = companyScope;
         this.executor = async ? Executors.newFixedThreadPool(2, r -> {
             Thread t = new Thread(r, "interview-reviewer");
             t.setDaemon(true);
@@ -51,10 +53,11 @@ public class AiInterviewReviewer {
     }
 
     public void submit(UUID inviteId) {
+        Runnable work = () -> companyScope.runAsOwnerOf(com.codewalnut.ats.domain.AssessmentInvite.class, inviteId, () -> review(inviteId));
         if (executor == null) {
-            review(inviteId);
+            work.run();
         } else {
-            executor.submit(() -> review(inviteId));
+            executor.submit(work);
         }
     }
 

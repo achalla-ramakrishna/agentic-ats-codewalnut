@@ -28,7 +28,7 @@ import org.hibernate.annotations.UuidGenerator;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class InterviewAnswerCheck {
+public class InterviewAnswerCheck extends CompanyOwned {
 
     /** The AI's reading check of an answer. */
     public enum Reading {

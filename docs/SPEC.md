@@ -56,7 +56,8 @@ review what CodeWalnut submits to them, via secure links (ADR-0002).
 
 | Role | Who | Main jobs |
 | --- | --- | --- |
-| Admin | HR ops lead | Users, templates, settings, integrations, data requests |
+| Platform admin | CodeWalnut as the platform vendor | Companies, their modules, Google domains and status (PLAT, ADR-0034). Not a company role |
+| Admin | HR ops lead | Users, templates, settings, integrations, data requests, for their own company (ADR-0035) |
 | Recruiter | TA team | Own jobs, source & screen, move stages, schedule, submit, send offers |
 | Hiring Manager | Delivery / engineering lead | Raise internal requisitions, review shortlists, decide |
 | Account Manager | Owner of a client relationship | Client records, client requisitions, approve submissions, relay decisions |

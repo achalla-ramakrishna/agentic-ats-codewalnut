@@ -32,7 +32,8 @@ public final class RolePermissions {
     private static final Map<Role, Set<Capability>> MATRIX = new EnumMap<>(Role.class);
 
     static {
-        MATRIX.put(Role.ADMIN, EnumSet.allOf(Capability.class));
+        // Company admin: everything in the company. Running the platform is not a company role (ADR-0034).
+        MATRIX.put(Role.ADMIN, EnumSet.complementOf(EnumSet.of(Capability.MANAGE_PLATFORM)));
         MATRIX.put(Role.RECRUITER, EnumSet.of(
                 VIEW_DASHBOARD, VIEW_JOBS, MANAGE_JOBS, VIEW_CANDIDATES, MESSAGE_CANDIDATES, VIEW_ID_DOCUMENTS,
                 SHARE_WITH_CLIENTS, VIEW_CLIENTS, VIEW_INTERVIEWS, VIEW_REPORTS, WORK_ONBOARDING_TASKS));
@@ -58,5 +59,18 @@ public final class RolePermissions {
             result.addAll(MATRIX.get(role));
         }
         return result;
+    }
+
+    /**
+     * The module a capability belongs to: a company without that module switched on has none of its capabilities,
+     * whatever the roles (ADR-0035). Empty for company-wide capabilities (users, audit log) and the platform's own.
+     */
+    public static java.util.Optional<com.codewalnut.ats.domain.ProductModule> moduleOf(Capability capability) {
+        return switch (capability) {
+            case MANAGE_USERS, VIEW_AUDIT_LOG, MANAGE_PLATFORM -> java.util.Optional.empty();
+            case MANAGE_ONBOARDING, WORK_ONBOARDING_TASKS ->
+                    java.util.Optional.of(com.codewalnut.ats.domain.ProductModule.ONBOARD);
+            default -> java.util.Optional.of(com.codewalnut.ats.domain.ProductModule.HIRE);
+        };
     }
 }

@@ -16,6 +16,19 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-12-companies',
+    date: '2026-12-12',
+    title: 'One platform for many companies',
+    summary: 'CodeWalnut is now the first company on the platform. Add another company, choose its modules (Hire, Onboard) and its first admin; its people, data and roles stay its own.',
+    steps: [
+      'Companies → Add a company → name, first admin’s email, modules → Add company.',
+      'Tick or untick a module on a company to switch it on or off for its people.',
+      'People who belong to two companies switch between them at the top of the sidebar.',
+    ],
+    link: { to: '/platform/companies', label: 'Open Companies' },
+    capability: 'MANAGE_PLATFORM',
+  },
+  {
     id: '2026-12-12-one-sign-in-both-modules',
     date: '2026-12-12',
     title: 'Hiring and onboarding in one place',

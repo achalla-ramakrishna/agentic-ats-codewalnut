@@ -21,7 +21,7 @@ import org.hibernate.annotations.UuidGenerator;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class AskConversation {
+public class AskConversation extends CompanyOwned {
 
     @Id
     @UuidGenerator

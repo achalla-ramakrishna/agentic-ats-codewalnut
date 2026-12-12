@@ -24,7 +24,7 @@ import org.hibernate.annotations.UuidGenerator;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class AssessmentQuestion {
+public class AssessmentQuestion extends CompanyOwned {
 
     /**
      * SINGLE_CHOICE: one right option. MULTI_CHOICE: pick all right options. SHORT_ANSWER: type it (e.g. the output).

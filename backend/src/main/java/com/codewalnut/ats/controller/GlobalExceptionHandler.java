@@ -33,6 +33,12 @@ public class GlobalExceptionHandler {
         return error(HttpStatus.NOT_FOUND, ex.getMessage());
     }
 
+    /** Another company's record (ADR-0034): the same answer as a record that doesn't exist. */
+    @ExceptionHandler(com.codewalnut.ats.security.OtherCompanyException.class)
+    public ResponseEntity<Map<String, String>> handleOtherCompany(com.codewalnut.ats.security.OtherCompanyException ex) {
+        return error(HttpStatus.NOT_FOUND, "Not found");
+    }
+
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<Map<String, String>> handleConflict(ConflictException ex) {
         return error(HttpStatus.CONFLICT, ex.getMessage());

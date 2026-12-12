@@ -28,7 +28,7 @@ import org.hibernate.annotations.UuidGenerator;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class BankQuestion {
+public class BankQuestion extends CompanyOwned {
 
     /**
      * Aptitude uses the campus-test sections (numerical, logical, verbal). Technical areas (Java,

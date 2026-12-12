@@ -22,6 +22,16 @@
   width: 28px;
   height: 28px;
 }
+.company-name {
+  margin-top: calc(-1 * var(--space-2));
+  padding: 0 var(--space-3);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+.company-switcher .input {
+  width: 100%;
+}
 .nav {
   display: flex;
   flex-direction: column;

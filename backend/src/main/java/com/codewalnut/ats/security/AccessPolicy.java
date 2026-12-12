@@ -17,9 +17,10 @@ import org.springframework.stereotype.Component;
 public class AccessPolicy {
 
     private final AuditService auditService;
+    private final Members members;
 
     public boolean has(AppUser user, Capability capability) {
-        return user.isActive() && RolePermissions.capabilitiesFor(user.getRoles()).contains(capability);
+        return members.capabilitiesOf(user).contains(capability);
     }
 
     public void require(AppUser user, Capability capability) {

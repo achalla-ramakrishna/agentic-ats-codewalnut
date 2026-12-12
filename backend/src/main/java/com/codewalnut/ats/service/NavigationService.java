@@ -17,6 +17,7 @@ public class NavigationService {
     private static final String HIRING = "HIRING";
     private static final String ONBOARDING = "ONBOARDING";
     private static final String ADMIN = "ADMIN";
+    private static final String PLATFORM = "PLATFORM";
 
     private record Entry(String key, String label, String path, Capability capability, String module) {}
 
@@ -40,7 +41,8 @@ public class NavigationService {
             new Entry("admin-updates", "Admin updates", "/admin/updates", Capability.VIEW_ADMIN_UPDATES, ADMIN),
             new Entry("users", "Users", "/admin/users", Capability.MANAGE_USERS, ADMIN),
             new Entry("view-as", "View as", "/admin/view-as", Capability.MANAGE_USERS, ADMIN),
-            new Entry("audit-log", "Audit log", "/admin/audit-log", Capability.VIEW_AUDIT_LOG, ADMIN));
+            new Entry("audit-log", "Audit log", "/admin/audit-log", Capability.VIEW_AUDIT_LOG, ADMIN),
+            new Entry("platform-companies", "Companies", "/platform/companies", Capability.MANAGE_PLATFORM, PLATFORM));
 
     public List<NavItem> navigationFor(Set<Capability> capabilities) {
         return ENTRIES.stream()

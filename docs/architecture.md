@@ -273,6 +273,15 @@ may read only `Submission` snapshots for that client; they never load
 UUID primary keys (`BINARY(16)` on MySQL). Semi-structured fields are
 MySQL `JSON` columns.
 
+**Companies (ADR-0034, ADR-0035).** One database serves every company on the
+platform. `company` (with `company_module` and `company_domain`) and
+`app_user` are platform tables; every other table is company-owned: it has
+`company_id`, extends `CompanyOwned`, and Hibernate's `@TenantId` limits each
+query to the company chosen in the session (`CompanyContext`,
+`CompanyTenantResolver`). Roles live on `company_member` /
+`company_member_role`; `Members.capabilitiesOf` combines them with the
+company's modules.
+
 | Entity | Key fields | Notes |
 | --- | --- | --- |
 | Client | name, industry, account_manager_id, confidential_default, default_pipeline_template_id, submission_guard_months, status | |

@@ -27,11 +27,13 @@ public class AnswerReadChecker {
     private final InterviewAnswerChecks checks;
     private final InterviewAgent agent;
     private final ExecutorService executor;
+    private final com.codewalnut.ats.security.CompanyScope companyScope;
     private final Set<UUID> inFlight = ConcurrentHashMap.newKeySet();
 
-    public AnswerReadChecker(InterviewAnswerChecks checks, InterviewAgent agent, @Value("${ats.interview.async:true}") boolean async) {
+    public AnswerReadChecker(InterviewAnswerChecks checks, InterviewAgent agent, com.codewalnut.ats.security.CompanyScope companyScope, @Value("${ats.interview.async:true}") boolean async) {
         this.checks = checks;
         this.agent = agent;
+        this.companyScope = companyScope;
         this.executor = async ? Executors.newFixedThreadPool(2, r -> {
             Thread t = new Thread(r, "answer-read-checker");
             t.setDaemon(true);
@@ -52,10 +54,11 @@ public class AnswerReadChecker {
     }
 
     public void submit(UUID checkId) {
+        Runnable work = () -> companyScope.runAsOwnerOf(com.codewalnut.ats.domain.InterviewAnswerCheck.class, checkId, () -> check(checkId));
         if (executor == null) {
-            check(checkId);
+            work.run();
         } else {
-            executor.submit(() -> check(checkId));
+            executor.submit(work);
         }
     }
 

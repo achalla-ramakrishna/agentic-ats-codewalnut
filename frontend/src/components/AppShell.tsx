@@ -1,25 +1,22 @@
-import { Fragment, type ReactNode } from "react";
-import { NavLink } from "react-router-dom";
-import { useAuth, useMe } from "../auth/AuthContext";
-import { NAV_MODULE_LABELS, ROLE_LABELS } from "../api/types";
-import { Badge, Button } from "./ui";
-import { useNewResults } from "./useNewResults";
-import { useWhatsNew } from "./useWhatsNew";
-import "./AppShell.css";
+import { Fragment, type ReactNode } from 'react'
+import { NavLink } from 'react-router-dom'
+import { useAuth, useMe } from '../auth/AuthContext'
+import { NAV_MODULE_LABELS, ROLE_LABELS } from '../api/types'
+import { CompanySwitcher } from './CompanySwitcher'
+import { Badge, Button } from './ui'
+import { useNewResults } from './useNewResults'
+import { useWhatsNew } from './useWhatsNew'
+import './AppShell.css'
 
 /** Layout for signed-in users. Navigation comes from the server (GET /me). */
 export function AppShell({ children }: { children: ReactNode }) {
-  const me = useMe();
-  const { signOut } = useAuth();
-  const { unseen } = useWhatsNew();
-  const { results: newResults } = useNewResults(
-    me.capabilities.includes("MANAGE_JOBS") &&
-      me.navigation.some((n) => n.key === "tests"),
-  );
+  const me = useMe()
+  const { signOut } = useAuth()
+  const { unseen } = useWhatsNew()
+  const { results: newResults } = useNewResults(me.capabilities.includes('MANAGE_JOBS') && me.navigation.some((n) => n.key === 'tests'))
 
   // One person can work in both modules (ADR-0033); headings appear once there is more than one.
-  const showSections =
-    new Set(me.navigation.map((n) => n.module).filter(Boolean)).size > 1;
+  const showSections = new Set(me.navigation.map((n) => n.module).filter(Boolean)).size > 1
 
   return (
     <div className="shell">
@@ -28,35 +25,24 @@ export function AppShell({ children }: { children: ReactNode }) {
           <img src="/favicon.svg" alt="" />
           <span>CodeWalnut ATS</span>
         </div>
+        <CompanySwitcher />
         <nav className="nav" aria-label="Main">
           {me.navigation.map((item, index) => {
-            const previous = me.navigation[index - 1];
-            const heading =
-              showSections && item.module && item.module !== previous?.module
-                ? NAV_MODULE_LABELS[item.module]
-                : null;
+            const previous = me.navigation[index - 1]
+            const heading = showSections && item.module && item.module !== previous?.module ? NAV_MODULE_LABELS[item.module] : null
             return (
               <Fragment key={item.key}>
                 {heading && <span className="nav-section">{heading}</span>}
-                <NavLink
-                  to={item.path}
-                  end={item.path === "/"}
-                  className={
-                    item.key === "tests" ? "nav-with-count" : undefined
-                  }
-                >
+                <NavLink to={item.path} end={item.path === '/'} className={item.key === 'tests' ? 'nav-with-count' : undefined}>
                   {item.label}
-                  {item.key === "tests" && newResults.length > 0 && (
-                    <span
-                      className="nav-count"
-                      aria-label={`${newResults.length} new test result${newResults.length === 1 ? "" : "s"}`}
-                    >
+                  {item.key === 'tests' && newResults.length > 0 && (
+                    <span className="nav-count" aria-label={`${newResults.length} new test result${newResults.length === 1 ? '' : 's'}`}>
                       {newResults.length}
                     </span>
                   )}
                 </NavLink>
               </Fragment>
-            );
+            )
           })}
           <NavLink to="/whats-new" className="nav-whats-new">
             What&apos;s new
@@ -85,5 +71,5 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="main-inner">{children}</div>
       </main>
     </div>
-  );
+  )
 }

@@ -3,6 +3,9 @@ package com.codewalnut.ats.domain;
 public enum AuditAction {
     LOGIN,
     LOGIN_REJECTED,
+    COMPANY_SWITCHED,
+    COMPANY_CREATED,
+    COMPANY_UPDATED,
     USER_CREATED,
     USER_UPDATED,
     ACCESS_DENIED,

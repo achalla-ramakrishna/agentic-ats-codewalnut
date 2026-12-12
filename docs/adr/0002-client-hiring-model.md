@@ -1,6 +1,6 @@
 # ADR-0002: Client hiring — clients as records, not tenants
 
-- **Status**: accepted
+- **Status**: accepted; decision 1 (single-tenant) superseded by ADR-0034 (one platform, many companies)
 - **Date**: 2026-09-25
 
 ## Context

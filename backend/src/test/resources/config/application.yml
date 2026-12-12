@@ -22,3 +22,6 @@ ats:
     dir: ${java.io.tmpdir}/ats-test-media
   interview:
     async: false
+  # Background work must say which company it acts for (ADR-0034); fail instead of guessing.
+  platform:
+    strict-background: true
