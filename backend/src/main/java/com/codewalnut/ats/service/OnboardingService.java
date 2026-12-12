@@ -292,7 +292,8 @@ public class OnboardingService {
         for (OnboardingTemplateTask source : template.getTasks()) {
             UUID assignee = chosen.containsKey(source.getId())
                     ? chosen.get(source.getId())
-                    : eligibleDefaults.contains(source.getDefaultAssigneeId()) ? source.getDefaultAssigneeId() : null;
+                    : source.getDefaultAssigneeId() != null && eligibleDefaults.contains(source.getDefaultAssigneeId())
+                            ? source.getDefaultAssigneeId() : null;
             tasks.add(OnboardingTask.builder()
                     .packetId(packet.getId())
                     .position(source.getPosition())

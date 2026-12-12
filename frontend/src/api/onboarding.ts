@@ -205,3 +205,38 @@ export const assignTask = (packetId: string, taskId: string, assigneeId: string 
 export const updateTask = (packetId: string, taskId: string, input: UpdateTask) =>
   api<Task>(`/onboarding/packets/${packetId}/tasks/${taskId}`, { method: 'PATCH', body: json(input) })
 export const myTasks = () => api<MyTask[]>('/onboarding/my-tasks')
+
+/** ONB-15: the onboarding dashboard. */
+export interface HireProgress {
+  packetId: string
+  newHireName: string | null
+  jobTitle: string | null
+  clientName: string | null
+  joiningDate: string | null
+  daysToJoin: number
+  percentComplete: number
+  openTasks: number
+  overdueTasks: number
+  behind: boolean
+  reason: string | null
+}
+
+export interface OnboardingDashboard {
+  overall: {
+    activePackets: number
+    tasks: number
+    finishedTasks: number
+    percentComplete: number
+    overdueTasks: number
+    unassignedTasks: number
+    completedLast30Days: number
+  }
+  joiningSoon: HireProgress[]
+  atRisk: HireProgress[]
+  timeToOnboard: { completedPackets: number; medianDays: number | null; fastestDays: number | null; slowestDays: number | null }
+  byCategory: { category: string; label: string; openTasks: number; overdueTasks: number; averageDaysToFinish: number | null }[]
+  byOwner: { userId: string; name: string | null; email: string | null; openTasks: number; overdueTasks: number }[]
+  byClient: { clientName: string | null; activePackets: number; percentComplete: number; overdueTasks: number }[]
+}
+
+export const getDashboard = () => api<OnboardingDashboard>('/onboarding/dashboard')

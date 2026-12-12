@@ -50,6 +50,7 @@ tasks from **My onboarding tasks**.
 | ONB-12 | Packs (client, role, location) layered on a template; organisation scoping for other customers. | v1 |
 | ONB-13 | One person can hold hiring and onboarding roles; Recruiter, Hiring manager, Account manager, Interviewer and Approver can also work onboarding tasks assigned to them (ADR-0033). | MVP |
 | ONB-14 | The sidebar groups entries under Hiring, Onboarding and Admin when a person sees more than one module; the Users page groups roles the same way. | MVP |
+| ONB-15 | Onboarding dashboard for coordinators: overall completion, who is at risk and why (overdue tasks, or joining within 7 days under 70%), who joins in the next 14 days, packets behind a straight-line pace to the joining date, time to onboard (median, fastest, slowest over 90 days), and open work by task type, owner and client. Each hire links to their packet. | MVP |
 
 ## Business rules
 
@@ -81,7 +82,7 @@ tasks from **My onboarding tasks**.
 `GET /onboarding/ready`, `GET|POST /onboarding/packets`, `GET|PUT /onboarding/packets/{id}`,
 `POST /onboarding/packets/{id}/cancel`, `POST /onboarding/packets/{id}/tasks`,
 `PUT /onboarding/packets/{id}/tasks/{taskId}/assignee`, `PATCH /onboarding/packets/{id}/tasks/{taskId}`,
-`GET /onboarding/my-tasks`.
+`GET /onboarding/my-tasks`, `GET /onboarding/dashboard`.
 
 ## Out of scope
 
@@ -98,3 +99,4 @@ Payroll or HRMS integration, the readiness academy and knowledge features (see t
 | --- | --- |
 | 2026-12-12 | First release: templates, packets from templates, assignment, My onboarding tasks (ONB-01…ONB-09). |
 | 2026-12-12 | Same sign-in for both modules: staff roles work onboarding tasks; sidebar and roles grouped by module (ONB-07, ONB-13, ONB-14; ADR-0033). |
+| 2026-12-12 | Onboarding dashboard (ONB-15): `GET /api/v1/onboarding/dashboard`, coordinators and admins only. |

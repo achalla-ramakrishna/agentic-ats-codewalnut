@@ -38,7 +38,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class OnboardingController {
 
     private final OnboardingService onboarding;
+    private final com.codewalnut.ats.service.OnboardingDashboardService dashboardService;
     private final CurrentUserService currentUserService;
+
+    /** ONB-15: how much onboarding is complete, and what is stuck. */
+    @GetMapping("/dashboard")
+    public com.codewalnut.ats.dto.OnboardingDashboardDtos.Dashboard dashboard() {
+        return dashboardService.dashboard(currentUserService.require());
+    }
 
     @GetMapping("/options")
     public OnboardingOptions options() {

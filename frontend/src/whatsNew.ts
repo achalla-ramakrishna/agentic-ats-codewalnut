@@ -16,6 +16,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-12-onboarding-dashboard',
+    date: '2026-12-12',
+    title: 'See how far onboarding has got',
+    summary: 'A new Onboarding dashboard shows how much onboarding is complete, who is at risk of not being ready on Day 1 and why, who joins soon, and which tasks and owners are holding things up.',
+    steps: [
+      'Onboarding dashboard → check the At risk list first; each line says why.',
+      'Click a name to open their packet and reassign or chase the late task.',
+    ],
+    link: { to: '/onboarding/dashboard', label: 'Open the dashboard' },
+    capability: 'MANAGE_ONBOARDING',
+  },
+  {
     id: '2026-12-12-companies',
     date: '2026-12-12',
     title: 'One platform for many companies',

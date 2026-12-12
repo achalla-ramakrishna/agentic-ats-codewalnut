@@ -33,6 +33,7 @@ import { ViewAsBanner } from './components/ViewAsBanner'
 import './components/AppShell.css'
 import { UsersPage } from './pages/UsersPage'
 import { WhatsNewPage } from './pages/WhatsNewPage'
+import { OnboardingDashboardPage } from './pages/OnboardingDashboardPage'
 import { OnboardingPage } from './pages/OnboardingPage'
 import { OnboardingPacketPage } from './pages/OnboardingPacketPage'
 import { OnboardingTemplatesPage } from './pages/OnboardingTemplatesPage'
@@ -58,6 +59,7 @@ const SCREENS: Record<string, ReactElement> = {
   'audit-log': <AuditLogPage />,
   'platform-companies': <PlatformCompaniesPage />,
   'admin-updates': <AdminUpdatesPage />,
+  'onboarding-dashboard': <OnboardingDashboardPage />,
   onboarding: <OnboardingPage />,
   'my-onboarding-tasks': <MyOnboardingTasksPage />,
   'onboarding-templates': <OnboardingTemplatesPage />,
