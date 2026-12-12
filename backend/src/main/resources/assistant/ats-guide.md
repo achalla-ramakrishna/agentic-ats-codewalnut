@@ -134,6 +134,9 @@ part of Shortlisted; selected and offer accepted are part of Offer sent; withdra
 - Candidates missed the AI interview deadline: opening → 🎥 AI interview → untick Only submitted → Tick
   everyone who hasn't taken it → 📅 Extend due date → 15 days → keep "Email each their link" ticked → Extend.
   Someone whose interview was submitted half-done: open them → Let them finish.
+- Share a candidate's AI interview with the team: opening → 🎥 AI interview → 🔗 Share next to the name (or on
+  the review page) → Copy link, 💬 WhatsApp or ✉️ Email. Teammates sign in to open it; people without access can
+  be added under Users as AI interview reviewers.
 - Room for more AI interviews: any opening → 🎥 AI interview → Free space: pick the days (e.g. 7) → Free …
   → OK. Deletes videos of interviews finished before then in all openings; shortlisted candidates' videos are
   kept unless "include shortlisted" is ticked. Transcripts, scores and reviews stay.

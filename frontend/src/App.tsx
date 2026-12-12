@@ -221,7 +221,9 @@ function StaffApp() {
         {state.me.navigation.some((item) => item.key === 'interviews') && (
           <Route path="/interview-kits/:jobId" element={<InterviewKitPage />} />
         )}
-        {state.me.navigation.some((item) => item.key === 'ai-reviews') && <Route path="/ai-reviews/:id" element={<AiReviewPage />} />}
+        {(state.me.navigation.some((item) => item.key === 'ai-reviews') || state.me.capabilities.includes('VIEW_CANDIDATES')) && (
+          <Route path="/ai-reviews/:id" element={<AiReviewPage />} />
+        )}
         {state.me.navigation.some((item) => item.key === 'onboarding') && (
           <Route path="/onboarding/packets/:id" element={<OnboardingPacketPage />} />
         )}

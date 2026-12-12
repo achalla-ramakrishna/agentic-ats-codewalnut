@@ -621,6 +621,7 @@ export function JobDetailPage() {
           jobId={job.id}
           canEdit={canEdit}
           canReview={me.navigation.some((n) => n.key === 'ai-reviews')}
+          jobTitle={job.title}
           onOpen={(applicationId) => {
             const row = rows?.find((r) => r.id === applicationId)
             if (row) openDrawer(row, 'tests')
