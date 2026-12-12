@@ -8,14 +8,18 @@ import {
   listPackets,
   listReady,
   listTemplates,
+  NEW_HIRE,
   offsetLabel,
   personLabel,
   type OfferedCandidate,
   type OnboardingOptions,
   type PacketSummary,
   type Template,
+  type TaskFile,
   type TemplateSummary,
+  type TemplateTask,
 } from '../api/onboarding'
+import { FileChips, UploadButton } from '../components/OnboardingWork'
 import { Badge, Button, Card, PageHeader } from '../components/ui'
 import './Onboarding.css'
 
@@ -33,7 +37,24 @@ export function Progress({ done, total }: { done: number; total: number }) {
   )
 }
 
-/** ONB-05: pick a template, see its tasks with who they go to, change any assignee, start the packet. */
+/** An extra task added while starting the packet (ONB-25). */
+interface ExtraTask {
+  key: number
+  title: string
+  typeId: string
+  assigneeId: string
+  approverId: string
+  dueDate: string
+  doneMeans: string
+  files: TaskFile[]
+}
+
+let extraKey = 0
+
+/**
+ * ONB-05, ONB-23, ONB-25: who is joining and how to reach them; the template's tasks with who does and who approves
+ * each, and documents for them; extra tasks this hire needs; then start.
+ */
 function NewPacketForm({
   candidate,
   templates,
@@ -47,10 +68,12 @@ function NewPacketForm({
 }) {
   const navigate = useNavigate()
   const active = templates.filter((t) => t.active)
+  const activeTypes = options.types.filter((t) => t.active)
   const [templateId, setTemplateId] = useState(active[0]?.id ?? '')
   const [template, setTemplate] = useState<Template | null>(null)
   const [name, setName] = useState(candidate?.name ?? '')
   const [email, setEmail] = useState(candidate?.email ?? '')
+  const [phone, setPhone] = useState('')
   const [jobTitle, setJobTitle] = useState(candidate?.jobTitle ?? '')
   const [clientName, setClientName] = useState(candidate?.clientName ?? '')
   const [joiningDate, setJoiningDate] = useState('')
@@ -58,6 +81,9 @@ function NewPacketForm({
   const [addOnIds, setAddOnIds] = useState<string[]>([])
   const [addOns, setAddOns] = useState<Template[]>([])
   const [assignees, setAssignees] = useState<Record<string, string>>({})
+  const [approvers, setApprovers] = useState<Record<string, string>>({})
+  const [files, setFiles] = useState<Record<string, TaskFile[]>>({})
+  const [extras, setExtras] = useState<ExtraTask[]>([])
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -105,6 +131,15 @@ function NewPacketForm({
     return true
   })
   const autoName = [name.trim(), jobTitle.trim(), clientName.trim()].filter(Boolean).join(' · ')
+  const typeOf = (id: string | null) => options.types.find((t) => t.id === id)
+  /** "As the type: Any admin" for the approver select. */
+  const defaultApprover = (typeId: string | null, override: TemplateTask['approver'] = null) => {
+    const type = typeOf(typeId)
+    if (type?.approvalLevel === 'NONE' && !override) return 'No approval needed'
+    if (override) return `As the template: ${personLabel(override)}`
+    return `As the type: ${type?.approver ? personLabel(type.approver) : 'any admin'}`
+  }
+  const setExtra = (key: number, patch: Partial<ExtraTask>) => setExtras(extras.map((x) => (x.key === key ? { ...x, ...patch } : x)))
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -117,12 +152,31 @@ function NewPacketForm({
         applicationId: candidate?.applicationId ?? null,
         newHireName: name,
         newHireEmail: email || undefined,
+        newHirePhone: phone.trim() || undefined,
         jobTitle: jobTitle || undefined,
         clientName: clientName || undefined,
         joiningDate: joiningDate || null,
-        assignments: tasks.filter((t) => !t.newHire).map((task) => ({ templateTaskId: task.id, assigneeId: assignees[task.id] || null })),
+        assignments: tasks.map((task) => ({
+          templateTaskId: task.id,
+          assigneeId: task.newHire ? null : assignees[task.id] || null,
+          approverId: approvers[task.id] || null,
+          fileIds: (files[task.id] ?? []).map((f) => f.id),
+        })),
         name: packetName.trim() || undefined,
         addOnTemplateIds: addOnIds.filter((id) => id !== templateId),
+        extraTasks: extras
+          .filter((x) => x.title.trim())
+          .map((x) => ({
+            title: x.title.trim(),
+            typeId: x.typeId || null,
+            category: x.typeId ? null : 'OTHER',
+            newHire: x.assigneeId === NEW_HIRE,
+            assigneeId: x.assigneeId && x.assigneeId !== NEW_HIRE ? x.assigneeId : null,
+            approverId: x.approverId || null,
+            dueDate: x.dueDate || null,
+            doneMeans: x.doneMeans.trim() || null,
+            fileIds: x.files.map((f) => f.id),
+          })),
       })
       navigate(`/onboarding/packets/${packet.summary.id}`)
     } catch (e) {
@@ -130,6 +184,12 @@ function NewPacketForm({
       setSaving(false)
     }
   }
+
+  const people = options.assignees.map((p) => (
+    <option key={p.id} value={p.id}>
+      {personLabel(p)}
+    </option>
+  ))
 
   return (
     <Card>
@@ -141,28 +201,20 @@ function NewPacketForm({
           </div>
         )}
         {active.length === 0 && <p className="muted">There are no active templates. Create one under Onboarding templates first.</p>}
+
+        <h3>1. Who is joining</h3>
         <div className="onb-grid">
-          <label className="field">
-            Template
-            <select className="input" value={templateId} onChange={(e) => setTemplateId(e.target.value)} required>
-              {active.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            Packet name
-            <input className="input" value={packetName} onChange={(e) => setPacketName(e.target.value)} placeholder={autoName || 'Name · role · client'} />
-          </label>
           <label className="field">
             New hire
             <input className="input" value={name} onChange={(e) => setName(e.target.value)} required />
           </label>
           <label className="field">
-            Email
-            <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            Personal email
+            <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Their portal invite goes here" />
+          </label>
+          <label className="field">
+            Mobile number
+            <input className="input" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98765 43210" />
           </label>
           <label className="field">
             Role
@@ -175,6 +227,24 @@ function NewPacketForm({
           <label className="field">
             Joining date
             <input className="input" type="date" value={joiningDate} onChange={(e) => setJoiningDate(e.target.value)} />
+          </label>
+          <label className="field">
+            Packet name
+            <input className="input" value={packetName} onChange={(e) => setPacketName(e.target.value)} placeholder={autoName || 'Name · role · client'} />
+          </label>
+        </div>
+
+        <h3>2. Tasks from the template</h3>
+        <div className="onb-grid">
+          <label className="field">
+            Template
+            <select className="input" value={templateId} onChange={(e) => setTemplateId(e.target.value)} required>
+              {active.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
           </label>
         </div>
         {active.length > 1 && (
@@ -201,9 +271,10 @@ function NewPacketForm({
             <table className="table">
               <thead>
                 <tr>
-                  <th>Task from the template</th>
+                  <th>Task</th>
                   <th>Due</th>
-                  <th>Assign to</th>
+                  <th>Done by</th>
+                  <th>Approved by</th>
                 </tr>
               </thead>
               <tbody>
@@ -212,21 +283,44 @@ function NewPacketForm({
                     <td>
                       <div className="onb-task-title">{task.title}</div>
                       <div className="muted">{task.categoryLabel}</div>
+                      <FileChips
+                        files={[...task.files, ...(files[task.id] ?? [])]}
+                        canRemove={(f) => (files[task.id] ?? []).some((x) => x.id === f.id)}
+                        onRemove={(f) => setFiles({ ...files, [task.id]: (files[task.id] ?? []).filter((x) => x.id !== f.id) })}
+                      />
+                      <div style={{ marginTop: 'var(--space-1)' }}>
+                        <UploadButton
+                          label="+ Document"
+                          onError={setError}
+                          onUploaded={(up) => setFiles((cur) => ({ ...cur, [task.id]: [...(cur[task.id] ?? []), ...up] }))}
+                        />
+                      </div>
                     </td>
                     <td className="muted">{offsetLabel(task.dueOffsetDays)}</td>
                     <td>
+                      {task.newHire ? (
+                        <span className="muted">The new hire (portal)</span>
+                      ) : (
+                        <select
+                          className="input"
+                          aria-label={`Assign ${task.title}`}
+                          value={assignees[task.id] ?? ''}
+                          onChange={(e) => setAssignees({ ...assignees, [task.id]: e.target.value })}
+                        >
+                          <option value="">Unassigned</option>
+                          {people}
+                        </select>
+                      )}
+                    </td>
+                    <td>
                       <select
                         className="input"
-                        aria-label={`Assign ${task.title}`}
-                        value={assignees[task.id] ?? ''}
-                        onChange={(e) => setAssignees({ ...assignees, [task.id]: e.target.value })}
+                        aria-label={`Approver for ${task.title}`}
+                        value={approvers[task.id] ?? ''}
+                        onChange={(e) => setApprovers({ ...approvers, [task.id]: e.target.value })}
                       >
-                        <option value="">Unassigned</option>
-                        {options.assignees.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {personLabel(p)}
-                          </option>
-                        ))}
+                        <option value="">{defaultApprover(task.typeId, task.approver)}</option>
+                        {people}
                       </select>
                     </td>
                   </tr>
@@ -235,11 +329,82 @@ function NewPacketForm({
             </table>
           </div>
         )}
+
+        <h3>3. Extra tasks for this hire</h3>
+        <p className="muted">Anything the template doesn’t cover, e.g. a client NDA or VPN. Pick who does it and who approves it, and attach the documents they need.</p>
+        {extras.map((x, i) => (
+          <div key={x.key} className="onb-template-task stack" aria-label={`Extra task ${i + 1}`}>
+            <div className="onb-grid">
+              <label className="field">
+                Task
+                <input className="input" value={x.title} onChange={(e) => setExtra(x.key, { title: e.target.value })} placeholder="e.g. Sign the Sabre NDA" />
+              </label>
+              <label className="field">
+                Type
+                <select className="input" value={x.typeId} onChange={(e) => setExtra(x.key, { typeId: e.target.value })}>
+                  {activeTypes.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                Done by
+                <select className="input" value={x.assigneeId} onChange={(e) => setExtra(x.key, { assigneeId: e.target.value })}>
+                  <option value="">Unassigned</option>
+                  <option value={NEW_HIRE}>The new hire (portal)</option>
+                  {people}
+                </select>
+              </label>
+              <label className="field">
+                Approved by
+                <select className="input" value={x.approverId} onChange={(e) => setExtra(x.key, { approverId: e.target.value })}>
+                  <option value="">{defaultApprover(x.typeId)}</option>
+                  {people}
+                </select>
+              </label>
+              <label className="field">
+                Due
+                <input className="input" type="date" value={x.dueDate} onChange={(e) => setExtra(x.key, { dueDate: e.target.value })} />
+              </label>
+              <label className="field">
+                Done means
+                <input className="input" value={x.doneMeans} onChange={(e) => setExtra(x.key, { doneMeans: e.target.value })} placeholder="e.g. Signed NDA attached" />
+              </label>
+            </div>
+            <FileChips files={x.files} onRemove={(f) => setExtra(x.key, { files: x.files.filter((y) => y.id !== f.id) })} />
+            <div className="row">
+              <UploadButton
+                label="+ Document"
+                onError={setError}
+                onUploaded={(up) => setExtras((cur) => cur.map((y) => (y.key === x.key ? { ...y, files: [...y.files, ...up] } : y)))}
+              />
+              <Button size="sm" variant="ghost" onClick={() => setExtras(extras.filter((y) => y.key !== x.key))}>
+                Remove task
+              </Button>
+            </div>
+          </div>
+        ))}
+        <div>
+          <Button
+            variant="secondary"
+            onClick={() =>
+              setExtras([
+                ...extras,
+                { key: ++extraKey, title: '', typeId: activeTypes[0]?.id ?? '', assigneeId: '', approverId: '', dueDate: '', doneMeans: '', files: [] },
+              ])
+            }
+          >
+            + Add a task
+          </Button>
+        </div>
+
         <p className="muted">
           {email.trim()
             ? `When you start, we email ${name.trim().split(' ')[0] || 'the new hire'} the invite to their portal from your Gmail. `
             : 'Add their personal email and we email them the invite to their portal when you start. '}
-          You can add tasks, change assignees and set due dates on the packet afterwards.
+          You can change anything on the packet afterwards.
         </p>
         <div className="row">
           <Button type="submit" disabled={saving || !template || !name.trim()}>

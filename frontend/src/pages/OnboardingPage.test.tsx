@@ -126,7 +126,7 @@ function renderAt(path: string) {
 describe('Onboarding', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('starts a packet for an offered candidate with the template’s assignees, changing one (ONB-04, ONB-05)', async () => {
+  it('starts a packet with contact details, the template’s assignees, approvers and an extra task (ONB-04, ONB-05, ONB-25)', async () => {
     const fetchMock = fakeFetch([
       { path: '/auth/session', body: { type: 'STAFF' } },
       { path: '/me', body: coordinator },
@@ -152,6 +152,14 @@ describe('Onboarding', () => {
     expect(within(form).getByLabelText('Assign Laptop and accessories')).toHaveValue('')
     await userEvent.selectOptions(within(form).getByLabelText('Assign Laptop and accessories'), 'it-id')
     await userEvent.type(within(form).getByLabelText('Joining date'), '2027-01-11')
+    // ONB-25: their mobile, a different approver for payroll, and an extra task with its own approver.
+    await userEvent.type(within(form).getByLabelText('Mobile number'), '+91 98765 43210')
+    await userEvent.selectOptions(within(form).getByLabelText('Approver for Payroll information'), 'fin-id')
+    await userEvent.click(within(form).getByRole('button', { name: '+ Add a task' }))
+    const extra = within(form).getByLabelText('Extra task 1')
+    await userEvent.type(within(extra).getByLabelText('Task'), 'Sign the Sabre NDA')
+    await userEvent.selectOptions(within(extra).getByLabelText('Done by'), 'it-id')
+    await userEvent.selectOptions(within(extra).getByLabelText('Approved by'), 'fin-id')
     await userEvent.click(within(form).getByRole('button', { name: 'Start onboarding' }))
 
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
@@ -160,10 +168,12 @@ describe('Onboarding', () => {
       applicationId: 'app1',
       newHireName: 'Asha Rao',
       joiningDate: '2027-01-11',
+      newHirePhone: '+91 98765 43210',
       assignments: [
-        { templateTaskId: 'tt1', assigneeId: 'fin-id' },
-        { templateTaskId: 'tt2', assigneeId: 'it-id' },
+        { templateTaskId: 'tt1', assigneeId: 'fin-id', approverId: 'fin-id' },
+        { templateTaskId: 'tt2', assigneeId: 'it-id', approverId: null },
       ],
+      extraTasks: [{ title: 'Sign the Sabre NDA', typeId: 'type-fin', assigneeId: 'it-id', approverId: 'fin-id', fileIds: [] }],
     })
     expect(await screen.findByRole('heading', { name: 'Asha Rao' })).toBeInTheDocument()
   })

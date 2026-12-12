@@ -60,6 +60,7 @@ tasks from **My onboarding tasks**.
 | ONB-22 | Day-1 sign-off: the packet shows how ready the hire is (done, approved by the AI or a person, sent back, waiting, still to do); once every task is finished an admin signs off Day 1 once. Reopening a task clears it. | MVP |
 | ONB-23 | Building a packet: it has a name (default "New hire · role · client"), can stack add-on templates after the main one without duplicate tasks, and coordinators can describe tasks in a sentence for the AI to draft and then add the ones they keep. | MVP |
 | ONB-24 | Suggestions: on a packet with a client, tasks that earlier packets for the same client had and this one doesn't, most common first, each with one-click Add. | MVP |
+| ONB-25 | Starting a packet takes the new hire's name, personal email, mobile number (digits, spaces and + only; prefilled from the candidate), role, client and joining date. For each template task the coordinator picks who does it and who approves it and can attach documents; extra tasks can be added in the same step with a type, owner (staff or the new hire), approver, due date, what "done" means and documents. The same approver and documents are offered when adding a task later. | MVP |
 
 ## Business rules
 
@@ -124,3 +125,4 @@ Payroll or HRMS integration, the readiness academy and knowledge features (see t
 | 2026-12-12 | New-hire portal and handbook (ONB-11, ONB-16; ADR-0037). The starter template gains four new-hire tasks. |
 | 2026-12-12 | The portal invite is emailed automatically when a packet starts (ONB-17; ADR-0039). |
 | 2026-12-12 | Task types, files, AI-checked and human approvals, Day-1 sign-off, packet names, add-on templates, drafting tasks from a sentence and suggestions (ONB-18…ONB-24; ADR-0040). |
+| 2026-12-12 | Mobile number on the packet; approver, documents and extra tasks chosen while starting a packet (ONB-25). |

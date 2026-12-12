@@ -320,6 +320,7 @@ export interface Packet {
   /** ONB-17: the portal invite email. status null = packet from before invites were sent automatically. */
   invite?: PacketInvite | null
   readiness: Readiness
+  newHirePhone?: string | null
 }
 
 export interface PacketInvite {
@@ -338,14 +339,34 @@ export interface CreatePacket {
   jobTitle?: string
   clientName?: string
   joiningDate?: string | null
-  assignments?: { templateTaskId: string; assigneeId: string | null }[]
+  assignments?: { templateTaskId: string; assigneeId: string | null; approverId?: string | null; fileIds?: string[] }[]
   name?: string
   addOnTemplateIds?: string[]
+  /** ONB-25: digits, spaces and + only. */
+  newHirePhone?: string
+  extraTasks?: NewTask[]
+}
+
+/** A task added to a packet, when starting it or later (ONB-06, ONB-25). */
+export interface NewTask {
+  title: string
+  description?: string
+  category?: Category | null
+  typeId?: string | null
+  doneMeans?: string | null
+  approvalLevel?: ApprovalLevel | null
+  approverId?: string | null
+  fileIds?: string[]
+  assigneeId?: string | null
+  dueDate?: string | null
+  newHire?: boolean
+  asks?: AskInput[]
 }
 
 export interface UpdatePacket {
   newHireName: string
   newHireEmail?: string | null
+  newHirePhone?: string | null
   jobTitle?: string | null
   clientName?: string | null
   joiningDate?: string | null

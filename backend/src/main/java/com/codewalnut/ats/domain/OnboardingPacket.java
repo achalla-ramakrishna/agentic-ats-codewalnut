@@ -51,6 +51,10 @@ public class OnboardingPacket extends CompanyOwned {
     @Column(name = "new_hire_email", length = 254)
     private String newHireEmail;
 
+    /** ONB-25: digits, spaces and + only; never logged. */
+    @Column(name = "new_hire_phone", length = 20)
+    private String newHirePhone;
+
     @Column(name = "job_title", length = 200)
     private String jobTitle;
 

@@ -227,4 +227,37 @@ class OnboardingApprovalFlowTest {
         assertThat((Integer) JsonPath.read(ok(HR, get("/api/v1/onboarding/packets/" + secondId), null), "$.summary.total"))
                 .isEqualTo(1);
     }
+
+    @Test
+    void packetStartsWithContactDetailsExtraTasksApproversAndDocuments() throws Exception {
+        String itId = userId("it@codewalnut.test");
+        String financeId = userId("finance@codewalnut.test");
+        String template = JsonPath.read(ok(HR, post("/api/v1/onboarding/templates"),
+                "{\"name\":\"Start %s\",\"tasks\":[{\"title\":\"Laptop\",\"category\":\"IT_EQUIPMENT\"}]}".formatted(tag)),
+                "$.id");
+        String laptopTask = JsonPath.read(ok(HR, get("/api/v1/onboarding/templates/" + template), null), "$.tasks[0].id");
+        String policy = upload(HR, "laptop-policy.txt", "Policy");
+        String ndaForm = upload(HR, "sabre-nda.txt", "NDA");
+
+        // ONB-25: a mobile number that isn't one is refused.
+        call(HR, post("/api/v1/onboarding/packets"), """
+                {"templateId":"%s","newHireName":"Bad %s","newHirePhone":"call me"}""".formatted(template, tag))
+                .andExpect(status().isBadRequest());
+
+        String packet = ok(HR, post("/api/v1/onboarding/packets"), """
+                {"templateId":"%s","newHireName":"Priya %s","newHireEmail":"priya.%s@example.com",
+                 "newHirePhone":"+91 98765 43210","clientName":"Sabre","joiningDate":"2027-02-01",
+                 "assignments":[{"templateTaskId":"%s","assigneeId":"%s","approverId":"%s","fileIds":["%s"]}],
+                 "extraTasks":[{"title":"Sabre NDA","typeId":null,"category":"CLIENT","assigneeId":"%s",
+                   "approverId":"%s","dueDate":"2027-01-25","doneMeans":"Signed NDA attached","fileIds":["%s"]}]}"""
+                .formatted(template, tag, tag, laptopTask, itId, financeId, policy, itId, financeId, ndaForm));
+        assertThat((String) JsonPath.read(packet, "$.newHirePhone")).isEqualTo("+91 98765 43210");
+        assertThat((List<String>) JsonPath.read(packet, "$.tasks[*].title")).containsExactly("Laptop", "Sabre NDA");
+        assertThat((String) JsonPath.read(packet, "$.tasks[0].work.approval.approver.email")).isEqualTo("finance@codewalnut.test");
+        assertThat((List<String>) JsonPath.read(packet, "$.tasks[0].work.files[*].name")).containsExactly("laptop-policy.txt");
+        assertThat((String) JsonPath.read(packet, "$.tasks[1].work.approval.approver.email")).isEqualTo("finance@codewalnut.test");
+        assertThat((String) JsonPath.read(packet, "$.tasks[1].assignee.email")).isEqualTo("it@codewalnut.test");
+        assertThat((String) JsonPath.read(packet, "$.tasks[1].dueDate")).isEqualTo("2027-01-25");
+        assertThat((List<String>) JsonPath.read(packet, "$.tasks[1].work.files[*].name")).containsExactly("sabre-nda.txt");
+    }
 }

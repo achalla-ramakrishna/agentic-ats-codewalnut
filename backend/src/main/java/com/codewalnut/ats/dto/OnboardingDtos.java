@@ -149,7 +149,17 @@ public final class OnboardingDtos {
             String stage, String stageLabel, Instant updatedAt) {}
 
     /** Who does one of the template's tasks in this packet; null assigneeId leaves it unassigned. */
-    public record TaskAssignment(@NotNull UUID templateTaskId, UUID assigneeId) {}
+    /**
+     * Who does one of the template's tasks in this packet, and optionally who approves it and documents to add
+     * (ONB-25). null assigneeId leaves it unassigned; null approverId keeps the template's or type's approver.
+     */
+    public record TaskAssignment(@NotNull UUID templateTaskId, UUID assigneeId, UUID approverId,
+            @Size(max = 20) List<UUID> fileIds) {
+
+        public TaskAssignment(UUID templateTaskId, UUID assigneeId) {
+            this(templateTaskId, assigneeId, null, null);
+        }
+    }
 
     public record CreatePacketRequest(
             @NotNull UUID templateId,
@@ -161,12 +171,15 @@ public final class OnboardingDtos {
             LocalDate joiningDate,
             @Size(max = 100) List<@Valid TaskAssignment> assignments,
             @Size(max = 250) String name,
-            @Size(max = 5) List<UUID> addOnTemplateIds) {
+            @Size(max = 5) List<UUID> addOnTemplateIds,
+            @jakarta.validation.constraints.Pattern(regexp = "^[+0-9 ()-]{7,20}$",
+                    message = "enter a mobile number with digits only, e.g. +91 98765 43210") String newHirePhone,
+            @Size(max = 30) List<@Valid AddTaskRequest> extraTasks) {
 
         public CreatePacketRequest(UUID templateId, UUID applicationId, String newHireName, String newHireEmail,
                 String jobTitle, String clientName, LocalDate joiningDate, List<TaskAssignment> assignments) {
             this(templateId, applicationId, newHireName, newHireEmail, jobTitle, clientName, joiningDate, assignments,
-                    null, null);
+                    null, null, null, null);
         }
     }
 
@@ -175,7 +188,15 @@ public final class OnboardingDtos {
             @Email @Size(max = 254) String newHireEmail,
             @Size(max = 200) String jobTitle,
             @Size(max = 200) String clientName,
-            LocalDate joiningDate) {}
+            LocalDate joiningDate,
+            @jakarta.validation.constraints.Pattern(regexp = "^[+0-9 ()-]{7,20}$",
+                    message = "enter a mobile number with digits only, e.g. +91 98765 43210") String newHirePhone) {
+
+        public UpdatePacketRequest(String newHireName, String newHireEmail, String jobTitle, String clientName,
+                LocalDate joiningDate) {
+            this(newHireName, newHireEmail, jobTitle, clientName, joiningDate, null);
+        }
+    }
 
     // ---- Packets and tasks (ONB-06…ONB-09)
 
@@ -190,7 +211,8 @@ public final class OnboardingDtos {
             Person createdBy, Instant createdAt, String name) {}
 
     public record PacketView(PacketSummary summary, String newHireEmail, UUID applicationId, List<TaskView> tasks,
-            Instant newHireFirstSeenAt, Instant newHireLastSeenAt, InviteView invite, Readiness readiness) {}
+            Instant newHireFirstSeenAt, Instant newHireLastSeenAt, InviteView invite, Readiness readiness,
+            String newHirePhone) {}
 
     /** ONB-17. status: null (older packet), PENDING, SENT or NOT_SENT (problem says why). */
     public record InviteView(String status, Instant sentAt, String sentTo, String sentBy, String problem) {}

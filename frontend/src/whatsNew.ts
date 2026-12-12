@@ -16,6 +16,19 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-12-packet-extra-tasks',
+    date: '2026-12-12',
+    title: 'Start a packet with everything in one go',
+    summary:
+      'When you start onboarding you can now add the new hire’s mobile number, choose who approves each task, attach documents such as a client NDA, and add extra tasks the template doesn’t have.',
+    steps: [
+      'Onboarding → New packet: fill in who is joining, including their mobile.',
+      'In the task list, pick who does and who approves each task, and use + Document to attach forms.',
+      'Under Extra tasks for this hire, use + Add a task for anything else, e.g. “Sign the Sabre NDA”.',
+    ],
+    capability: 'MANAGE_ONBOARDING',
+  },
+  {
     id: '2026-12-12-onboarding-approvals',
     date: '2026-12-12',
     title: 'Onboarding tasks: types, files and approvals that mostly do themselves',

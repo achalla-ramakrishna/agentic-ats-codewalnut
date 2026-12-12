@@ -23,6 +23,7 @@ import {
   type DraftTask,
   type OnboardingOptions,
   type Suggestion,
+  type TaskFile,
   type Packet,
   type Task,
   type TaskStatus,
@@ -299,6 +300,8 @@ function AddTaskForm({ packetId, options, onAdded }: { packetId: string; options
   const [title, setTitle] = useState('')
   const [typeId, setTypeId] = useState(activeTypes[0]?.id ?? '')
   const [doneMeans, setDoneMeans] = useState('')
+  const [approverId, setApproverId] = useState('')
+  const [files, setFiles] = useState<TaskFile[]>([])
   const [assigneeId, setAssigneeId] = useState('')
   const [dueDate, setDueDate] = useState('')
   const [askFor, setAskFor] = useState('')
@@ -318,6 +321,8 @@ function AddTaskForm({ packetId, options, onAdded }: { packetId: string; options
         title,
         typeId: typeId || null,
         doneMeans: doneMeans || null,
+        approverId: approverId || null,
+        fileIds: files.map((f) => f.id),
         assigneeId: newHire ? null : assigneeId || null,
         dueDate: dueDate || null,
         newHire,
@@ -325,6 +330,8 @@ function AddTaskForm({ packetId, options, onAdded }: { packetId: string; options
       })
       setTitle('')
       setDoneMeans('')
+      setApproverId('')
+      setFiles([])
       setAssigneeId('')
       setDueDate('')
       setAskFor('')
@@ -385,13 +392,26 @@ function AddTaskForm({ packetId, options, onAdded }: { packetId: string; options
           </label>
         )}
         <label className="field">
+          Approved by
+          <select className="input" value={approverId} onChange={(e) => setApproverId(e.target.value)}>
+            <option value="">As the type</option>
+            {options.assignees.map((p) => (
+              <option key={p.id} value={p.id}>
+                {personLabel(p)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
           Done means (optional)
           <input className="input" value={doneMeans} onChange={(e) => setDoneMeans(e.target.value)} placeholder="e.g. VPN login works" />
         </label>
+        <UploadButton label="+ Document" onError={setError} onUploaded={(up) => setFiles([...files, ...up])} />
         <Button type="submit" variant="secondary" disabled={!title.trim()}>
           Add task
         </Button>
       </div>
+      <FileChips files={files} onRemove={(f) => setFiles(files.filter((x) => x.id !== f.id))} />
     </form>
   )
 }
@@ -609,6 +629,7 @@ function DetailsForm({ packet, onSaved, onClose }: { packet: Packet; onSaved: (p
   const s = packet.summary
   const [name, setName] = useState(s.newHireName)
   const [email, setEmail] = useState(packet.newHireEmail ?? '')
+  const [phone, setPhone] = useState(packet.newHirePhone ?? '')
   const [jobTitle, setJobTitle] = useState(s.jobTitle ?? '')
   const [clientName, setClientName] = useState(s.clientName ?? '')
   const [joiningDate, setJoiningDate] = useState(s.joiningDate ?? '')
@@ -622,6 +643,7 @@ function DetailsForm({ packet, onSaved, onClose }: { packet: Packet; onSaved: (p
         await updatePacket(s.id, {
           newHireName: name,
           newHireEmail: email || null,
+          newHirePhone: phone.trim() || null,
           jobTitle: jobTitle || null,
           clientName: clientName || null,
           joiningDate: joiningDate || null,
@@ -647,6 +669,10 @@ function DetailsForm({ packet, onSaved, onClose }: { packet: Packet; onSaved: (p
         <label className="field">
           Email
           <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </label>
+        <label className="field">
+          Mobile number
+          <input className="input" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98765 43210" />
         </label>
         <label className="field">
           Role
@@ -748,6 +774,7 @@ export function OnboardingPacketPage() {
               Joining: <strong>{formatDate(s.joiningDate)}</strong>
             </span>
             {packet.newHireEmail && <span>{packet.newHireEmail}</span>}
+            {packet.newHirePhone && <a href={`tel:${packet.newHirePhone.replace(/[^+0-9]/g, '')}`}>{packet.newHirePhone}</a>}
             {s.name && s.name !== s.newHireName && <span>Packet: {s.name}</span>}
             <span>Template: {s.templateName ?? '—'}</span>
             <span>Started by {personLabel(s.createdBy)}</span>

@@ -279,6 +279,7 @@ public class OnboardingService {
         }
         String name = trimToNull(request.newHireName());
         String email = trimToNull(request.newHireEmail());
+        String phone = trimToNull(request.newHirePhone());
         String jobTitle = trimToNull(request.jobTitle());
         String clientName = trimToNull(request.clientName());
         if (request.applicationId() != null) {
@@ -289,6 +290,7 @@ public class OnboardingService {
             }
             name = name != null ? name : application.getCandidate().getName();
             email = email != null ? email : application.getCandidate().getEmail();
+            phone = phone != null ? phone : phoneOrNull(application.getCandidate().getPhone());
             jobTitle = jobTitle != null ? jobTitle : application.getJob().getTitle();
             if (clientName == null && application.getJob().getClient() != null) {
                 clientName = application.getJob().getClient().getName();
@@ -320,6 +322,7 @@ public class OnboardingService {
         }
 
         Map<UUID, UUID> chosen = new HashMap<>();
+        Map<UUID, TaskAssignment> extras = new HashMap<>();
         Set<UUID> templateTaskIds = sources.stream().map(OnboardingTemplateTask::getId)
                 .collect(Collectors.toSet());
         for (TaskAssignment assignment : request.assignments() == null ? List.<TaskAssignment>of() : request.assignments()) {
@@ -327,8 +330,11 @@ public class OnboardingService {
                 throw new IllegalArgumentException("assignments: a task is not in this template");
             }
             chosen.put(assignment.templateTaskId(), assignment.assigneeId());
+            extras.put(assignment.templateTaskId(), assignment);
         }
         validateAssignees(chosen.values().stream().filter(Objects::nonNull).collect(Collectors.toSet()));
+        validateApprovers(extras.values().stream().map(TaskAssignment::approverId).filter(Objects::nonNull)
+                .collect(Collectors.toSet()));
 
         OnboardingPacket packet = packetRepository.saveAndFlush(OnboardingPacket.builder()
                 .templateId(template.getId())
@@ -338,6 +344,7 @@ public class OnboardingService {
                 .applicationId(request.applicationId())
                 .newHireName(name)
                 .newHireEmail(email)
+                .newHirePhone(phone)
                 .jobTitle(jobTitle)
                 .clientName(clientName)
                 .joiningDate(request.joiningDate())
@@ -365,8 +372,10 @@ public class OnboardingService {
                     .typeId(source.getTypeId())
                     .doneMeans(source.getDoneMeans())
                     .approvalLevel(source.getApprovalLevel())
-                    .approverId(source.getApproverId())
-                    .filesJson(OnboardingFiles.references(source.getFilesJson()))
+                    .approverId(extras.containsKey(source.getId()) && extras.get(source.getId()).approverId() != null
+                            ? extras.get(source.getId()).approverId() : source.getApproverId())
+                    .filesJson(withFiles(OnboardingFiles.references(source.getFilesJson()),
+                            extras.containsKey(source.getId()) ? extras.get(source.getId()).fileIds() : null, actor))
                     .assigneeId(assignee)
                     .dueDate(dueDate(request.joiningDate(), source.getDueOffsetDays()))
                     .doneBy(source.getDoneBy())
@@ -374,6 +383,10 @@ public class OnboardingService {
                     .build());
         }
         taskRepository.saveAllAndFlush(tasks);
+        // ONB-25: tasks the template doesn't have, added while starting the packet.
+        for (AddTaskRequest extra : request.extraTasks() == null ? List.<AddTaskRequest>of() : request.extraTasks()) {
+            tasks.add(newTask(actor, packet.getId(), extra, ++position));
+        }
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("template", template.getName());
         if (!addOnNames.isEmpty()) {
@@ -402,6 +415,7 @@ public class OnboardingService {
             packet.setInviteStatus(OnboardingPacket.InviteStatus.PENDING);
             packet.setInviteProblem(null);
         }
+        packet.setNewHirePhone(trimToNull(request.newHirePhone()));
         packet.setJobTitle(trimToNull(request.jobTitle()));
         packet.setClientName(trimToNull(request.clientName()));
         packet.setJoiningDate(request.joiningDate());
@@ -440,6 +454,15 @@ public class OnboardingService {
     public PacketView addTask(AppUser actor, UUID packetId, AddTaskRequest request) {
         accessPolicy.require(actor, Capability.MANAGE_ONBOARDING);
         OnboardingPacket packet = openPacket(packetId);
+        int position = taskRepository.findByPacketIdOrderByPositionAsc(packetId).stream()
+                .mapToInt(OnboardingTask::getPosition).max().orElse(0) + 1;
+        newTask(actor, packetId, request, position);
+        refreshPacketStatus(packet);
+        return packetView(packet, actor);
+    }
+
+    /** Saves one task a coordinator adds to a packet (ONB-06, ONB-25). */
+    private OnboardingTask newTask(AppUser actor, UUID packetId, AddTaskRequest request, int position) {
         boolean newHire = Boolean.TRUE.equals(request.newHire());
         if (request.assigneeId() != null && !newHire) {
             validateAssignees(Set.of(request.assigneeId()));
@@ -448,8 +471,6 @@ public class OnboardingService {
             validateApprovers(Set.of(request.approverId()));
         }
         com.codewalnut.ats.domain.OnboardingTaskType type = typeService.resolve(request.typeId(), request.category());
-        int position = taskRepository.findByPacketIdOrderByPositionAsc(packetId).stream()
-                .mapToInt(OnboardingTask::getPosition).max().orElse(0) + 1;
         OnboardingTask task = taskRepository.saveAndFlush(OnboardingTask.builder()
                 .packetId(packetId)
                 .position(position)
@@ -469,8 +490,7 @@ public class OnboardingService {
                 .build());
         auditService.record(actor, AuditAction.ONBOARDING_TASK_ADDED, "OnboardingTask", task.getId(),
                 Map.of("packetId", packetId.toString(), "title", task.getTitle()));
-        refreshPacketStatus(packet);
-        return packetView(packet, actor);
+        return task;
     }
 
     /** Only coordinators assign or reassign (ONB-07). */
@@ -902,6 +922,26 @@ public class OnboardingService {
                 .toList();
     }
 
+    /** The template's files plus documents the coordinator added for this hire. */
+    private String withFiles(String referencesJson, List<UUID> fileIds, AppUser actor) {
+        if (fileIds == null || fileIds.isEmpty()) {
+            return referencesJson;
+        }
+        List<OnboardingFiles.Ref> files = OnboardingFiles.parse(referencesJson);
+        for (OnboardingFiles.Ref ref : fileService.refs(fileIds, OnboardingFiles.Kind.REFERENCE, actor, files)) {
+            if (files.stream().noneMatch(f -> f.id().equals(ref.id()))) {
+                files.add(ref);
+            }
+        }
+        return OnboardingFiles.write(files);
+    }
+
+    /** A candidate's phone, if it fits the packet's rules; otherwise left for HR to type. */
+    private static String phoneOrNull(String phone) {
+        String p = trimToNull(phone);
+        return p != null && p.matches("^[+0-9 ()-]{7,20}$") ? p : null;
+    }
+
     private static String cut(String value, int max) {
         return value.length() > max ? value.substring(0, max) : value;
     }
@@ -923,7 +963,7 @@ public class OnboardingService {
         return new PacketView(summary(packet, tasks, people), packet.getNewHireEmail(), packet.getApplicationId(),
                 tasks.stream().map(t -> taskView(t, people, docs, types, viewer)).toList(),
                 packet.getNewHireFirstSeenAt(), packet.getNewHireLastSeenAt(), inviteView(packet),
-                approvals.readiness(packet, tasks, viewer, people));
+                approvals.readiness(packet, tasks, viewer, people), packet.getNewHirePhone());
     }
 
     /** Everyone a list of task views names: assignees, who completed them, approvers. */
