@@ -16,6 +16,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-12-invite-sent-automatically',
+    date: '2026-12-12',
+    title: 'New hires get their portal invite automatically',
+    summary:
+      'When you start a packet, we email the new hire their invite from your Gmail, with the steps they need to do. If it can’t go, the packet shows why and lets you send it again.',
+    steps: [
+      'Onboarding → Start onboarding → check the personal email → Start.',
+      'On the packet, the portal card shows when the invite was emailed, or why it wasn’t, with Send invite.',
+    ],
+    capability: 'MANAGE_ONBOARDING',
+  },
+  {
     id: '2026-12-12-choose-workspace',
     date: '2026-12-12',
     title: 'ATS Grove and Onboarding Grove, one at a time',

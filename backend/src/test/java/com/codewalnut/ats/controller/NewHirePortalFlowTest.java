@@ -9,6 +9,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.codewalnut.ats.client.FakeMailClient;
+import com.codewalnut.ats.client.MailClient.Email;
 import com.jayway.jsonpath.JsonPath;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -41,6 +43,9 @@ class NewHirePortalFlowTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private FakeMailClient mail;
 
     private final String tag = UUID.randomUUID().toString().substring(0, 6);
     private final String domain = "joiners-" + tag + ".test";
@@ -97,6 +102,51 @@ class NewHirePortalFlowTest {
         // A new-hire task is nobody's to assign, so it doesn't count as unassigned; the laptop does.
         assertThat((Integer) JsonPath.read(packet, "$.summary.unassigned")).isEqualTo(1);
         return new String[] {packetId, mine, staff};
+    }
+
+    /** ONB-17: the invite goes out by itself when the packet starts, and again when the email is corrected. */
+    @Test
+    void inviteIsEmailedWhenThePacketStartsAndWhenTheEmailChanges() throws Exception {
+        mail.setConnected(true);
+        String packetId = packet()[0];
+        Email invite = mail.sent().stream().filter(e -> e.to().equals(newHireEmail)).reduce((a, b) -> b).orElseThrow();
+        assertThat(invite.subject()).isEqualTo("Welcome to Joiners " + tag + "! Your onboarding is ready");
+        assertThat(invite.body()).startsWith("Hi Asha,").contains("/welcome").contains("Your payroll details")
+                .doesNotContain("Set up payroll").contains(newHireEmail);
+        String view = ok(admin, get("/api/v1/onboarding/packets/" + packetId), null);
+        assertThat((String) JsonPath.read(view, "$.invite.status")).isEqualTo("SENT");
+        assertThat((String) JsonPath.read(view, "$.invite.sentTo")).isEqualTo(newHireEmail);
+        assertThat((String) JsonPath.read(view, "$.invite.sentBy")).isEqualTo("admin@" + domain);
+
+        // Changing other details doesn't send it again.
+        int before = mail.sent().size();
+        String update = """
+                {"newHireName":"Asha Test","newHireEmail":"%s","jobTitle":"Java Developer","clientName":"Maersk",
+                 "joiningDate":"%s"}""";
+        ok(admin, put("/api/v1/onboarding/packets/" + packetId), update.formatted(newHireEmail, today.plusDays(10)));
+        assertThat(mail.sent()).hasSize(before);
+
+        // A corrected email gets it, but Gmail isn't connected: the change is saved and HR sees why.
+        String corrected = "asha.r." + tag + "@gmail.com";
+        mail.setConnected(false);
+        try {
+            view = ok(admin, put("/api/v1/onboarding/packets/" + packetId), update.formatted(corrected, today.plusDays(10)));
+        } finally {
+            mail.setConnected(true);
+        }
+        assertThat((String) JsonPath.read(view, "$.newHireEmail")).isEqualTo(corrected);
+        assertThat((String) JsonPath.read(view, "$.invite.status")).isEqualTo("NOT_SENT");
+        assertThat((String) JsonPath.read(view, "$.invite.problem")).contains("Connect Google");
+
+        // Send invite, once Google is connected.
+        view = ok(admin, post("/api/v1/onboarding/packets/" + packetId + "/invite"), null);
+        assertThat((String) JsonPath.read(view, "$.invite.status")).isEqualTo("SENT");
+        assertThat((String) JsonPath.read(view, "$.invite.sentTo")).isEqualTo(corrected);
+        assertThat(mail.sent().get(mail.sent().size() - 1).to()).isEqualTo(corrected);
+
+        // Only coordinators can send it.
+        call(post("/api/v1/onboarding/packets/" + packetId + "/invite").with(user("nobody." + tag + "@gmail.com")), null)
+                .andExpect(status().is4xxClientError());
     }
 
     @Test

@@ -193,7 +193,7 @@
   white-space: pre-wrap;
 }
 
-.onb-grid {
+.onb-dash-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
@@ -201,7 +201,7 @@
 }
 
 @media (max-width: 960px) {
-  .onb-grid {
+  .onb-dash-grid {
     grid-template-columns: 1fr;
   }
 }
@@ -213,4 +213,12 @@
 
 .onb-hire-side {
   flex-shrink: 0;
+}
+
+.onb-invite-ok {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-soft);
+  color: var(--color-text);
 }

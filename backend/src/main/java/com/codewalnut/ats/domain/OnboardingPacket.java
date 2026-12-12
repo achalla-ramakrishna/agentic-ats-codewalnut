@@ -69,6 +69,27 @@ public class OnboardingPacket extends CompanyOwned {
     @Column(name = "created_by_id", nullable = false)
     private UUID createdById;
 
+    /** ONB-17: whether the portal invite was emailed (PENDING, SENT, NOT_SENT; null for older packets). */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "invite_status", length = 20)
+    private InviteStatus inviteStatus;
+
+    @Column(name = "invite_sent_at")
+    private Instant inviteSentAt;
+
+    @Column(name = "invite_sent_to", length = 254)
+    private String inviteSentTo;
+
+    /** Email of the staff member whose Gmail sent it. */
+    @Column(name = "invite_sent_by", length = 254)
+    private String inviteSentBy;
+
+    /** Why it wasn't sent, in plain words. */
+    @Column(name = "invite_problem", length = 300)
+    private String inviteProblem;
+
+    public enum InviteStatus { PENDING, SENT, NOT_SENT }
+
     /** When the new hire first and last opened their portal (ONB-11). */
     @Column(name = "new_hire_first_seen_at")
     private Instant newHireFirstSeenAt;

@@ -108,7 +108,10 @@ public final class OnboardingDtos {
             Person createdBy, Instant createdAt) {}
 
     public record PacketView(PacketSummary summary, String newHireEmail, UUID applicationId, List<TaskView> tasks,
-            Instant newHireFirstSeenAt, Instant newHireLastSeenAt) {}
+            Instant newHireFirstSeenAt, Instant newHireLastSeenAt, InviteView invite) {}
+
+    /** ONB-17. status: null (older packet), PENDING, SENT or NOT_SENT (problem says why). */
+    public record InviteView(String status, Instant sentAt, String sentTo, String sentBy, String problem) {}
 
     public record AddTaskRequest(
             @NotBlank @Size(max = 200) String title,

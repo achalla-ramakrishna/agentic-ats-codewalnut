@@ -11,6 +11,7 @@ import {
   isFinished,
   NEW_HIRE,
   personLabel,
+  sendInvite,
   updatePacket,
   updateTask,
   type Category,
@@ -19,6 +20,7 @@ import {
   type Task,
   type TaskStatus,
 } from '../api/onboarding'
+import { connectGoogleUrl } from '../api/interviews'
 import { Badge, Button, Card, PageHeader } from '../components/ui'
 import { Progress } from './OnboardingPage'
 import './Onboarding.css'
@@ -156,14 +158,17 @@ function NewHireAnswers({ packetId, task }: { packetId: string; task: Task }) {
   )
 }
 
-/** The new hire's invite to their portal, and whether they have opened it yet. */
-function Invite({ packet }: { packet: Packet }) {
+/** The new hire's invite to their portal (emailed automatically, ONB-17), and whether they have opened it yet. */
+function Invite({ packet, onChange }: { packet: Packet; onChange: (packet: Packet) => void }) {
   const [copied, setCopied] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const s = packet.summary
   const link = `${window.location.origin}/welcome`
   const firstName = s.newHireName.split(' ')[0]
   const forNewHire = packet.tasks.filter((t) => t.newHire)
   if (forNewHire.length === 0) return null
+  const invite = packet.invite
   const message = `Hi ${firstName}, welcome aboard! Your onboarding is ready: ${link}
 
 Sign in with Google using ${packet.newHireEmail ?? 'this email address'}. There are no forms: for each step, upload a document or just tell us in your own words, check what we read and save. You can ask any question about joining there too.`
@@ -178,34 +183,78 @@ Sign in with Google using ${packet.newHireEmail ?? 'this email address'}. There 
     }
   }
 
+  async function send() {
+    setSending(true)
+    setError(null)
+    try {
+      onChange(await sendInvite(s.id))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not send the invite')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const when = (iso: string) =>
+    new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
   const left = forNewHire.filter((t) => !isFinished(t.status)).length
+  const sent = invite?.status === 'SENT'
   return (
     <Card className="stack" aria-label="New hire's portal">
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
         <h2>{firstName}'s portal</h2>
         <span className="muted">
-          {packet.newHireLastSeenAt
-            ? `Last opened ${new Date(packet.newHireLastSeenAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`
-            : 'Not opened yet'}
+          {packet.newHireLastSeenAt ? `Last opened ${when(packet.newHireLastSeenAt)}` : 'Not opened yet'}
           {' · '}
           {left === 0 ? 'all their steps are done' : `${left} of ${forNewHire.length} steps left for them`}
         </span>
       </div>
-      {packet.newHireEmail ? (
+      {!packet.newHireEmail ? (
+        <p className="alert alert-info">
+          Add {firstName}'s personal email (Edit details) and we'll email them the invite to their portal straight away.
+        </p>
+      ) : (
         <>
-          <p className="muted">
-            {firstName} does {forNewHire.length} step{forNewHire.length === 1 ? '' : 's'} in their own portal at{' '}
-            <code>{link}</code>, signed in with Google as <strong>{packet.newHireEmail}</strong> (a personal email is
-            fine). Send them the invite by email or WhatsApp.
-          </p>
+          {sent && invite?.sentAt && (
+            <p className="onb-invite-ok">
+              ✓ Invite emailed to <strong>{invite.sentTo}</strong> on {when(invite.sentAt)}
+              {invite.sentBy ? ` from ${invite.sentBy}` : ''}. Replies go to that inbox.
+            </p>
+          )}
+          {invite?.status === 'NOT_SENT' && (
+            <div role="alert" className="alert alert-error stack" style={{ gap: 8 }}>
+              <span>
+                <strong>The invite wasn't sent.</strong> {invite.problem}
+              </span>
+              {invite.problem?.includes('Connect Google') && (
+                <div>
+                  <a className="btn btn-secondary btn-sm" href={connectGoogleUrl(window.location.pathname)}>
+                    Connect Google
+                  </a>
+                </div>
+              )}
+            </div>
+          )}
+          {!sent && invite?.status !== 'NOT_SENT' && (
+            <p className="muted">
+              {firstName} does {forNewHire.length} step{forNewHire.length === 1 ? '' : 's'} in their own portal at{' '}
+              <code>{link}</code>, signed in with Google as <strong>{packet.newHireEmail}</strong>.
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="alert alert-error">
+              {error}
+            </p>
+          )}
           <div className="row">
+            <Button variant={sent ? 'secondary' : 'primary'} onClick={() => void send()} disabled={sending}>
+              {sending ? 'Sending…' : sent ? 'Send again' : 'Send invite'}
+            </Button>
             <Button variant="secondary" onClick={() => void copy()}>
-              {copied ? 'Copied' : 'Copy invite message'}
+              {copied ? 'Copied' : 'Copy for WhatsApp'}
             </Button>
           </div>
         </>
-      ) : (
-        <p className="alert alert-info">Add {firstName}'s personal email (Edit details) to invite them to their portal.</p>
       )}
     </Card>
   )
@@ -465,7 +514,7 @@ export function OnboardingPacketPage() {
           )}
         </div>
       </Card>
-      {!locked && <Invite packet={packet} />}
+      {!locked && <Invite packet={packet} onChange={setPacket} />}
       <Card>
         <h2>Tasks</h2>
         <p className="muted">

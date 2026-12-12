@@ -177,7 +177,12 @@ function NewPacketForm({
             </table>
           </div>
         )}
-        <p className="muted">You can add tasks, change assignees and set due dates on the packet afterwards.</p>
+        <p className="muted">
+          {email.trim()
+            ? `When you start, we email ${name.trim().split(' ')[0] || 'the new hire'} the invite to their portal from your Gmail. `
+            : 'Add their personal email and we email them the invite to their portal when you start. '}
+          You can add tasks, change assignees and set due dates on the packet afterwards.
+        </p>
         <div className="row">
           <Button type="submit" disabled={saving || !template || !name.trim()}>
             Start onboarding

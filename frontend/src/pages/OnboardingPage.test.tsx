@@ -180,4 +180,36 @@ describe('Onboarding', () => {
     expect(String(patch[0])).toBe('/api/v1/onboarding/packets/p1/tasks/t1')
     expect(JSON.parse(patch[1]!.body as string)).toEqual({ status: 'DONE' })
   })
+
+  it('shows the invite that was not sent and sends it again (ONB-17)', async () => {
+    const newHireTask = {
+      id: 't9', position: 1, title: 'Your payroll details', description: null, category: 'PAYROLL' as const,
+      categoryLabel: 'Payroll', assignee: null, dueDate: '2027-01-04', overdue: false, status: 'TODO' as const,
+      statusLabel: 'To do', note: null, completedBy: null, completedAt: null, newHire: true, asks: [], answers: null,
+    }
+    const notSent: Packet = {
+      ...packet,
+      tasks: [newHireTask],
+      invite: { status: 'NOT_SENT', sentAt: null, sentTo: null, sentBy: null,
+        problem: "Your Google account isn't connected, so the invite couldn't go from your Gmail. Connect Google, then Send invite." },
+    }
+    const fetchMock = fakeFetch([
+      { path: '/auth/session', body: { type: 'STAFF' } },
+      { path: '/me', body: coordinator },
+      { path: '/onboarding/options', body: options },
+      { method: 'POST', path: '/onboarding/packets/p1/invite', body: { ...notSent, invite: { status: 'SENT', sentAt: '2026-12-12T10:00:00Z', sentTo: 'asha@example.com', sentBy: 'hr@codewalnut.test', problem: null } } },
+      { path: '/onboarding/packets/p1', body: notSent },
+    ])
+    renderAt('/onboarding/packets/p1')
+
+    const card = await screen.findByLabelText("New hire's portal")
+    expect(within(card).getByText("The invite wasn't sent.")).toBeInTheDocument()
+    expect(within(card).getByRole('link', { name: 'Connect Google' })).toBeInTheDocument()
+    await userEvent.click(within(card).getByRole('button', { name: 'Send invite' }))
+
+    expect(fetchMock.mock.calls.some(([url, init]) => String(url) === '/api/v1/onboarding/packets/p1/invite' && init?.method === 'POST')).toBe(true)
+    expect(await within(card).findByText('asha@example.com')).toBeInTheDocument()
+    expect(within(card).getByText(/Invite emailed to/)).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Send again' })).toBeInTheDocument()
+  })
 })

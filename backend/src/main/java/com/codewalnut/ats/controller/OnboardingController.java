@@ -41,6 +41,7 @@ public class OnboardingController {
     private final com.codewalnut.ats.service.OnboardingDashboardService dashboardService;
     private final CurrentUserService currentUserService;
     private final com.codewalnut.ats.service.OnboardingHandbookService handbookService;
+    private final com.codewalnut.ats.service.OnboardingInviteService inviteService;
 
     /** ONB-15: how much onboarding is complete, and what is stuck. */
     @GetMapping("/dashboard")
@@ -87,7 +88,33 @@ public class OnboardingController {
     @PostMapping("/packets")
     @ResponseStatus(HttpStatus.CREATED)
     public PacketView createPacket(@Valid @RequestBody CreatePacketRequest request) {
-        return onboarding.createPacket(currentUserService.require(), request);
+        var actor = currentUserService.require();
+        return withInvite(actor, onboarding.createPacket(actor, request));
+    }
+
+    /** ONB-17: emails the portal invite again, or for the first time. */
+    @PostMapping("/packets/{id}/invite")
+    public PacketView sendInvite(@PathVariable UUID id) {
+        var actor = currentUserService.require();
+        inviteService.sendNow(actor, id, baseUrl());
+        return onboarding.packet(actor, id);
+    }
+
+    /**
+     * ONB-17: once the packet's change is saved, emails the new hire's invite if it is waiting. Runs in its own
+     * transaction, so a failed email never undoes the change.
+     */
+    private PacketView withInvite(com.codewalnut.ats.domain.AppUser actor, PacketView saved) {
+        if (!"PENDING".equals(saved.invite().status())) {
+            return saved;
+        }
+        inviteService.sendIfWaiting(actor, saved.summary().id(), baseUrl());
+        return onboarding.packet(actor, saved.summary().id());
+    }
+
+    private static String baseUrl() {
+        return org.springframework.web.servlet.support.ServletUriComponentsBuilder.fromCurrentContextPath().path("/")
+                .toUriString();
     }
 
     @GetMapping("/packets/{id}")
@@ -97,7 +124,8 @@ public class OnboardingController {
 
     @PutMapping("/packets/{id}")
     public PacketView updatePacket(@PathVariable UUID id, @Valid @RequestBody UpdatePacketRequest request) {
-        return onboarding.updatePacket(currentUserService.require(), id, request);
+        var actor = currentUserService.require();
+        return withInvite(actor, onboarding.updatePacket(actor, id, request));
     }
 
     @PostMapping("/packets/{id}/cancel")
@@ -107,13 +135,15 @@ public class OnboardingController {
 
     @PostMapping("/packets/{id}/tasks")
     public PacketView addTask(@PathVariable UUID id, @Valid @RequestBody AddTaskRequest request) {
-        return onboarding.addTask(currentUserService.require(), id, request);
+        var actor = currentUserService.require();
+        return withInvite(actor, onboarding.addTask(actor, id, request));
     }
 
     @PutMapping("/packets/{id}/tasks/{taskId}/assignee")
     public PacketView assignTask(@PathVariable UUID id, @PathVariable UUID taskId,
             @RequestBody AssignTaskRequest request) {
-        return onboarding.assignTask(currentUserService.require(), id, taskId, request);
+        var actor = currentUserService.require();
+        return withInvite(actor, onboarding.assignTask(actor, id, taskId, request));
     }
 
     @PatchMapping("/packets/{id}/tasks/{taskId}")

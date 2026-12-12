@@ -52,6 +52,7 @@ tasks from **My onboarding tasks**.
 | ONB-14 | The sidebar groups entries under Hiring, Onboarding and Admin when a person sees more than one module; the Users page groups roles the same way. | MVP |
 | ONB-15 | Onboarding dashboard for coordinators: overall completion, who is at risk and why (overdue tasks, or joining within 7 days under 70%), who joins in the next 14 days, packets behind a straight-line pace to the joining date, time to onboard (median, fastest, slowest over 90 days), and open work by task type, owner and client. Each hire links to their packet. | MVP |
 | ONB-16 | Questions: the new hire asks anything about joining and gets an answer from the company's onboarding handbook and their own packet, with the source named; if it isn't there, they are told so and who to ask. Coordinators write the handbook (Onboarding handbook page). | MVP |
+| ONB-17 | Invite sent automatically: when a packet starts (or its email is added or corrected later) and the new hire has a step to do, the coordinator's Gmail emails them their portal invite, listing their steps. If it can't go (Google not connected, Gmail error), the packet still starts and shows why, with Connect Google and Send invite; Send again re-sends it, and a copy is offered for WhatsApp. | MVP |
 
 ## Business rules
 
@@ -83,7 +84,7 @@ tasks from **My onboarding tasks**.
 
 `GET /onboarding/options`, `GET|POST /onboarding/templates`, `GET|PUT /onboarding/templates/{id}`,
 `GET /onboarding/ready`, `GET|POST /onboarding/packets`, `GET|PUT /onboarding/packets/{id}`,
-`POST /onboarding/packets/{id}/cancel`, `POST /onboarding/packets/{id}/tasks`,
+`POST /onboarding/packets/{id}/cancel`, `POST /onboarding/packets/{id}/invite`, `POST /onboarding/packets/{id}/tasks`,
 `PUT /onboarding/packets/{id}/tasks/{taskId}/assignee`, `PATCH /onboarding/packets/{id}/tasks/{taskId}`,
 `GET /onboarding/my-tasks`, `GET /onboarding/dashboard`, `GET /onboarding/packets/{id}/documents/{documentId}`,
 `GET|POST /onboarding/handbook`, `PUT|DELETE /onboarding/handbook/{id}`.
@@ -109,3 +110,4 @@ Payroll or HRMS integration, the readiness academy and knowledge features (see t
 | 2026-12-12 | Same sign-in for both modules: staff roles work onboarding tasks; sidebar and roles grouped by module (ONB-07, ONB-13, ONB-14; ADR-0033). |
 | 2026-12-12 | Onboarding dashboard (ONB-15): `GET /api/v1/onboarding/dashboard`, coordinators and admins only. |
 | 2026-12-12 | New-hire portal and handbook (ONB-11, ONB-16; ADR-0037). The starter template gains four new-hire tasks. |
+| 2026-12-12 | The portal invite is emailed automatically when a packet starts (ONB-17; ADR-0039). |

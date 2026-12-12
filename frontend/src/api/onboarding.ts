@@ -176,6 +176,16 @@ export interface Packet {
   tasks: Task[]
   newHireFirstSeenAt: string | null
   newHireLastSeenAt: string | null
+  /** ONB-17: the portal invite email. status null = packet from before invites were sent automatically. */
+  invite?: PacketInvite | null
+}
+
+export interface PacketInvite {
+  status: 'PENDING' | 'SENT' | 'NOT_SENT' | null
+  sentAt: string | null
+  sentTo: string | null
+  sentBy: string | null
+  problem: string | null
 }
 
 export interface CreatePacket {
@@ -257,6 +267,7 @@ export const getPacket = (id: string) => api<Packet>(`/onboarding/packets/${id}`
 export const createPacket = (input: CreatePacket) => api<Packet>('/onboarding/packets', { method: 'POST', body: json(input) })
 export const updatePacket = (id: string, input: UpdatePacket) =>
   api<Packet>(`/onboarding/packets/${id}`, { method: 'PUT', body: json(input) })
+export const sendInvite = (id: string) => api<Packet>(`/onboarding/packets/${id}/invite`, { method: 'POST' })
 export const cancelPacket = (id: string) => api<Packet>(`/onboarding/packets/${id}/cancel`, { method: 'POST' })
 export const addTask = (
   packetId: string,

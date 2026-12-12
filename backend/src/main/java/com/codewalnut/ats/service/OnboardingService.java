@@ -291,6 +291,7 @@ public class OnboardingService {
                 .clientName(clientName)
                 .joiningDate(request.joiningDate())
                 .createdById(actor.getId())
+                .inviteStatus(OnboardingPacket.InviteStatus.PENDING) // ONB-17: emailed once there is an email
                 .build());
 
         // A default assignee who has since lost the task-owner role is left unassigned rather than failing.
@@ -333,8 +334,14 @@ public class OnboardingService {
         accessPolicy.require(actor, Capability.MANAGE_ONBOARDING);
         OnboardingPacket packet = openPacket(id);
         LocalDate oldJoining = packet.getJoiningDate();
+        String oldEmail = packet.getNewHireEmail();
         packet.setNewHireName(request.newHireName().trim());
         packet.setNewHireEmail(trimToNull(request.newHireEmail()));
+        // ONB-17: a new or corrected email gets the invite automatically.
+        if (packet.getNewHireEmail() != null && !packet.getNewHireEmail().equalsIgnoreCase(String.valueOf(oldEmail))) {
+            packet.setInviteStatus(OnboardingPacket.InviteStatus.PENDING);
+            packet.setInviteProblem(null);
+        }
         packet.setJobTitle(trimToNull(request.jobTitle()));
         packet.setClientName(trimToNull(request.clientName()));
         packet.setJoiningDate(request.joiningDate());
@@ -580,7 +587,13 @@ public class OnboardingService {
         Map<UUID, CandidateDocumentRepository.Info> docs = documents(tasks);
         return new PacketView(summary(packet, tasks, people), packet.getNewHireEmail(), packet.getApplicationId(),
                 tasks.stream().map(t -> taskView(t, people, docs)).toList(), packet.getNewHireFirstSeenAt(),
-                packet.getNewHireLastSeenAt());
+                packet.getNewHireLastSeenAt(), inviteView(packet));
+    }
+
+    private static com.codewalnut.ats.dto.OnboardingDtos.InviteView inviteView(OnboardingPacket p) {
+        return new com.codewalnut.ats.dto.OnboardingDtos.InviteView(
+                p.getInviteStatus() == null ? null : p.getInviteStatus().name(), p.getInviteSentAt(), p.getInviteSentTo(),
+                p.getInviteSentBy(), p.getInviteProblem());
     }
 
     private PacketSummary summary(OnboardingPacket p, List<OnboardingTask> tasks, Map<UUID, AppUser> people) {
