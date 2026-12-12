@@ -32,6 +32,10 @@ import { ViewAsBanner } from './components/ViewAsBanner'
 import './components/AppShell.css'
 import { UsersPage } from './pages/UsersPage'
 import { WhatsNewPage } from './pages/WhatsNewPage'
+import { OnboardingPage } from './pages/OnboardingPage'
+import { OnboardingPacketPage } from './pages/OnboardingPacketPage'
+import { OnboardingTemplatesPage } from './pages/OnboardingTemplatesPage'
+import { MyOnboardingTasksPage } from './pages/MyOnboardingTasksPage'
 
 /** Screen per navigation key. The server decides which keys a user gets. */
 const SCREENS: Record<string, ReactElement> = {
@@ -52,6 +56,9 @@ const SCREENS: Record<string, ReactElement> = {
   users: <UsersPage />,
   'audit-log': <AuditLogPage />,
   'admin-updates': <AdminUpdatesPage />,
+  onboarding: <OnboardingPage />,
+  'my-onboarding-tasks': <MyOnboardingTasksPage />,
+  'onboarding-templates': <OnboardingTemplatesPage />,
 }
 
 /** After signing in from a job link, go back to that job page. */
@@ -165,6 +172,9 @@ function StaffApp() {
           <Route path="/interview-kits/:jobId" element={<InterviewKitPage />} />
         )}
         {state.me.navigation.some((item) => item.key === 'ai-reviews') && <Route path="/ai-reviews/:id" element={<AiReviewPage />} />}
+        {state.me.navigation.some((item) => item.key === 'onboarding') && (
+          <Route path="/onboarding/packets/:id" element={<OnboardingPacketPage />} />
+        )}
         {!state.me.navigation.some((item) => item.key === 'dashboard') && state.me.navigation.length > 0 && (
           <Route path="/" element={<Navigate to={state.me.navigation[0].path} replace />} />
         )}

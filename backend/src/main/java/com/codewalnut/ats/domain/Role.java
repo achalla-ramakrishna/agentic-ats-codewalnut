@@ -9,7 +9,11 @@ public enum Role {
     INTERVIEWER("Interviewer"),
     APPROVER("Approver"),
     /** Watches completed AI interviews and says who goes to the next round (AINT-21). */
-    AI_INTERVIEW_REVIEWER("AI interview reviewer");
+    AI_INTERVIEW_REVIEWER("AI interview reviewer"),
+    /** HR: creates onboarding packets from templates and assigns their tasks (ONB). */
+    ONBOARDING_COORDINATOR("Onboarding coordinator"),
+    /** Works the onboarding tasks assigned to them: payroll, insurance, laptops, access (ONB-08). */
+    ONBOARDING_TASK_OWNER("Onboarding task owner");
 
     private final String label;
 

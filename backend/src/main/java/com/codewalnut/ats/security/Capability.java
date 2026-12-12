@@ -25,5 +25,9 @@ public enum Capability {
     MANAGE_USERS,
     VIEW_AUDIT_LOG,
     /** Candidate summaries when feedback comes in or a key stage is reached (admins only). */
-    VIEW_ADMIN_UPDATES
+    VIEW_ADMIN_UPDATES,
+    /** Onboarding: templates, packets and assigning their tasks (ONB-01…ONB-07). */
+    MANAGE_ONBOARDING,
+    /** Onboarding: see and work the tasks assigned to you; only holders can be assigned tasks (ONB-08). */
+    WORK_ONBOARDING_TASKS
 }

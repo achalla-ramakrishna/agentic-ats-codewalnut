@@ -16,6 +16,28 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-12-onboarding',
+    date: '2026-12-12',
+    title: 'Onboarding: a packet of tasks for every new hire',
+    summary: 'Start onboarding for a candidate at Offer sent. The packet copies its tasks from a template (employment form, payroll, health insurance, laptop, access, training) and you assign each task to the person who does it.',
+    steps: [
+      'Onboarding → Ready to onboard → Start onboarding → pick the template and joining date, choose who does each task → Start onboarding.',
+      'Open the packet to reassign tasks, change due dates or add a task the template doesn’t have.',
+      'Onboarding templates → edit the CodeWalnut engineer template or create your own.',
+    ],
+    link: { to: '/onboarding', label: 'Open Onboarding' },
+    capability: 'MANAGE_ONBOARDING',
+  },
+  {
+    id: '2026-12-12-my-onboarding-tasks',
+    date: '2026-12-12',
+    title: 'Your onboarding tasks in one list',
+    summary: 'Tasks assigned to you for new hires, such as payroll details, insurance enrolment or a laptop handover, show under My onboarding tasks with the hire’s joining date.',
+    steps: ['My onboarding tasks → set the status or add a note → Mark done when it’s finished.'],
+    link: { to: '/onboarding/my-tasks', label: 'Open my tasks' },
+    capability: 'WORK_ONBOARDING_TASKS',
+  },
+  {
     id: '2026-11-25-whatsapp-link',
     date: '2026-11-25',
     title: 'WhatsApp the AI interview link',

@@ -39,6 +39,8 @@ public final class RolePermissions {
         MATRIX.put(Role.INTERVIEWER, EnumSet.of(VIEW_DASHBOARD, VIEW_INTERVIEWS));
         MATRIX.put(Role.APPROVER, EnumSet.of(VIEW_DASHBOARD, VIEW_APPROVALS));
         MATRIX.put(Role.AI_INTERVIEW_REVIEWER, EnumSet.of(REVIEW_AI_INTERVIEWS));
+        MATRIX.put(Role.ONBOARDING_COORDINATOR, EnumSet.of(Capability.MANAGE_ONBOARDING, Capability.WORK_ONBOARDING_TASKS));
+        MATRIX.put(Role.ONBOARDING_TASK_OWNER, EnumSet.of(Capability.WORK_ONBOARDING_TASKS));
     }
 
     private RolePermissions() {}

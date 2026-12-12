@@ -31,7 +31,11 @@ public class DevDataSeeder implements ApplicationRunner {
             new Seed("approver@codewalnut.test", "Dev Approver", EnumSet.of(Role.APPROVER)),
             new Seed("reviewer@codewalnut.test", "Dev AI Reviewer", EnumSet.of(Role.AI_INTERVIEW_REVIEWER)),
             new Seed("lead@codewalnut.test", "Dev Delivery Lead",
-                    EnumSet.of(Role.HIRING_MANAGER, Role.INTERVIEWER)));
+                    EnumSet.of(Role.HIRING_MANAGER, Role.INTERVIEWER)),
+            new Seed("hr@codewalnut.test", "Dev Onboarding Coordinator", EnumSet.of(Role.ONBOARDING_COORDINATOR)),
+            new Seed("insurance@codewalnut.test", "Dev Insurance Owner", EnumSet.of(Role.ONBOARDING_TASK_OWNER)),
+            new Seed("finance@codewalnut.test", "Dev Finance Owner", EnumSet.of(Role.ONBOARDING_TASK_OWNER)),
+            new Seed("it@codewalnut.test", "Dev IT Owner", EnumSet.of(Role.ONBOARDING_TASK_OWNER)));
 
     @Override
     @Transactional

@@ -1,0 +1,121 @@
+package com.codewalnut.ats.controller;
+
+import com.codewalnut.ats.dto.OnboardingDtos.AddTaskRequest;
+import com.codewalnut.ats.dto.OnboardingDtos.AssignTaskRequest;
+import com.codewalnut.ats.dto.OnboardingDtos.CreatePacketRequest;
+import com.codewalnut.ats.dto.OnboardingDtos.MyTask;
+import com.codewalnut.ats.dto.OnboardingDtos.OfferedCandidate;
+import com.codewalnut.ats.dto.OnboardingDtos.OnboardingOptions;
+import com.codewalnut.ats.dto.OnboardingDtos.PacketSummary;
+import com.codewalnut.ats.dto.OnboardingDtos.PacketView;
+import com.codewalnut.ats.dto.OnboardingDtos.SaveTemplateRequest;
+import com.codewalnut.ats.dto.OnboardingDtos.TaskView;
+import com.codewalnut.ats.dto.OnboardingDtos.TemplateSummary;
+import com.codewalnut.ats.dto.OnboardingDtos.TemplateView;
+import com.codewalnut.ats.dto.OnboardingDtos.UpdatePacketRequest;
+import com.codewalnut.ats.dto.OnboardingDtos.UpdateTaskRequest;
+import com.codewalnut.ats.security.CurrentUserService;
+import com.codewalnut.ats.service.OnboardingService;
+import jakarta.validation.Valid;
+import java.util.List;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Onboarding templates, packets and tasks (docs/features/onboarding.md). Access is decided in the service. */
+@RestController
+@RequestMapping("/api/v1/onboarding")
+@RequiredArgsConstructor
+public class OnboardingController {
+
+    private final OnboardingService onboarding;
+    private final CurrentUserService currentUserService;
+
+    @GetMapping("/options")
+    public OnboardingOptions options() {
+        return onboarding.options(currentUserService.require());
+    }
+
+    @GetMapping("/templates")
+    public List<TemplateSummary> templates() {
+        return onboarding.templates(currentUserService.require());
+    }
+
+    @PostMapping("/templates")
+    @ResponseStatus(HttpStatus.CREATED)
+    public TemplateView createTemplate(@Valid @RequestBody SaveTemplateRequest request) {
+        return onboarding.createTemplate(currentUserService.require(), request);
+    }
+
+    @GetMapping("/templates/{id}")
+    public TemplateView template(@PathVariable UUID id) {
+        return onboarding.template(currentUserService.require(), id);
+    }
+
+    @PutMapping("/templates/{id}")
+    public TemplateView updateTemplate(@PathVariable UUID id, @Valid @RequestBody SaveTemplateRequest request) {
+        return onboarding.updateTemplate(currentUserService.require(), id, request);
+    }
+
+    @GetMapping("/ready")
+    public List<OfferedCandidate> ready() {
+        return onboarding.readyToOnboard(currentUserService.require());
+    }
+
+    @GetMapping("/packets")
+    public List<PacketSummary> packets() {
+        return onboarding.packets(currentUserService.require());
+    }
+
+    @PostMapping("/packets")
+    @ResponseStatus(HttpStatus.CREATED)
+    public PacketView createPacket(@Valid @RequestBody CreatePacketRequest request) {
+        return onboarding.createPacket(currentUserService.require(), request);
+    }
+
+    @GetMapping("/packets/{id}")
+    public PacketView packet(@PathVariable UUID id) {
+        return onboarding.packet(currentUserService.require(), id);
+    }
+
+    @PutMapping("/packets/{id}")
+    public PacketView updatePacket(@PathVariable UUID id, @Valid @RequestBody UpdatePacketRequest request) {
+        return onboarding.updatePacket(currentUserService.require(), id, request);
+    }
+
+    @PostMapping("/packets/{id}/cancel")
+    public PacketView cancelPacket(@PathVariable UUID id) {
+        return onboarding.cancelPacket(currentUserService.require(), id);
+    }
+
+    @PostMapping("/packets/{id}/tasks")
+    public PacketView addTask(@PathVariable UUID id, @Valid @RequestBody AddTaskRequest request) {
+        return onboarding.addTask(currentUserService.require(), id, request);
+    }
+
+    @PutMapping("/packets/{id}/tasks/{taskId}/assignee")
+    public PacketView assignTask(@PathVariable UUID id, @PathVariable UUID taskId,
+            @RequestBody AssignTaskRequest request) {
+        return onboarding.assignTask(currentUserService.require(), id, taskId, request);
+    }
+
+    @PatchMapping("/packets/{id}/tasks/{taskId}")
+    public TaskView updateTask(@PathVariable UUID id, @PathVariable UUID taskId,
+            @Valid @RequestBody UpdateTaskRequest request) {
+        return onboarding.updateTask(currentUserService.require(), id, taskId, request);
+    }
+
+    @GetMapping("/my-tasks")
+    public List<MyTask> myTasks() {
+        return onboarding.myTasks(currentUserService.require());
+    }
+}

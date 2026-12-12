@@ -1,4 +1,13 @@
-export type Role = 'ADMIN' | 'RECRUITER' | 'HIRING_MANAGER' | 'ACCOUNT_MANAGER' | 'INTERVIEWER' | 'APPROVER' | 'AI_INTERVIEW_REVIEWER'
+export type Role =
+  | 'ADMIN'
+  | 'RECRUITER'
+  | 'HIRING_MANAGER'
+  | 'ACCOUNT_MANAGER'
+  | 'INTERVIEWER'
+  | 'APPROVER'
+  | 'AI_INTERVIEW_REVIEWER'
+  | 'ONBOARDING_COORDINATOR'
+  | 'ONBOARDING_TASK_OWNER'
 
 export const ROLE_LABELS: Record<Role, string> = {
   ADMIN: 'Admin',
@@ -8,6 +17,8 @@ export const ROLE_LABELS: Record<Role, string> = {
   INTERVIEWER: 'Interviewer',
   APPROVER: 'Approver',
   AI_INTERVIEW_REVIEWER: 'AI interview reviewer',
+  ONBOARDING_COORDINATOR: 'Onboarding coordinator',
+  ONBOARDING_TASK_OWNER: 'Onboarding task owner',
 }
 
 export const ALL_ROLES = Object.keys(ROLE_LABELS) as Role[]
