@@ -66,7 +66,8 @@ SELECT UUID_TO_BIN(UUID()), @cw, u.id, u.active, NOW(6), NOW(6) FROM app_user u;
 INSERT INTO company_member_role (member_id, role)
 SELECT m.id, r.role FROM app_user_role r JOIN company_member m ON m.user_id = r.user_id AND m.company_id = @cw;
 UPDATE app_user SET last_company_id = @cw;
-DROP TABLE app_user_role;
+-- Kept, not dropped, so the roles before this migration can be restored by hand if ever needed.
+RENAME TABLE app_user_role TO app_user_role_before_v34;
 
 ALTER TABLE admin_update ADD COLUMN company_id BINARY(16) NULL;
 UPDATE admin_update SET company_id = @cw;
