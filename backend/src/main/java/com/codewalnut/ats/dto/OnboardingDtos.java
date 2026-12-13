@@ -46,7 +46,7 @@ public final class OnboardingDtos {
     public record TemplateTaskView(UUID id, int position, String title, String description, String category,
             String categoryLabel, Person defaultAssignee, Integer dueOffsetDays, boolean newHire, List<AskView> asks,
             UUID typeId, String doneMeans, String approvalLevel, Person approver, List<FileView> files, String step,
-            List<String> subtasks, boolean induction, List<TemplateSessionView> sessions) {}
+            List<String> subtasks, boolean induction, List<TemplateSessionView> sessions, boolean workEmail) {}
 
     /** ONB-36: an induction session as the template sets it up: what it covers, and materials every new hire gets. */
     public record TemplateSessionView(String title, String description, List<FileView> files) {}
@@ -77,7 +77,17 @@ public final class OnboardingDtos {
             @Size(max = 60) String step,
             @Size(max = 20) List<@Size(max = 300) String> subtasks,
             Boolean induction,
-            @Size(max = 20) List<@Valid TemplateSessionInput> sessions) {
+            @Size(max = 20) List<@Valid TemplateSessionInput> sessions,
+            Boolean workEmail) {
+
+        /** Before the work-email task (ONB-37). */
+        public TemplateTaskInput(String title, String description, OnboardingCategory category, UUID defaultAssigneeId,
+                Integer dueOffsetDays, Boolean newHire, List<AskInput> asks, UUID typeId, String doneMeans,
+                com.codewalnut.ats.domain.OnboardingApprovalLevel approvalLevel, UUID approverId, List<UUID> fileIds,
+                String step, List<String> subtasks, Boolean induction, List<TemplateSessionInput> sessions) {
+            this(title, description, category, defaultAssigneeId, dueOffsetDays, newHire, asks, typeId, doneMeans,
+                    approvalLevel, approverId, fileIds, step, subtasks, induction, sessions, null);
+        }
 
         /** Before template sessions had descriptions and materials (ONB-36). */
         public TemplateTaskInput(String title, String description, OnboardingCategory category, UUID defaultAssigneeId,
@@ -286,7 +296,7 @@ public final class OnboardingDtos {
             String categoryLabel, Person assignee, LocalDate dueDate, boolean overdue, String status,
             String statusLabel, String note, Person completedBy, Instant completedAt, boolean newHire,
             List<AskView> asks, List<AnswerView> answers, TaskWork work, String step, List<SubtaskView> subtasks,
-            boolean induction) {}
+            boolean induction, boolean workEmail) {}
 
     /** One item of a task's checklist (ONB-27). */
     public record SubtaskView(UUID id, String title, boolean done, String doneBy, Instant doneAt) {}
@@ -299,7 +309,13 @@ public final class OnboardingDtos {
 
     public record PacketView(PacketSummary summary, String newHireEmail, UUID applicationId, List<TaskView> tasks,
             Instant newHireFirstSeenAt, Instant newHireLastSeenAt, InviteView invite, Readiness readiness,
-            String newHirePhone, Person mentor) {}
+            String newHirePhone, Person mentor, WorkEmailView workEmail) {}
+
+    /** ONB-37: the company email, once set; the new hire signs in with it from then on. */
+    public record WorkEmailView(String email, Instant setAt, String setBy) {}
+
+    /** ONB-37: record the company email created for the new hire (by the email task's owner or a coordinator). */
+    public record WorkEmailRequest(@jakarta.validation.constraints.NotBlank @Email @Size(max = 254) String email) {}
 
     /** ONB-17. status: null (older packet), PENDING, SENT or NOT_SENT (problem says why). */
     public record InviteView(String status, Instant sentAt, String sentTo, String sentBy, String problem) {}
@@ -368,7 +384,7 @@ public final class OnboardingDtos {
 
     /** A task in "My onboarding tasks", with the hire it is for. */
     public record MyTask(TaskView task, UUID packetId, String newHireName, String jobTitle, String clientName,
-            LocalDate joiningDate, List<AnswerView> fromNewHire) {}
+            LocalDate joiningDate, List<AnswerView> fromNewHire, String workEmail) {}
 
     // ---- Handbook (ONB-16)
 

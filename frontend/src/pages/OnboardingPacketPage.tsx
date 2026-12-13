@@ -32,6 +32,7 @@ import {
 } from '../api/onboarding'
 import { connectGoogleUrl } from '../api/interviews'
 import { ApprovalActions, ApprovalBadge, ChecksList, FileChips, UploadButton } from '../components/OnboardingWork'
+import { WorkEmailForm } from '../components/WorkEmailForm'
 import { Badge, Button, Card, PageHeader } from '../components/ui'
 import { Checklist, linesOf, StepTabs } from '../components/Steps'
 import { ClientPicker } from '../components/ClientPicker'
@@ -51,16 +52,22 @@ function TaskCard({
   index,
   options,
   locked,
+  newHireName,
+  workEmail,
   onChanged,
   onError,
+  onNotice,
 }: {
   packetId: string
   task: Task
   index: number
   options: OnboardingOptions
   locked: boolean
+  newHireName: string
+  workEmail: string | null
   onChanged: () => void
   onError: (message: string) => void
+  onNotice: (message: string | null) => void
 }) {
   const [title, setTitle] = useState(task.title)
   const [step, setStep] = useState(task.step ?? '')
@@ -193,6 +200,19 @@ function TaskCard({
         />
       </label>
 
+      {task.workEmail && (
+        <WorkEmailForm
+          packetId={packetId}
+          newHireName={newHireName}
+          current={workEmail}
+          disabled={locked}
+          onSaved={(notice) => {
+            onNotice(notice)
+            onChanged()
+          }}
+          onError={onError}
+        />
+      )}
       {task.induction ? (
         <InductionPanel packetId={packetId} people={options.assignees} mentors={options.mentors} locked={locked} onChanged={onChanged} />
       ) : (
@@ -870,6 +890,7 @@ export function OnboardingPacketPage() {
   const [options, setOptions] = useState<OnboardingOptions | null>(null)
   const [editing, setEditing] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const [activeStep, setActiveStep] = useState<string | null>(null)
 
   const load = useCallback(() => {
@@ -939,13 +960,24 @@ export function OnboardingPacketPage() {
           {error}
         </div>
       )}
+      {notice && (
+        <div role="status" className="alert alert-info">
+          {notice}
+        </div>
+      )}
       <Card>
         <div className="stack">
           <div className="onb-hire-header">
             <span>
               Joining: <strong>{formatDate(s.joiningDate)}</strong>
             </span>
-            {packet.newHireEmail && <span>{packet.newHireEmail}</span>}
+            {packet.workEmail ? (
+              <span title={packet.newHireEmail ? `Personal email: ${packet.newHireEmail}` : undefined}>
+                {packet.workEmail.email} <span className="muted">(signs in with this)</span>
+              </span>
+            ) : (
+              packet.newHireEmail && <span>{packet.newHireEmail}</span>
+            )}
             {packet.newHirePhone && <a href={`tel:${packet.newHirePhone.replace(/[^+0-9]/g, '')}`}>{packet.newHirePhone}</a>}
             {s.name && s.name !== s.newHireName && <span>Packet: {s.name}</span>}
             <span>Template: {s.templateName ?? '—'}</span>
@@ -1015,8 +1047,11 @@ export function OnboardingPacketPage() {
               index={i}
               options={options}
               locked={locked}
+              newHireName={s.newHireName}
+              workEmail={packet.workEmail?.email ?? null}
               onChanged={load}
               onError={setError}
+              onNotice={setNotice}
             />
           ))}
           <datalist id={`packet-steps-${s.id}`}>

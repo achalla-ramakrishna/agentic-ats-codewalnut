@@ -135,4 +135,15 @@ describe('WelcomePage (ONB-11)', () => {
     renderAt('/')
     expect(await screen.findByRole('heading', { name: 'Welcome, Asha' })).toBeInTheDocument()
   })
+
+  it('sends someone signing in with their personal email to their new company email (ONB-37)', async () => {
+    fakeFetch([
+      ...session.slice(0, 2),
+      { path: '/portal/onboarding', body: { packets: [], movedTo: ['asha.test@codewalnut.com'] } },
+      { path: '/tracker/mine', body: [] },
+    ])
+    renderAt('/')
+    expect(await screen.findByRole('heading', { name: 'Sign in with your codewalnut.com email' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sign out and use asha.test@codewalnut.com' })).toBeInTheDocument()
+  })
 })

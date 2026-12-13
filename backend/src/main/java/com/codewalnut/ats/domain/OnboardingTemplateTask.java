@@ -52,6 +52,11 @@ public class OnboardingTemplateTask extends CompanyOwned {
     /** ONB-36: for the induction task, each session's description and materials (TemplateSessions). */
     @Column(name = "sessions_json", columnDefinition = "MEDIUMTEXT")
     private String sessionsJson;
+    /** ONB-37: the task that creates the new hire's company email asks its owner for the address. */
+    @Builder.Default
+    @Column(name = "work_email", nullable = false)
+    private boolean workEmail = false;
+
     /** The Induction Program (ONB-29): its checklist lines are session titles; in a packet it has sessions. */
     @Builder.Default
     @Column(nullable = false)

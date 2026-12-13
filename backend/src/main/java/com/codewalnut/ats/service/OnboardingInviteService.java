@@ -78,7 +78,7 @@ public class OnboardingInviteService {
     }
 
     private void send(AppUser actor, OnboardingPacket packet, String baseUrl) {
-        String to = packet.getNewHireEmail();
+        String to = packet.portalEmail(); // ONB-37: the company email once it exists
         String company = companyRepository.findById(packet.getCompanyId()).map(c -> c.getName()).orElse("us");
         String subject = "Welcome to " + company + "! Your onboarding is ready";
         try {
@@ -118,7 +118,7 @@ public class OnboardingInviteService {
         text.append("To be ready for Day 1, there ").append(steps.size() == 1 ? "is 1 thing" : "are " + steps.size() + " things")
                 .append(" we need from you:\n\n");
         steps.forEach(t -> text.append("  • ").append(t.getTitle()).append('\n'));
-        text.append("\nOpen ").append(baseUrl).append("welcome and sign in with Google using ").append(packet.getNewHireEmail())
+        text.append("\nOpen ").append(baseUrl).append("welcome and sign in with Google using ").append(packet.portalEmail())
                 .append(".\n\nThere are no forms: for each step, upload a document or photo, or just tell us in your own words. ")
                 .append("We read it for you; you check it and save. Most people finish in about 10 minutes, on their phone. ")
                 .append("You can also ask any question about joining there.\n\n")

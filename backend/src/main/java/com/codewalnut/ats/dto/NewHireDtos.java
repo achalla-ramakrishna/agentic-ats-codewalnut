@@ -18,7 +18,8 @@ public final class NewHireDtos {
 
     public record Contact(String name, String email) {}
 
-    public record Portal(List<Welcome> packets) {}
+    /** movedTo (ONB-37): when this email no longer opens the portal, the company email(s) to sign in with instead. */
+    public record Portal(List<Welcome> packets, List<String> movedTo) {}
 
     /** One joining: what is left for the new hire, and how the team is getting ready for them. */
     public record Welcome(UUID packetId, String companyName, String firstName, String jobTitle, String clientName,

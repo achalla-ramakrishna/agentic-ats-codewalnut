@@ -16,6 +16,19 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-13-new-hire-company-email',
+    date: '2026-12-13',
+    title: 'New hires switch to their company email',
+    summary:
+      'New hires start with their personal email. Once their CodeWalnut email is created, add it to the packet: from then on they sign in to their onboarding with it, and their personal email no longer opens it. They get an email and a WhatsApp saying so.',
+    steps: [
+      'Whoever owns “Create the company email ID”: My tasks → enter the new address → Add and mark done.',
+      'Coordinators can also add or change it on the packet’s task.',
+      'Templates: tick “Creates the company email” on the task that makes the address.',
+    ],
+    capability: 'WORK_ONBOARDING_TASKS',
+  },
+  {
     id: '2026-12-13-induction-sessions',
     date: '2026-12-13',
     title: 'All the learning in one Induction program',

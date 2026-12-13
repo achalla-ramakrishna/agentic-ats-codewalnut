@@ -31,6 +31,12 @@ import org.hibernate.annotations.UuidGenerator;
 @Builder
 public class OnboardingPacket extends CompanyOwned {
 
+    /** ONB-37: where the new hire signs in and is written to: the company email once set, else the personal one. */
+    public String portalEmail() {
+        return workEmail != null && !workEmail.isBlank() ? workEmail.strip() : newHireEmail == null ? null
+                : newHireEmail.strip();
+    }
+
     @Id
     @UuidGenerator
     private UUID id;
@@ -50,6 +56,19 @@ public class OnboardingPacket extends CompanyOwned {
 
     @Column(name = "new_hire_email", length = 254)
     private String newHireEmail;
+
+    /**
+     * ONB-37: the company email created during onboarding. Once set, the new hire signs in to the portal with it, and
+     * no longer with newHireEmail (their personal email, kept for the record).
+     */
+    @Column(name = "work_email", length = 254)
+    private String workEmail;
+
+    @Column(name = "work_email_set_at")
+    private Instant workEmailSetAt;
+
+    @Column(name = "work_email_set_by_id")
+    private UUID workEmailSetById;
 
     /** ONB-25: digits, spaces and + only; never logged. */
     @Column(name = "new_hire_phone", length = 20)

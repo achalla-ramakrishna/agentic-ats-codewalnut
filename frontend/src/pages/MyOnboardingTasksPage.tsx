@@ -18,6 +18,7 @@ import {
 } from '../api/onboarding'
 import { ApprovalActions, ApprovalBadge, ChecksList, FileChips, UploadButton } from '../components/OnboardingWork'
 import { Badge, Button, Card, PageHeader } from '../components/ui'
+import { WorkEmailForm } from '../components/WorkEmailForm'
 import { myInduction, sessionTime, type MyInduction } from '../api/induction'
 import { Checklist } from '../components/Steps'
 import './Onboarding.css'
@@ -70,6 +71,16 @@ function MyTaskCard({ item, onChanged, onError }: { item: MyTask; onChanged: () 
             </span>
           </div>
           {task.description && <div className="onb-task-desc">{task.description}</div>}
+          {task.workEmail && (
+            <WorkEmailForm
+              packetId={item.packetId}
+              newHireName={item.newHireName}
+              current={item.workEmail}
+              disabled={saving}
+              onSaved={() => onChanged()}
+              onError={onError}
+            />
+          )}
           <Checklist
             items={task.subtasks ?? []}
             label={`Checklist for ${task.title}`}

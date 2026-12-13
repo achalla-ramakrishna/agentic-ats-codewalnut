@@ -50,6 +50,8 @@ interface DraftTask {
   subtasks: string
   /** ONB-29: the Induction Program. */
   induction: boolean
+  /** ONB-37: recording the new hire's company email finishes this task. */
+  workEmail: boolean
   /** ONB-36: the Induction Program's sessions, each with what it covers and its materials. */
   sessions: DraftSession[]
 }
@@ -86,6 +88,7 @@ const blankTask = (typeId = '', step = ''): DraftTask => ({
   step,
   subtasks: '',
   induction: false,
+  workEmail: false,
   sessions: [],
   title: '',
   description: '',
@@ -113,6 +116,7 @@ function toDraft(
       step: t.step ?? '',
       subtasks: (t.subtasks ?? []).join('\n'),
       induction: t.induction ?? false,
+      workEmail: t.workEmail ?? false,
       sessions: t.induction
         ? (t.sessions && t.sessions.length > 0
             ? t.sessions.map((s) => draftSession(s.title, s.description ?? '', s.files))
@@ -377,6 +381,7 @@ function TemplateEditor({
         step: t.step.trim() || null,
         subtasks: t.induction ? t.sessions.map((s) => s.title.trim()).filter(Boolean) : linesOf(t.subtasks),
         induction: t.induction && t.defaultAssigneeId !== NEW_HIRE,
+        workEmail: t.workEmail && !t.induction && t.defaultAssigneeId !== NEW_HIRE,
         sessions:
           t.induction && t.defaultAssigneeId !== NEW_HIRE
             ? t.sessions
@@ -519,6 +524,21 @@ function TemplateEditor({
                     <span className="muted">
                       · each session below is run live with a trainer, Meet invite, materials, recording, quiz and
                       exercise
+                    </span>
+                  </span>
+                </label>
+              )}
+              {task.defaultAssigneeId !== NEW_HIRE && !task.induction && (
+                <label className="row" style={{ gap: 'var(--space-2)' }}>
+                  <input
+                    type="checkbox"
+                    checked={task.workEmail}
+                    onChange={(e) => change(task.key, { workEmail: e.target.checked })}
+                  />
+                  <span>
+                    <strong>Creates the company email</strong>{' '}
+                    <span className="muted">
+                      · its owner adds the new address to the packet; the new hire signs in with it from then on
                     </span>
                   </span>
                 </label>

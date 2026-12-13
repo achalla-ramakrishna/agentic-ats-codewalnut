@@ -565,8 +565,8 @@ public class InductionService {
         AppUser trainer = people.get(s.getTrainerId());
         AppUser mentor = packet.getMentorId() == null ? null : userRepository.findById(packet.getMentorId()).orElse(null);
         Set<String> attendees = new LinkedHashSet<>();
-        if (StringUtils.hasText(packet.getNewHireEmail())) {
-            attendees.add(packet.getNewHireEmail().strip());
+        if (StringUtils.hasText(packet.portalEmail())) {
+            attendees.add(packet.portalEmail());
         }
         if (trainer != null) {
             attendees.add(trainer.getEmail());

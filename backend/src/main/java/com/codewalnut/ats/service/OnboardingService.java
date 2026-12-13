@@ -250,6 +250,7 @@ public class OnboardingService {
                             ? input.sessions().stream().map(TemplateSessionInput::title).toList() : input.subtasks()))
                     .sessionsJson(induction(input, newHire) ? sessionsJson(input, actor, existingFiles) : null)
                     .induction(induction(input, newHire))
+                    .workEmail(!newHire && !induction(input, newHire) && Boolean.TRUE.equals(input.workEmail()))
                     .title(input.title().trim())
                     .description(trimToNull(input.description()))
                     .category(type.getKind())
@@ -274,7 +275,7 @@ public class OnboardingService {
                         t.getApprovalLevel() == null ? null : t.getApprovalLevel().name(),
                         person(people.get(t.getApproverId())), OnboardingFileService.views(t.getFilesJson()),
                         OnboardingSteps.stepOf(t.getStep(), t.getCategory()), OnboardingSteps.titles(t.getSubtasksJson()),
-                        t.isInduction(), t.isInduction() ? sessionViews(t) : List.of()))
+                        t.isInduction(), t.isInduction() ? sessionViews(t) : List.of(), t.isWorkEmail()))
                 .toList();
         return new TemplateView(template.getId(), template.getName(), template.getDescription(), template.isActive(),
                 tasks);
@@ -433,6 +434,7 @@ public class OnboardingService {
                     .subtasksJson(source.isInduction() ? null
                             : OnboardingSteps.checklist(OnboardingSteps.titles(source.getSubtasksJson())))
                     .induction(source.isInduction())
+                    .workEmail(source.isWorkEmail() && !newHire)
                     .title(source.getTitle())
                     .description(source.getDescription())
                     .category(source.getCategory())
@@ -749,7 +751,7 @@ public class OnboardingService {
                             .flatMap(n -> answerViews(n, docs).stream())
                             .toList();
                     return new MyTask(taskView(t, people, null, types, actor), p.getId(), p.getNewHireName(), p.getJobTitle(),
-                            p.getClientName(), p.getJoiningDate(), shared);
+                            p.getClientName(), p.getJoiningDate(), shared, t.isWorkEmail() ? p.getWorkEmail() : null);
                 })
                 .toList();
     }
@@ -1169,13 +1171,18 @@ public class OnboardingService {
         ids.add(packet.getCreatedById());
         ids.add(packet.getSignedOffById());
         ids.add(packet.getMentorId());
+        ids.add(packet.getWorkEmailSetById());
         Map<UUID, AppUser> people = users(ids);
         Map<UUID, CandidateDocumentRepository.Info> docs = documents(tasks);
         return new PacketView(summary(packet, tasks, people), packet.getNewHireEmail(), packet.getApplicationId(),
                 tasks.stream().map(t -> taskView(t, people, docs, types, viewer)).toList(),
                 packet.getNewHireFirstSeenAt(), packet.getNewHireLastSeenAt(), inviteView(packet),
                 approvals.readiness(packet, tasks, viewer, people), packet.getNewHirePhone(),
-                person(people.get(packet.getMentorId())));
+                person(people.get(packet.getMentorId())),
+                packet.getWorkEmail() == null ? null : new com.codewalnut.ats.dto.OnboardingDtos.WorkEmailView(
+                        packet.getWorkEmail(), packet.getWorkEmailSetAt(),
+                        java.util.Optional.ofNullable(people.get(packet.getWorkEmailSetById()))
+                                .map(u -> u.getName() != null ? u.getName() : u.getEmail()).orElse(null)));
     }
 
     /** Everyone a list of task views names: assignees, who completed them, approvers. */
@@ -1225,7 +1232,7 @@ public class OnboardingService {
                 person(people.get(t.getCompletedById())), t.getCompletedAt(), t.getDoneBy() == OnboardingDoer.NEW_HIRE,
                 OnboardingAsks.views(OnboardingAsks.parse(t.getAsksJson())),
                 docs == null ? null : answerViews(t, docs), work, OnboardingSteps.stepOf(t.getStep(), t.getCategory()),
-                subtaskViews(t), t.isInduction());
+                subtaskViews(t), t.isInduction(), t.isWorkEmail());
     }
 
     public static List<com.codewalnut.ats.dto.OnboardingDtos.SubtaskView> subtaskViews(OnboardingTask t) {

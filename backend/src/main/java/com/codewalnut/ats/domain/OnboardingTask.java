@@ -45,6 +45,11 @@ public class OnboardingTask extends CompanyOwned {
     /** Sub-tasks as JSON (see {@code OnboardingSteps}); null = none (ONB-27). */
     @Column(name = "subtasks_json", columnDefinition = "TEXT")
     private String subtasksJson;
+    /** ONB-37: the task that creates the new hire's company email asks its owner for the address. */
+    @Builder.Default
+    @Column(name = "work_email", nullable = false)
+    private boolean workEmail = false;
+
     /** The Induction Program (ONB-29): its checklist lines are session titles; in a packet it has sessions. */
     @Builder.Default
     @Column(nullable = false)

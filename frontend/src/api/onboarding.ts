@@ -228,6 +228,8 @@ export interface TemplateTask {
   induction?: boolean
   /** ONB-36: for the Induction Program, each session with what it covers and its materials. */
   sessions?: TemplateSession[]
+  /** ONB-37: the task that creates the new hire's company email asks its owner for the address. */
+  workEmail?: boolean
 }
 
 /** ONB-36: an induction session as a template sets it up; every new hire gets its materials. */
@@ -272,6 +274,7 @@ export interface TemplateTaskInput {
   /** ONB-36: the Induction Program's sessions. */
   sessions?: { title: string; description: string | null; fileIds: string[] }[]
   induction?: boolean
+  workEmail?: boolean
 }
 
 export interface SaveTemplate {
@@ -319,6 +322,8 @@ export interface Task {
   subtasks?: Subtask[]
   /** ONB-29: the Induction Program task; its sessions are on the induction endpoints. */
   induction?: boolean
+  /** ONB-37: recording the company email finishes this task. */
+  workEmail?: boolean
 }
 
 export interface Subtask {
@@ -361,6 +366,8 @@ export interface Packet {
   newHirePhone?: string | null
   /** ONB-29: the CodeWalnut mentor. */
   mentor?: Person | null
+  /** ONB-37: the company email; once set, the new hire signs in with it instead of their personal email. */
+  workEmail?: { email: string; setAt: string; setBy: string | null } | null
 }
 
 export interface PacketInvite {
@@ -447,6 +454,8 @@ export interface MyTask {
   joiningDate: string | null
   /** What the new hire shared for this kind of work, e.g. their bank details for payroll. */
   fromNewHire: Answer[]
+  /** ONB-37: on the company email task, the address once recorded. */
+  workEmail?: string | null
 }
 
 export const STATUS_LABEL: Record<TaskStatus, string> = {
@@ -491,6 +500,12 @@ export const createPacket = (input: CreatePacket) => api<Packet>('/onboarding/pa
 export const updatePacket = (id: string, input: UpdatePacket) =>
   api<Packet>(`/onboarding/packets/${id}`, { method: 'PUT', body: json(input) })
 export const sendInvite = (id: string) => api<Packet>(`/onboarding/packets/${id}/invite`, { method: 'POST' })
+/** ONB-37: packet is null for a task owner who doesn't run onboarding. */
+export const setWorkEmail = (id: string, email: string) =>
+  api<{ packet: Packet | null; workEmail: string; notice: string | null }>(`/onboarding/packets/${id}/work-email`, {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  })
 export const cancelPacket = (id: string) => api<Packet>(`/onboarding/packets/${id}/cancel`, { method: 'POST' })
 export const addTask = (
   packetId: string,

@@ -35,7 +35,8 @@ export function CandidateHomePage({ candidate }: { candidate: CandidateMe }) {
     if (location.pathname !== '/') return
     getPortal()
       .then((p) => {
-        if (p.packets.length > 0) navigate('/welcome', { replace: true })
+        // ONB-37: a personal email replaced by a company one goes to /welcome too, which says which to use.
+        if (p.packets.length > 0 || (p.movedTo?.length ?? 0) > 0) navigate('/welcome', { replace: true })
       })
       .catch(() => undefined)
   }, [location.pathname, navigate])

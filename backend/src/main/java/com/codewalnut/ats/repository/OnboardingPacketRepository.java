@@ -15,6 +15,10 @@ public interface OnboardingPacketRepository extends JpaRepository<OnboardingPack
     List<OnboardingPacket> findByNewHireEmailIgnoreCaseAndStatusNotOrderByCreatedAtDesc(String email,
             OnboardingPacketStatus status);
 
+    /** ONB-37: packets whose company email is this one. */
+    List<OnboardingPacket> findByWorkEmailIgnoreCaseAndStatusNotOrderByCreatedAtDesc(String email,
+            OnboardingPacketStatus status);
+
     List<OnboardingPacket> findByMentorIdAndStatusNot(UUID mentorId, OnboardingPacketStatus status);
 
     boolean existsByApplicationIdAndStatusNot(UUID applicationId, OnboardingPacketStatus status);

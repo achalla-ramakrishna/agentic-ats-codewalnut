@@ -45,6 +45,7 @@ public class OnboardingController {
     private final com.codewalnut.ats.service.OnboardingTypeService typeService;
     private final com.codewalnut.ats.service.OnboardingFileService fileService;
     private final com.codewalnut.ats.service.InductionReminderService reminders;
+    private final com.codewalnut.ats.service.NewHireWorkEmailService workEmailService;
 
     /** ONB-15: how much onboarding is complete, and what is stuck. */
     @GetMapping("/dashboard")
@@ -106,6 +107,14 @@ public class OnboardingController {
         var actor = currentUserService.require();
         inviteService.sendNow(actor, id, baseUrl());
         return onboarding.packet(actor, id);
+    }
+
+    /** ONB-37: records the new hire's company email; they sign in with it from now on. */
+    @PostMapping("/packets/{id}/work-email")
+    public com.codewalnut.ats.service.NewHireWorkEmailService.Result setWorkEmail(@PathVariable UUID id,
+            @jakarta.validation.Valid @org.springframework.web.bind.annotation.RequestBody
+            com.codewalnut.ats.dto.OnboardingDtos.WorkEmailRequest request) {
+        return workEmailService.set(currentUserService.require(), id, request.email(), baseUrl());
     }
 
     /**

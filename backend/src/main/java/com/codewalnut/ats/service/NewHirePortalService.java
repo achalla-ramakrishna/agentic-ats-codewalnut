@@ -103,6 +103,7 @@ public class NewHirePortalService {
     private final NewHireAssistant assistant;
     private final InductionService inductionService;
     private final TransactionTemplate tx;
+    private final NewHireWorkEmail workEmail;
     private final Clock clock = Clock.system(INDIA);
 
     public NewHirePortalService(OnboardingPacketRepository packetRepository, OnboardingTaskRepository taskRepository,
@@ -113,7 +114,8 @@ public class NewHirePortalService {
             AuditService auditService,
             CompanyScope companyScope, NewHireAssistant assistant, InductionService inductionService,
             com.codewalnut.ats.repository.InductionSessionRepository inductionSessionRepository,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager, NewHireWorkEmail workEmail) {
+        this.workEmail = workEmail;
         this.inductionService = inductionService;
         this.inductionSessionRepository = inductionSessionRepository;
         this.packetRepository = packetRepository;
@@ -139,15 +141,12 @@ public class NewHirePortalService {
     public Portal portal(CandidateAccount account) {
         String email = email(account);
         List<UUID> companies = CompanyContext.runAs(CompanyContext.ROOT, () -> tx.execute(s ->
-                packetRepository.findByNewHireEmailIgnoreCaseAndStatusNotOrderByCreatedAtDesc(email,
-                                OnboardingPacketStatus.CANCELLED)
-                        .stream().map(CompanyOwned::getCompanyId).distinct().toList()));
+                workEmail.portalPackets(email).stream().map(CompanyOwned::getCompanyId).distinct().toList()));
         List<Welcome> result = new ArrayList<>();
         for (UUID company : companies) {
             result.addAll(CompanyContext.runAs(company, () -> tx.execute(s -> {
                 List<Welcome> welcomes = new ArrayList<>();
-                for (OnboardingPacket packet : packetRepository.findByNewHireEmailIgnoreCaseAndStatusNotOrderByCreatedAtDesc(
-                        email, OnboardingPacketStatus.CANCELLED)) {
+                for (OnboardingPacket packet : workEmail.portalPackets(email)) {
                     if (!ViewAs.active()) {
                         Instant now = Instant.now();
                         if (packet.getNewHireFirstSeenAt() == null) {
@@ -161,7 +160,8 @@ public class NewHirePortalService {
                 return welcomes;
             })));
         }
-        return new Portal(result);
+        // ONB-37: once the company email is set, the personal one opens nothing; say which to use instead.
+        return new Portal(result, result.isEmpty() ? workEmail.movedTo(email) : List.of());
     }
 
     // ------------------------------------------------------------------ reading (nothing saved)
@@ -403,8 +403,8 @@ public class NewHirePortalService {
     }
 
     private static boolean ownedBy(OnboardingPacket packet, CandidateAccount account) {
-        return packet.getStatus() != OnboardingPacketStatus.CANCELLED && packet.getNewHireEmail() != null
-                && packet.getNewHireEmail().trim().equalsIgnoreCase(email(account));
+        return packet.getStatus() != OnboardingPacketStatus.CANCELLED && packet.portalEmail() != null
+                && packet.portalEmail().equalsIgnoreCase(email(account));
     }
 
     private <T> T asCompanyOf(UUID taskId, Supplier<T> work) {

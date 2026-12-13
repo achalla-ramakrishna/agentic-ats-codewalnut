@@ -89,7 +89,8 @@ export interface Turn {
   text: string
 }
 
-export const getPortal = () => api<{ packets: Welcome[] }>('/portal/onboarding')
+/** movedTo (ONB-37): this email no longer opens the portal; sign in with one of these instead. */
+export const getPortal = () => api<{ packets: Welcome[]; movedTo?: string[] }>('/portal/onboarding')
 
 export function readForTask(taskId: string, input: { file?: File; text?: string }) {
   const body = new FormData()

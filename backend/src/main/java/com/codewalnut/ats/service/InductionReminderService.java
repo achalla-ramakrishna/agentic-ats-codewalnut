@@ -120,8 +120,8 @@ public class InductionReminderService {
 
         // email -> [name, role]; the new hire first, then the trainer and mentor (not the sender: they know).
         Map<String, String[]> readers = new LinkedHashMap<>();
-        if (StringUtils.hasText(packet.getNewHireEmail())) {
-            readers.put(packet.getNewHireEmail().strip().toLowerCase(), new String[] {packet.getNewHireName(), null});
+        if (StringUtils.hasText(packet.portalEmail())) {
+            readers.put(packet.portalEmail().toLowerCase(), new String[] {packet.getNewHireName(), null});
         }
         if (trainer != null && !trainer.getId().equals(actor.getId())) {
             readers.putIfAbsent(trainer.getEmail().toLowerCase(), new String[] {trainer.getName(), "you're the trainer"});
@@ -273,12 +273,18 @@ public class InductionReminderService {
 
     /** Email and (when set up) WhatsApp to the new hire; returns what reached them and what didn't, in words. */
     private String tellNewHire(AppUser actor, OnboardingPacket packet, String subject, String body, String whatsAppLine) {
+        return tellNewHireAt(actor, packet, packet.portalEmail(), subject, body, whatsAppLine);
+    }
+
+    /** As tellNewHire, but the email goes to {@code to} (ONB-37: the personal email, to say the company one is ready). */
+    public String tellNewHireAt(AppUser actor, OnboardingPacket packet, String to, String subject, String body,
+            String whatsAppLine) {
         String first = InductionReminders.firstName(packet.getNewHireName());
         List<String> reached = new ArrayList<>();
         List<String> problems = new ArrayList<>();
-        if (StringUtils.hasText(packet.getNewHireEmail())) {
+        if (StringUtils.hasText(to)) {
             try {
-                mailClient.send(new MailClient.Email(packet.getNewHireEmail().strip(), subject, body));
+                mailClient.send(new MailClient.Email(to.strip(), subject, body));
                 reached.add("email");
             } catch (CalendarNotConnectedException e) {
                 problems.add("email not sent: connect Google to send from your Gmail");
