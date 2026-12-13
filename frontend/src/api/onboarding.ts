@@ -24,6 +24,8 @@ export interface OnboardingOptions {
   statuses: Option[]
   types: TaskType[]
   approvalLevels: Option[]
+  /** The company's clients, to pick from (ATS clients and earlier packets). */
+  clients?: string[]
 }
 
 /** ONB-18: a company's kinds of task, each with how much approval it needs and who approves. */

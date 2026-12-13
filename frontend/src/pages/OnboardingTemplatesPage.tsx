@@ -366,7 +366,9 @@ function TemplateEditor({
           Packets copy these tasks when they start. Changing the template later doesn’t change packets already started.
           Steps show as tabs, in the order of their first task.
         </p>
-        {planning && <PlanBuilder addLabel="Add" onAdd={addPlan} onClose={() => setPlanning(false)} />}
+        {planning && (
+          <PlanBuilder clients={options.clients ?? []} addLabel="Add" onAdd={addPlan} onClose={() => setPlanning(false)} />
+        )}
         <StepTabs
           label="Template steps"
           steps={groups.map((g) => ({ step: g.step, total: g.items.length }))}

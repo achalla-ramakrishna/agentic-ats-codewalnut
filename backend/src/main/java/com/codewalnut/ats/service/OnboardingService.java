@@ -97,6 +97,7 @@ public class OnboardingService {
     private final OnboardingFileService fileService;
     private final com.codewalnut.ats.client.OnboardingWorkAssistant workAssistant;
     private final com.codewalnut.ats.repository.OnboardingArticleRepository articleRepository;
+    private final com.codewalnut.ats.repository.ClientRepository clientRepository;
     private final Clock clock = Clock.system(INDIA);
 
     // ------------------------------------------------------------------ options
@@ -115,7 +116,15 @@ public class OnboardingService {
                 .map(s -> new Option(s.name(), s.label())).toList();
         List<Option> levels = Arrays.stream(com.codewalnut.ats.domain.OnboardingApprovalLevel.values())
                 .map(l -> new Option(l.name(), l.label())).toList();
-        return new OnboardingOptions(assignees, categories, statuses, typeService.views(typeService.all()), levels);
+        // Clients to pick from: the ATS's clients and any named on earlier packets, one entry per name.
+        java.util.TreeMap<String, String> clients = new java.util.TreeMap<>();
+        clientRepository.findAllByOrderByNameAsc().forEach(c -> clients.putIfAbsent(
+                c.getName().strip().toLowerCase(java.util.Locale.ROOT), c.getName().strip()));
+        packetRepository.findAllByOrderByCreatedAtDesc().stream()
+                .map(OnboardingPacket::getClientName).filter(StringUtils::hasText)
+                .forEach(n -> clients.putIfAbsent(n.strip().toLowerCase(java.util.Locale.ROOT), n.strip()));
+        return new OnboardingOptions(assignees, categories, statuses, typeService.views(typeService.all()), levels,
+                List.copyOf(clients.values()));
     }
 
     // ---------------------------------------------------------------- templates

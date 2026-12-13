@@ -92,8 +92,15 @@ public final class OnboardingDtos {
             @NotNull @Size(max = 100) List<@Valid TemplateTaskInput> tasks) {}
 
     /** Everything the onboarding screens need to pick from. */
+    /** clients: the company's clients (from the ATS and earlier packets), to pick from when starting a packet. */
     public record OnboardingOptions(List<Person> assignees, List<Option> categories, List<Option> statuses,
-            List<TypeView> types, List<Option> approvalLevels) {}
+            List<TypeView> types, List<Option> approvalLevels, List<String> clients) {
+
+        public OnboardingOptions(List<Person> assignees, List<Option> categories, List<Option> statuses,
+                List<TypeView> types, List<Option> approvalLevels) {
+            this(assignees, categories, statuses, types, approvalLevels, List.of());
+        }
+    }
 
     // ---- Task types, files and approvals (ONB-18..ONB-24, ADR-0040)
 

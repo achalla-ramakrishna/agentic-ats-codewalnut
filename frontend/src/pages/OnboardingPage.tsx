@@ -23,6 +23,7 @@ import {
 } from '../api/onboarding'
 import { FileChips, UploadButton } from '../components/OnboardingWork'
 import { PlanBuilder } from '../components/PlanBuilder'
+import { ClientPicker } from '../components/ClientPicker'
 import { linesOf } from '../components/Steps'
 import { Badge, Button, Card, PageHeader } from '../components/ui'
 import './Onboarding.css'
@@ -280,10 +281,7 @@ function NewPacketForm({
             Role
             <input className="input" value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} />
           </label>
-          <label className="field">
-            Client
-            <input className="input" value={clientName} onChange={(e) => setClientName(e.target.value)} placeholder="If deployed to a client" />
-          </label>
+          <ClientPicker clients={options.clients ?? []} value={clientName} onChange={setClientName} />
           <label className="field">
             Joining date
             <input className="input" type="date" value={joiningDate} onChange={(e) => setJoiningDate(e.target.value)} />
@@ -428,6 +426,7 @@ function NewPacketForm({
         </p>
         {planning && (
           <PlanBuilder
+            clients={options.clients ?? []}
             clientName={clientName}
             role={jobTitle}
             addLabel="Add"

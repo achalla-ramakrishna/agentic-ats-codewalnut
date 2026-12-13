@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { buildPlan, groupBySteps, offsetLabel, PLAN_AREAS, type PlanTask } from '../api/onboarding'
+import { ClientPicker } from './ClientPicker'
 import { Button } from './ui'
 
 /**
@@ -8,12 +9,14 @@ import { Button } from './ui'
  * HR keeps what they want; nothing is saved until then.
  */
 export function PlanBuilder({
+  clients = [],
   clientName = '',
   role = '',
   addLabel = 'Add',
   onAdd,
   onClose,
 }: {
+  clients?: string[]
   clientName?: string
   role?: string
   addLabel?: string
@@ -69,10 +72,7 @@ export function PlanBuilder({
         </div>
       )}
       <div className="onb-form-grid">
-        <label className="field">
-          Client
-          <input className="input" value={client} onChange={(e) => setClient(e.target.value)} placeholder="e.g. Sabre" />
-        </label>
+        <ClientPicker clients={clients} value={client} onChange={setClient} />
         <label className="field">
           Project
           <input className="input" value={project} onChange={(e) => setProject(e.target.value)} placeholder="e.g. Fares engine" />

@@ -368,7 +368,11 @@
 }
 
 /* Room for a task's checklist next to its owner, due date and status. */
-.onb-packet-tasks td:first-child {
-  width: 42%;
-  min-width: 22rem;
+
+/* Packet tasks as editable cards, like the template editor (ONB-26). */
+.onb-packet-task + .onb-packet-task {
+  margin-top: var(--space-3);
+}
+.onb-packet-task.onb-finished {
+  background: var(--color-surface-muted, transparent);
 }

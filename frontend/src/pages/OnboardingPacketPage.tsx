@@ -34,12 +34,19 @@ import { connectGoogleUrl } from '../api/interviews'
 import { ApprovalActions, ApprovalBadge, ChecksList, FileChips, UploadButton } from '../components/OnboardingWork'
 import { Badge, Button, Card, PageHeader } from '../components/ui'
 import { Checklist, linesOf, StepTabs } from '../components/Steps'
+import { ClientPicker } from '../components/ClientPicker'
 import { Progress } from './OnboardingPage'
 import './Onboarding.css'
 
-function TaskRow({
+/**
+ * One task of a packet, laid out like a template task (ONB-26): what it is, its step, type, who does it, when it's
+ * due, its status, what to do, its checklist, what "done" means, files and a note. Coordinators edit it in place;
+ * each change saves on its own.
+ */
+function TaskCard({
   packetId,
   task,
+  index,
   options,
   locked,
   onChanged,
@@ -47,12 +54,20 @@ function TaskRow({
 }: {
   packetId: string
   task: Task
+  index: number
   options: OnboardingOptions
   locked: boolean
   onChanged: () => void
   onError: (message: string) => void
 }) {
+  const [title, setTitle] = useState(task.title)
+  const [step, setStep] = useState(task.step ?? '')
+  const [description, setDescription] = useState(task.description ?? '')
+  const [doneMeans, setDoneMeans] = useState(task.work.doneMeans ?? '')
   const [note, setNote] = useState(task.note ?? '')
+  const [checklist, setChecklist] = useState((task.subtasks ?? []).map((s) => s.title).join('\n'))
+  const [editingList, setEditingList] = useState(false)
+  const finished = isFinished(task.status)
 
   async function run(action: () => Promise<unknown>) {
     try {
@@ -62,111 +77,204 @@ function TaskRow({
       onError(e instanceof Error ? e.message : 'Could not save the task')
     }
   }
+  const save = (input: Parameters<typeof updateTask>[2]) => void run(() => updateTask(packetId, task.id, input))
 
   return (
-    <tr className={isFinished(task.status) ? 'onb-finished' : undefined}>
-      <td>
-        <div className="onb-task-title">{task.title}</div>
-        {task.description && <div className="onb-task-desc">{task.description}</div>}
-        <Checklist
-          items={task.subtasks ?? []}
-          label={`Checklist for ${task.title}`}
-          disabled={locked || isFinished(task.status)}
-          onToggle={(item, done) => void run(() => tickSubtask(packetId, task.id, item.id, done))}
-        />
+    <div className={`onb-template-task onb-packet-task stack${finished ? ' onb-finished' : ''}`} aria-label={task.title}>
+      <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
         <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-          <span className="muted">{task.categoryLabel}</span>
           <ApprovalBadge task={task} />
+          {task.overdue && <span className="onb-overdue">Overdue</span>}
+          {task.completedBy && <span className="muted">Done by {personLabel(task.completedBy)}</span>}
         </div>
-        {task.work.doneMeans && (
-          <details>
-            <summary className="muted">What “done” means</summary>
-            <p className="onb-done-means">{task.work.doneMeans}</p>
-          </details>
+      </div>
+      <div className="onb-grid">
+        <label className="field">
+          Task {index + 1}
+          <input
+            className="input"
+            value={title}
+            disabled={locked}
+            onChange={(e) => setTitle(e.target.value)}
+            onBlur={() => title.trim() && title !== task.title && save({ title })}
+          />
+        </label>
+        <label className="field">
+          Step
+          <input
+            className="input"
+            list={`packet-steps-${packetId}`}
+            value={step}
+            disabled={locked}
+            onChange={(e) => setStep(e.target.value)}
+            onBlur={() => step.trim() && step !== (task.step ?? '') && save({ step })}
+          />
+        </label>
+        <label className="field">
+          Type
+          <select
+            className="input"
+            value={task.work.typeId ?? ''}
+            disabled={locked}
+            onChange={(e) => e.target.value && save({ typeId: e.target.value })}
+          >
+            {!task.work.typeId && <option value="">{task.categoryLabel}</option>}
+            {options.types
+              .filter((t) => t.active || t.id === task.work.typeId)
+              .map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+          </select>
+        </label>
+        <label className="field">
+          Done by
+          <select
+            className="input"
+            aria-label={`Assignee for ${task.title}`}
+            disabled={locked}
+            value={task.newHire ? NEW_HIRE : (task.assignee?.id ?? '')}
+            onChange={(e) => void run(() => assignTask(packetId, task.id, e.target.value || null))}
+          >
+            <option value="">Unassigned</option>
+            <option value={NEW_HIRE}>The new hire (portal)</option>
+            {/* Keep someone who lost the role visible, so the select shows the truth. */}
+            {task.assignee && !options.assignees.some((p) => p.id === task.assignee?.id) && (
+              <option value={task.assignee.id}>{personLabel(task.assignee)}</option>
+            )}
+            {options.assignees.map((p) => (
+              <option key={p.id} value={p.id}>
+                {personLabel(p)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          Due
+          <input
+            className="input"
+            type="date"
+            aria-label={`Due date for ${task.title}`}
+            disabled={locked}
+            value={task.dueDate ?? ''}
+            onChange={(e) => save(e.target.value ? { dueDate: e.target.value } : { clearDueDate: true })}
+          />
+        </label>
+        <label className="field">
+          Status
+          <select
+            className="input"
+            aria-label={`Status of ${task.title}`}
+            disabled={locked}
+            value={task.status}
+            onChange={(e) => save({ status: e.target.value as TaskStatus })}
+          >
+            {options.statuses
+              .filter((s) => s.id !== 'WAITING_APPROVAL' || task.status === 'WAITING_APPROVAL')
+              .map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+          </select>
+        </label>
+      </div>
+      <label className="field">
+        What to do
+        <input
+          className="input"
+          value={description}
+          disabled={locked}
+          onChange={(e) => setDescription(e.target.value)}
+          onBlur={() => description !== (task.description ?? '') && save({ description })}
+        />
+      </label>
+
+      <div className="stack" style={{ gap: 'var(--space-1)' }}>
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <span className="muted">Checklist</span>
+          {!locked && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditingList(!editingList)}>
+              {editingList ? 'Done editing' : (task.subtasks ?? []).length ? 'Edit checklist' : '+ Add a checklist'}
+            </button>
+          )}
+        </div>
+        {editingList ? (
+          <textarea
+            className="input"
+            aria-label={`Checklist for ${task.title}, one item per line`}
+            rows={Math.min(8, Math.max(3, checklist.split('\n').length + 1))}
+            value={checklist}
+            onChange={(e) => setChecklist(e.target.value)}
+            onBlur={() => {
+              const items = linesOf(checklist)
+              if (items.join('\n') !== (task.subtasks ?? []).map((x) => x.title).join('\n')) save({ subtasks: items })
+            }}
+            placeholder={'One item per line, e.g.\nInstall Claude Code\nRaise a practice PR'}
+          />
+        ) : (task.subtasks ?? []).length > 0 ? (
+          <Checklist
+            items={task.subtasks ?? []}
+            label={`Checklist for ${task.title}`}
+            disabled={locked || finished}
+            onToggle={(item, done) => void run(() => tickSubtask(packetId, task.id, item.id, done))}
+          />
+        ) : (
+          <span className="muted">No checklist</span>
         )}
-        {task.newHire && <NewHireAnswers packetId={packetId} task={task} />}
+      </div>
+
+      {task.newHire && <NewHireAnswers packetId={packetId} task={task} />}
+
+      <div className="onb-grid">
+        <label className="field">
+          What “done” means
+          <textarea
+            className="input"
+            rows={2}
+            value={doneMeans}
+            disabled={locked}
+            onChange={(e) => setDoneMeans(e.target.value)}
+            onBlur={() => doneMeans !== (task.work.doneMeans ?? '') && save({ doneMeans })}
+            placeholder={'One check per line, e.g.\nVPN login works'}
+          />
+        </label>
+        <label className="field">
+          Note
+          <input
+            className="input"
+            aria-label={`Note for ${task.title}`}
+            disabled={locked}
+            value={note}
+            placeholder="Add a note"
+            onChange={(e) => setNote(e.target.value)}
+            onBlur={() => note !== (task.note ?? '') && save({ note })}
+          />
+        </label>
+      </div>
+
+      <div className="stack" style={{ gap: 'var(--space-2)' }}>
+        <span className="muted">Files</span>
         <FileChips
           files={task.work.files}
           urlFor={(f) => taskFileUrl(packetId, task.id, f.id)}
-          canRemove={(f) => !locked && (f.kind === 'REFERENCE' || !isFinished(task.status))}
+          canRemove={(f) => !locked && (f.kind === 'REFERENCE' || !finished)}
           onRemove={(f) => void run(() => removeFile(packetId, task.id, f.id))}
         />
-        {!locked && !isFinished(task.status) && (
-          <div style={{ marginTop: 'var(--space-1)' }}>
+        {!locked && !finished && (
+          <div>
             <UploadButton
-              label="+ File"
+              label="+ Attach a file"
               onError={onError}
               onUploaded={(files) => run(() => attachFiles(packetId, task.id, files.map((f) => f.id)))}
             />
           </div>
         )}
-        <ChecksList task={task} />
-        {!locked && <ApprovalActions packetId={packetId} task={task} onChanged={onChanged} onError={onError} />}
-      </td>
-      <td>
-        <select
-          className="input"
-          aria-label={`Assignee for ${task.title}`}
-          disabled={locked}
-          value={task.newHire ? NEW_HIRE : (task.assignee?.id ?? '')}
-          onChange={(e) => void run(() => assignTask(packetId, task.id, e.target.value || null))}
-        >
-          <option value="">Unassigned</option>
-          <option value={NEW_HIRE}>The new hire</option>
-          {/* Keep someone who lost the role visible, so the select shows the truth. */}
-          {task.assignee && !options.assignees.some((p) => p.id === task.assignee?.id) && (
-            <option value={task.assignee.id}>{personLabel(task.assignee)}</option>
-          )}
-          {options.assignees.map((p) => (
-            <option key={p.id} value={p.id}>
-              {personLabel(p)}
-            </option>
-          ))}
-        </select>
-      </td>
-      <td>
-        <input
-          className="input onb-input-sm"
-          type="date"
-          aria-label={`Due date for ${task.title}`}
-          disabled={locked}
-          value={task.dueDate ?? ''}
-          onChange={(e) =>
-            void run(() => updateTask(packetId, task.id, e.target.value ? { dueDate: e.target.value } : { clearDueDate: true }))
-          }
-        />
-        {task.overdue && <div className="onb-overdue">Overdue</div>}
-      </td>
-      <td>
-        <select
-          className="input onb-input-sm"
-          aria-label={`Status of ${task.title}`}
-          disabled={locked}
-          value={task.status}
-          onChange={(e) => void run(() => updateTask(packetId, task.id, { status: e.target.value as TaskStatus }))}
-        >
-          {options.statuses.filter((s) => s.id !== 'WAITING_APPROVAL' || task.status === 'WAITING_APPROVAL').map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.label}
-            </option>
-          ))}
-        </select>
-        {task.completedBy && <div className="muted">by {personLabel(task.completedBy)}</div>}
-      </td>
-      <td>
-        <input
-          className="input"
-          aria-label={`Note for ${task.title}`}
-          disabled={locked}
-          value={note}
-          placeholder="Add a note"
-          onChange={(e) => setNote(e.target.value)}
-          onBlur={() => {
-            if (note !== (task.note ?? '')) void run(() => updateTask(packetId, task.id, { note }))
-          }}
-        />
-      </td>
-    </tr>
+      </div>
+      <ChecksList task={task} />
+      {!locked && <ApprovalActions packetId={packetId} task={task} onChanged={onChanged} onError={onError} />}
+    </div>
   )
 }
 
@@ -670,7 +778,17 @@ function Readiness({ packet, onChange }: { packet: Packet; onChange: (p: Packet)
   )
 }
 
-function DetailsForm({ packet, onSaved, onClose }: { packet: Packet; onSaved: (p: Packet) => void; onClose: () => void }) {
+function DetailsForm({
+  packet,
+  clients,
+  onSaved,
+  onClose,
+}: {
+  packet: Packet
+  clients: string[]
+  onSaved: (p: Packet) => void
+  onClose: () => void
+}) {
   const s = packet.summary
   const [name, setName] = useState(s.newHireName)
   const [email, setEmail] = useState(packet.newHireEmail ?? '')
@@ -723,10 +841,7 @@ function DetailsForm({ packet, onSaved, onClose }: { packet: Packet; onSaved: (p
           Role
           <input className="input" value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} />
         </label>
-        <label className="field">
-          Client
-          <input className="input" value={clientName} onChange={(e) => setClientName(e.target.value)} />
-        </label>
+        <ClientPicker clients={clients} value={clientName} onChange={setClientName} />
         <label className="field">
           Joining date
           <input className="input" type="date" value={joiningDate} onChange={(e) => setJoiningDate(e.target.value)} />
@@ -835,6 +950,7 @@ export function OnboardingPacketPage() {
           {editing && (
             <DetailsForm
               packet={packet}
+              clients={options.clients ?? []}
               onSaved={(p) => {
                 setPacket(p)
                 setEditing(false)
@@ -862,32 +978,24 @@ export function OnboardingPacketPage() {
           active={step}
           onChange={setActiveStep}
         >
-          <div className="table-wrap">
-            <table className="table onb-packet-tasks">
-              <thead>
-                <tr>
-                  <th>Task</th>
-                  <th>Assigned to</th>
-                  <th>Due</th>
-                  <th>Status</th>
-                  <th>Note</th>
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((task) => (
-                  <TaskRow
-                    key={`${task.id}-${task.note ?? ''}-${task.status}`}
-                    packetId={s.id}
-                    task={task}
-                    options={options}
-                    locked={locked}
-                    onChanged={load}
-                    onError={setError}
-                  />
-                ))}
-              </tbody>
-            </table>
-          </div>
+          {shown.map((task, i) => (
+            <TaskCard
+              key={[task.id, task.status, task.title, task.step, task.description, task.note, task.work.doneMeans,
+                (task.subtasks ?? []).map((x) => x.title).join('|')].join('~')}
+              packetId={s.id}
+              task={task}
+              index={i}
+              options={options}
+              locked={locked}
+              onChanged={load}
+              onError={setError}
+            />
+          ))}
+          <datalist id={`packet-steps-${s.id}`}>
+            {groups.map((g) => (
+              <option key={g.step} value={g.step} />
+            ))}
+          </datalist>
         </StepTabs>
         {!locked && <Suggestions packet={packet} onAdded={load} />}
         {!locked && <DescribeTasks packetId={s.id} options={options} onAdded={load} />}
