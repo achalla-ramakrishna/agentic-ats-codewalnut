@@ -10,6 +10,7 @@ import {
   removeFile,
   STATUS_LABEL,
   taskFileUrl,
+  tickSubtask,
   updateTask,
   type ApprovalItem,
   type MyTask,
@@ -17,6 +18,7 @@ import {
 } from '../api/onboarding'
 import { ApprovalActions, ApprovalBadge, ChecksList, FileChips, UploadButton } from '../components/OnboardingWork'
 import { Button, Card, PageHeader } from '../components/ui'
+import { Checklist } from '../components/Steps'
 import './Onboarding.css'
 
 const STATUSES: TaskStatus[] = ['TODO', 'IN_PROGRESS', 'DONE', 'NOT_NEEDED']
@@ -66,6 +68,16 @@ function MyTaskCard({ item, onChanged, onError }: { item: MyTask; onChanged: () 
             </span>
           </div>
           {task.description && <div className="onb-task-desc">{task.description}</div>}
+          <Checklist
+            items={task.subtasks ?? []}
+            label={`Checklist for ${task.title}`}
+            disabled={saving || isFinished(task.status)}
+            onToggle={(it, done) => void files(() => tickSubtask(item.packetId, task.id, it.id, done))}
+          />
+          {(task.subtasks ?? []).length > 0 &&
+            (task.subtasks ?? []).every((x) => x.done) &&
+            !isFinished(task.status) &&
+            task.status !== 'WAITING_APPROVAL' && <p className="muted">Everything is ticked: mark it done below.</p>}
           {task.work.doneMeans && !isFinished(task.status) && (
             <div className="onb-task-desc">
               <span className="muted">Done means:</span>

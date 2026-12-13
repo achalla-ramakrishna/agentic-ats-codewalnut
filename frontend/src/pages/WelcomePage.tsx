@@ -5,17 +5,19 @@ import {
   getPortal,
   readForTask,
   saveAnswers,
+  tickItem,
   uploadForTask,
   type AskAnswer,
   type Reading,
   type Welcome,
   type YourTask,
 } from '../api/newHire'
-import { formatDate } from '../api/onboarding'
+import { formatDate, groupBySteps } from '../api/onboarding'
 import type { CandidateMe } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { Markdown } from '../components/Markdown'
 import { Badge, Button, Card } from '../components/ui'
+import { Checklist, StepTabs } from '../components/Steps'
 import './WelcomePage.css'
 
 /**
@@ -95,6 +97,22 @@ function Joining({ initial }: { initial: Welcome }) {
 
   const left = welcome.yourTasks.filter((t) => !t.done).length
   const next = welcome.yourTasks.find((t) => t.id === welcome.nextTaskId)
+  // ONB-26: the new hire's steps as tabs ("Paperwork", "Agentic engineering", ...), opening where the next task is.
+  const groups = groupBySteps(welcome.yourTasks, (t) => t.step)
+  const openTask = welcome.yourTasks.find((t) => t.id === open)
+  const [chosenStep, setChosenStep] = useState<string | null>(null)
+  const step =
+    (chosenStep && groups.some((g) => g.step === chosenStep) ? chosenStep : null) ??
+    openTask?.step ??
+    next?.step ??
+    groups[0]?.step ??
+    ''
+  const shown = groups.length > 1 ? (groups.find((g) => g.step === step)?.items ?? []) : welcome.yourTasks
+
+  function start(task: YourTask) {
+    setChosenStep(task.step ?? null)
+    setOpen(task.id)
+  }
 
   return (
     <>
@@ -134,7 +152,7 @@ function Joining({ initial }: { initial: Welcome }) {
               {next.dueDate && <span className="muted"> · by {formatDate(next.dueDate)}</span>}
             </span>
             {open !== next.id && (
-              <Button size="sm" onClick={() => setOpen(next.id)}>
+              <Button size="sm" onClick={() => start(next)}>
                 Start
               </Button>
             )}
@@ -143,15 +161,38 @@ function Joining({ initial }: { initial: Welcome }) {
       )}
 
       <section className="stack" aria-label="Your steps">
-        {welcome.yourTasks.map((task) => (
-          <TaskCard
-            key={task.id}
-            task={task}
-            open={open === task.id}
-            onToggle={() => setOpen((o) => (o === task.id ? null : task.id))}
-            onChanged={onTaskChanged}
-          />
-        ))}
+        {groups.length > 1 ? (
+          <StepTabs
+            label="Your onboarding steps"
+            steps={groups.map((g) => ({ step: g.step, done: g.items.filter((t) => t.done).length, total: g.items.length }))}
+            active={step}
+            onChange={(s) => {
+              setChosenStep(s)
+              const first = groups.find((g) => g.step === s)?.items.find((t) => !t.done)
+              setOpen(first?.id ?? null)
+            }}
+          >
+            {shown.map((task) => (
+              <TaskCard
+                key={task.id}
+                task={task}
+                open={open === task.id}
+                onToggle={() => setOpen((o) => (o === task.id ? null : task.id))}
+                onChanged={onTaskChanged}
+              />
+            ))}
+          </StepTabs>
+        ) : (
+          shown.map((task) => (
+            <TaskCard
+              key={task.id}
+              task={task}
+              open={open === task.id}
+              onToggle={() => setOpen((o) => (o === task.id ? null : task.id))}
+              onChanged={onTaskChanged}
+            />
+          ))
+        )}
       </section>
 
       <Ask welcome={welcome} />
@@ -205,6 +246,14 @@ function TaskCard({
 }) {
   const answered = new Map(task.answers.map((a) => [a.key, a]))
   const missing = task.asks.filter((a) => a.required && !answered.has(a.key))
+  const items = task.subtasks ?? []
+  const ticked = items.filter((i) => i.done).length
+  const todo =
+    items.length > 0 && missing.length === 0
+      ? `${ticked} of ${items.length} done`
+      : task.asks.length === 0
+        ? 'To do'
+        : `${missing.length} thing${missing.length === 1 ? '' : 's'} to share`
   return (
     <Card className={`welcome-task${task.done ? ' done' : ''}`}>
       <button type="button" className="welcome-task-head" aria-expanded={open} onClick={onToggle}>
@@ -220,7 +269,7 @@ function TaskCard({
                 : 'Done'
               : task.sentBackReason
                 ? `Please fix: ${task.sentBackReason}`
-                : `${missing.length} thing${missing.length === 1 ? '' : 's'} to share${task.dueDate ? ` · by ${formatDate(task.dueDate)}` : ''}`}
+                : `${todo}${task.dueDate ? ` · by ${formatDate(task.dueDate)}` : ''}`}
           </span>
         </span>
         {task.overdue && <Badge tone="danger">Overdue</Badge>}
@@ -298,6 +347,18 @@ function TaskBody({ task, onChanged }: { task: YourTask; onChanged: (task: YourT
     }
   }
 
+  async function tick(id: string, done: boolean) {
+    setBusy(true)
+    setError(null)
+    try {
+      onChanged(await tickItem(task.id, id, done))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save that')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function undoLast() {
     if (!undo) return
     setBusy(true)
@@ -315,27 +376,38 @@ function TaskBody({ task, onChanged }: { task: YourTask; onChanged: (task: YourT
     <div className="welcome-task-body stack">
       {task.description && <p className="muted">{task.description}</p>}
 
-      <ul className="welcome-asks" aria-label="What we need">
-        {task.asks.map((a) => {
-          const answer = answered.get(a.key)
-          return (
-            <li key={a.key} className={answer ? 'answered' : ''}>
-              <span className="welcome-tick" aria-hidden="true">
-                {answer ? '✓' : ''}
-              </span>
-              <span>
-                {a.label}
-                {!a.required && <span className="muted"> (if you have it)</span>}
-                {answer ? (
-                  <span className="welcome-answer">{answer.type === 'DOCUMENT' ? `Uploaded ${answer.value}` : answer.value}</span>
-                ) : (
-                  a.hint && <span className="muted welcome-hint">{a.hint}</span>
-                )}
-              </span>
-            </li>
-          )
-        })}
-      </ul>
+      {(task.subtasks ?? []).length > 0 && (
+        <Checklist
+          items={task.subtasks ?? []}
+          label={`Checklist for ${task.title}`}
+          disabled={busy || (task.done && !task.beingChecked)}
+          onToggle={(item, done) => void tick(item.id, done)}
+        />
+      )}
+
+      {task.asks.length > 0 && (
+        <ul className="welcome-asks" aria-label="What we need">
+          {task.asks.map((a) => {
+            const answer = answered.get(a.key)
+            return (
+              <li key={a.key} className={answer ? 'answered' : ''}>
+                <span className="welcome-tick" aria-hidden="true">
+                  {answer ? '✓' : ''}
+                </span>
+                <span>
+                  {a.label}
+                  {!a.required && <span className="muted"> (if you have it)</span>}
+                  {answer ? (
+                    <span className="welcome-answer">{answer.type === 'DOCUMENT' ? `Uploaded ${answer.value}` : answer.value}</span>
+                  ) : (
+                    a.hint && <span className="muted welcome-hint">{a.hint}</span>
+                  )}
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
 
       {undo && (
         <p className="alert alert-info welcome-undo" role="status">
@@ -352,7 +424,8 @@ function TaskBody({ task, onChanged }: { task: YourTask; onChanged: (task: YourT
       )}
 
       {task.asks.length === 0 ? (
-        !task.done && (
+        !task.done &&
+        (task.subtasks ?? []).length === 0 && (
           <div className="row">
             <Button onClick={() => void confirm({}, null, true)} disabled={busy}>
               {busy ? 'Saving…' : 'Mark as done'}

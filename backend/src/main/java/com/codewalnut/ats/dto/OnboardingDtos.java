@@ -45,7 +45,8 @@ public final class OnboardingDtos {
 
     public record TemplateTaskView(UUID id, int position, String title, String description, String category,
             String categoryLabel, Person defaultAssignee, Integer dueOffsetDays, boolean newHire, List<AskView> asks,
-            UUID typeId, String doneMeans, String approvalLevel, Person approver, List<FileView> files) {}
+            UUID typeId, String doneMeans, String approvalLevel, Person approver, List<FileView> files, String step,
+            List<String> subtasks) {}
 
     public record TemplateSummary(UUID id, String name, String description, boolean active, int taskCount,
             Instant updatedAt) {}
@@ -64,13 +65,23 @@ public final class OnboardingDtos {
             @Size(max = 2000) String doneMeans,
             com.codewalnut.ats.domain.OnboardingApprovalLevel approvalLevel,
             UUID approverId,
-            @Size(max = 20) List<UUID> fileIds) {
+            @Size(max = 20) List<UUID> fileIds,
+            @Size(max = 60) String step,
+            @Size(max = 20) List<@Size(max = 300) String> subtasks) {
 
         /** The fields every template task had before types, files and approvals (ONB-18..20). */
         public TemplateTaskInput(String title, String description, OnboardingCategory category, UUID defaultAssigneeId,
                 Integer dueOffsetDays, Boolean newHire, List<AskInput> asks) {
             this(title, description, category, defaultAssigneeId, dueOffsetDays, newHire, asks, null, null, null, null,
-                    null);
+                    null, null, null);
+        }
+
+        /** Before steps and sub-tasks (ONB-26, ONB-27). */
+        public TemplateTaskInput(String title, String description, OnboardingCategory category, UUID defaultAssigneeId,
+                Integer dueOffsetDays, Boolean newHire, List<AskInput> asks, UUID typeId, String doneMeans,
+                com.codewalnut.ats.domain.OnboardingApprovalLevel approvalLevel, UUID approverId, List<UUID> fileIds) {
+            this(title, description, category, defaultAssigneeId, dueOffsetDays, newHire, asks, typeId, doneMeans,
+                    approvalLevel, approverId, fileIds, null, null);
         }
     }
 
@@ -142,6 +153,24 @@ public final class OnboardingDtos {
     public record Suggestion(String title, UUID typeId, String typeName, String description, String doneMeans,
             int seenIn, int ofPackets) {}
 
+    // ---- A readiness plan built by the AI from the client, project and tech stack (ONB-28)
+
+    /** What the plan is for; focus names the areas wanted (empty = all). */
+    public record PlanRequest(
+            @Size(max = 200) String clientName,
+            @Size(max = 200) String project,
+            @Size(max = 200) String role,
+            @Size(max = 1000) String techStack,
+            @Size(max = 2000) String clientSite,
+            @Size(max = 2000) String notes,
+            @Size(max = 12) List<@Size(max = 40) String> focus) {}
+
+    /** One planned task; dueOffsetDays is relative to the joining date. Nothing is saved until HR keeps it. */
+    public record PlanTaskView(String step, String title, String description, UUID typeId, String typeName,
+            boolean newHire, Integer dueOffsetDays, String doneMeans, List<String> subtasks) {}
+
+    public record PlanResult(List<PlanTaskView> tasks, boolean ai, List<String> usedKnowledge) {}
+
     // ---- Starting a packet (ONB-04, ONB-05)
 
     /** A candidate at Offer sent or Joined in the ATS with no packet yet. */
@@ -153,11 +182,16 @@ public final class OnboardingDtos {
      * Who does one of the template's tasks in this packet, and optionally who approves it and documents to add
      * (ONB-25). null assigneeId leaves it unassigned; null approverId keeps the template's or type's approver.
      */
+    /** leaveOut true drops the template task from this packet, e.g. when a readiness plan replaces it (ONB-28). */
     public record TaskAssignment(@NotNull UUID templateTaskId, UUID assigneeId, UUID approverId,
-            @Size(max = 20) List<UUID> fileIds) {
+            @Size(max = 20) List<UUID> fileIds, Boolean leaveOut) {
 
         public TaskAssignment(UUID templateTaskId, UUID assigneeId) {
-            this(templateTaskId, assigneeId, null, null);
+            this(templateTaskId, assigneeId, null, null, null);
+        }
+
+        public TaskAssignment(UUID templateTaskId, UUID assigneeId, UUID approverId, List<UUID> fileIds) {
+            this(templateTaskId, assigneeId, approverId, fileIds, null);
         }
     }
 
@@ -204,7 +238,12 @@ public final class OnboardingDtos {
     public record TaskView(UUID id, int position, String title, String description, String category,
             String categoryLabel, Person assignee, LocalDate dueDate, boolean overdue, String status,
             String statusLabel, String note, Person completedBy, Instant completedAt, boolean newHire,
-            List<AskView> asks, List<AnswerView> answers, TaskWork work) {}
+            List<AskView> asks, List<AnswerView> answers, TaskWork work, String step, List<SubtaskView> subtasks) {}
+
+    /** One item of a task's checklist (ONB-27). */
+    public record SubtaskView(UUID id, String title, boolean done, String doneBy, Instant doneAt) {}
+
+    public record TickSubtaskRequest(@NotNull Boolean done) {}
 
     public record PacketSummary(UUID id, String newHireName, String jobTitle, String clientName, LocalDate joiningDate,
             String templateName, String status, String statusLabel, int done, int total, int unassigned, int overdue,
@@ -229,11 +268,22 @@ public final class OnboardingDtos {
             @Size(max = 2000) String doneMeans,
             com.codewalnut.ats.domain.OnboardingApprovalLevel approvalLevel,
             UUID approverId,
-            @Size(max = 20) List<UUID> fileIds) {
+            @Size(max = 20) List<UUID> fileIds,
+            @Size(max = 60) String step,
+            @Size(max = 20) List<@Size(max = 300) String> subtasks) {
 
         public AddTaskRequest(String title, String description, OnboardingCategory category, UUID assigneeId,
                 LocalDate dueDate, Boolean newHire, List<AskInput> asks) {
-            this(title, description, category, assigneeId, dueDate, newHire, asks, null, null, null, null, null);
+            this(title, description, category, assigneeId, dueDate, newHire, asks, null, null, null, null, null, null,
+                    null);
+        }
+
+        /** Before steps and sub-tasks (ONB-26, ONB-27). */
+        public AddTaskRequest(String title, String description, OnboardingCategory category, UUID assigneeId,
+                LocalDate dueDate, Boolean newHire, List<AskInput> asks, UUID typeId, String doneMeans,
+                com.codewalnut.ats.domain.OnboardingApprovalLevel approvalLevel, UUID approverId, List<UUID> fileIds) {
+            this(title, description, category, assigneeId, dueDate, newHire, asks, typeId, doneMeans, approvalLevel,
+                    approverId, fileIds, null, null);
         }
     }
 
@@ -253,11 +303,18 @@ public final class OnboardingDtos {
             LocalDate dueDate,
             Boolean clearDueDate,
             UUID typeId,
-            @Size(max = 2000) String doneMeans) {
+            @Size(max = 2000) String doneMeans,
+            @Size(max = 60) String step,
+            @Size(max = 20) List<@Size(max = 300) String> subtasks) {
 
         public UpdateTaskRequest(OnboardingTaskStatus status, String note, String title, String description,
                 LocalDate dueDate, Boolean clearDueDate) {
-            this(status, note, title, description, dueDate, clearDueDate, null, null);
+            this(status, note, title, description, dueDate, clearDueDate, null, null, null, null);
+        }
+
+        public UpdateTaskRequest(OnboardingTaskStatus status, String note, String title, String description,
+                LocalDate dueDate, Boolean clearDueDate, UUID typeId, String doneMeans) {
+            this(status, note, title, description, dueDate, clearDueDate, typeId, doneMeans, null, null);
         }
     }
 

@@ -61,6 +61,9 @@ tasks from **My onboarding tasks**.
 | ONB-23 | Building a packet: it has a name (default "New hire · role · client"), can stack add-on templates after the main one without duplicate tasks, and coordinators can describe tasks in a sentence for the AI to draft and then add the ones they keep. | MVP |
 | ONB-24 | Suggestions: on a packet with a client, tasks that earlier packets for the same client had and this one doesn't, most common first, each with one-click Add. | MVP |
 | ONB-25 | Starting a packet takes the new hire's name, personal email, mobile number (digits, spaces and + only; prefilled from the candidate), role, client and joining date. For each template task the coordinator picks who does it and who approves it and can attach documents; extra tasks can be added in the same step with a type, owner (staff or the new hire), approver, due date, what "done" means and documents. The same approver and documents are offered when adding a task later. | MVP |
+| ONB-26 | Tasks are grouped into steps (e.g. Paperwork, Your mentor, Agentic engineering, Great pull requests, Tech stack, Client and domain, Architecture, Day 1). Templates, packets and the new hire's portal show the steps as tabs, one at a time, with progress per step and Previous/Next. | MVP |
+| ONB-27 | A task can have a checklist of sub-tasks. The task's owner ticks items (the first tick starts the task); the new hire's step is finished when they tick the last item. Editing the checklist keeps what was ticked. | MVP |
+| ONB-28 | HR can build a readiness plan with AI from the client, project, role, tech stack and client office: steps, tasks and checklists for the mentor, agentic engineering, great PRs, each part of the stack, the client's culture, stakeholders and domain, the architecture and Day 1 at the client. It uses the handbook and earlier hires for the same client, and is kept in a template or added when starting a packet, where it replaces the template's generic learning tasks; any template task can be left out. Without AI a standard plan is used. | MVP |
 
 ## Business rules
 
@@ -126,3 +129,4 @@ Payroll or HRMS integration, the readiness academy and knowledge features (see t
 | 2026-12-12 | The portal invite is emailed automatically when a packet starts (ONB-17; ADR-0039). |
 | 2026-12-12 | Task types, files, AI-checked and human approvals, Day-1 sign-off, packet names, add-on templates, drafting tasks from a sentence and suggestions (ONB-18…ONB-24; ADR-0040). |
 | 2026-12-12 | Mobile number on the packet; approver, documents and extra tasks chosen while starting a packet (ONB-25). |
+| 2026-12-13 | Steps as tabs, checklists on tasks, readiness plans built with AI, and template tasks that can be left out of a packet (ONB-26…ONB-28). |

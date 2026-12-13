@@ -298,3 +298,77 @@
   color: var(--color-danger);
   font-weight: 600;
 }
+
+/* ONB-28: a readiness plan built with AI */
+.plan-builder {
+  border: 1px dashed var(--color-primary);
+  border-radius: var(--radius-md);
+  background: var(--color-primary-soft);
+  padding: var(--space-4);
+}
+
+.plan-areas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.plan-areas label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.plan-step {
+  margin-top: var(--space-3);
+}
+
+.plan-step h4 {
+  margin: 0 0 var(--space-2);
+}
+
+.plan-task {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.plan-task ul {
+  margin: var(--space-1) 0 0;
+  padding-left: 1.25rem;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.onb-step-row th {
+  background: var(--color-surface-muted);
+  text-align: left;
+  font-size: 0.8125rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.onb-include {
+  gap: var(--space-2);
+  align-items: baseline;
+}
+
+.onb-left-out .onb-task-title {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+}
+
+/* Room for a task's checklist next to its owner, due date and status. */
+.onb-packet-tasks td:first-child {
+  width: 42%;
+  min-width: 22rem;
+}

@@ -4,6 +4,7 @@ import {
   getOptions,
   ASK_TYPE_LABEL,
   getTemplate,
+  groupBySteps,
   listTemplates,
   NEW_HIRE,
   NEW_HIRE_DOCUMENTS,
@@ -15,12 +16,15 @@ import {
   type AskInput,
   type AskType,
   type OnboardingOptions,
+  type PlanTask,
   type TaskFile,
   type TaskType,
   type Template,
   type TemplateSummary,
 } from '../api/onboarding'
 import { FileChips, UploadButton } from '../components/OnboardingWork'
+import { PlanBuilder } from '../components/PlanBuilder'
+import { linesOf, StepTabs } from '../components/Steps'
 import { Badge, Button, Card, PageHeader } from '../components/ui'
 import './Onboarding.css'
 
@@ -39,13 +43,19 @@ interface DraftTask {
   defaultAssigneeId: string
   dueOffsetDays: string
   asks: AskInput[]
+  /** ONB-26: the step (tab) the task sits in. */
+  step: string
+  /** ONB-27: the checklist, one item per line. */
+  subtasks: string
 }
 
 let nextKey = 0
 const newKey = () => `t${++nextKey}`
 
-const blankTask = (typeId = ''): DraftTask => ({
+const blankTask = (typeId = '', step = ''): DraftTask => ({
   key: newKey(),
+  step,
+  subtasks: '',
   title: '',
   description: '',
   typeId,
@@ -62,13 +72,15 @@ function toDraft(
   template: Template | null,
   firstType: string,
 ): { name: string; description: string; active: boolean; tasks: DraftTask[] } {
-  if (!template) return { name: '', description: '', active: true, tasks: [blankTask(firstType)] }
+  if (!template) return { name: '', description: '', active: true, tasks: [blankTask(firstType, 'Paperwork')] }
   return {
     name: template.name,
     description: template.description ?? '',
     active: template.active,
     tasks: template.tasks.map((t) => ({
       key: newKey(),
+      step: t.step ?? '',
+      subtasks: (t.subtasks ?? []).join('\n'),
       title: t.title,
       description: t.description ?? '',
       typeId: t.typeId ?? '',
@@ -236,13 +248,52 @@ function TemplateEditor({
   const [tasks, setTasks] = useState<DraftTask[]>(initial.tasks)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [planning, setPlanning] = useState(false)
+  // ONB-26: one step at a time.
+  const groups = groupBySteps(tasks, (t) => t.step.trim())
+  const [chosenStep, setChosenStep] = useState<string | null>(null)
+  const step = chosenStep && groups.some((g) => g.step === chosenStep) ? chosenStep : (groups[0]?.step ?? '')
+  const shown = groups.find((g) => g.step === step)?.items ?? []
 
-  const change = (key: string, patch: Partial<DraftTask>) => setTasks(tasks.map((t) => (t.key === key ? { ...t, ...patch } : t)))
-  const move = (index: number, by: number) => {
+  const change = (key: string, patch: Partial<DraftTask>) => {
+    setTasks(tasks.map((t) => (t.key === key ? { ...t, ...patch } : t)))
+    if (patch.step !== undefined && patch.step.trim()) setChosenStep(patch.step.trim())
+  }
+  /** Swaps a task with the one before or after it in the same step. */
+  const move = (task: DraftTask, by: number) => {
+    const inStep = shown.indexOf(task)
+    const other = shown[inStep + by]
+    if (!other) return
     const next = [...tasks]
-    const [item] = next.splice(index, 1)
-    next.splice(index + by, 0, item)
+    const a = next.indexOf(task)
+    const b = next.indexOf(other)
+    next[a] = other
+    next[b] = task
     setTasks(next)
+  }
+  function addTask(toStep: string) {
+    setTasks([...tasks, blankTask(firstType, toStep)])
+    setChosenStep(toStep || null)
+  }
+  function newStep() {
+    const name = window.prompt('Name of the new step, e.g. "Domain"')?.trim()
+    if (name) addTask(name)
+  }
+  function addPlan(planned: PlanTask[]) {
+    const added = planned.map((p) => ({
+      ...blankTask(p.typeId ?? firstType, p.step ?? 'Readiness'),
+      title: p.title,
+      description: p.description ?? '',
+      doneMeans: p.doneMeans ?? '',
+      defaultAssigneeId: p.newHire ? NEW_HIRE : '',
+      dueOffsetDays: p.dueOffsetDays == null ? '' : String(p.dueOffsetDays),
+      subtasks: p.subtasks.join('\n'),
+    }))
+    // An untouched blank task from a new template makes way for the plan.
+    const kept = tasks.filter((t) => t.title.trim() || t.description.trim())
+    setTasks([...kept, ...added])
+    setChosenStep(added[0]?.step ?? null)
+    setPlanning(false)
   }
 
   async function onSubmit(event: FormEvent) {
@@ -265,6 +316,8 @@ function TemplateEditor({
         dueOffsetDays: t.dueOffsetDays === '' ? null : Number(t.dueOffsetDays),
         newHire: t.defaultAssigneeId === NEW_HIRE,
         asks: t.defaultAssigneeId === NEW_HIRE ? t.asks.filter((a) => a.label.trim()) : [],
+        step: t.step.trim() || null,
+        subtasks: linesOf(t.subtasks),
       })),
     }
     try {
@@ -301,94 +354,140 @@ function TemplateEditor({
             Active (archived templates can’t start new packets)
           </label>
         )}
-        <h3>Tasks</h3>
-        <p className="muted">Packets copy these tasks when they start. Changing the template later doesn’t change packets already started.</p>
-        {tasks.map((task, index) => (
-          <div key={task.key} className="onb-template-task stack">
-            <div className="onb-grid">
-              <label className="field">
-                Task {index + 1}
-                <input className="input" value={task.title} onChange={(e) => change(task.key, { title: e.target.value })} required />
-              </label>
-              <label className="field">
-                Type
-                <select className="input" value={task.typeId} onChange={(e) => change(task.key, { typeId: e.target.value })} required>
-                  {types
-                    .filter((t) => t.active || t.id === task.typeId)
-                    .map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
+        <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <h3 style={{ margin: 0 }}>Tasks</h3>
+          {!planning && (
+            <Button variant="secondary" onClick={() => setPlanning(true)}>
+              ✨ Build a readiness plan with AI
+            </Button>
+          )}
+        </div>
+        <p className="muted">
+          Packets copy these tasks when they start. Changing the template later doesn’t change packets already started.
+          Steps show as tabs, in the order of their first task.
+        </p>
+        {planning && <PlanBuilder addLabel="Add" onAdd={addPlan} onClose={() => setPlanning(false)} />}
+        <StepTabs
+          label="Template steps"
+          steps={groups.map((g) => ({ step: g.step, total: g.items.length }))}
+          active={step}
+          onChange={setChosenStep}
+        >
+          {shown.map((task, index) => (
+            <div key={task.key} className="onb-template-task stack">
+              <div className="onb-grid">
+                <label className="field">
+                  Task {index + 1}
+                  <input className="input" value={task.title} onChange={(e) => change(task.key, { title: e.target.value })} required />
+                </label>
+                <label className="field">
+                  Step
+                  <input
+                    className="input"
+                    list="template-steps"
+                    value={task.step}
+                    onChange={(e) => change(task.key, { step: e.target.value })}
+                    placeholder="e.g. Agentic engineering"
+                  />
+                </label>
+                <label className="field">
+                  Type
+                  <select className="input" value={task.typeId} onChange={(e) => change(task.key, { typeId: e.target.value })} required>
+                    {types
+                      .filter((t) => t.active || t.id === task.typeId)
+                      .map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label className="field">
+                  Usually done by
+                  <select className="input" value={task.defaultAssigneeId} onChange={(e) => change(task.key, { defaultAssigneeId: e.target.value })}>
+                    <option value="">Assign per hire</option>
+                    <option value={NEW_HIRE}>The new hire (in their portal)</option>
+                    {options.assignees.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {personLabel(p)}
                       </option>
                     ))}
-                </select>
+                  </select>
+                </label>
+                <label className="field">
+                  Due (days from joining)
+                  <input
+                    className="input"
+                    type="number"
+                    min={-365}
+                    max={365}
+                    value={task.dueOffsetDays}
+                    onChange={(e) => change(task.key, { dueOffsetDays: e.target.value })}
+                    placeholder="-5 = 5 days before"
+                  />
+                  <span className="muted">{offsetLabel(task.dueOffsetDays === '' ? null : Number(task.dueOffsetDays))}</span>
+                </label>
+              </div>
+              <label className="field">
+                What to do
+                <input className="input" value={task.description} onChange={(e) => change(task.key, { description: e.target.value })} />
               </label>
               <label className="field">
-                Usually done by
-                <select className="input" value={task.defaultAssigneeId} onChange={(e) => change(task.key, { defaultAssigneeId: e.target.value })}>
-                  <option value="">Assign per hire</option>
-                  <option value={NEW_HIRE}>The new hire (in their portal)</option>
-                  {options.assignees.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {personLabel(p)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                Due (days from joining)
-                <input
+                Checklist (optional, one item per line)
+                <textarea
                   className="input"
-                  type="number"
-                  min={-365}
-                  max={365}
-                  value={task.dueOffsetDays}
-                  onChange={(e) => change(task.key, { dueOffsetDays: e.target.value })}
-                  placeholder="-5 = 5 days before"
+                  rows={Math.min(6, Math.max(2, task.subtasks.split('\n').length))}
+                  value={task.subtasks}
+                  onChange={(e) => change(task.key, { subtasks: e.target.value })}
+                  placeholder={'e.g. Install Claude Code\nRaise a practice PR'}
                 />
-                <span className="muted">{offsetLabel(task.dueOffsetDays === '' ? null : Number(task.dueOffsetDays))}</span>
               </label>
-            </div>
-            <label className="field">
-              What to do
-              <input className="input" value={task.description} onChange={(e) => change(task.key, { description: e.target.value })} />
-            </label>
-            {task.defaultAssigneeId === NEW_HIRE && (
-              <AsksEditor asks={task.asks} onChange={(asks) => change(task.key, { asks })} />
-            )}
-            <TaskApproval task={task} types={types} options={options} onChange={(patch) => change(task.key, patch)} />
-            <div className="stack" style={{ gap: 'var(--space-2)' }}>
-              <span className="muted">Forms and policies for this task (the owner can open them)</span>
-              <FileChips
-                files={task.files}
-                urlFor={(f) => (template && template.tasks.some((t) => t.files.some((x) => x.id === f.id)) ? templateFileUrl(template.id, f.id) : null)}
-                onRemove={(f) => change(task.key, { files: task.files.filter((x) => x.id !== f.id) })}
-              />
-              <div>
-                <UploadButton
-                  label="+ Attach a file"
-                  onError={setError}
-                  onUploaded={(files) => change(task.key, { files: [...task.files, ...files] })}
+              {task.defaultAssigneeId === NEW_HIRE && (
+                <AsksEditor asks={task.asks} onChange={(asks) => change(task.key, { asks })} />
+              )}
+              <TaskApproval task={task} types={types} options={options} onChange={(patch) => change(task.key, patch)} />
+              <div className="stack" style={{ gap: 'var(--space-2)' }}>
+                <span className="muted">Forms and policies for this task (the owner can open them)</span>
+                <FileChips
+                  files={task.files}
+                  urlFor={(f) => (template && template.tasks.some((t) => t.files.some((x) => x.id === f.id)) ? templateFileUrl(template.id, f.id) : null)}
+                  onRemove={(f) => change(task.key, { files: task.files.filter((x) => x.id !== f.id) })}
                 />
+                <div>
+                  <UploadButton
+                    label="+ Attach a file"
+                    onError={setError}
+                    onUploaded={(files) => change(task.key, { files: [...task.files, ...files] })}
+                  />
+                </div>
+              </div>
+              <div className="row">
+                <Button size="sm" variant="ghost" disabled={index === 0} onClick={() => move(task, -1)}>
+                  ↑ Up
+                </Button>
+                <Button size="sm" variant="ghost" disabled={index === shown.length - 1} onClick={() => move(task, 1)}>
+                  ↓ Down
+                </Button>
+                <Button size="sm" variant="ghost" disabled={tasks.length === 1} onClick={() => setTasks(tasks.filter((t) => t.key !== task.key))}>
+                  Remove
+                </Button>
               </div>
             </div>
-            <div className="row">
-              <Button size="sm" variant="ghost" disabled={index === 0} onClick={() => move(index, -1)}>
-                ↑ Up
-              </Button>
-              <Button size="sm" variant="ghost" disabled={index === tasks.length - 1} onClick={() => move(index, 1)}>
-                ↓ Down
-              </Button>
-              <Button size="sm" variant="ghost" disabled={tasks.length === 1} onClick={() => setTasks(tasks.filter((t) => t.key !== task.key))}>
-                Remove
-              </Button>
-            </div>
+          ))}
+          <div className="row">
+            <Button variant="secondary" onClick={() => addTask(step)}>
+              + Add a task to {step || 'this step'}
+            </Button>
+            <Button variant="ghost" onClick={newStep}>
+              + New step
+            </Button>
           </div>
-        ))}
-        <div>
-          <Button variant="secondary" onClick={() => setTasks([...tasks, blankTask(firstType)])}>
-            + Add task
-          </Button>
-        </div>
+        </StepTabs>
+        <datalist id="template-steps">
+          {groups.map((g) => (
+            <option key={g.step} value={g.step} />
+          ))}
+        </datalist>
         <div className="row">
           <Button type="submit" disabled={saving || !name.trim()}>
             Save template

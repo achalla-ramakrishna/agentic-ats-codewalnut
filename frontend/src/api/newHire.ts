@@ -23,6 +23,10 @@ export interface YourTask {
   beingChecked?: boolean
   /** Why the company asked for a change; shown until it is redone. */
   sentBackReason?: string | null
+  /** ONB-26: the step (tab) the task sits in. */
+  step?: string
+  /** ONB-27: the checklist; ticking the last item finishes the step. */
+  subtasks?: { id: string; title: string; done: boolean }[]
 }
 
 export interface TeamTask {
@@ -107,3 +111,10 @@ export const askQuestion = (packetId: string, question: string, history: Turn[])
     method: 'POST',
     body: JSON.stringify({ question, history: history.slice(-12) }),
   })
+
+/** ONB-27: tick one item of a checklist. */
+export const tickItem = (taskId: string, subtaskId: string, done: boolean) =>
+  api<YourTask>(`/portal/onboarding/tasks/${taskId}/subtasks/${subtaskId}`, { method: 'PUT', body: JSON.stringify({ done }) })
+
+/** "I've done this", for a step with nothing to give or tick. */
+export const markDone = (taskId: string) => api<YourTask>(`/portal/onboarding/tasks/${taskId}/done`, { method: 'POST' })

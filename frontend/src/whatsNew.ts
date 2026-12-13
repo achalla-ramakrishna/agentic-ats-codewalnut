@@ -16,6 +16,20 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-13-readiness-steps',
+    date: '2026-12-13',
+    title: 'Ready on Day 1: steps, checklists and AI readiness plans',
+    summary:
+      'Onboarding now moves step by step in tabs: paperwork, mentor, laptop and ID, agentic engineering, great PRs, the tech stack, the client and its domain, architecture and Day 1. Tasks have checklists, and the AI can build a readiness plan for a client and project.',
+    steps: [
+      'Onboarding → New packet: fill in who is joining, then under Extra tasks press ✨ Build a readiness plan with AI.',
+      'Give the project, the tech stack (e.g. React, Spring Boot, MongoDB) and where to go at the client, then Build plan.',
+      'Untick anything you don’t want and add the rest. The plan replaces the template’s generic training.',
+      'On a packet, use the step tabs or Next to move along, and tick checklist items as you go.',
+    ],
+    capability: 'MANAGE_ONBOARDING',
+  },
+  {
     id: '2026-12-12-packet-extra-tasks',
     date: '2026-12-12',
     title: 'Start a packet with everything in one go',

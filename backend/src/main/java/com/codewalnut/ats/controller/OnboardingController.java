@@ -260,6 +260,20 @@ public class OnboardingController {
         return onboarding.suggestions(currentUserService.require(), id);
     }
 
+    /** Ticks or unticks one sub-task (ONB-27). */
+    @PutMapping("/packets/{id}/tasks/{taskId}/subtasks/{subtaskId}")
+    public TaskView tickSubtask(@PathVariable UUID id, @PathVariable UUID taskId, @PathVariable UUID subtaskId,
+            @Valid @RequestBody com.codewalnut.ats.dto.OnboardingDtos.TickSubtaskRequest request) {
+        return onboarding.tickSubtask(currentUserService.require(), id, taskId, subtaskId, request.done());
+    }
+
+    /** A readiness plan drafted from the client, project and tech stack (ONB-28); nothing is saved. */
+    @PostMapping("/plan")
+    public com.codewalnut.ats.dto.OnboardingDtos.PlanResult plan(
+            @Valid @RequestBody com.codewalnut.ats.dto.OnboardingDtos.PlanRequest request) {
+        return onboarding.plan(currentUserService.require(), request);
+    }
+
     // ---- Handbook (ONB-16)
 
     @GetMapping("/handbook")

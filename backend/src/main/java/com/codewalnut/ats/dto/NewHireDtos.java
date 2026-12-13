@@ -27,7 +27,8 @@ public final class NewHireDtos {
 
     public record YourTask(UUID id, String title, String description, String categoryLabel, LocalDate dueDate,
             boolean overdue, boolean done, List<AskView> asks, List<AnswerView> answers, String whoSees,
-            boolean beingChecked, String sentBackReason) {}
+            boolean beingChecked, String sentBackReason, String step,
+            List<com.codewalnut.ats.dto.OnboardingDtos.SubtaskView> subtasks) {}
 
     /** A staff task, shown so the new hire knows what is being prepared; no notes. */
     public record TeamTask(String title, String categoryLabel, String owner, boolean done, String statusLabel,

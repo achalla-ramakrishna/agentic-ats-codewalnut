@@ -54,6 +54,18 @@ public class NewHirePortalController {
         return portal.saveAnswers(currentCandidateService.require(), taskId, request);
     }
 
+    /** Ticks one item of a checklist (ONB-27). */
+    @PutMapping("/tasks/{taskId}/subtasks/{subtaskId}")
+    public YourTask tick(@PathVariable UUID taskId, @PathVariable UUID subtaskId,
+            @Valid @RequestBody com.codewalnut.ats.dto.OnboardingDtos.TickSubtaskRequest request) {
+        return portal.tick(currentCandidateService.require(), taskId, subtaskId, request.done());
+    }
+
+    @PostMapping("/tasks/{taskId}/done")
+    public YourTask done(@PathVariable UUID taskId) {
+        return portal.markDone(currentCandidateService.require(), taskId);
+    }
+
     @PostMapping("/packets/{packetId}/ask")
     public AskAnswer ask(@PathVariable UUID packetId, @Valid @RequestBody AskRequest request) {
         return portal.ask(currentCandidateService.require(), packetId, request);

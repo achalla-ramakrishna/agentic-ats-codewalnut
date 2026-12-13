@@ -96,6 +96,7 @@ public class OnboardingService {
     private final OnboardingApprovalService approvals;
     private final OnboardingFileService fileService;
     private final com.codewalnut.ats.client.OnboardingWorkAssistant workAssistant;
+    private final com.codewalnut.ats.repository.OnboardingArticleRepository articleRepository;
     private final Clock clock = Clock.system(INDIA);
 
     // ------------------------------------------------------------------ options
@@ -194,6 +195,8 @@ public class OnboardingService {
                             actor, existingFiles)))
                     .template(template)
                     .position(position++)
+                    .step(OnboardingSteps.cleanStep(input.step()))
+                    .subtasksJson(OnboardingSteps.writeTitles(input.subtasks()))
                     .title(input.title().trim())
                     .description(trimToNull(input.description()))
                     .category(type.getKind())
@@ -216,7 +219,8 @@ public class OnboardingService {
                         t.getDueOffsetDays(), t.getDoneBy() == OnboardingDoer.NEW_HIRE,
                         OnboardingAsks.views(OnboardingAsks.parse(t.getAsksJson())), t.getTypeId(), t.getDoneMeans(),
                         t.getApprovalLevel() == null ? null : t.getApprovalLevel().name(),
-                        person(people.get(t.getApproverId())), OnboardingFileService.views(t.getFilesJson())))
+                        person(people.get(t.getApproverId())), OnboardingFileService.views(t.getFilesJson()),
+                        OnboardingSteps.stepOf(t.getStep(), t.getCategory()), OnboardingSteps.titles(t.getSubtasksJson())))
                 .toList();
         return new TemplateView(template.getId(), template.getName(), template.getDescription(), template.isActive(),
                 tasks);
@@ -358,6 +362,9 @@ public class OnboardingService {
         List<OnboardingTask> tasks = new ArrayList<>();
         int position = 0;
         for (OnboardingTemplateTask source : sources) {
+            if (extras.containsKey(source.getId()) && Boolean.TRUE.equals(extras.get(source.getId()).leaveOut())) {
+                continue; // HR left it out of this packet
+            }
             boolean newHire = source.getDoneBy() == OnboardingDoer.NEW_HIRE;
             UUID assignee = newHire ? null : chosen.containsKey(source.getId())
                     ? chosen.get(source.getId())
@@ -366,6 +373,8 @@ public class OnboardingService {
             tasks.add(OnboardingTask.builder()
                     .packetId(packet.getId())
                     .position(++position)
+                    .step(source.getStep())
+                    .subtasksJson(OnboardingSteps.checklist(OnboardingSteps.titles(source.getSubtasksJson())))
                     .title(source.getTitle())
                     .description(source.getDescription())
                     .category(source.getCategory())
@@ -387,6 +396,20 @@ public class OnboardingService {
         for (AddTaskRequest extra : request.extraTasks() == null ? List.<AddTaskRequest>of() : request.extraTasks()) {
             tasks.add(newTask(actor, packet.getId(), extra, ++position));
         }
+        // ONB-26: extra tasks join their step, in the template's order of steps (even a step whose template tasks
+        // were left out, e.g. replaced by a readiness plan); new steps come last.
+        List<String> stepOrder = new ArrayList<>();
+        sources.forEach(t -> addStep(stepOrder, OnboardingSteps.stepOf(t.getStep(), t.getCategory())));
+        tasks.forEach(t -> addStep(stepOrder, OnboardingSteps.stepOf(t.getStep(), t.getCategory())));
+        List<OnboardingTask> ordered = tasks.stream()
+                .sorted(Comparator.comparingInt((OnboardingTask t) ->
+                                stepOrder.indexOf(OnboardingSteps.stepOf(t.getStep(), t.getCategory())))
+                        .thenComparingInt(OnboardingTask::getPosition))
+                .toList();
+        for (int i = 0; i < ordered.size(); i++) {
+            ordered.get(i).setPosition(i + 1);
+        }
+        taskRepository.saveAllAndFlush(ordered);
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("template", template.getName());
         if (!addOnNames.isEmpty()) {
@@ -474,6 +497,8 @@ public class OnboardingService {
         OnboardingTask task = taskRepository.saveAndFlush(OnboardingTask.builder()
                 .packetId(packetId)
                 .position(position)
+                .step(OnboardingSteps.cleanStep(request.step()))
+                .subtasksJson(OnboardingSteps.checklist(request.subtasks()))
                 .title(request.title().trim())
                 .description(trimToNull(request.description()))
                 .category(type.getKind())
@@ -543,7 +568,7 @@ public class OnboardingService {
         }
         boolean editsPlan = request.title() != null || request.description() != null || request.dueDate() != null
                 || Boolean.TRUE.equals(request.clearDueDate()) || request.typeId() != null
-                || request.doneMeans() != null;
+                || request.doneMeans() != null || request.step() != null || request.subtasks() != null;
         if (editsPlan && !manager) {
             accessPolicy.require(actor, Capability.MANAGE_ONBOARDING);
         }
@@ -574,6 +599,12 @@ public class OnboardingService {
         if (request.doneMeans() != null) {
             task.setDoneMeans(trimToNull(request.doneMeans()));
         }
+        if (request.step() != null) {
+            task.setStep(OnboardingSteps.cleanStep(request.step()));
+        }
+        if (request.subtasks() != null) {
+            task.setSubtasksJson(OnboardingSteps.retitle(task.getSubtasksJson(), request.subtasks()));
+        }
         // After the note and plan, so the AI check sees them (ONB-20).
         OnboardingTaskStatus wanted = request.status() == OnboardingTaskStatus.WAITING_APPROVAL
                 ? OnboardingTaskStatus.DONE : request.status();
@@ -593,6 +624,25 @@ public class OnboardingService {
         auditService.record(actor, AuditAction.ONBOARDING_TASK_UPDATED, "OnboardingTask", task.getId(),
                 Map.of("packetId", packetId.toString(), "title", task.getTitle(), "status", task.getStatus().name()));
         refreshPacketStatus(packet);
+        return taskView(task, actor, manager ? documents(List.of(task)) : null);
+    }
+
+    /**
+     * Ticks or unticks one sub-task (ONB-27): the task's owner or a coordinator. Ticking starts the task; finishing
+     * it stays a separate step, so the owner can add a note or proof first.
+     */
+    @Transactional
+    public TaskView tickSubtask(AppUser actor, UUID packetId, UUID taskId, UUID subtaskId, boolean done) {
+        OnboardingTask task = findTask(packetId, taskId);
+        boolean manager = requireWorker(actor, task);
+        openPacket(packetId);
+        task.setSubtasksJson(OnboardingSteps.tick(task.getSubtasksJson(), subtaskId, done, displayName(person(actor))));
+        if (task.getStatus() == OnboardingTaskStatus.TODO && OnboardingSteps.anyDone(task.getSubtasksJson())) {
+            task.setStatus(OnboardingTaskStatus.IN_PROGRESS);
+        }
+        taskRepository.saveAndFlush(task);
+        auditService.record(actor, AuditAction.ONBOARDING_TASK_UPDATED, "OnboardingTask", task.getId(),
+                Map.of("packetId", packetId.toString(), "subtask", subtaskId.toString(), "done", done));
         return taskView(task, actor, manager ? documents(List.of(task)) : null);
     }
 
@@ -922,6 +972,81 @@ public class OnboardingService {
                 .toList();
     }
 
+    /**
+     * A readiness plan for a client and project (ONB-28): steps, tasks and sub-tasks drafted from the brief and from
+     * what the company already knows (handbook articles, and the tasks earlier hires for the client had). Nothing is
+     * saved; HR keeps what they want in a template or a packet. Falls back to the built-in plan if the AI fails.
+     */
+    @Transactional(readOnly = true)
+    public com.codewalnut.ats.dto.OnboardingDtos.PlanResult plan(AppUser actor,
+            com.codewalnut.ats.dto.OnboardingDtos.PlanRequest request) {
+        accessPolicy.require(actor, Capability.MANAGE_ONBOARDING);
+        List<com.codewalnut.ats.domain.OnboardingTaskType> types = typeService.all().stream()
+                .filter(com.codewalnut.ats.domain.OnboardingTaskType::isActive).toList();
+        List<com.codewalnut.ats.client.OnboardingWorkAssistant.TypeOption> options = types.stream()
+                .map(t -> new com.codewalnut.ats.client.OnboardingWorkAssistant.TypeOption(t.getId().toString(),
+                        t.getName(), t.getKind().name()))
+                .toList();
+        List<String> focus = request.focus() == null ? List.of() : request.focus().stream()
+                .map(f -> f.strip().toUpperCase(java.util.Locale.ROOT))
+                .filter(com.codewalnut.ats.client.ReadinessLibrary.AREAS::contains).distinct().toList();
+        var brief = new com.codewalnut.ats.client.OnboardingWorkAssistant.PlanBrief(trimToNull(request.clientName()),
+                trimToNull(request.project()), trimToNull(request.role()), trimToNull(request.techStack()),
+                trimToNull(request.clientSite()), trimToNull(request.notes()), focus);
+
+        // What the company already knows about this client.
+        List<String> knowledge = new ArrayList<>();
+        List<String> used = new ArrayList<>();
+        String client = brief.client() == null ? null : brief.client().toLowerCase(java.util.Locale.ROOT);
+        String project = brief.project() == null ? null : brief.project().toLowerCase(java.util.Locale.ROOT);
+        for (var article : articleRepository.findAllByOrderByPositionAscTitleAsc()) {
+            String text = (article.getTitle() + "\n" + article.getBody()).toLowerCase(java.util.Locale.ROOT);
+            boolean relevant = (client != null && text.contains(client)) || (project != null && text.contains(project));
+            if (relevant && used.size() < 8) {
+                knowledge.add("Article: " + article.getTitle() + "\n" + cut(article.getBody(), 1500));
+                used.add("Handbook: " + article.getTitle());
+            }
+        }
+        if (client != null) {
+            List<UUID> earlier = packetRepository.findAllByOrderByCreatedAtDesc().stream()
+                    .filter(p -> p.getStatus() != OnboardingPacketStatus.CANCELLED && p.getClientName() != null
+                            && p.getClientName().strip().equalsIgnoreCase(brief.client()))
+                    .limit(30).map(OnboardingPacket::getId).toList();
+            if (!earlier.isEmpty()) {
+                Set<String> titles = new java.util.LinkedHashSet<>();
+                taskRepository.findByPacketIdIn(earlier).stream()
+                        .filter(t -> t.getStatus() != OnboardingTaskStatus.NOT_NEEDED)
+                        .forEach(t -> titles.add(t.getTitle()));
+                knowledge.add("Tasks earlier " + brief.client() + " hires had: "
+                        + String.join("; ", titles.stream().limit(40).toList()));
+                used.add("Tasks from " + earlier.size() + " earlier " + brief.client() + " packet"
+                        + (earlier.size() == 1 ? "" : "s"));
+            }
+        }
+
+        List<com.codewalnut.ats.client.OnboardingWorkAssistant.PlannedTask> planned;
+        boolean ai = workAssistant.usesAi();
+        try {
+            planned = workAssistant.plan(brief, options, knowledge);
+        } catch (com.codewalnut.ats.client.CalendarException e) {
+            planned = new com.codewalnut.ats.client.BuiltInOnboardingWorkAssistant().plan(brief, options, knowledge);
+            ai = false;
+        }
+        Map<UUID, com.codewalnut.ats.domain.OnboardingTaskType> byId = types.stream()
+                .collect(Collectors.toMap(com.codewalnut.ats.domain.OnboardingTaskType::getId, t -> t));
+        List<com.codewalnut.ats.dto.OnboardingDtos.PlanTaskView> views = planned.stream().limit(25).map(p -> {
+            UUID typeId = uuid(p.typeId());
+            var type = typeId == null ? null : byId.get(typeId);
+            return new com.codewalnut.ats.dto.OnboardingDtos.PlanTaskView(OnboardingSteps.cleanStep(p.step()),
+                    cut(p.title(), 200), p.description() == null ? null : cut(p.description(), 4000),
+                    type == null ? null : type.getId(), type == null ? null : type.getName(), p.newHire(),
+                    p.dueOffsetDays(), p.newHire() || p.doneMeans() == null ? null : cut(p.doneMeans(), 2000),
+                    p.subtasks() == null ? List.of() : p.subtasks().stream()
+                            .limit(OnboardingSteps.MAX_SUBTASKS).map(x -> cut(x, OnboardingSteps.MAX_TITLE)).toList());
+        }).toList();
+        return new com.codewalnut.ats.dto.OnboardingDtos.PlanResult(views, ai, used);
+    }
+
     /** The template's files plus documents the coordinator added for this hire. */
     private String withFiles(String referencesJson, List<UUID> fileIds, AppUser actor) {
         if (fileIds == null || fileIds.isEmpty()) {
@@ -934,6 +1059,12 @@ public class OnboardingService {
             }
         }
         return OnboardingFiles.write(files);
+    }
+
+    private static void addStep(List<String> order, String step) {
+        if (!order.contains(step)) {
+            order.add(step);
+        }
     }
 
     /** A candidate's phone, if it fits the packet's rules; otherwise left for HR to type. */
@@ -1012,7 +1143,15 @@ public class OnboardingService {
                 overdue(t, LocalDate.now(clock)), t.getStatus().name(), t.getStatus().label(), t.getNote(),
                 person(people.get(t.getCompletedById())), t.getCompletedAt(), t.getDoneBy() == OnboardingDoer.NEW_HIRE,
                 OnboardingAsks.views(OnboardingAsks.parse(t.getAsksJson())),
-                docs == null ? null : answerViews(t, docs), work);
+                docs == null ? null : answerViews(t, docs), work, OnboardingSteps.stepOf(t.getStep(), t.getCategory()),
+                subtaskViews(t));
+    }
+
+    public static List<com.codewalnut.ats.dto.OnboardingDtos.SubtaskView> subtaskViews(OnboardingTask t) {
+        return OnboardingSteps.parse(t.getSubtasksJson()).stream()
+                .map(x -> new com.codewalnut.ats.dto.OnboardingDtos.SubtaskView(x.id(), x.title(), x.done(), x.doneBy(),
+                        x.doneAt()))
+                .toList();
     }
 
     private static String typeLabel(UUID typeId, OnboardingCategory category,

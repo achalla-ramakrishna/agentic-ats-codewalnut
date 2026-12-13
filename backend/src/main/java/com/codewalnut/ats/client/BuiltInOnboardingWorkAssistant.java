@@ -81,6 +81,14 @@ public class BuiltInOnboardingWorkAssistant implements OnboardingWorkAssistant {
         return drafts;
     }
 
+    @Override
+    public List<PlannedTask> plan(PlanBrief brief, List<TypeOption> types, List<String> knowledge) {
+        return ReadinessLibrary.plan(brief, types, knowledge.stream()
+                .filter(k -> k.startsWith("Article: "))
+                .map(k -> k.substring("Article: ".length()).split("\n", 2)[0].strip())
+                .toList());
+    }
+
     static List<String> words(String line) {
         return Arrays.stream(line.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+"))
                 .filter(w -> w.length() >= 3 && !STOP.contains(w))

@@ -38,6 +38,14 @@ public class OnboardingTask extends CompanyOwned {
     @Column(nullable = false)
     private int position;
 
+    /** The step (tab) the task sits in, e.g. "Agentic engineering" (ONB-26); null = from its kind. */
+    @Column(length = 60)
+    private String step;
+
+    /** Sub-tasks as JSON (see {@code OnboardingSteps}); null = none (ONB-27). */
+    @Column(name = "subtasks_json", columnDefinition = "TEXT")
+    private String subtasksJson;
+
     @Column(nullable = false, length = 200)
     private String title;
 

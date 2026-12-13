@@ -216,6 +216,10 @@ export interface TemplateTask {
   approvalLevel: ApprovalLevel | null
   approver: Person | null
   files: TaskFile[]
+  /** ONB-26: the step (tab) the task sits in. */
+  step?: string
+  /** ONB-27: the checklist's items. */
+  subtasks?: string[]
 }
 
 export interface TemplateSummary {
@@ -248,6 +252,8 @@ export interface TemplateTaskInput {
   dueOffsetDays?: number | null
   newHire?: boolean
   asks?: AskInput[]
+  step?: string | null
+  subtasks?: string[]
 }
 
 export interface SaveTemplate {
@@ -289,6 +295,18 @@ export interface Task {
   /** What the new hire shared; null when you may not see it. */
   answers: Answer[] | null
   work: TaskWork
+  /** ONB-26: the step (tab) the task sits in. */
+  step?: string
+  /** ONB-27: the checklist. */
+  subtasks?: Subtask[]
+}
+
+export interface Subtask {
+  id: string
+  title: string
+  done: boolean
+  doneBy: string | null
+  doneAt: string | null
 }
 
 export interface PacketSummary {
@@ -339,7 +357,14 @@ export interface CreatePacket {
   jobTitle?: string
   clientName?: string
   joiningDate?: string | null
-  assignments?: { templateTaskId: string; assigneeId: string | null; approverId?: string | null; fileIds?: string[] }[]
+  assignments?: {
+    templateTaskId: string
+    assigneeId: string | null
+    approverId?: string | null
+    fileIds?: string[]
+    /** ONB-28: drop this template task from the packet. */
+    leaveOut?: boolean
+  }[]
   name?: string
   addOnTemplateIds?: string[]
   /** ONB-25: digits, spaces and + only. */
@@ -361,6 +386,8 @@ export interface NewTask {
   dueDate?: string | null
   newHire?: boolean
   asks?: AskInput[]
+  step?: string | null
+  subtasks?: string[]
 }
 
 export interface UpdatePacket {
@@ -381,6 +408,8 @@ export interface UpdateTask {
   clearDueDate?: boolean
   typeId?: string
   doneMeans?: string
+  step?: string
+  subtasks?: string[]
 }
 
 export interface MyTask {
@@ -452,6 +481,8 @@ export const addTask = (
     dueDate?: string | null
     newHire?: boolean
     asks?: AskInput[]
+    step?: string | null
+    subtasks?: string[]
   },
 ) => api<Packet>(`/onboarding/packets/${packetId}/tasks`, { method: 'POST', body: json(input) })
 /** assigneeId 'NEW_HIRE' hands the task to the new hire. */
@@ -579,4 +610,64 @@ export function approvalLine(task: Task): string | null {
   return a.level === 'HUMAN'
     ? `${a.approver ? personLabel(a.approver) : 'An admin'} approves when done`
     : 'AI-checked when done'
+}
+
+/** ONB-27: tick one item of a task's checklist. */
+export const tickSubtask = (packetId: string, taskId: string, subtaskId: string, done: boolean) =>
+  api<Task>(`/onboarding/packets/${packetId}/tasks/${taskId}/subtasks/${subtaskId}`, {
+    method: 'PUT',
+    body: json({ done }),
+  })
+
+/** ONB-28: the areas a readiness plan can cover. */
+export const PLAN_AREAS: { key: string; label: string }[] = [
+  { key: 'MENTOR', label: 'A CodeWalnut mentor' },
+  { key: 'AGENTIC', label: 'Agentic engineering' },
+  { key: 'PR', label: 'Great pull requests' },
+  { key: 'STACK', label: 'Tech stack' },
+  { key: 'CULTURE', label: 'Client culture and process' },
+  { key: 'STAKEHOLDERS', label: 'Stakeholder map' },
+  { key: 'DOMAIN', label: 'Domain' },
+  { key: 'ARCHITECTURE', label: 'Architecture' },
+  { key: 'CLIENT_SITE', label: 'Day 1 at the client' },
+]
+
+export interface PlanRequest {
+  clientName?: string
+  project?: string
+  role?: string
+  techStack?: string
+  clientSite?: string
+  notes?: string
+  focus?: string[]
+}
+
+export interface PlanTask {
+  step: string | null
+  title: string
+  description: string | null
+  typeId: string | null
+  typeName: string | null
+  newHire: boolean
+  dueOffsetDays: number | null
+  doneMeans: string | null
+  subtasks: string[]
+}
+
+export const buildPlan = (input: PlanRequest) =>
+  api<{ tasks: PlanTask[]; ai: boolean; usedKnowledge: string[] }>('/onboarding/plan', {
+    method: 'POST',
+    body: json(input),
+  })
+
+/** Groups items into steps, in the order each step first appears (ONB-26). */
+export function groupBySteps<T>(items: T[], stepOf: (item: T) => string | null | undefined): { step: string; items: T[] }[] {
+  const groups: { step: string; items: T[] }[] = []
+  for (const item of items) {
+    const step = stepOf(item) || 'Other'
+    const group = groups.find((g) => g.step === step)
+    if (group) group.items.push(item)
+    else groups.push({ step, items: [item] })
+  }
+  return groups
 }

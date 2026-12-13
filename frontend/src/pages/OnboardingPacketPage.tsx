@@ -20,6 +20,8 @@ import {
   sendInvite,
   updatePacket,
   updateTask,
+  tickSubtask,
+  groupBySteps,
   type DraftTask,
   type OnboardingOptions,
   type Suggestion,
@@ -31,6 +33,7 @@ import {
 import { connectGoogleUrl } from '../api/interviews'
 import { ApprovalActions, ApprovalBadge, ChecksList, FileChips, UploadButton } from '../components/OnboardingWork'
 import { Badge, Button, Card, PageHeader } from '../components/ui'
+import { Checklist, linesOf, StepTabs } from '../components/Steps'
 import { Progress } from './OnboardingPage'
 import './Onboarding.css'
 
@@ -65,6 +68,12 @@ function TaskRow({
       <td>
         <div className="onb-task-title">{task.title}</div>
         {task.description && <div className="onb-task-desc">{task.description}</div>}
+        <Checklist
+          items={task.subtasks ?? []}
+          label={`Checklist for ${task.title}`}
+          disabled={locked || isFinished(task.status)}
+          onToggle={(item, done) => void run(() => tickSubtask(packetId, task.id, item.id, done))}
+        />
         <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
           <span className="muted">{task.categoryLabel}</span>
           <ApprovalBadge task={task} />
@@ -295,9 +304,23 @@ Sign in with Google using ${packet.newHireEmail ?? 'this email address'}. There 
   )
 }
 
-function AddTaskForm({ packetId, options, onAdded }: { packetId: string; options: OnboardingOptions; onAdded: () => void }) {
+function AddTaskForm({
+  packetId,
+  options,
+  steps,
+  step: initialStep,
+  onAdded,
+}: {
+  packetId: string
+  options: OnboardingOptions
+  steps: string[]
+  step: string
+  onAdded: (step: string) => void
+}) {
   const activeTypes = options.types.filter((t) => t.active)
   const [title, setTitle] = useState('')
+  const [step, setStep] = useState(initialStep)
+  const [checklist, setChecklist] = useState('')
   const [typeId, setTypeId] = useState(activeTypes[0]?.id ?? '')
   const [doneMeans, setDoneMeans] = useState('')
   const [approverId, setApproverId] = useState('')
@@ -327,15 +350,18 @@ function AddTaskForm({ packetId, options, onAdded }: { packetId: string; options
         dueDate: dueDate || null,
         newHire,
         asks: newHire ? asks : undefined,
+        step: step.trim() || null,
+        subtasks: linesOf(checklist),
       })
       setTitle('')
+      setChecklist('')
       setDoneMeans('')
       setApproverId('')
       setFiles([])
       setAssigneeId('')
       setDueDate('')
       setAskFor('')
-      onAdded()
+      onAdded(step.trim())
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not add the task')
     }
@@ -353,6 +379,15 @@ function AddTaskForm({ packetId, options, onAdded }: { packetId: string; options
         <label className="field">
           Task
           <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Client VPN access" required />
+        </label>
+        <label className="field">
+          Step
+          <input className="input" list={`steps-${packetId}`} value={step} onChange={(e) => setStep(e.target.value)} />
+          <datalist id={`steps-${packetId}`}>
+            {steps.map((s) => (
+              <option key={s} value={s} />
+            ))}
+          </datalist>
         </label>
         <label className="field">
           Type
@@ -405,6 +440,16 @@ function AddTaskForm({ packetId, options, onAdded }: { packetId: string; options
         <label className="field">
           Done means (optional)
           <input className="input" value={doneMeans} onChange={(e) => setDoneMeans(e.target.value)} placeholder="e.g. VPN login works" />
+        </label>
+        <label className="field">
+          Checklist (optional, one per line)
+          <textarea
+            className="input"
+            rows={2}
+            value={checklist}
+            onChange={(e) => setChecklist(e.target.value)}
+            placeholder={'e.g. Request the VPN token\nInstall the VPN client'}
+          />
         </label>
         <UploadButton label="+ Document" onError={setError} onUploaded={(up) => setFiles([...files, ...up])} />
         <Button type="submit" variant="secondary" disabled={!title.trim()}>
@@ -704,6 +749,7 @@ export function OnboardingPacketPage() {
   const [options, setOptions] = useState<OnboardingOptions | null>(null)
   const [editing, setEditing] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [activeStep, setActiveStep] = useState<string | null>(null)
 
   const load = useCallback(() => {
     Promise.all([getPacket(id), getOptions()])
@@ -733,6 +779,11 @@ export function OnboardingPacketPage() {
 
   const s = packet.summary
   const locked = s.status === 'CANCELLED'
+  // ONB-26: one step at a time; opens on the first step with work left.
+  const groups = groupBySteps(packet.tasks, (t) => t.step)
+  const firstOpen = groups.find((g) => g.items.some((t) => !isFinished(t.status)))?.step ?? groups[0]?.step ?? ''
+  const step = activeStep && groups.some((g) => g.step === activeStep) ? activeStep : firstOpen
+  const shown = groups.find((g) => g.step === step)?.items ?? []
 
   async function onCancelPacket() {
     if (!window.confirm(`Cancel onboarding for ${s.newHireName}? Their tasks will disappear from everyone's list.`)) return
@@ -801,35 +852,58 @@ export function OnboardingPacketPage() {
           Assigned people see their tasks under My onboarding tasks and mark them done there. Tasks for the new hire
           are done in their own portal.
         </p>
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Task</th>
-                <th>Assigned to</th>
-                <th>Due</th>
-                <th>Status</th>
-                <th>Note</th>
-              </tr>
-            </thead>
-            <tbody>
-              {packet.tasks.map((task) => (
-                <TaskRow
-                  key={`${task.id}-${task.note ?? ''}-${task.status}`}
-                  packetId={s.id}
-                  task={task}
-                  options={options}
-                  locked={locked}
-                  onChanged={load}
-                  onError={setError}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <StepTabs
+          label="Onboarding steps"
+          steps={groups.map((g) => ({
+            step: g.step,
+            done: g.items.filter((t) => isFinished(t.status)).length,
+            total: g.items.length,
+          }))}
+          active={step}
+          onChange={setActiveStep}
+        >
+          <div className="table-wrap">
+            <table className="table onb-packet-tasks">
+              <thead>
+                <tr>
+                  <th>Task</th>
+                  <th>Assigned to</th>
+                  <th>Due</th>
+                  <th>Status</th>
+                  <th>Note</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((task) => (
+                  <TaskRow
+                    key={`${task.id}-${task.note ?? ''}-${task.status}`}
+                    packetId={s.id}
+                    task={task}
+                    options={options}
+                    locked={locked}
+                    onChanged={load}
+                    onError={setError}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </StepTabs>
         {!locked && <Suggestions packet={packet} onAdded={load} />}
         {!locked && <DescribeTasks packetId={s.id} options={options} onAdded={load} />}
-        {!locked && <AddTaskForm packetId={s.id} options={options} onAdded={load} />}
+        {!locked && (
+          <AddTaskForm
+            key={step}
+            packetId={s.id}
+            options={options}
+            steps={groups.map((g) => g.step)}
+            step={step}
+            onAdded={(added) => {
+              if (added) setActiveStep(added)
+              load()
+            }}
+          />
+        )}
       </Card>
     </div>
   )

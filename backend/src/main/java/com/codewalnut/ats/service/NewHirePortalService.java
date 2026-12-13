@@ -261,6 +261,44 @@ public class NewHirePortalService {
         }));
     }
 
+    /** Ticks one item of the new hire's checklist; ticking the last one finishes the task (ONB-27). */
+    public YourTask tick(CandidateAccount account, UUID taskId, UUID subtaskId, boolean done) {
+        return asCompanyOf(taskId, () -> tx.execute(s -> {
+            Mine mine = mine(account, taskId);
+            OnboardingTask task = mine.task();
+            if (task.getStatus().finished()) {
+                throw new ConflictException("This step is already done");
+            }
+            task.setSubtasksJson(OnboardingSteps.tick(task.getSubtasksJson(), subtaskId, done,
+                    firstWord(mine.packet().getNewHireName())));
+            settle(mine, OnboardingAsks.answers(task.getAnswersJson()));
+            auditService.recordAnonymous(email(account), AuditAction.NEW_HIRE_ANSWERED, Map.of(
+                    "packetId", mine.packet().getId().toString(), "taskId", taskId.toString(),
+                    "subtask", subtaskId.toString(), "done", done, "status", task.getStatus().name()));
+            return yourTask(task, taskRepository.findByPacketIdOrderByPositionAsc(mine.packet().getId()));
+        }));
+    }
+
+    /** "I've done this", for a task with nothing to give and no checklist, such as reading a guide. */
+    public YourTask markDone(CandidateAccount account, UUID taskId) {
+        return asCompanyOf(taskId, () -> tx.execute(s -> {
+            Mine mine = mine(account, taskId);
+            OnboardingTask task = mine.task();
+            if (!OnboardingAsks.parse(task.getAsksJson()).isEmpty() || !OnboardingSteps.parse(task.getSubtasksJson()).isEmpty()) {
+                throw new ConflictException("Finish the items in this step first");
+            }
+            if (!doneForThem(task)) {
+                approvals.submit(task, mine.packet(), null);
+                taskRepository.saveAndFlush(task);
+                onboardingService.refreshPacketStatus(mine.packet());
+            }
+            auditService.recordAnonymous(email(account), AuditAction.NEW_HIRE_ANSWERED, Map.of(
+                    "packetId", mine.packet().getId().toString(), "taskId", taskId.toString(),
+                    "status", task.getStatus().name()));
+            return yourTask(task, taskRepository.findByPacketIdOrderByPositionAsc(mine.packet().getId()));
+        }));
+    }
+
     // ------------------------------------------------------------------ questions
 
     /** Answers from the company's handbook and the new hire's own packet; says who to ask when it doesn't know. */
@@ -330,7 +368,9 @@ public class NewHirePortalService {
     private void settle(Mine mine, Map<String, String> answers) {
         OnboardingTask task = mine.task();
         task.setAnswersJson(OnboardingAsks.writeAnswers(answers));
-        boolean complete = OnboardingAsks.complete(OnboardingAsks.parse(task.getAsksJson()), answers);
+        // ONB-27: a task with a checklist is complete once everything asked is given and every item is ticked.
+        boolean complete = OnboardingAsks.complete(OnboardingAsks.parse(task.getAsksJson()), answers)
+                && OnboardingSteps.allDone(task.getSubtasksJson());
         boolean submitted = task.getStatus().finished() || task.getStatus() == OnboardingTaskStatus.WAITING_APPROVAL;
         if (complete && !submitted) {
             approvals.submit(task, mine.packet(), null); // ONB-20: checked, then done or waiting for a person
@@ -338,7 +378,8 @@ public class NewHirePortalService {
             approvals.submit(task, mine.packet(), null); // changed while waiting: check again
         } else if (!complete && submitted) {
             approvals.reopen(task, OnboardingTaskStatus.IN_PROGRESS);
-        } else if (!complete && task.getStatus() == OnboardingTaskStatus.TODO && !answers.isEmpty()) {
+        } else if (!complete && task.getStatus() == OnboardingTaskStatus.TODO
+                && (!answers.isEmpty() || OnboardingSteps.anyDone(task.getSubtasksJson()))) {
             task.setStatus(OnboardingTaskStatus.IN_PROGRESS);
         }
         taskRepository.saveAndFlush(task);
@@ -402,7 +443,8 @@ public class NewHirePortalService {
                 doneForThem(t), OnboardingAsks.views(OnboardingAsks.parse(t.getAsksJson())),
                 OnboardingService.answerViews(t, onboardingService.documents(List.of(t))), whoSees,
                 t.getStatus() == OnboardingTaskStatus.WAITING_APPROVAL,
-                t.getStatus().finished() ? null : t.getSentBackReason());
+                t.getStatus().finished() ? null : t.getSentBackReason(),
+                OnboardingSteps.stepOf(t.getStep(), t.getCategory()), OnboardingService.subtaskViews(t));
     }
 
     /** The new hire's part is done once they have given everything, even while someone checks it (ONB-20). */
