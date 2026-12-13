@@ -98,6 +98,8 @@ export interface Induction {
   canManage: boolean
   canSetMentor: boolean
   usesAi: boolean
+  /** What was just sent, e.g. after naming a mentor. */
+  notice?: string | null
 }
 
 export interface QuestionInput {

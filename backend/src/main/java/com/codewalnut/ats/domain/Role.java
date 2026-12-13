@@ -13,7 +13,9 @@ public enum Role {
     /** HR: creates onboarding packets from templates and assigns their tasks (ONB). */
     ONBOARDING_COORDINATOR("Onboarding coordinator"),
     /** Works the onboarding tasks assigned to them: payroll, insurance, laptops, access (ONB-08). */
-    ONBOARDING_TASK_OWNER("Onboarding task owner");
+    ONBOARDING_TASK_OWNER("Onboarding task owner"),
+    /** Guides new hires through the induction: schedules sessions, shares materials, reviews their work (ONB-35). */
+    ONBOARDING_MENTOR("Onboarding mentor");
 
     private final String label;
 

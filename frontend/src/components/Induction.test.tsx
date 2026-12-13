@@ -85,7 +85,7 @@ describe('InductionPanel', () => {
       { path: '/onboarding/packets/p1/induction', body: induction([session()]) },
     ])
     const user = userEvent.setup()
-    render(<InductionPanel packetId="p1" people={people} />)
+    render(<InductionPanel packetId="p1" people={people} mentors={people} />)
 
     await user.click(await screen.findByRole('button', { name: /Agentic engineering/ }))
     expect(screen.getByLabelText('Time for Agentic engineering')).toHaveValue('2030-01-14T10:00')

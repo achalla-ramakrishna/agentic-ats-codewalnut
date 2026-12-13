@@ -194,7 +194,7 @@ function TaskCard({
       </label>
 
       {task.induction ? (
-        <InductionPanel packetId={packetId} people={options.assignees} locked={locked} onChanged={onChanged} />
+        <InductionPanel packetId={packetId} people={options.assignees} mentors={options.mentors} locked={locked} onChanged={onChanged} />
       ) : (
       <div className="stack" style={{ gap: 'var(--space-1)' }}>
         <div className="row" style={{ justifyContent: 'space-between' }}>

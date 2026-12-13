@@ -23,6 +23,7 @@ tasks from **My onboarding tasks**.
 | --- | --- |
 | Onboarding coordinator (HR) | Manage templates; start packets; assign, reassign and add tasks; follow progress |
 | Onboarding task owner (finance, insurance, IT, …) | See the tasks assigned to them and mark them done |
+| Onboarding mentor | Mentor new hires: run their induction (schedule sessions, upload materials, review quizzes and exercises) and follow them under My new hires |
 | Admin | Everything above |
 
 ## User stories
@@ -70,6 +71,7 @@ tasks from **My onboarding tasks**.
 | ONB-32 | A session can have an exercise; the new hire hands in an answer or a link, the AI reviews it first, and the trainer or mentor accepts it or sends it back with a comment. | MVP |
 | ONB-33 | Trainers and mentors see their sessions under My onboarding tasks. The dashboard shows each hire's induction (sessions, quizzes, exercises, next session, behind) and, by session, where people struggle. New sessions reuse the last hire's content for the same client, and earlier recordings are offered. | MVP |
 | ONB-34 | Induction session reminders: WhatsApp to the new hire a day and an hour before each scheduled session, automatically, when WhatsApp Business is set up and the packet has their mobile number. "Send reminder now" emails the new hire, trainer and mentor from the sender's Gmail and WhatsApps the new hire; without the API, a click-to-chat link. The session shows what was sent and why automatic reminders won't go (ADR-0043). | MVP |
+| ONB-35 | The Onboarding mentor role. Only mentors (and admins) can be named a new hire's mentor, when the packet starts or later; the mentor is emailed with a link to the induction. Mentors run their new hires' induction (schedule sessions, upload materials, review quizzes and exercises) and see them under My new hires with progress and what to do next. When a session is scheduled or moved, materials are added, or a mentor is named, the new hire gets an email (from the sender's Gmail) and a WhatsApp (when WhatsApp Business is set up) (ADR-0044). | MVP |
 
 ## Business rules
 
@@ -123,6 +125,7 @@ Payroll or HRMS integration, the readiness academy and knowledge features (see t
 
 - [ ] Product name for the suite (see the product plan).
 - [ ] Who holds the Onboarding task owner role at CodeWalnut (finance, insurance, IT).
+- [x] Mentors at CodeWalnut: Kaiser, Harsha, Rabbani, Shashank and Vishnu (an admin gives them the Onboarding mentor role).
 
 ## Change log
 
@@ -138,3 +141,4 @@ Payroll or HRMS integration, the readiness academy and knowledge features (see t
 | 2026-12-13 | Steps as tabs, checklists on tasks, readiness plans built with AI, and template tasks that can be left out of a packet (ONB-26…ONB-28). |
 | 2026-12-13 | The Induction Program: sessions with trainers, Meet invites, materials, recordings, quizzes and exercises; mentors; dashboard figures (ONB-29…ONB-33, ADR-0042). Packet tasks are edited as cards; the client is picked from a list. |
 | 2026-12-13 | Induction session reminders by WhatsApp (automatic) and email ("Send reminder now") (ONB-34, ADR-0043). |
+| 2026-12-13 | The Onboarding mentor role, My new hires, and email and WhatsApp to the new hire when sessions are scheduled, materials are shared or a mentor is named (ONB-35, ADR-0044). |

@@ -44,6 +44,7 @@ import { OnboardingInductionPage } from './pages/OnboardingInductionPage'
 import { OnboardingTemplatesPage } from './pages/OnboardingTemplatesPage'
 import { OnboardingTypesPage } from './pages/OnboardingTypesPage'
 import { OnboardingApprovalsPage } from './pages/OnboardingApprovalsPage'
+import { MyNewHiresPage } from './pages/MyNewHiresPage'
 import { MyOnboardingTasksPage } from './pages/MyOnboardingTasksPage'
 
 /** Screen per navigation key. The server decides which keys a user gets. */
@@ -69,6 +70,7 @@ const SCREENS: Record<string, ReactElement> = {
   'onboarding-dashboard': <OnboardingDashboardPage />,
   onboarding: <OnboardingPage />,
   'my-onboarding-tasks': <MyOnboardingTasksPage />,
+  'my-new-hires': <MyNewHiresPage />,
   'onboarding-approvals': <OnboardingApprovalsPage />,
   'onboarding-templates': <OnboardingTemplatesPage />,
   'onboarding-types': <OnboardingTypesPage />,
@@ -232,7 +234,7 @@ function StaffApp() {
         {state.me.navigation.some((item) => item.key === 'onboarding') && (
           <Route path="/onboarding/packets/:id" element={<OnboardingPacketPage />} />
         )}
-        {state.me.navigation.some((item) => item.key === 'my-onboarding-tasks' || item.key === 'onboarding') && (
+        {state.me.navigation.some((item) => item.key === 'my-onboarding-tasks' || item.key === 'onboarding' || item.key === 'my-new-hires') && (
           <Route path="/onboarding/induction/:id" element={<OnboardingInductionPage />} />
         )}
         {redirectHome && <Route path="/" element={<Navigate to={home} replace />} />}

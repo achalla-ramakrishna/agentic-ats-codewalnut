@@ -324,10 +324,7 @@ public class InductionService {
     public InductionView setMentor(AppUser actor, UUID packetId, UUID mentorId) {
         accessPolicy.require(actor, Capability.MANAGE_ONBOARDING);
         OnboardingPacket packet = openPacket(packetId);
-        if (mentorId != null && !eligible().contains(mentorId)) {
-            throw new IllegalArgumentException(
-                    "mentorId: the mentor must be active staff of your company who can work onboarding tasks");
-        }
+        requireMentor(mentorId);
         packet.setMentorId(mentorId);
         packetRepository.saveAndFlush(packet);
         auditService.record(actor, AuditAction.INDUCTION_UPDATED, "OnboardingPacket", packetId,
@@ -796,7 +793,7 @@ public class InductionService {
                 packet.getClientName(), packet.getJoiningDate(), person(people.get(packet.getMentorId())),
                 sessions.stream().map(s -> sessionView(s, people, packet, actor, earlier)).toList(), done,
                 sessions.size(), sessions.isEmpty() ? 0 : Math.round(100f * done / sessions.size()),
-                manager || actor.getId().equals(packet.getMentorId()), manager, assistant.usesAi());
+                manager || actor.getId().equals(packet.getMentorId()), manager, assistant.usesAi(), null);
     }
 
     private SessionView sessionView(InductionSession s, Map<UUID, AppUser> people, OnboardingPacket packet,
@@ -964,6 +961,26 @@ public class InductionService {
             return;
         }
         accessPolicy.require(actor, Capability.MANAGE_ONBOARDING);
+    }
+
+    /** ONB-35: a mentor must hold the Onboarding mentor role (or be an admin). Null is fine: no mentor. */
+    public void requireMentor(UUID mentorId) {
+        if (mentorId == null) {
+            return;
+        }
+        boolean ok = members.activeUsers().stream().anyMatch(u -> u.getId().equals(mentorId)
+                && accessPolicy.has(u, Capability.MENTOR_NEW_HIRES));
+        if (!ok) {
+            throw new IllegalArgumentException(
+                    "mentorId: the mentor must be active staff of your company with the Onboarding mentor role");
+        }
+    }
+
+    /** ONB-35: who can be named a mentor. */
+    public List<Person> mentorChoices() {
+        return members.activeUsers().stream().filter(u -> accessPolicy.has(u, Capability.MENTOR_NEW_HIRES))
+                .sorted(java.util.Comparator.comparing(u -> u.getName() == null ? u.getEmail() : u.getName()))
+                .map(InductionService::person).toList();
     }
 
     private Set<UUID> eligible() {

@@ -65,6 +65,7 @@ review what CodeWalnut submits to them, via secure links (ADR-0002).
 | Approver | Finance / leadership | Approve requisitions and offers above thresholds |
 | Onboarding coordinator | HR | Onboarding templates, packets and handbook; assigns onboarding tasks; sees ID documents new hires upload (ONB) |
 | Onboarding task owner | Finance, insurance, IT, admin | Works the onboarding tasks assigned to them (ONB-08). Hiring staff roles can also be assigned tasks (ADR-0033). |
+| Onboarding mentor | Senior engineers who guide new joinees | Can be named a new hire's mentor; runs that hire's induction: schedules sessions, uploads materials, reviews quizzes and exercises; sees them under My new hires (ONB-35, ADR-0044). |
 | AI interview reviewer | Senior engineers / architects | Watch completed AI interviews and say who goes to the next round (AINT-21); sees nothing else |
 | Client Reviewer | External, client side | Review submissions via link, feedback, interview slots |
 | Client Contact | External, client side (e.g. Blend's hiring manager) | Sign in with Google; see only candidates and details CodeWalnut shared; message CodeWalnut (ADR-0007) |

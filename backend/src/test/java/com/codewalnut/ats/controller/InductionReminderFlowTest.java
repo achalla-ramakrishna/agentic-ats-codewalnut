@@ -126,7 +126,7 @@ class InductionReminderFlowTest {
         String induction = ok(HR, get(base), null);
         String sid = JsonPath.read(induction, "$.sessions[0].id");
         String other = JsonPath.read(induction, "$.sessions[1].id");
-        ok(HR, put(base + "/mentor"), "{\"mentorId\":\"" + userId("it@codewalnut.test") + "\"}");
+        ok(HR, put(base + "/mentor"), "{\"mentorId\":\"" + userId("mentor@codewalnut.test") + "\"}");
         ok(HR, patch(base + "/sessions/" + sid), "{\"trainerId\":\"" + userId("finance@codewalnut.test") + "\"}");
 
         // WhatsApp Business off: the page says why there are no automatic reminders.
@@ -171,13 +171,19 @@ class InductionReminderFlowTest {
                 "{\"startsAt\":\"" + today.plusDays(3) + "T15:00:00\"}");
         assertThat((Object) JsonPath.read(moved, "$.reminders.dayAt")).isNull();
         assertThat((Object) JsonPath.read(moved, "$.reminders.hourAt")).isNull();
+        // ...and tells the new hire it moved.
+        assertThat(whatsAppsTo(phone)).hasSize(3);
+        assertThat(whatsAppsTo(phone).get(2).text()).startsWith("Your induction session \"Agentic engineering\" has moved to ")
+                .contains("3:00 pm IST");
+        assertThat((String) JsonPath.read(moved, "$.reminders.lastNote"))
+                .isEqualTo("Moved: sent email and WhatsApp to Meera");
 
         // Scheduled at short notice: no "tomorrow" message, only the hour-before one.
         Instant soon = today.plusDays(3).atTime(15, 0).atZone(INDIA).toInstant();
         runJob(soon.minus(Duration.ofMinutes(90)));
-        assertThat(whatsAppsTo(phone)).hasSize(2);
-        runJob(soon.minus(Duration.ofMinutes(50)));
         assertThat(whatsAppsTo(phone)).hasSize(3);
+        runJob(soon.minus(Duration.ofMinutes(50)));
+        assertThat(whatsAppsTo(phone)).hasSize(4);
 
         // "Send reminder": email to the new hire, trainer and mentor from HR's Gmail, plus WhatsApp to the new hire.
         call(post(base + "/sessions/" + sid + "/remind").with(RECRUITER), null).andExpect(status().isForbidden());
@@ -186,21 +192,96 @@ class InductionReminderFlowTest {
         String reminded = ok(HR, post(base + "/sessions/" + sid + "/remind"), null);
         List<MailClient.Email> emails = mail().sent().subList(mails, mail().sent().size());
         assertThat(emails).extracting(MailClient.Email::to)
-                .containsExactly(newHireEmail, "finance@codewalnut.test", "it@codewalnut.test");
+                .containsExactly(newHireEmail, "finance@codewalnut.test", "mentor@codewalnut.test");
         assertThat(emails.get(0).subject()).startsWith("Reminder: Induction – Agentic engineering, ").endsWith("3:00 pm IST");
         assertThat(emails.get(0).body()).startsWith("Hi Meera,").contains("fake-meet").contains("/welcome");
         assertThat(emails.get(1).body()).contains("Meera Test's induction session (you're the trainer)")
                 .doesNotContain("/welcome");
         assertThat(emails.get(2).body()).contains("(you're the mentor)");
-        assertThat(whatsAppsTo(phone)).hasSize(4);
+        assertThat(whatsAppsTo(phone)).hasSize(5);
         assertThat((String) JsonPath.read(reminded, "$.reminders.lastNote"))
-                .isEqualTo("Sent email to 3 people and WhatsApp to Meera");
+                .isEqualTo("Reminder: sent email to 3 people and WhatsApp to Meera");
         assertThat((String) JsonPath.read(reminded, "$.reminders.lastBy.email")).isEqualTo("hr@codewalnut.test");
 
         // Google not connected: WhatsApp still goes, and the page says why the email didn't.
         mail().setConnected(false);
         reminded = ok(HR, post(base + "/sessions/" + sid + "/remind"), null);
         assertThat((String) JsonPath.read(reminded, "$.reminders.lastNote"))
-                .isEqualTo("Sent WhatsApp to Meera; email not sent: connect Google to send from your Gmail");
+                .isEqualTo("Reminder: sent WhatsApp to Meera; email not sent: connect Google to send from your Gmail");
+    }
+
+    @Test
+    void mentorsRunTheInductionAndPeopleAreToldWhenThingsArePlanned() throws Exception {
+        RequestPostProcessor mentorUser = user("mentor@codewalnut.test");
+        String newHireEmail = "arjun." + tag + "@gmail.com";
+        String mentorId = userId("mentor@codewalnut.test");
+
+        // Only people with the Onboarding mentor role (or admins) can be mentors.
+        String options = ok(HR, get("/api/v1/onboarding/options"), null);
+        assertThat((List<String>) JsonPath.read(options, "$.mentors[*].email")).contains("mentor@codewalnut.test")
+                .doesNotContain("it@codewalnut.test", "finance@codewalnut.test");
+
+        String template = ok(HR, post("/api/v1/onboarding/templates"), """
+                {"name":"Mentoring %s","tasks":[
+                  {"title":"Induction program","category":"TRAINING","step":"Induction program","induction":true,
+                   "subtasks":["Great pull requests","Domain %s"]}]}""".formatted(tag, tag));
+        String body = """
+                {"templateId":"%s","newHireName":"Arjun Test","newHireEmail":"%s","clientName":"Wordly %s",
+                 "joiningDate":"%s","mentorId":"%s"}""";
+        call(post("/api/v1/onboarding/packets").with(HR), body.formatted(JsonPath.read(template, "$.id"), newHireEmail,
+                tag, today.plusDays(10), userId("it@codewalnut.test"))).andExpect(status().isBadRequest());
+
+        // The mentor is chosen when the packet starts, and is emailed.
+        int mails = mail().sent().size();
+        String packet = ok(HR, post("/api/v1/onboarding/packets"), body.formatted(JsonPath.read(template, "$.id"),
+                newHireEmail, tag, today.plusDays(10), mentorId));
+        String packetId = JsonPath.read(packet, "$.summary.id");
+        List<MailClient.Email> toMentor = mail().sent().subList(mails, mail().sent().size()).stream()
+                .filter(e -> e.to().equals("mentor@codewalnut.test")).toList();
+        assertThat(toMentor).hasSize(1);
+        assertThat(toMentor.get(0).subject()).isEqualTo("You're mentoring Arjun Test");
+        assertThat(toMentor.get(0).body()).contains("Wordly " + tag).contains("/onboarding/induction/" + packetId);
+
+        // The mentor sees them under My new hires and runs the induction: schedules and shares materials.
+        String nav = ok(mentorUser, get("/api/v1/me"), null);
+        assertThat(nav).contains("/onboarding/mentoring");
+        assertThat((List<String>) JsonPath.read(ok(mentorUser, get("/api/v1/onboarding/induction/mine"), null),
+                "$[?(@.mentor == true)].newHireName")).contains("Arjun Test");
+        String base = "/api/v1/onboarding/packets/" + packetId + "/induction";
+        String sid = JsonPath.read(ok(mentorUser, get(base), null), "$.sessions[0].id");
+
+        mails = mail().sent().size();
+        String scheduled = ok(mentorUser, post(base + "/sessions/" + sid + "/schedule"),
+                "{\"startsAt\":\"" + today.plusDays(4) + "T11:00:00\"}");
+        List<MailClient.Email> sent = mail().sent().subList(mails, mail().sent().size());
+        assertThat(sent).extracting(MailClient.Email::to).containsExactly(newHireEmail);
+        assertThat(sent.get(0).subject()).startsWith("Induction session scheduled: Great pull requests, ");
+        assertThat(sent.get(0).body()).contains("Your induction session is scheduled:").contains("/welcome");
+        assertThat((String) JsonPath.read(scheduled, "$.reminders.lastNote")).isEqualTo("Scheduled: sent email to Arjun");
+
+        // Same time again: nothing new is sent.
+        mails = mail().sent().size();
+        ok(mentorUser, post(base + "/sessions/" + sid + "/schedule"), "{\"startsAt\":\"" + today.plusDays(4) + "T11:00:00\"}");
+        assertThat(mail().sent()).hasSize(mails);
+
+        String fileId = JsonPath.read(mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .multipart("/api/v1/onboarding/files")
+                        .file(new org.springframework.mock.web.MockMultipartFile("file", "PR-checklist.txt", "text/plain",
+                                "Small PRs, clear titles, tests.".getBytes(StandardCharsets.UTF_8)))
+                        .with(mentorUser).with(csrf()))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        mails = mail().sent().size();
+        String shared = ok(mentorUser, post(base + "/sessions/" + sid + "/materials"), "{\"fileIds\":[\"" + fileId + "\"]}");
+        sent = mail().sent().subList(mails, mail().sent().size());
+        assertThat(sent).extracting(MailClient.Email::to).containsExactly(newHireEmail);
+        assertThat(sent.get(0).body()).contains("PR-checklist.txt");
+        assertThat((String) JsonPath.read(shared, "$.reminders.lastNote")).isEqualTo("Materials: sent email to Arjun");
+
+        // A new mentor: both the mentor and the new hire are told; the page shows what went.
+        String changed = ok(HR, put(base + "/mentor"), "{\"mentorId\":null}");
+        assertThat((Object) JsonPath.read(changed, "$.notice")).isNull();
+        changed = ok(HR, put(base + "/mentor"), "{\"mentorId\":\"" + mentorId + "\"}");
+        assertThat((String) JsonPath.read(changed, "$.notice"))
+                .isEqualTo("Mentor: emailed Dev; sent email to Arjun");
     }
 }

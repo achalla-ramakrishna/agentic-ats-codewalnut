@@ -41,7 +41,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 class InductionFlowTest {
 
     private static final RequestPostProcessor HR = user("hr@codewalnut.test");
-    private static final RequestPostProcessor IT = user("it@codewalnut.test");
+    private static final RequestPostProcessor MENTOR = user("mentor@codewalnut.test");
     private static final RequestPostProcessor FINANCE = user("finance@codewalnut.test");
     private static final RequestPostProcessor RECRUITER = user("recruiter@codewalnut.test");
 
@@ -112,10 +112,10 @@ class InductionFlowTest {
 
         // Only coordinators, the mentor and the session's trainer.
         call(get(base).with(RECRUITER), null).andExpect(status().isForbidden());
-        call(get(base).with(IT), null).andExpect(status().isForbidden());
-        ok(HR, put(base + "/mentor"), "{\"mentorId\":\"" + userId("it@codewalnut.test") + "\"}");
-        assertThat((String) JsonPath.read(ok(IT, get(base), null), "$.mentor.email")).isEqualTo("it@codewalnut.test");
-        call(put(base + "/mentor").with(IT), "{\"mentorId\":null}").andExpect(status().isForbidden());
+        call(get(base).with(MENTOR), null).andExpect(status().isForbidden());
+        ok(HR, put(base + "/mentor"), "{\"mentorId\":\"" + userId("mentor@codewalnut.test") + "\"}");
+        assertThat((String) JsonPath.read(ok(MENTOR, get(base), null), "$.mentor.email")).isEqualTo("mentor@codewalnut.test");
+        call(put(base + "/mentor").with(MENTOR), "{\"mentorId\":null}").andExpect(status().isForbidden());
 
         ok(HR, patch(base + "/sessions/" + agentic), "{\"trainerId\":\"" + userId("finance@codewalnut.test") + "\"}");
         ok(FINANCE, patch(base + "/sessions/" + agentic), "{\"durationMinutes\":90}");
@@ -134,7 +134,7 @@ class InductionFlowTest {
         assertThat((String) JsonPath.read(scheduled, "$.meetLink")).contains("fake-meet");
         CalendarClient.Invite invite = fake.created().get(before);
         assertThat(invite.attendees()).containsExactlyInAnyOrder(newHireEmail, "finance@codewalnut.test",
-                "it@codewalnut.test");
+                "mentor@codewalnut.test");
         assertThat(invite.title()).isEqualTo("Induction: Agentic engineering – Kiran Test");
         assertThat(java.time.Duration.between(invite.start(), invite.end()).toMinutes()).isEqualTo(90);
 
@@ -161,7 +161,7 @@ class InductionFlowTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"" + newHireEmail + "\"}"))
                 .andExpect(status().is2xxSuccessful()).andReturn().getRequest().getSession(false);
         String portal = ok(kiran, get("/api/v1/portal/onboarding"), null);
-        assertThat((String) JsonPath.read(portal, "$.packets[0].induction.mentorEmail")).isEqualTo("it@codewalnut.test");
+        assertThat((String) JsonPath.read(portal, "$.packets[0].induction.mentorEmail")).isEqualTo("mentor@codewalnut.test");
         assertThat((String) JsonPath.read(portal, "$.packets[0].induction.sessions[0].meetLink")).contains("fake-meet");
         assertThat((String) JsonPath.read(portal, "$.packets[0].induction.sessions[0].materials[0].name"))
                 .isEqualTo("agentic-slides.txt");

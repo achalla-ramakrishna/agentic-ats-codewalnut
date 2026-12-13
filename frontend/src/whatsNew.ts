@@ -16,6 +16,19 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-13-onboarding-mentors',
+    date: '2026-12-13',
+    title: 'Mentors for new joinees',
+    summary:
+      'There is a new Onboarding mentor role. Mentors run their new hires’ induction: they schedule the sessions, upload materials and review quizzes and exercises, and follow everyone under My new hires. New hires now get an email and a WhatsApp when a session is scheduled or moved, when materials are shared, and when their mentor is named.',
+    steps: [
+      'Admins: Users → give each mentor the Onboarding mentor role.',
+      'Pick the mentor when you start a packet, or on the Induction program tab; they get an email.',
+      'Mentors: Onboarding → My new hires → Open induction.',
+    ],
+    capability: 'WORK_ONBOARDING_TASKS',
+  },
+  {
     id: '2026-12-13-induction-reminders',
     date: '2026-12-13',
     title: 'Reminders for induction sessions',

@@ -26,6 +26,8 @@ export interface OnboardingOptions {
   approvalLevels: Option[]
   /** The company's clients, to pick from (ATS clients and earlier packets). */
   clients?: string[]
+  /** ONB-35: people with the Onboarding mentor role (and admins). */
+  mentors?: Person[]
 }
 
 /** ONB-18: a company's kinds of task, each with how much approval it needs and who approves. */
@@ -379,6 +381,8 @@ export interface CreatePacket {
   /** ONB-25: digits, spaces and + only. */
   newHirePhone?: string
   extraTasks?: NewTask[]
+  /** ONB-35: the new hire's mentor; they are emailed. */
+  mentorId?: string | null
 }
 
 /** A task added to a packet, when starting it or later (ONB-06, ONB-25). */

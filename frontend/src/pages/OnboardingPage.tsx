@@ -92,6 +92,7 @@ function NewPacketForm({
   const [name, setName] = useState(candidate?.name ?? '')
   const [email, setEmail] = useState(candidate?.email ?? '')
   const [phone, setPhone] = useState('')
+  const [mentorId, setMentorId] = useState('')
   const [jobTitle, setJobTitle] = useState(candidate?.jobTitle ?? '')
   const [clientName, setClientName] = useState(candidate?.clientName ?? '')
   const [joiningDate, setJoiningDate] = useState('')
@@ -210,6 +211,7 @@ function NewPacketForm({
         newHireName: name,
         newHireEmail: email || undefined,
         newHirePhone: phone.trim() || undefined,
+        mentorId: mentorId || null,
         jobTitle: jobTitle || undefined,
         clientName: clientName || undefined,
         joiningDate: joiningDate || null,
@@ -282,6 +284,18 @@ function NewPacketForm({
             <input className="input" value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} />
           </label>
           <ClientPicker clients={options.clients ?? []} value={clientName} onChange={setClientName} />
+          <label className="field">
+            Mentor
+            <select className="input" value={mentorId} onChange={(e) => setMentorId(e.target.value)}>
+              <option value="">Choose later</option>
+              {(options.mentors ?? []).map((m) => (
+                <option key={m.id} value={m.id}>
+                  {personLabel(m)}
+                </option>
+              ))}
+            </select>
+            <span className="muted">Guides them through the induction; they get an email.</span>
+          </label>
           <label className="field">
             Joining date
             <input className="input" type="date" value={joiningDate} onChange={(e) => setJoiningDate(e.target.value)} />

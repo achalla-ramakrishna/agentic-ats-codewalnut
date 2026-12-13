@@ -38,6 +38,7 @@ public class NavigationService {
             new Entry("onboarding-dashboard", "Onboarding dashboard", "/onboarding/dashboard", Capability.MANAGE_ONBOARDING, ONBOARDING),
             new Entry("onboarding", "Onboarding", "/onboarding", Capability.MANAGE_ONBOARDING, ONBOARDING),
             new Entry("my-onboarding-tasks", "My onboarding tasks", "/onboarding/my-tasks", Capability.WORK_ONBOARDING_TASKS, ONBOARDING),
+            new Entry("my-new-hires", "My new hires", "/onboarding/mentoring", Capability.MENTOR_NEW_HIRES, ONBOARDING),
             new Entry("onboarding-approvals", "Onboarding approvals", "/onboarding/approvals", Capability.SIGN_OFF_ONBOARDING, ONBOARDING),
             new Entry("onboarding-templates", "Onboarding templates", "/onboarding/templates", Capability.MANAGE_ONBOARDING, ONBOARDING),
             new Entry("onboarding-types", "Onboarding task types", "/onboarding/types", Capability.SIGN_OFF_ONBOARDING, ONBOARDING),

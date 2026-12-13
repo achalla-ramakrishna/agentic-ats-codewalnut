@@ -104,11 +104,11 @@ public final class OnboardingDtos {
     /** Everything the onboarding screens need to pick from. */
     /** clients: the company's clients (from the ATS and earlier packets), to pick from when starting a packet. */
     public record OnboardingOptions(List<Person> assignees, List<Option> categories, List<Option> statuses,
-            List<TypeView> types, List<Option> approvalLevels, List<String> clients) {
+            List<TypeView> types, List<Option> approvalLevels, List<String> clients, List<Person> mentors) {
 
         public OnboardingOptions(List<Person> assignees, List<Option> categories, List<Option> statuses,
                 List<TypeView> types, List<Option> approvalLevels) {
-            this(assignees, categories, statuses, types, approvalLevels, List.of());
+            this(assignees, categories, statuses, types, approvalLevels, List.of(), List.of());
         }
     }
 
@@ -225,12 +225,13 @@ public final class OnboardingDtos {
             @Size(max = 5) List<UUID> addOnTemplateIds,
             @jakarta.validation.constraints.Pattern(regexp = "^[+0-9 ()-]{7,20}$",
                     message = "enter a mobile number with digits only, e.g. +91 98765 43210") String newHirePhone,
-            @Size(max = 30) List<@Valid AddTaskRequest> extraTasks) {
+            @Size(max = 30) List<@Valid AddTaskRequest> extraTasks,
+            UUID mentorId) {
 
         public CreatePacketRequest(UUID templateId, UUID applicationId, String newHireName, String newHireEmail,
                 String jobTitle, String clientName, LocalDate joiningDate, List<TaskAssignment> assignments) {
             this(templateId, applicationId, newHireName, newHireEmail, jobTitle, clientName, joiningDate, assignments,
-                    null, null, null, null);
+                    null, null, null, null, null);
         }
     }
 

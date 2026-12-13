@@ -124,6 +124,12 @@ public class InductionReminders {
         return text;
     }
 
+    /** "Fri 18 Dec at 10:00 am IST". */
+    static String at(Instant startsAt) {
+        ZonedDateTime at = startsAt.atZone(INDIA);
+        return DAY.format(at) + " at " + time(at) + " IST";
+    }
+
     private static String time(ZonedDateTime at) {
         return TIME.format(at).toLowerCase(Locale.ENGLISH);
     }

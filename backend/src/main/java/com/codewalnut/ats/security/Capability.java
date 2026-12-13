@@ -35,6 +35,11 @@ public enum Capability {
      * for Day 1 (ONB-18, ONB-20, ONB-22). Company admins only.
      */
     SIGN_OFF_ONBOARDING,
+    /**
+     * Onboarding mentor (ONB-35): can be named a new hire's mentor and then runs their induction: schedules the
+     * sessions, uploads materials, reviews quizzes and exercises. Sees their new hires under "My new hires".
+     */
+    MENTOR_NEW_HIRES,
     /** The platform itself: companies, their modules and domains. Platform admins only, never a company role (ADR-0034). */
     MANAGE_PLATFORM
 }

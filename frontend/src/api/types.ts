@@ -8,6 +8,7 @@ export type Role =
   | 'AI_INTERVIEW_REVIEWER'
   | 'ONBOARDING_COORDINATOR'
   | 'ONBOARDING_TASK_OWNER'
+  | 'ONBOARDING_MENTOR'
 
 export const ROLE_LABELS: Record<Role, string> = {
   ADMIN: 'Admin',
@@ -19,6 +20,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   AI_INTERVIEW_REVIEWER: 'AI interview reviewer',
   ONBOARDING_COORDINATOR: 'Onboarding coordinator',
   ONBOARDING_TASK_OWNER: 'Onboarding task owner',
+  ONBOARDING_MENTOR: 'Onboarding mentor',
 }
 
 export const ALL_ROLES = Object.keys(ROLE_LABELS) as Role[]
@@ -47,7 +49,7 @@ export const ROLE_GROUPS: { label: string; roles: Role[] }[] = [
     label: 'Hiring',
     roles: ['RECRUITER', 'HIRING_MANAGER', 'ACCOUNT_MANAGER', 'INTERVIEWER', 'APPROVER', 'AI_INTERVIEW_REVIEWER'],
   },
-  { label: 'Onboarding', roles: ['ONBOARDING_COORDINATOR', 'ONBOARDING_TASK_OWNER'] },
+  { label: 'Onboarding', roles: ['ONBOARDING_COORDINATOR', 'ONBOARDING_TASK_OWNER', 'ONBOARDING_MENTOR'] },
 ]
 
 export type ProductModule = 'HIRE' | 'ONBOARD'

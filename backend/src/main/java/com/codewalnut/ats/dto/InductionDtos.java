@@ -52,7 +52,14 @@ public final class InductionDtos {
     /** canManage: may add or remove sessions; canSetMentor: a coordinator. */
     public record InductionView(UUID packetId, UUID taskId, String newHireName, String newHireEmail, String clientName,
             LocalDate joiningDate, Person mentor, List<SessionView> sessions, int done, int total, int percent,
-            boolean canManage, boolean canSetMentor, boolean usesAi) {}
+            boolean canManage, boolean canSetMentor, boolean usesAi, String notice) {
+
+        /** notice: what was just sent (e.g. after naming a mentor), shown once on the page. */
+        public InductionView withNotice(String notice) {
+            return new InductionView(packetId, taskId, newHireName, newHireEmail, clientName, joiningDate, mentor,
+                    sessions, done, total, percent, canManage, canSetMentor, usesAi, notice);
+        }
+    }
 
     public record QuestionInput(
             @NotBlank @Size(max = 500) String question,

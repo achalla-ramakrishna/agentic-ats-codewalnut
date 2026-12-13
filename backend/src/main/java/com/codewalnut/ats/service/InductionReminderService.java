@@ -162,7 +162,7 @@ public class InductionReminderService {
         if (reached.isEmpty() && problems.isEmpty()) {
             problems.add("no one to send it to");
         }
-        String note = (reached.isEmpty() ? "Nothing sent" : "Sent " + String.join(" and ", reached))
+        String note = "Reminder: " + (reached.isEmpty() ? "nothing sent" : "sent " + String.join(" and ", reached))
                 + (problems.isEmpty() ? "" : "; " + String.join("; ", problems));
         s.setRemindedAt(now);
         s.setRemindedById(actor.getId());
@@ -171,6 +171,150 @@ public class InductionReminderService {
         auditService.record(actor, AuditAction.INDUCTION_REMINDER_SENT, "InductionSession", s.getId(),
                 Map.of("packetId", packetId.toString(), "emails", emailed, "whatsApp", whatsApped));
         return inductions.sessionView(actor, packetId, sessionId);
+    }
+
+    // ------------------------------------------------------------------ messages when things are planned (ONB-35)
+
+    /**
+     * A session was scheduled or moved: email (from the scheduler's Gmail, with the portal link) and WhatsApp the new
+     * hire. The trainer and mentor are guests on the Meet invite, so Google tells them.
+     */
+    @Transactional
+    public SessionView announceScheduled(AppUser actor, UUID packetId, UUID sessionId, boolean moved, String portalUrl) {
+        InductionSession s = sessionRepository.findById(sessionId).orElseThrow();
+        OnboardingPacket packet = packetRepository.findById(packetId).orElseThrow();
+        if (s.getStartsAt() != null && packet.getStatus() == OnboardingPacketStatus.ACTIVE) {
+            String what = moved ? "has moved to " : "is scheduled for ";
+            String line = "Your induction session \"" + s.getTitle() + "\" " + what + InductionReminders.at(s.getStartsAt())
+                    + "." + (StringUtils.hasText(s.getMeetLink()) ? " Join on Google Meet: " + s.getMeetLink() : "");
+            String subject = (moved ? "Induction session moved: " : "Induction session scheduled: ") + s.getTitle() + ", "
+                    + InductionReminders.at(s.getStartsAt());
+            String body = text.emailBody(s, packet, packet.getNewHireName(), null, trainerName(s), portalUrl, sender(actor))
+                    .replaceFirst("A reminder of your induction session:", "Your induction session " + (moved ? "has moved" : "is scheduled") + ":");
+            record(actor, s, (moved ? "Moved: " : "Scheduled: ") + tellNewHire(actor, packet, subject, body, line));
+        }
+        return inductions.sessionView(actor, packetId, sessionId);
+    }
+
+    /** Materials were added to a session: email and WhatsApp the new hire to read them. */
+    @Transactional
+    public SessionView announceMaterials(AppUser actor, UUID packetId, UUID sessionId, List<UUID> fileIds, String portalUrl) {
+        InductionSession s = sessionRepository.findById(sessionId).orElseThrow();
+        OnboardingPacket packet = packetRepository.findById(packetId).orElseThrow();
+        List<String> names = OnboardingFileService.views(s.getMaterialsJson()).stream()
+                .filter(f -> fileIds.contains(f.id())).map(f -> f.name()).toList();
+        if (!names.isEmpty() && packet.getStatus() == OnboardingPacketStatus.ACTIVE) {
+            String files = String.join(", ", names);
+            String line = "New material for your induction session \"" + s.getTitle() + "\": " + files
+                    + ". Read it in your onboarding portal before the session"
+                    + (StringUtils.hasText(portalUrl) ? ": " + portalUrl : ".");
+            String body = "Hi " + InductionReminders.firstName(packet.getNewHireName()) + ",\n\n"
+                    + "There's new material for your induction session \"" + s.getTitle() + "\":\n\n"
+                    + names.stream().map(n -> "  • " + n + "\n").collect(java.util.stream.Collectors.joining())
+                    + (s.getStartsAt() != null ? "\nThe session is on " + InductionReminders.at(s.getStartsAt()) + ".\n" : "")
+                    + (StringUtils.hasText(portalUrl) ? "\nOpen it in your onboarding portal: " + portalUrl + "\n" : "")
+                    + "\n" + sender(actor);
+            record(actor, s, "Materials: " + tellNewHire(actor, packet,
+                    "New induction material: " + s.getTitle(), body, line));
+        }
+        return inductions.sessionView(actor, packetId, sessionId);
+    }
+
+    /**
+     * A mentor was named: email the mentor (from the coordinator's Gmail, with a link to the induction), and, when
+     * tellNewHire, email and WhatsApp the new hire who their mentor is. Returns what was sent, for the page.
+     */
+    @Transactional
+    public String announceMentor(AppUser actor, UUID packetId, boolean tellNewHire, String appUrl) {
+        OnboardingPacket packet = packetRepository.findById(packetId).orElseThrow();
+        AppUser mentor = packet.getMentorId() == null ? null : userRepository.findById(packet.getMentorId()).orElse(null);
+        if (mentor == null || packet.getStatus() != OnboardingPacketStatus.ACTIVE) {
+            return null;
+        }
+        String mentorName = mentor.getName() != null ? mentor.getName() : mentor.getEmail();
+        List<String> parts = new ArrayList<>();
+        if (!mentor.getId().equals(actor.getId())) {
+            StringBuilder body = new StringBuilder("Hi ").append(InductionReminders.firstName(mentorName)).append(",\n\n")
+                    .append("You're now the mentor of ").append(packet.getNewHireName());
+            if (StringUtils.hasText(packet.getClientName())) {
+                body.append(", who joins the ").append(packet.getClientName()).append(" team");
+            }
+            if (packet.getJoiningDate() != null) {
+                body.append(" on ").append(packet.getJoiningDate().format(java.time.format.DateTimeFormatter
+                        .ofPattern("EEEE d MMMM", java.util.Locale.ENGLISH)));
+            }
+            body.append(".\n\nPlease guide them through the induction: schedule the sessions, share the materials, and "
+                    + "review their quizzes and exercises. Everything is here: ")
+                    .append(appUrl).append("onboarding/induction/").append(packetId).append("\n\n").append(sender(actor));
+            try {
+                mailClient.send(new MailClient.Email(mentor.getEmail(), "You're mentoring " + packet.getNewHireName(),
+                        body.toString()));
+                parts.add("emailed " + InductionReminders.firstName(mentorName));
+            } catch (CalendarNotConnectedException e) {
+                parts.add("couldn't email " + InductionReminders.firstName(mentorName) + ": connect Google");
+            } catch (CalendarException e) {
+                parts.add("couldn't email " + InductionReminders.firstName(mentorName) + ": " + e.getMessage());
+            }
+        }
+        if (tellNewHire) {
+            String line = "Your mentor is " + mentorName + " (" + mentor.getEmail() + "). They'll guide you through your "
+                    + "induction; ask them anything.";
+            String body = "Hi " + InductionReminders.firstName(packet.getNewHireName()) + ",\n\n"
+                    + "Meet your mentor: " + mentorName + " (" + mentor.getEmail() + "). They'll guide you through your "
+                    + "induction sessions and help you settle in. Feel free to reach out to them with any question.\n\n"
+                    + "Your sessions, materials and quizzes are in your onboarding portal: " + appUrl + "welcome\n\n"
+                    + sender(actor);
+            parts.add(tellNewHire(actor, packet, "Meet your mentor, " + mentorName, body, line));
+        }
+        auditService.record(actor, AuditAction.INDUCTION_REMINDER_SENT, "OnboardingPacket", packetId,
+                Map.of("message", "mentor"));
+        return parts.isEmpty() ? null : "Mentor: " + String.join("; ", parts);
+    }
+
+    /** Email and (when set up) WhatsApp to the new hire; returns what reached them and what didn't, in words. */
+    private String tellNewHire(AppUser actor, OnboardingPacket packet, String subject, String body, String whatsAppLine) {
+        String first = InductionReminders.firstName(packet.getNewHireName());
+        List<String> reached = new ArrayList<>();
+        List<String> problems = new ArrayList<>();
+        if (StringUtils.hasText(packet.getNewHireEmail())) {
+            try {
+                mailClient.send(new MailClient.Email(packet.getNewHireEmail().strip(), subject, body));
+                reached.add("email");
+            } catch (CalendarNotConnectedException e) {
+                problems.add("email not sent: connect Google to send from your Gmail");
+            } catch (CalendarException e) {
+                problems.add("email not sent: " + e.getMessage());
+            }
+        }
+        if (text.autoProblem(packet) == null) {
+            try {
+                whatsApp.send(new WhatsAppClient.Outgoing(text.phone(packet), first,
+                        StringUtils.hasText(packet.getJobTitle()) ? packet.getJobTitle() : "your induction",
+                        whatsAppLine, false));
+                reached.add("WhatsApp");
+            } catch (CalendarException e) {
+                problems.add("WhatsApp not sent: " + e.getMessage());
+            }
+        }
+        String note = reached.isEmpty() ? "nothing sent to " + first : "sent " + String.join(" and ", reached) + " to " + first;
+        return problems.isEmpty() ? note : note + "; " + String.join("; ", problems);
+    }
+
+    private void record(AppUser actor, InductionSession s, String note) {
+        s.setRemindedAt(Instant.now());
+        s.setRemindedById(actor.getId());
+        s.setReminderNote(note.length() > 500 ? note.substring(0, 500) : note);
+        sessionRepository.saveAndFlush(s);
+        auditService.record(actor, AuditAction.INDUCTION_REMINDER_SENT, "InductionSession", s.getId(),
+                Map.of("packetId", s.getPacketId().toString(), "message", note.substring(0, note.indexOf(':'))));
+    }
+
+    private String trainerName(InductionSession s) {
+        return s.getTrainerId() == null ? null : userRepository.findById(s.getTrainerId()).map(AppUser::getName).orElse(null);
+    }
+
+    private static String sender(AppUser actor) {
+        return actor.getName() != null ? actor.getName() : actor.getEmail();
     }
 
     private void sendWhatsApp(InductionSession s, OnboardingPacket packet, Instant now) {

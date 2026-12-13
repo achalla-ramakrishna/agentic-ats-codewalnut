@@ -125,7 +125,7 @@ public class OnboardingService {
                 .map(OnboardingPacket::getClientName).filter(StringUtils::hasText)
                 .forEach(n -> clients.putIfAbsent(n.strip().toLowerCase(java.util.Locale.ROOT), n.strip()));
         return new OnboardingOptions(assignees, categories, statuses, typeService.views(typeService.all()), levels,
-                List.copyOf(clients.values()));
+                List.copyOf(clients.values()), inductionService.mentorChoices());
     }
 
     // ---------------------------------------------------------------- templates
@@ -293,6 +293,7 @@ public class OnboardingService {
         if (!template.isActive()) {
             throw new ConflictException("This template is archived; pick an active one");
         }
+        inductionService.requireMentor(request.mentorId());
         String name = trimToNull(request.newHireName());
         String email = trimToNull(request.newHireEmail());
         String phone = trimToNull(request.newHirePhone());
@@ -361,6 +362,7 @@ public class OnboardingService {
                 .newHireName(name)
                 .newHireEmail(email)
                 .newHirePhone(phone)
+                .mentorId(request.mentorId())
                 .jobTitle(jobTitle)
                 .clientName(clientName)
                 .joiningDate(request.joiningDate())

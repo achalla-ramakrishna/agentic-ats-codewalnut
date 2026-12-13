@@ -58,7 +58,14 @@ public class InductionController {
 
     @PutMapping("/packets/{id}/induction/mentor")
     public InductionView mentor(@PathVariable UUID id, @RequestBody MentorRequest request) {
-        return induction.setMentor(currentUserService.require(), id, request.mentorId());
+        var actor = currentUserService.require();
+        var current = induction.induction(actor, id).mentor();
+        UUID before = current == null ? null : current.id();
+        InductionView view = induction.setMentor(actor, id, request.mentorId());
+        if (request.mentorId() == null || request.mentorId().equals(before)) {
+            return view;
+        }
+        return view.withNotice(reminders.announceMentor(actor, id, true, appUrl()));
     }
 
     @PostMapping("/packets/{id}/induction/sessions")
@@ -81,7 +88,13 @@ public class InductionController {
     @PostMapping("/packets/{id}/induction/sessions/{sessionId}/schedule")
     public SessionView schedule(@PathVariable UUID id, @PathVariable UUID sessionId,
             @Valid @RequestBody ScheduleRequest request) {
-        return induction.schedule(currentUserService.require(), id, sessionId, request);
+        var actor = currentUserService.require();
+        java.time.Instant before = induction.sessionView(actor, id, sessionId).startsAt();
+        SessionView view = induction.schedule(actor, id, sessionId, request);
+        if (view.startsAt() == null || view.startsAt().equals(before)) {
+            return view;
+        }
+        return reminders.announceScheduled(actor, id, sessionId, before != null, appUrl() + "welcome");
     }
 
     @DeleteMapping("/packets/{id}/induction/sessions/{sessionId}/schedule")
@@ -92,9 +105,13 @@ public class InductionController {
     /** ONB-34: email (from your Gmail) and WhatsApp the people in the session now. */
     @PostMapping("/packets/{id}/induction/sessions/{sessionId}/remind")
     public SessionView remind(@PathVariable UUID id, @PathVariable UUID sessionId) {
-        String portal = org.springframework.web.servlet.support.ServletUriComponentsBuilder.fromCurrentContextPath()
-                .path("/welcome").toUriString();
-        return reminders.remindNow(currentUserService.require(), id, sessionId, portal);
+        return reminders.remindNow(currentUserService.require(), id, sessionId, appUrl() + "welcome");
+    }
+
+    /** The app's address, ending in "/", for links in messages. */
+    static String appUrl() {
+        return org.springframework.web.servlet.support.ServletUriComponentsBuilder.fromCurrentContextPath().path("/")
+                .toUriString();
     }
 
     @PutMapping("/packets/{id}/induction/sessions/{sessionId}/held")
@@ -105,7 +122,9 @@ public class InductionController {
     @PostMapping("/packets/{id}/induction/sessions/{sessionId}/materials")
     public SessionView addMaterials(@PathVariable UUID id, @PathVariable UUID sessionId,
             @Valid @RequestBody MaterialsRequest request) {
-        return induction.addMaterials(currentUserService.require(), id, sessionId, request.fileIds());
+        var actor = currentUserService.require();
+        induction.addMaterials(actor, id, sessionId, request.fileIds());
+        return reminders.announceMaterials(actor, id, sessionId, request.fileIds(), appUrl() + "welcome");
     }
 
     @DeleteMapping("/packets/{id}/induction/sessions/{sessionId}/materials/{fileId}")

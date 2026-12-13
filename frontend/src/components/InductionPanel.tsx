@@ -37,12 +37,15 @@ const personLabel = (p: Person) => p.name ?? p.email
 export function InductionPanel({
   packetId,
   people,
+  mentors,
   locked = false,
   onChanged,
 }: {
   packetId: string
   /** Who can be mentor or trainer; omit when the viewer can't choose (they see names only). */
   people?: Person[]
+  /** ONB-35: who can be mentor (the Onboarding mentor role); omit when the viewer can't choose. */
+  mentors?: Person[]
   locked?: boolean
   onChanged?: () => void
 }) {
@@ -91,7 +94,7 @@ export function InductionPanel({
         </div>
         <label className="field induction-mentor">
           Mentor
-          {induction.canSetMentor && people && !locked ? (
+          {induction.canSetMentor && mentors && !locked ? (
             <select
               className="input"
               aria-label="Mentor"
@@ -99,10 +102,10 @@ export function InductionPanel({
               onChange={(e) => void run(() => setMentor(packetId, e.target.value || null))}
             >
               <option value="">Choose a mentor</option>
-              {induction.mentor && !people.some((p) => p.id === induction.mentor?.id) && (
+              {induction.mentor && !mentors.some((p) => p.id === induction.mentor?.id) && (
                 <option value={induction.mentor.id}>{personLabel(induction.mentor)}</option>
               )}
-              {people.map((p) => (
+              {mentors.map((p) => (
                 <option key={p.id} value={p.id}>
                   {personLabel(p)}
                 </option>
@@ -111,8 +114,16 @@ export function InductionPanel({
           ) : (
             <span>{induction.mentor ? personLabel(induction.mentor) : 'Not chosen yet'}</span>
           )}
+          {induction.canSetMentor && mentors && mentors.length === 0 && (
+            <span className="muted">Give someone the Onboarding mentor role under Users first.</span>
+          )}
         </label>
       </div>
+      {induction.notice && (
+        <p className="muted" role="status">
+          {induction.notice}
+        </p>
+      )}
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -703,7 +714,7 @@ function SessionReminders({
       </p>
       {r.lastAt && (
         <p className="muted">
-          Last sent {sessionTime(r.lastAt)}
+          Last message {sessionTime(r.lastAt)}
           {r.lastBy ? ` by ${r.lastBy.name ?? r.lastBy.email}` : ''}: {r.lastNote}
         </p>
       )}

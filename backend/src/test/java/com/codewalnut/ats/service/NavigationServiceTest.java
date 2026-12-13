@@ -62,7 +62,12 @@ class NavigationServiceTest {
     void adminSeesEverythingInOrder() {
         assertThat(keysFor(Role.ADMIN)).containsExactly("dashboard", "ask", "jobs", "candidates", "workflow", "messages", "clients",
                 "interviews", "interview-questions", "ai-reviews", "tests", "approvals", "reports",
-                "onboarding-dashboard", "onboarding", "my-onboarding-tasks", "onboarding-approvals", "onboarding-templates", "onboarding-types", "onboarding-handbook", "admin-updates", "users", "view-as", "audit-log");
+                "onboarding-dashboard", "onboarding", "my-onboarding-tasks", "my-new-hires", "onboarding-approvals", "onboarding-templates", "onboarding-types", "onboarding-handbook", "admin-updates", "users", "view-as", "audit-log");
+    }
+
+    @Test
+    void mentorsSeeTheirNewHiresAndTasksOnly() {
+        assertThat(keysFor(Role.ONBOARDING_MENTOR)).containsExactly("my-onboarding-tasks", "my-new-hires");
     }
 
     @Test

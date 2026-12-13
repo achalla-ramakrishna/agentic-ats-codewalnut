@@ -14,6 +14,7 @@ const SHORT_LABELS: Record<string, string> = {
   'onboarding-dashboard': 'Dashboard',
   onboarding: 'Packets',
   'my-onboarding-tasks': 'My tasks',
+  'my-new-hires': 'My new hires',
   'onboarding-approvals': 'Approvals',
   'onboarding-templates': 'Templates',
   'onboarding-types': 'Task types',

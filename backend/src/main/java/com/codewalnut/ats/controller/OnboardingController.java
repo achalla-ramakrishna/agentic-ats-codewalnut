@@ -44,6 +44,7 @@ public class OnboardingController {
     private final com.codewalnut.ats.service.OnboardingInviteService inviteService;
     private final com.codewalnut.ats.service.OnboardingTypeService typeService;
     private final com.codewalnut.ats.service.OnboardingFileService fileService;
+    private final com.codewalnut.ats.service.InductionReminderService reminders;
 
     /** ONB-15: how much onboarding is complete, and what is stuck. */
     @GetMapping("/dashboard")
@@ -91,7 +92,12 @@ public class OnboardingController {
     @ResponseStatus(HttpStatus.CREATED)
     public PacketView createPacket(@Valid @RequestBody CreatePacketRequest request) {
         var actor = currentUserService.require();
-        return withInvite(actor, onboarding.createPacket(actor, request));
+        PacketView saved = withInvite(actor, onboarding.createPacket(actor, request));
+        if (request.mentorId() != null) {
+            // ONB-35: tell the mentor (the new hire hears about their mentor in the portal and the invite).
+            reminders.announceMentor(actor, saved.summary().id(), false, baseUrl());
+        }
+        return saved;
     }
 
     /** ONB-17: emails the portal invite again, or for the first time. */
