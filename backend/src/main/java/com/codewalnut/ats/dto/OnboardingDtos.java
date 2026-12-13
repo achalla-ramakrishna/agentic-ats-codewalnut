@@ -312,7 +312,7 @@ public final class OnboardingDtos {
             String newHirePhone, Person mentor, WorkEmailView workEmail) {}
 
     /** ONB-37: the company email, once set; the new hire signs in with it from then on. */
-    public record WorkEmailView(String email, Instant setAt, String setBy) {}
+    public record WorkEmailView(String email, Instant setAt, String setBy, boolean active) {}
 
     /** ONB-37: record the company email created for the new hire (by the email task's owner or a coordinator). */
     public record WorkEmailRequest(@jakarta.validation.constraints.NotBlank @Email @Size(max = 254) String email) {}
@@ -384,7 +384,7 @@ public final class OnboardingDtos {
 
     /** A task in "My onboarding tasks", with the hire it is for. */
     public record MyTask(TaskView task, UUID packetId, String newHireName, String jobTitle, String clientName,
-            LocalDate joiningDate, List<AnswerView> fromNewHire, String workEmail) {}
+            LocalDate joiningDate, List<AnswerView> fromNewHire, String workEmail, boolean workEmailActive) {}
 
     // ---- Handbook (ONB-16)
 

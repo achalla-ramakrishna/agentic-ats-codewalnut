@@ -10,6 +10,7 @@ export function WorkEmailForm({
   packetId,
   newHireName,
   current,
+  active,
   disabled,
   onSaved,
   onError,
@@ -17,6 +18,8 @@ export function WorkEmailForm({
   packetId: string
   newHireName: string
   current: string | null | undefined
+  /** False while the address waits for the task's checklist to be ticked. */
+  active: boolean
   disabled?: boolean
   onSaved: (notice: string | null) => void
   onError: (message: string) => void
@@ -43,9 +46,16 @@ export function WorkEmailForm({
   if (!editing && current) {
     return (
       <div className="row onb-work-email" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-        <span>
-          ✓ Company email: <strong>{current}</strong> · {first} signs in with it now
-        </span>
+        {active ? (
+          <span>
+            ✓ Company email: <strong>{current}</strong> · {first} signs in with it now
+          </span>
+        ) : (
+          <span>
+            Company email: <strong>{current}</strong> ·{' '}
+            <span className="muted">tick the checklist to finish; {first} switches to it then</span>
+          </span>
+        )}
         {!disabled && (
           <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
             Change
@@ -69,7 +79,7 @@ export function WorkEmailForm({
             placeholder={`e.g. ${first.toLowerCase()}@codewalnut.com`}
           />
           <Button type="submit" size="sm" disabled={disabled || saving || !email.trim()}>
-            {saving ? 'Saving…' : current ? 'Save' : 'Add and mark done'}
+            {saving ? 'Saving…' : 'Save'}
           </Button>
           {current && (
             <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
@@ -79,8 +89,8 @@ export function WorkEmailForm({
         </div>
       </label>
       <span className="muted">
-        Once added, {first} signs in to their onboarding with this email instead of their personal one. We email and
-        WhatsApp them to say so.
+        When the checklist is ticked, the task is done and {first} signs in to their onboarding with this email instead
+        of their personal one. We email and WhatsApp them to say so.
       </span>
     </form>
   )

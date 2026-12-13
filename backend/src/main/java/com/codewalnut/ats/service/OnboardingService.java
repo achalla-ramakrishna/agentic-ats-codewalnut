@@ -723,6 +723,14 @@ public class OnboardingService {
         return taskView(task, actor, manager ? documents(List.of(task)) : null);
     }
 
+    /** One task as its owner or a coordinator sees it, e.g. after the company email switch finished it (ONB-37). */
+    @Transactional(readOnly = true)
+    public TaskView task(AppUser actor, UUID packetId, UUID taskId) {
+        OnboardingTask task = findTask(packetId, taskId);
+        boolean manager = requireWorker(actor, task);
+        return taskView(task, actor, manager ? documents(List.of(task)) : null);
+    }
+
     /** The tasks assigned to the signed-in person, in packets that are not cancelled (ONB-08). */
     @Transactional(readOnly = true)
     public List<MyTask> myTasks(AppUser actor) {
@@ -751,7 +759,9 @@ public class OnboardingService {
                             .flatMap(n -> answerViews(n, docs).stream())
                             .toList();
                     return new MyTask(taskView(t, people, null, types, actor), p.getId(), p.getNewHireName(), p.getJobTitle(),
-                            p.getClientName(), p.getJoiningDate(), shared, t.isWorkEmail() ? p.getWorkEmail() : null);
+                            p.getClientName(), p.getJoiningDate(), shared,
+                            !t.isWorkEmail() ? null : p.getWorkEmail() != null ? p.getWorkEmail() : p.getPendingWorkEmail(),
+                            t.isWorkEmail() && p.getWorkEmail() != null);
                 })
                 .toList();
     }
@@ -1179,10 +1189,13 @@ public class OnboardingService {
                 packet.getNewHireFirstSeenAt(), packet.getNewHireLastSeenAt(), inviteView(packet),
                 approvals.readiness(packet, tasks, viewer, people), packet.getNewHirePhone(),
                 person(people.get(packet.getMentorId())),
-                packet.getWorkEmail() == null ? null : new com.codewalnut.ats.dto.OnboardingDtos.WorkEmailView(
-                        packet.getWorkEmail(), packet.getWorkEmailSetAt(),
-                        java.util.Optional.ofNullable(people.get(packet.getWorkEmailSetById()))
-                                .map(u -> u.getName() != null ? u.getName() : u.getEmail()).orElse(null)));
+                packet.getWorkEmail() == null && packet.getPendingWorkEmail() == null ? null
+                        : new com.codewalnut.ats.dto.OnboardingDtos.WorkEmailView(
+                                packet.getWorkEmail() != null ? packet.getWorkEmail() : packet.getPendingWorkEmail(),
+                                packet.getWorkEmailSetAt(),
+                                java.util.Optional.ofNullable(people.get(packet.getWorkEmailSetById()))
+                                        .map(u -> u.getName() != null ? u.getName() : u.getEmail()).orElse(null),
+                                packet.getWorkEmail() != null));
     }
 
     /** Everyone a list of task views names: assignees, who completed them, approvers. */

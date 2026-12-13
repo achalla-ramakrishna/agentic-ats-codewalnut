@@ -76,6 +76,7 @@ function MyTaskCard({ item, onChanged, onError }: { item: MyTask; onChanged: () 
               packetId={item.packetId}
               newHireName={item.newHireName}
               current={item.workEmail}
+              active={item.workEmailActive ?? false}
               disabled={saving}
               onSaved={() => onChanged()}
               onError={onError}

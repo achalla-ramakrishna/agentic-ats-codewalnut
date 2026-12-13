@@ -20,9 +20,9 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     date: '2026-12-13',
     title: 'New hires switch to their company email',
     summary:
-      'New hires start with their personal email. Once their CodeWalnut email is created, add it to the packet: from then on they sign in to their onboarding with it, and their personal email no longer opens it. They get an email and a WhatsApp saying so.',
+      'New hires start with their personal email. Once their CodeWalnut email is created, add it to the packet and tick the task’s checklist: from then on they sign in to their onboarding with it, and their personal email no longer opens it. They get an email and a WhatsApp saying so.',
     steps: [
-      'Whoever owns “Create the company email ID”: My tasks → enter the new address → Add and mark done.',
+      'Whoever owns “Create the company email ID”: My tasks → enter the new address → Save, then tick the checklist. The last tick finishes the task and switches the new hire.',
       'Coordinators can also add or change it on the packet’s task.',
       'Templates: tick “Creates the company email” on the task that makes the address.',
     ],

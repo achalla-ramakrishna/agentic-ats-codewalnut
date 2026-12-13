@@ -51,8 +51,7 @@ public class NewHireWorkEmailService {
     public Result set(AppUser actor, UUID packetId, String rawEmail, String appUrl) {
         OnboardingPacket packet = packetRepository.findById(packetId)
                 .orElseThrow(() -> new NotFoundException("Packet not found"));
-        List<OnboardingTask> emailTasks = taskRepository.findByPacketIdOrderByPositionAsc(packetId).stream()
-                .filter(OnboardingTask::isWorkEmail).toList();
+        List<OnboardingTask> emailTasks = emailTasks(packetId);
         boolean manager = accessPolicy.has(actor, Capability.MANAGE_ONBOARDING);
         boolean owner = accessPolicy.has(actor, Capability.WORK_ONBOARDING_TASKS)
                 && emailTasks.stream().anyMatch(t -> actor.getId().equals(t.getAssigneeId()));
@@ -63,6 +62,80 @@ public class NewHireWorkEmailService {
             throw new IllegalArgumentException("This packet is cancelled");
         }
         String email = rawEmail.strip().toLowerCase(Locale.ROOT);
+        validate(packet, email);
+        packet.setWorkEmailSetAt(Instant.now());
+        packet.setWorkEmailSetById(actor.getId());
+
+        String notice;
+        // The switch waits until the email task's checklist is ticked (the account exists), unless the address is
+        // being corrected after the switch.
+        boolean waiting = packet.getWorkEmail() == null && emailTasks.stream()
+                .anyMatch(t -> !t.getStatus().finished() && !OnboardingSteps.allDone(t.getSubtasksJson()));
+        if (waiting) {
+            packet.setPendingWorkEmail(email);
+            packetRepository.saveAndFlush(packet);
+            for (OnboardingTask task : emailTasks) {
+                if (task.getStatus() == OnboardingTaskStatus.TODO) {
+                    task.setStatus(OnboardingTaskStatus.IN_PROGRESS);
+                    taskRepository.saveAndFlush(task);
+                }
+            }
+            auditService.record(actor, AuditAction.ONBOARDING_WORK_EMAIL_SET, "OnboardingPacket", packet.getId(),
+                    Map.of("changed", "waiting"));
+            notice = "Saved " + email + ". " + InductionReminders.firstName(packet.getNewHireName())
+                    + " switches to it when the checklist is ticked.";
+        } else {
+            notice = activate(actor, packet, email, appUrl);
+        }
+        // A task owner (e.g. IT) doesn't see the whole packet; coordinators get it back to refresh the page.
+        return new Result(manager ? onboardingService.packet(actor, packetId) : null, email, notice);
+    }
+
+    /**
+     * After a checklist tick on the email task: once everything is ticked and the address is in, the task is done
+     * and the new hire switches. Returns what was sent, or null when nothing happened.
+     */
+    @Transactional
+    public String afterTick(AppUser actor, UUID packetId, UUID taskId, String appUrl) {
+        OnboardingTask task = taskRepository.findById(taskId).filter(t -> t.getPacketId().equals(packetId))
+                .orElse(null);
+        if (task == null || !task.isWorkEmail() || !OnboardingSteps.allDone(task.getSubtasksJson())) {
+            return null;
+        }
+        OnboardingPacket packet = packetRepository.findById(packetId).orElseThrow();
+        return packet.getPendingWorkEmail() == null ? null
+                : activate(actor, packet, packet.getPendingWorkEmail(), appUrl);
+    }
+
+    /**
+     * Before the email task is marked done: the address must be in and the checklist ticked. If the address is
+     * waiting, this finishes the task and switches the new hire.
+     */
+    @Transactional
+    public void beforeDone(AppUser actor, UUID packetId, UUID taskId, String appUrl) {
+        OnboardingTask task = taskRepository.findById(taskId).filter(t -> t.getPacketId().equals(packetId))
+                .orElse(null);
+        if (task == null || !task.isWorkEmail() || task.getStatus().finished()) {
+            return;
+        }
+        OnboardingPacket packet = packetRepository.findById(packetId).orElseThrow();
+        if (packet.getWorkEmail() == null && packet.getPendingWorkEmail() == null) {
+            throw new IllegalArgumentException("Add the new hire's company email first");
+        }
+        if (!OnboardingSteps.allDone(task.getSubtasksJson())) {
+            throw new IllegalArgumentException("Tick everything on the checklist first");
+        }
+        if (packet.getPendingWorkEmail() != null) {
+            activate(actor, packet, packet.getPendingWorkEmail(), appUrl);
+        }
+    }
+
+    private List<OnboardingTask> emailTasks(UUID packetId) {
+        return taskRepository.findByPacketIdOrderByPositionAsc(packetId).stream()
+                .filter(OnboardingTask::isWorkEmail).toList();
+    }
+
+    private void validate(OnboardingPacket packet, String email) {
         if (!authService.isStaffDomain(email)) {
             throw new IllegalArgumentException("email: use the company email address, on the company's own domain");
         }
@@ -73,18 +146,22 @@ public class NewHireWorkEmailService {
             throw new ConflictException("Someone on the team already uses " + email
                     + "; a new hire's company email must be new");
         }
-        if (workEmails.isNewHire(email) && !email.equalsIgnoreCase(String.valueOf(packet.getWorkEmail()))) {
+        boolean taken = (workEmails.isNewHire(email) && !email.equalsIgnoreCase(String.valueOf(packet.getWorkEmail())))
+                || packetRepository.findByPendingWorkEmailIgnoreCaseAndStatusNot(email, OnboardingPacketStatus.CANCELLED)
+                        .stream().anyMatch(p -> !p.getId().equals(packet.getId()));
+        if (taken) {
             throw new ConflictException(email + " is already the company email of another new hire");
         }
+    }
+
+    /** The switch: the new hire signs in with the company email from now on; the email task is done; they are told. */
+    private String activate(AppUser actor, OnboardingPacket packet, String email, String appUrl) {
         boolean changed = !email.equalsIgnoreCase(String.valueOf(packet.getWorkEmail()));
         String previous = packet.getWorkEmail();
         packet.setWorkEmail(email);
-        packet.setWorkEmailSetAt(Instant.now());
-        packet.setWorkEmailSetById(actor.getId());
+        packet.setPendingWorkEmail(null);
         packetRepository.saveAndFlush(packet);
-
-        // The company email task is done once the address is recorded.
-        for (OnboardingTask task : emailTasks) {
+        for (OnboardingTask task : emailTasks(packet.getId())) {
             if (!task.getStatus().finished() && task.getStatus() != OnboardingTaskStatus.WAITING_APPROVAL) {
                 if (task.getNote() == null) {
                     task.setNote("Company email: " + email);
@@ -96,13 +173,7 @@ public class NewHireWorkEmailService {
         onboardingService.refreshPacketStatus(packet);
         auditService.record(actor, AuditAction.ONBOARDING_WORK_EMAIL_SET, "OnboardingPacket", packet.getId(),
                 Map.of("changed", previous == null ? "first" : "changed"));
-
-        String notice = null;
-        if (changed) {
-            notice = tell(actor, packet, previous, appUrl);
-        }
-        // A task owner (e.g. IT) doesn't see the whole packet; coordinators get it back to refresh the page.
-        return new Result(manager ? onboardingService.packet(actor, packetId) : null, email, notice);
+        return changed ? tell(actor, packet, previous, appUrl) : null;
     }
 
     /** Tells the new hire, at the email they used until now, that they sign in with the company email from now on. */

@@ -64,6 +64,10 @@ public class OnboardingPacket extends CompanyOwned {
     @Column(name = "work_email", length = 254)
     private String workEmail;
 
+    /** ONB-37: entered, but the email task's checklist isn't ticked yet; becomes workEmail when it is. */
+    @Column(name = "pending_work_email", length = 254)
+    private String pendingWorkEmail;
+
     @Column(name = "work_email_set_at")
     private Instant workEmailSetAt;
 

@@ -166,7 +166,14 @@ public class OnboardingController {
     @PatchMapping("/packets/{id}/tasks/{taskId}")
     public TaskView updateTask(@PathVariable UUID id, @PathVariable UUID taskId,
             @Valid @RequestBody UpdateTaskRequest request) {
-        return onboarding.updateTask(currentUserService.require(), id, taskId, request);
+        var actor = currentUserService.require();
+        // ONB-37: the company email task is done only with the address in and its checklist ticked.
+        if (request.status() == com.codewalnut.ats.domain.OnboardingTaskStatus.DONE
+                || request.status() == com.codewalnut.ats.domain.OnboardingTaskStatus.WAITING_APPROVAL) {
+            onboarding.task(actor, id, taskId); // access check first
+            workEmailService.beforeDone(actor, id, taskId, baseUrl());
+        }
+        return onboarding.updateTask(actor, id, taskId, request);
     }
 
     /** A file the new hire uploaded for a task (ONB-11). */
@@ -279,7 +286,11 @@ public class OnboardingController {
     @PutMapping("/packets/{id}/tasks/{taskId}/subtasks/{subtaskId}")
     public TaskView tickSubtask(@PathVariable UUID id, @PathVariable UUID taskId, @PathVariable UUID subtaskId,
             @Valid @RequestBody com.codewalnut.ats.dto.OnboardingDtos.TickSubtaskRequest request) {
-        return onboarding.tickSubtask(currentUserService.require(), id, taskId, subtaskId, request.done());
+        var actor = currentUserService.require();
+        TaskView ticked = onboarding.tickSubtask(actor, id, taskId, subtaskId, request.done());
+        // ONB-37: the last tick on the company email task switches the new hire to the address waiting for it.
+        return workEmailService.afterTick(actor, id, taskId, baseUrl()) == null ? ticked
+                : onboarding.task(actor, id, taskId);
     }
 
     /** A readiness plan drafted from the client, project and tech stack (ONB-28); nothing is saved. */

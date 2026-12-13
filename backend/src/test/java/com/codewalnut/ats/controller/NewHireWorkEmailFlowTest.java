@@ -132,4 +132,55 @@ class NewHireWorkEmailFlowTest {
         call(post("/api/v1/onboarding/packets/" + JsonPath.read(other, "$.summary.id") + "/work-email").with(HR),
                 "{\"email\":\"" + work + "\"}").andExpect(status().isConflict());
     }
+
+    @Test
+    void theSwitchWaitsUntilTheEmailTasksChecklistIsTicked() throws Exception {
+        String saved = ok(HR, post("/api/v1/onboarding/templates"), """
+                {"name":"Work email list %s","tasks":[
+                  {"title":"Create the company email ID","category":"ACCESS","defaultAssigneeId":"%s","workEmail":true,
+                   "subtasks":["Create the Google Workspace account","Add them to the team groups"]},
+                  {"title":"Read the handbook","category":"TRAINING","newHire":true}]}"""
+                .formatted(tag, userId("it@codewalnut.test")));
+        String personal = "arun." + tag + "@gmail.com";
+        String packet = ok(HR, post("/api/v1/onboarding/packets"), """
+                {"templateId":"%s","newHireName":"Arun Test","newHireEmail":"%s"}"""
+                .formatted(JsonPath.read(saved, "$.id"), personal));
+        String packetId = JsonPath.read(packet, "$.summary.id");
+        String taskId = JsonPath.<List<String>>read(packet, "$.tasks[?(@.workEmail == true)].id").get(0);
+        List<String> items = JsonPath.read(packet, "$.tasks[?(@.workEmail == true)].subtasks[*].id");
+        String taskBase = "/api/v1/onboarding/packets/" + packetId + "/tasks/" + taskId;
+
+        // Not done without the address.
+        call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(taskBase).with(IT),
+                "{\"status\":\"DONE\"}").andExpect(status().isBadRequest());
+
+        // The address is saved but waits: the personal email still opens the portal.
+        String work = "arun." + tag + "@codewalnut.test";
+        String result = ok(IT, post("/api/v1/onboarding/packets/" + packetId + "/work-email"),
+                "{\"email\":\"" + work + "\"}");
+        assertThat((String) JsonPath.read(result, "$.notice")).contains("when the checklist is ticked");
+        String view = ok(HR, get("/api/v1/onboarding/packets/" + packetId), null);
+        assertThat((Boolean) JsonPath.read(view, "$.workEmail.active")).isFalse();
+        assertThat(JsonPath.<List<String>>read(view, "$.tasks[?(@.workEmail == true)].status")).containsExactly("IN_PROGRESS");
+        assertThat((List<?>) JsonPath.read(portal(signIn(personal)), "$.packets")).hasSize(1);
+        // The company email doesn't sign in yet.
+        mockMvc.perform(post("/api/v1/auth/dev-login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + work + "\"}")).andExpect(status().isUnauthorized());
+
+        // Still not done with the checklist half ticked.
+        ok(IT, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(taskBase + "/subtasks/" + items.get(0)),
+                "{\"done\":true}");
+        call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(taskBase).with(IT),
+                "{\"status\":\"DONE\"}").andExpect(status().isBadRequest());
+        assertThat((List<?>) JsonPath.read(portal(signIn(personal)), "$.packets")).hasSize(1);
+
+        // The last tick finishes the task and switches the new hire.
+        String last = ok(IT, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                taskBase + "/subtasks/" + items.get(1)), "{\"done\":true}");
+        assertThat((String) JsonPath.read(last, "$.status")).isNotIn("TODO", "IN_PROGRESS");
+        assertThat((Boolean) JsonPath.read(ok(HR, get("/api/v1/onboarding/packets/" + packetId), null),
+                "$.workEmail.active")).isTrue();
+        assertThat((List<?>) JsonPath.read(portal(signIn(work)), "$.packets")).hasSize(1);
+        assertThat((List<String>) JsonPath.read(portal(signIn(personal)), "$.movedTo")).containsExactly(work);
+    }
 }

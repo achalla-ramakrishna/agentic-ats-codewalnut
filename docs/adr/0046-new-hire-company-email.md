@@ -16,8 +16,12 @@ provisioned team member, so a new hire's company email was refused.
 ## Decision
 
 1. **The packet records the company email** (`work_email`, with who set it and when). The owner of a task marked
-   "Creates the company email" records it from My tasks, or a coordinator from the packet. Recording it finishes that
-   task. The address must be on the company's domain, new (not a team member's account) and not another new hire's.
+   "Creates the company email" records it from My tasks, or a coordinator from the packet. The address must be on the
+   company's domain, new (not a team member's account) and not another new hire's.
+2a. **The switch waits for the task's checklist** (create the account, add to groups, send sign-in details). Until
+   every item is ticked, the address is saved as waiting (`pending_work_email`): the personal email still opens the
+   portal and the company email can't sign in yet. The last tick, or Mark done with everything ticked, finishes the
+   task and switches the new hire. Mark done is refused while the address is missing or the checklist isn't ticked.
 2. **The portal follows the company email.** Once set, the packet opens only for the company email. The personal
    email opens nothing and the portal says which email to use instead. A session signed in with the personal email
    loses access on its next request.

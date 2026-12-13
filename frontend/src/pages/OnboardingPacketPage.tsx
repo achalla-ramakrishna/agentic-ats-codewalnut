@@ -64,7 +64,7 @@ function TaskCard({
   options: OnboardingOptions
   locked: boolean
   newHireName: string
-  workEmail: string | null
+  workEmail: { email: string; active: boolean } | null
   onChanged: () => void
   onError: (message: string) => void
   onNotice: (message: string | null) => void
@@ -204,7 +204,8 @@ function TaskCard({
         <WorkEmailForm
           packetId={packetId}
           newHireName={newHireName}
-          current={workEmail}
+          current={workEmail?.email}
+          active={workEmail?.active ?? false}
           disabled={locked}
           onSaved={(notice) => {
             onNotice(notice)
@@ -971,7 +972,7 @@ export function OnboardingPacketPage() {
             <span>
               Joining: <strong>{formatDate(s.joiningDate)}</strong>
             </span>
-            {packet.workEmail ? (
+            {packet.workEmail?.active ? (
               <span title={packet.newHireEmail ? `Personal email: ${packet.newHireEmail}` : undefined}>
                 {packet.workEmail.email} <span className="muted">(signs in with this)</span>
               </span>
@@ -1048,7 +1049,7 @@ export function OnboardingPacketPage() {
               options={options}
               locked={locked}
               newHireName={s.newHireName}
-              workEmail={packet.workEmail?.email ?? null}
+              workEmail={packet.workEmail ?? null}
               onChanged={load}
               onError={setError}
               onNotice={setNotice}

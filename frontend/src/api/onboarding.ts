@@ -367,7 +367,7 @@ export interface Packet {
   /** ONB-29: the CodeWalnut mentor. */
   mentor?: Person | null
   /** ONB-37: the company email; once set, the new hire signs in with it instead of their personal email. */
-  workEmail?: { email: string; setAt: string; setBy: string | null } | null
+  workEmail?: { email: string; setAt: string; setBy: string | null; active: boolean } | null
 }
 
 export interface PacketInvite {
@@ -454,8 +454,9 @@ export interface MyTask {
   joiningDate: string | null
   /** What the new hire shared for this kind of work, e.g. their bank details for payroll. */
   fromNewHire: Answer[]
-  /** ONB-37: on the company email task, the address once recorded. */
+  /** ONB-37: on the company email task, the address once entered; active once the new hire has switched to it. */
   workEmail?: string | null
+  workEmailActive?: boolean
 }
 
 export const STATUS_LABEL: Record<TaskStatus, string> = {
