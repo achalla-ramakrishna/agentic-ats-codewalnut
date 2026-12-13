@@ -82,7 +82,7 @@ public class InductionService {
     public static final String STEP = "Induction program";
     public static final String TITLE = "Induction program";
     public static final List<String> DEFAULT_SESSIONS = List.of("Agentic engineering", "Great pull requests",
-            "Tech stack training", "Client culture and stakeholders", "Domain training", "Architecture walkthrough");
+            "Tech stack training", "Client induction", "Domain training", "Project architecture");
 
     static final int MAX_SESSIONS = 20;
     private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
@@ -91,7 +91,7 @@ public class InductionService {
     /** What a standard session covers and asks, when no earlier session of the same name exists to copy. */
     private record Default(String description, String exercise, String good) {}
 
-    private static final Map<String, Default> DEFAULTS = Map.of(
+    private static final Map<String, Default> DEFAULTS = withAliases(Map.of(
             "agentic engineering", new Default(
                     "How CodeWalnut builds software with coding agents: Claude Code, CLAUDE.md, plan mode, and "
                             + "reviewing and owning what the agent writes.",
@@ -126,7 +126,15 @@ public class InductionService {
                             + "the tech lead.",
                     "Trace one request end to end through the system and list the services and data stores it "
                             + "touches.",
-                    "Names the services involved\nNames the data stores\nDescribes the request flow"));
+                    "Names the services involved\nNames the data stores\nDescribes the request flow")));
+
+    /** ONB-36 renamed two standard sessions; both names keep the standard content. */
+    private static Map<String, Default> withAliases(Map<String, Default> defaults) {
+        Map<String, Default> all = new HashMap<>(defaults);
+        all.put("client induction", defaults.get("client culture and stakeholders"));
+        all.put("project architecture", defaults.get("architecture walkthrough"));
+        return Map.copyOf(all);
+    }
 
     private final InductionSessionRepository sessionRepository;
     private final OnboardingPacketRepository packetRepository;
@@ -150,6 +158,21 @@ public class InductionService {
      */
     public void seed(OnboardingPacket packet, OnboardingTask task, List<String> titles) {
         List<String> names = titles == null || titles.isEmpty() ? DEFAULT_SESSIONS : titles;
+        seedSessions(packet, task, names.stream().map(t -> new TemplateSessions.Session(t, null, List.of())).toList());
+    }
+
+    /**
+     * ONB-36: sessions from the template, each with what it covers and the materials every new hire gets. The rest
+     * (trainer, quiz, exercise, earlier materials) comes from the last hire's same session, or the standard one.
+     */
+    public void seedSessions(OnboardingPacket packet, OnboardingTask task, List<TemplateSessions.Session> defs) {
+        if (defs == null || defs.isEmpty()) {
+            seed(packet, task, null);
+            return;
+        }
+        Map<String, TemplateSessions.Session> byTitle = new HashMap<>();
+        defs.forEach(d -> byTitle.putIfAbsent(d.title().strip().toLowerCase(Locale.ROOT), d));
+        List<String> names = defs.stream().map(TemplateSessions.Session::title).toList();
         int position = sessionRepository.findByTaskIdOrderByPositionAsc(task.getId()).size();
         Set<UUID> eligible = null;
         List<InductionSession> created = new ArrayList<>();
@@ -192,6 +215,16 @@ public class InductionService {
                             q.options(), q.answer())).toList()));
                 }
             }
+            TemplateSessions.Session def = byTitle.get(title.toLowerCase(Locale.ROOT));
+            if (def != null && StringUtils.hasText(def.description())) {
+                s.setDescription(def.description());
+            }
+            if (def != null && def.files() != null && !def.files().isEmpty()) {
+                List<OnboardingFiles.Ref> files = new ArrayList<>(def.files());
+                OnboardingFiles.parse(s.getMaterialsJson()).stream()
+                        .filter(f -> files.stream().noneMatch(x -> x.id().equals(f.id()))).forEach(files::add);
+                s.setMaterialsJson(OnboardingFiles.write(files));
+            }
             created.add(s);
         }
         sessionRepository.saveAll(created);
@@ -208,13 +241,24 @@ public class InductionService {
         if (tasks.stream().anyMatch(OnboardingTask::isInduction)) {
             throw new ConflictException("This packet already has an induction program");
         }
-        int at = tasks.stream().filter(t -> "Agentic engineering".equalsIgnoreCase(t.getStep()))
+        int at = tasks.stream().filter(t -> "Agentic engineering".equalsIgnoreCase(t.getStep())
+                        || "Day 1".equalsIgnoreCase(t.getStep()))
                 .mapToInt(OnboardingTask::getPosition).min().orElse(tasks.size() + 1);
         tasks.stream().filter(t -> t.getPosition() >= at).forEach(t -> t.setPosition(t.getPosition() + 1));
         taskRepository.saveAll(tasks);
-        OnboardingTask task = taskRepository.saveAndFlush(OnboardingTask.builder()
-                .packetId(packetId)
-                .position(at)
+        OnboardingTask task = newInductionTask(packet, at);
+        seed(packet, task, request == null ? null : request.sessions());
+        taskRepository.saveAndFlush(task);
+        auditService.record(actor, AuditAction.INDUCTION_UPDATED, "OnboardingPacket", packetId,
+                Map.of("added", "induction"));
+        return view(actor, packet, task);
+    }
+
+    /** An empty Induction program task at a position (the caller makes room). */
+    public OnboardingTask newInductionTask(OnboardingPacket packet, int position) {
+        return taskRepository.saveAndFlush(OnboardingTask.builder()
+                .packetId(packet.getId())
+                .position(position)
                 .step(STEP)
                 .title(TITLE)
                 .description("Live sessions with CodeWalnut trainers before Day 1, each with materials, the "
@@ -225,11 +269,70 @@ public class InductionService {
                 .doneBy(OnboardingDoer.STAFF)
                 .dueDate(packet.getJoiningDate() == null ? null : packet.getJoiningDate().minusDays(1))
                 .build());
-        seed(packet, task, request == null ? null : request.sessions());
+    }
+
+    /**
+     * ONB-36: sessions planned for this hire. One with the same title as a session already there gives it its
+     * description; others are added, and take the place of the standard session they replace.
+     */
+    public void addPlanned(OnboardingPacket packet, OnboardingTask task,
+            List<com.codewalnut.ats.dto.OnboardingDtos.InductionSessionInput> planned) {
+        List<InductionSession> existing = new ArrayList<>(sessionRepository.findByTaskIdOrderByPositionAsc(task.getId()));
+        List<TemplateSessions.Session> toAdd = new ArrayList<>();
+        Set<String> replaced = new HashSet<>();
+        // New session title -> the title of the session it takes the place of.
+        java.util.Map<String, String> takesPlaceOf = new java.util.HashMap<>();
+        List<String> order = new ArrayList<>(existing.stream().map(s -> s.getTitle().toLowerCase(Locale.ROOT)).toList());
+        for (var p : planned) {
+            String title = cut(p.title().strip(), 200);
+            InductionSession same = existing.stream().filter(s -> s.getTitle().equalsIgnoreCase(title)).findFirst()
+                    .orElse(null);
+            if (same != null) {
+                if (StringUtils.hasText(p.description())) {
+                    same.setDescription(cut(p.description().strip(), 4000));
+                }
+            } else {
+                toAdd.add(new TemplateSessions.Session(title, blankToNull(p.description()), List.of()));
+                if (StringUtils.hasText(p.replaces())) {
+                    String old = p.replaces().strip().toLowerCase(Locale.ROOT);
+                    replaced.add(old);
+                    takesPlaceOf.put(title.toLowerCase(Locale.ROOT), old);
+                }
+            }
+        }
+        sessionRepository.saveAll(existing);
+        List<InductionSession> gone = existing.stream()
+                .filter(s -> replaced.contains(s.getTitle().toLowerCase(Locale.ROOT))).toList();
+        sessionRepository.deleteAll(gone);
+        sessionRepository.flush();
+        if (!toAdd.isEmpty()) {
+            seedSessions(packet, task, toAdd);
+        }
+        // A session that replaces another takes its place; the rest follow the existing ones.
+        List<InductionSession> all = new ArrayList<>(sessionRepository.findByTaskIdOrderByPositionAsc(task.getId()));
+        java.util.function.ToDoubleFunction<InductionSession> rank = s -> {
+            String key = s.getTitle().toLowerCase(Locale.ROOT);
+            int at = order.indexOf(key);
+            if (at >= 0) {
+                return at;
+            }
+            int place = order.indexOf(takesPlaceOf.getOrDefault(key, ""));
+            return place >= 0 ? place + 0.5 : order.size() + s.getPosition() / 1000.0;
+        };
+        all.sort(java.util.Comparator.comparingDouble(rank));
+        // Planned dates follow the new order, so the schedule still reads day by day.
+        List<java.time.LocalDate> dates = all.stream().map(InductionSession::getPlannedDate)
+                .filter(java.util.Objects::nonNull).sorted().toList();
+        boolean allDated = dates.size() == all.size();
+        int n = 0;
+        for (InductionSession s : all) {
+            if (allDated && s.getStartsAt() == null) {
+                s.setPlannedDate(dates.get(n));
+            }
+            s.setPosition(++n);
+        }
+        sessionRepository.saveAll(all);
         taskRepository.saveAndFlush(task);
-        auditService.record(actor, AuditAction.INDUCTION_UPDATED, "OnboardingPacket", packetId,
-                Map.of("added", "induction"));
-        return view(actor, packet, task);
     }
 
     /** Spreads sessions without a time over the working days before joining, one a day, ending the day before. */

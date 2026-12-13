@@ -388,3 +388,12 @@
   border-radius: var(--radius-md, 8px);
   background: var(--color-primary-soft);
 }
+
+/* ONB-36: a session of the Induction program in the template editor. */
+.onb-template-session {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md, 8px);
+  padding: var(--space-3);
+  gap: var(--space-2);
+  margin: 0;
+}

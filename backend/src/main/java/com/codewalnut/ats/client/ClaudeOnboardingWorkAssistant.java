@@ -57,18 +57,18 @@ public class ClaudeOnboardingWorkAssistant implements OnboardingWorkAssistant {
 
             Make one plan, grouped into steps. Use these step names, in this order, only for the areas in <focus>:
             - "Your mentor" (MENTOR): HR assigns a CodeWalnut mentor who knows the client; the new hire meets them.
-            - "Agentic engineering" (AGENTIC): working with coding agents such as Claude Code, CLAUDE.md, plan mode, \
-            reviewing agent output.
-            - "Great pull requests" (PR): small focused PRs, Conventional Commits, good descriptions, tests, the \
-            client's review rules, a practice PR.
-            - "Tech stack" (STACK): one task per part of the stack, named by what it does, e.g. "Front end: React", \
-            "Back end: Spring Boot", "Database: MongoDB", with what to learn for THIS project.
-            - "Client and domain" (CULTURE, STAKEHOLDERS, DOMAIN): the client's culture and delivery process; a \
-            stakeholder map (roles, not invented names); the client's business domain, its terms and main journeys. \
-            Use what you know about the client's industry and what <knowledge> says.
-            - "Architecture" (ARCHITECTURE): the system's architecture and getting the project running.
-            - "Day 1" (CLIENT_SITE): where to go at the client, who meets them, collecting the client laptop and ID \
-            card, client accounts; use the office notes.
+            - "Induction program": every piece of learning is one live training session in this step, newHire true, \
+            with the subtasks as what the session covers. Use exactly these titles: "Agentic engineering" (AGENTIC: \
+            coding agents such as Claude Code, CLAUDE.md, plan mode, reviewing agent output); "Great pull requests" \
+            (PR: small focused PRs, Conventional Commits, good descriptions, tests, the client's review rules); one \
+            session per part of the stack named like "Front end: React", "Back end: Spring Boot", "Database: \
+            MongoDB" (STACK, what to learn for THIS project); "Client induction" (CULTURE, STAKEHOLDERS: the \
+            client's culture, delivery process and a stakeholder map of roles, not invented names); "Domain \
+            training" (DOMAIN: the client's business, its terms and main journeys, using what you know about the \
+            client's industry and what <knowledge> says); "Project architecture" (ARCHITECTURE: services, data, \
+            integrations).
+            - "Day 1" (CLIENT_SITE, ARCHITECTURE): where to go at the client, who meets them, collecting the client \
+            laptop and ID card, client accounts (use the office notes); and getting the project running locally.
             Rules:
             - newHire true for what the new hire learns or does themselves; false for what HR or the team arranges.
             - subtasks: 3 to 6 short, concrete items the person ticks off, each starting with a verb or a noun.

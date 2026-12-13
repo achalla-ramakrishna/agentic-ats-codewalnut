@@ -12,6 +12,7 @@ import {
   NEW_HIRE,
   offsetLabel,
   personLabel,
+  sessionDescription,
   type OfferedCandidate,
   type OnboardingOptions,
   type PacketSummary,
@@ -106,6 +107,8 @@ function NewPacketForm({
   const [planning, setPlanning] = useState(false)
   /** Template tasks left out of this packet, e.g. generic training a readiness plan replaces. */
   const [leftOut, setLeftOut] = useState<Set<string>>(new Set())
+  /** ONB-36: plan sessions added to this hire's Induction program. */
+  const [sessions, setSessions] = useState<PlanTask[]>([])
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -176,7 +179,12 @@ function NewPacketForm({
     subtasks: '',
   })
   /** ONB-28: the AI's readiness plan becomes extra tasks, skipping what the template already has. */
-  function addPlan(planned: PlanTask[]) {
+  function addPlan(all: PlanTask[]) {
+    // ONB-36: learning goes into the Induction program as sessions, not separate tasks.
+    const planSessions = all.filter((p) => p.session)
+    const seen = new Set(sessions.map((p) => p.title.toLowerCase()))
+    setSessions([...sessions, ...planSessions.filter((p) => !seen.has(p.title.toLowerCase()))])
+    const planned = all.filter((p) => !p.session)
     const have = new Set([...tasks.map((t) => t.title.toLowerCase()), ...extras.map((x) => x.title.toLowerCase())])
     const added = planned
       .filter((p) => !have.has(p.title.toLowerCase()))
@@ -223,6 +231,11 @@ function NewPacketForm({
           fileIds: (files[task.id] ?? []).map((f) => f.id),
         })),
         name: packetName.trim() || undefined,
+        inductionSessions: sessions.map((p) => ({
+          title: p.title,
+          description: sessionDescription(p),
+          replaces: p.replaces ?? null,
+        })),
         addOnTemplateIds: addOnIds.filter((id) => id !== templateId),
         extraTasks: extras
           .filter((x) => x.title.trim())
@@ -447,6 +460,34 @@ function NewPacketForm({
             onAdd={addPlan}
             onClose={() => setPlanning(false)}
           />
+        )}
+        {sessions.length > 0 && (
+          <div className="onb-template-task stack" aria-label="Induction sessions from the plan">
+            <strong>Added to the Induction program</strong>
+            <p className="muted" style={{ margin: 0 }}>
+              These become sessions of this hire’s Induction program. A session with the same name as the template’s
+              takes this plan’s description instead.
+            </p>
+            <ul className="stack" style={{ margin: 0, paddingLeft: '1.2em' }}>
+              {sessions.map((p) => (
+                <li key={p.title}>
+                  <span className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+                    <span>
+                      {p.title}
+                      {p.replaces && <span className="muted"> · replaces “{p.replaces}”</span>}
+                    </span>
+                    <Button
+                      variant="secondary"
+                      aria-label={`Remove session ${p.title}`}
+                      onClick={() => setSessions(sessions.filter((s) => s.title !== p.title))}
+                    >
+                      Remove
+                    </Button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
         {extras.map((x, i) => (
           <div key={x.key} className="onb-template-task stack" aria-label={`Extra task ${i + 1}`}>

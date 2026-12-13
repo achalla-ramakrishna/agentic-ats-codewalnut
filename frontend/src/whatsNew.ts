@@ -16,6 +16,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-13-induction-sessions',
+    date: '2026-12-13',
+    title: 'All the learning in one Induction program',
+    summary:
+      'Agentic engineering, great pull requests, tech stack, client induction, domain training and project architecture are now sessions of the Induction program instead of separate steps. In a template, each session has what it covers and materials that every new hire gets in their portal. The AI readiness plan adds sessions to the induction. The starter template also has a “Create the company email ID” task.',
+    steps: [
+      'Onboarding → Templates → open the template → Induction program: add what each session covers and upload its materials.',
+      'Set who creates the company email ID on that task, and save.',
+    ],
+    capability: 'MANAGE_ONBOARDING',
+  },
+  {
     id: '2026-12-13-onboarding-mentors',
     date: '2026-12-13',
     title: 'Mentors for new joinees',

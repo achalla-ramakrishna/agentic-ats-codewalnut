@@ -48,6 +48,10 @@ public class OnboardingTemplateTask extends CompanyOwned {
     /** Sub-tasks as JSON (see {@code OnboardingSteps}); null = none (ONB-27). */
     @Column(name = "subtasks_json", columnDefinition = "TEXT")
     private String subtasksJson;
+
+    /** ONB-36: for the induction task, each session's description and materials (TemplateSessions). */
+    @Column(name = "sessions_json", columnDefinition = "MEDIUMTEXT")
+    private String sessionsJson;
     /** The Induction Program (ONB-29): its checklist lines are session titles; in a packet it has sessions. */
     @Builder.Default
     @Column(nullable = false)

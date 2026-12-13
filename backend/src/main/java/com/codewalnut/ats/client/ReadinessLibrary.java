@@ -78,6 +78,15 @@ public final class ReadinessLibrary {
     private static final List<String> AREA_ORDER = List.of("Front end", "Back end", "Database", "Messaging",
             "Cloud and DevOps");
 
+    /** ONB-36: learning is planned as sessions of the Induction program task, not as separate steps. */
+    public static final String INDUCTION = "Induction program";
+
+    /** The standard session a planned one stands in for: "Front end: React" replaces "Tech stack training". */
+    public static String replaces(String title) {
+        return title != null && title.matches("^(Front end|Back end|Database|Messaging|Cloud and DevOps): .+")
+                ? "Tech stack training" : null;
+    }
+
     private ReadinessLibrary() {}
 
     public static List<PlannedTask> plan(PlanBrief brief, List<TypeOption> types, List<String> knowledge) {
@@ -101,7 +110,7 @@ public final class ReadinessLibrary {
                             "Ask what surprised them most at " + client)));
         }
         if (focus.contains("AGENTIC")) {
-            plan.add(new PlannedTask("Agentic engineering", "Agentic engineering practices",
+            plan.add(new PlannedTask(INDUCTION, "Agentic engineering",
                     "How CodeWalnut builds software with coding agents.", training, true, -5, null,
                     List.of("Install Claude Code and sign in with your CodeWalnut seat",
                             "Read how CLAUDE.md and AGENTS.md guide an agent in a repo",
@@ -110,7 +119,7 @@ public final class ReadinessLibrary {
                             "Finish the practice exercise and show it to your mentor")));
         }
         if (focus.contains("PR")) {
-            plan.add(new PlannedTask("Great pull requests", "How to raise a great PR",
+            plan.add(new PlannedTask(INDUCTION, "Great pull requests",
                     "Pull requests reviewers at " + client + " can merge quickly.", training, true, -4, null,
                     List.of("Read the PR standards: small, one purpose, tests included",
                             "Write commits as Conventional Commits",
@@ -121,20 +130,20 @@ public final class ReadinessLibrary {
         if (focus.contains("STACK")) {
             plan.addAll(stack(brief.techStack(), project, training));
         }
-        if (focus.contains("CULTURE")) {
-            plan.add(new PlannedTask("Client and domain", client + " culture and ways of working",
-                    "How " + client + " works, so you fit in from Day 1.", training, true, -3, null,
-                    List.of("Working hours, time zones and meeting etiquette",
-                            "Delivery process: sprints, ceremonies, the ticket workflow and definition of done",
-                            "Code review, branching and release rules", "Security and compliance rules to follow")));
-        }
-        if (focus.contains("STAKEHOLDERS")) {
-            plan.add(new PlannedTask("Client and domain", "Stakeholder map for " + project,
-                    "Who is who at " + client + " and in the team, and what each person cares about.", training,
-                    true, -2, null,
-                    List.of("Sponsor and account manager", "Product owner and business analysts",
-                            "Tech lead and fellow engineers", "QA, DevOps and support contacts",
-                            "Note who to go to for what")));
+        if (focus.contains("CULTURE") || focus.contains("STAKEHOLDERS")) {
+            List<String> items = new ArrayList<>();
+            if (focus.contains("CULTURE")) {
+                items.addAll(List.of("Working hours, time zones and meeting etiquette",
+                        "Delivery process: sprints, ceremonies, the ticket workflow and definition of done",
+                        "Code review, branching and release rules", "Security and compliance rules to follow"));
+            }
+            if (focus.contains("STAKEHOLDERS")) {
+                items.addAll(List.of("Stakeholder map: sponsor, product owner, tech lead, QA and DevOps",
+                        "Who to go to for what"));
+            }
+            plan.add(new PlannedTask(INDUCTION, "Client induction",
+                    "How " + client + " works and who is who on " + project + ", so you fit in from Day 1.", training,
+                    true, -3, null, items));
         }
         if (focus.contains("DOMAIN")) {
             List<String> items = new ArrayList<>(List.of("Learn the glossary of " + client + "'s domain terms",
@@ -145,17 +154,17 @@ public final class ReadinessLibrary {
                     items.add(items.size() - 1, "Read: " + k);
                 }
             }
-            plan.add(new PlannedTask("Client and domain", client + " domain training",
+            plan.add(new PlannedTask(INDUCTION, "Domain training",
                     "The business behind " + project + ": the words used, the main journeys and why it matters.",
                     training, true, -2, null, items));
         }
         if (focus.contains("ARCHITECTURE")) {
-            plan.add(new PlannedTask("Architecture", project + " architecture walkthrough",
-                    "How the system is built: services, data and integrations.", training, true, -1, null,
+            plan.add(new PlannedTask(INDUCTION, "Project architecture",
+                    "How " + project + " is built: services, data and integrations.", training, true, -1, null,
                     List.of("Read the system context and container diagrams",
                             "Trace one request end to end through the services",
                             "Know where the data lives and who owns it", "List the integrations and environments")));
-            plan.add(new PlannedTask("Architecture", "Set up and run " + project,
+            plan.add(new PlannedTask("Day 1", "Set up and run " + project,
                     "Get the code running and pick up your first ticket.", training, true, 2, null,
                     List.of("Clone the repositories and run the project locally", "Run the tests",
                             "Read the open tickets with your mentor", "Pick a first small ticket")));
@@ -195,12 +204,12 @@ public final class ReadinessLibrary {
             list.forEach(t -> items.addAll(t.learn()));
             items.add("Read the " + area.toLowerCase(Locale.ROOT) + " code of " + project + " with your mentor");
             String names = String.join(", ", list.stream().map(Tech::name).toList());
-            tasks.add(new PlannedTask("Tech stack", area + ": " + names,
+            tasks.add(new PlannedTask(INDUCTION, area + ": " + names,
                     "Ramp up on " + names + " at the depth you need for your first tickets.", training, true,
                     Math.min(-1, offset++), null, items.size() > 8 ? items.subList(0, 8) : items));
         }
         if (tasks.isEmpty()) {
-            tasks.add(new PlannedTask("Tech stack", "Ramp up on the tech stack",
+            tasks.add(new PlannedTask(INDUCTION, "Tech stack training",
                     "The technologies " + project + " uses, at the depth you need for your first tickets.", training,
                     true, -3, null,
                     List.of("Front end: the framework, state and how the UI is tested",

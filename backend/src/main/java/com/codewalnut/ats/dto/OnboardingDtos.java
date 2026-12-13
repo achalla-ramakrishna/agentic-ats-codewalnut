@@ -46,7 +46,15 @@ public final class OnboardingDtos {
     public record TemplateTaskView(UUID id, int position, String title, String description, String category,
             String categoryLabel, Person defaultAssignee, Integer dueOffsetDays, boolean newHire, List<AskView> asks,
             UUID typeId, String doneMeans, String approvalLevel, Person approver, List<FileView> files, String step,
-            List<String> subtasks, boolean induction) {}
+            List<String> subtasks, boolean induction, List<TemplateSessionView> sessions) {}
+
+    /** ONB-36: an induction session as the template sets it up: what it covers, and materials every new hire gets. */
+    public record TemplateSessionView(String title, String description, List<FileView> files) {}
+
+    public record TemplateSessionInput(
+            @NotBlank @Size(max = 200) String title,
+            @Size(max = 4000) String description,
+            @Size(max = 20) List<UUID> fileIds) {}
 
     public record TemplateSummary(UUID id, String name, String description, boolean active, int taskCount,
             Instant updatedAt) {}
@@ -68,7 +76,17 @@ public final class OnboardingDtos {
             @Size(max = 20) List<UUID> fileIds,
             @Size(max = 60) String step,
             @Size(max = 20) List<@Size(max = 300) String> subtasks,
-            Boolean induction) {
+            Boolean induction,
+            @Size(max = 20) List<@Valid TemplateSessionInput> sessions) {
+
+        /** Before template sessions had descriptions and materials (ONB-36). */
+        public TemplateTaskInput(String title, String description, OnboardingCategory category, UUID defaultAssigneeId,
+                Integer dueOffsetDays, Boolean newHire, List<AskInput> asks, UUID typeId, String doneMeans,
+                com.codewalnut.ats.domain.OnboardingApprovalLevel approvalLevel, UUID approverId, List<UUID> fileIds,
+                String step, List<String> subtasks, Boolean induction) {
+            this(title, description, category, defaultAssigneeId, dueOffsetDays, newHire, asks, typeId, doneMeans,
+                    approvalLevel, approverId, fileIds, step, subtasks, induction, null);
+        }
 
         /** Before the Induction Program (ONB-29). */
         public TemplateTaskInput(String title, String description, OnboardingCategory category, UUID defaultAssigneeId,
@@ -184,7 +202,17 @@ public final class OnboardingDtos {
 
     /** One planned task; dueOffsetDays is relative to the joining date. Nothing is saved until HR keeps it. */
     public record PlanTaskView(String step, String title, String description, UUID typeId, String typeName,
-            boolean newHire, Integer dueOffsetDays, String doneMeans, List<String> subtasks) {}
+            boolean newHire, Integer dueOffsetDays, String doneMeans, List<String> subtasks, boolean session,
+            String replaces) {}
+
+    /**
+     * ONB-36: an induction session to add while starting a packet (from a readiness plan). A session with the same
+     * title as one from the template gets this description; replaces names a template session it stands in for.
+     */
+    public record InductionSessionInput(
+            @NotBlank @Size(max = 200) String title,
+            @Size(max = 4000) String description,
+            @Size(max = 200) String replaces) {}
 
     public record PlanResult(List<PlanTaskView> tasks, boolean ai, List<String> usedKnowledge) {}
 
@@ -226,12 +254,13 @@ public final class OnboardingDtos {
             @jakarta.validation.constraints.Pattern(regexp = "^[+0-9 ()-]{7,20}$",
                     message = "enter a mobile number with digits only, e.g. +91 98765 43210") String newHirePhone,
             @Size(max = 30) List<@Valid AddTaskRequest> extraTasks,
-            UUID mentorId) {
+            UUID mentorId,
+            @Size(max = 20) List<@Valid InductionSessionInput> inductionSessions) {
 
         public CreatePacketRequest(UUID templateId, UUID applicationId, String newHireName, String newHireEmail,
                 String jobTitle, String clientName, LocalDate joiningDate, List<TaskAssignment> assignments) {
             this(templateId, applicationId, newHireName, newHireEmail, jobTitle, clientName, joiningDate, assignments,
-                    null, null, null, null, null);
+                    null, null, null, null, null, null);
         }
     }
 

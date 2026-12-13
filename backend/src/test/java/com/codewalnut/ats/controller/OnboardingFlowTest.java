@@ -228,7 +228,7 @@ class OnboardingFlowTest {
         assertThat(templates).hasSize(1);
         String body = ok(HR, get("/api/v1/onboarding/templates/" + templates.get(0).get("id")), null);
         assertThat(JsonPath.<List<String>>read(body, "$.tasks[*].category"))
-                .contains("PAYROLL", "INSURANCE", "IT_EQUIPMENT", "ACCESS", "TRAINING", "CLIENT");
+                .contains("PAYROLL", "INSURANCE", "IT_EQUIPMENT", "ACCESS", "TRAINING");
     }
 
     @Test

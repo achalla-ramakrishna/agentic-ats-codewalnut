@@ -252,8 +252,8 @@ class InductionFlowTest {
         call(get(secondBase).with(HR), null).andExpect(status().isNotFound());
         String added = ok(HR, post(secondBase), null);
         assertThat((List<String>) JsonPath.read(added, "$.sessions[*].title")).containsExactly("Agentic engineering",
-                "Great pull requests", "Tech stack training", "Client culture and stakeholders", "Domain training",
-                "Architecture walkthrough");
+                "Great pull requests", "Tech stack training", "Client induction", "Domain training",
+                "Project architecture");
         assertThat((String) JsonPath.read(added, "$.sessions[0].description")).isEqualTo("Maersk's way of using agents");
         assertThat((String) JsonPath.read(added, "$.sessions[0].trainer.email")).isEqualTo("finance@codewalnut.test");
         assertThat((List<String>) JsonPath.read(added, "$.sessions[0].earlier[*].recordingUrl"))
@@ -268,5 +268,63 @@ class InductionFlowTest {
         call(delete(secondBase + "/sessions/" + last).with(RECRUITER), null).andExpect(status().isForbidden());
         assertThat((List<?>) JsonPath.read(ok(HR, delete(secondBase + "/sessions/" + last), null), "$.sessions"))
                 .hasSize(6);
+    }
+
+    @Test
+    void templateSessionsCarryWhatTheyCoverAndTheirMaterialsToEveryNewHire() throws Exception {
+        // ONB-36: HR writes each session once in the template, with the material every new hire gets.
+        String slides = JsonPath.read(mockMvc.perform(multipart("/api/v1/onboarding/files")
+                        .file(new MockMultipartFile("file", "pr-checklist.txt", "text/plain",
+                                "Small PRs, a clear title, tests.".getBytes(StandardCharsets.UTF_8)))
+                        .with(HR).with(csrf()))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        String saved = ok(HR, post("/api/v1/onboarding/templates"), """
+                {"name":"Sessions %s","tasks":[
+                  {"title":"Induction program","category":"TRAINING","step":"Induction program","induction":true,
+                   "sessions":[
+                     {"title":"Great pull requests","description":"How we write and review PRs.","fileIds":["%s"]},
+                     {"title":"Tech stack training","description":"The stack, in general."},
+                     {"title":"Domain training %s"}]},
+                  {"title":"Create the company email ID","category":"ACCESS","step":"Laptop, ID and access"}]}"""
+                .formatted(tag, slides, tag));
+        assertThat((List<String>) JsonPath.read(saved, "$.tasks[0].sessions[*].title"))
+                .containsExactly("Great pull requests", "Tech stack training", "Domain training " + tag);
+        assertThat((List<String>) JsonPath.read(saved, "$.tasks[0].subtasks"))
+                .containsExactly("Great pull requests", "Tech stack training", "Domain training " + tag);
+        assertThat((String) JsonPath.read(saved, "$.tasks[0].sessions[0].files[0].name")).isEqualTo("pr-checklist.txt");
+
+        // The plan's sessions join the induction: React replaces the generic stack session, a same-named one
+        // takes the plan's description.
+        String newHireEmail = "meena." + tag + "@gmail.com";
+        String packet = ok(HR, post("/api/v1/onboarding/packets"), """
+                {"templateId":"%s","newHireName":"Meena Test","newHireEmail":"%s","clientName":"Sabre %s",
+                 "joiningDate":"%s","inductionSessions":[
+                   {"title":"Front end: React","description":"Components and hooks.","replaces":"Tech stack training"},
+                   {"title":"Domain training %s","description":"Fares and pricing at Sabre."}]}"""
+                .formatted(JsonPath.read(saved, "$.id"), newHireEmail, tag, today.plusDays(14), tag));
+        String packetId = JsonPath.read(packet, "$.summary.id");
+        String induction = ok(HR, get("/api/v1/onboarding/packets/" + packetId + "/induction"), null);
+        assertThat((List<String>) JsonPath.read(induction, "$.sessions[*].title"))
+                .containsExactly("Great pull requests", "Front end: React", "Domain training " + tag);
+        assertThat(JsonPath.<List<String>>read(induction, "$.sessions[*].plannedDate")).isSorted();
+        assertThat((String) JsonPath.read(induction, "$.sessions[0].description")).isEqualTo("How we write and review PRs.");
+        assertThat((String) JsonPath.read(induction, "$.sessions[2].description")).isEqualTo("Fares and pricing at Sabre.");
+        assertThat((String) JsonPath.read(induction, "$.sessions[0].materials[0].name")).isEqualTo("pr-checklist.txt");
+
+        // The new hire sees and opens the template's material.
+        MockHttpSession meena = (MockHttpSession) mockMvc.perform(post("/api/v1/auth/dev-login").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"" + newHireEmail + "\"}"))
+                .andExpect(status().is2xxSuccessful()).andReturn().getRequest().getSession(false);
+        String portal = ok(meena, get("/api/v1/portal/onboarding"), null);
+        assertThat((String) JsonPath.read(portal, "$.packets[0].induction.sessions[0].materials[0].name"))
+                .isEqualTo("pr-checklist.txt");
+        String session = JsonPath.read(portal, "$.packets[0].induction.sessions[0].id");
+        mockMvc.perform(get("/api/v1/portal/onboarding/induction/" + session + "/materials/" + slides).session(meena))
+                .andExpect(status().isOk());
+
+        // Only people who run onboarding write templates.
+        call(post("/api/v1/onboarding/templates").with(MENTOR),
+                "{\"name\":\"x\",\"tasks\":[{\"title\":\"x\",\"category\":\"OTHER\"}]}")
+                .andExpect(status().isForbidden());
     }
 }

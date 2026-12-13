@@ -10,6 +10,7 @@ import {
   NEW_HIRE_DOCUMENTS,
   offsetLabel,
   personLabel,
+  sessionDescription,
   templateFileUrl,
   updateTemplate,
   type ApprovalLevel,
@@ -49,6 +50,15 @@ interface DraftTask {
   subtasks: string
   /** ONB-29: the Induction Program. */
   induction: boolean
+  /** ONB-36: the Induction Program's sessions, each with what it covers and its materials. */
+  sessions: DraftSession[]
+}
+
+interface DraftSession {
+  key: string
+  title: string
+  description: string
+  files: TaskFile[]
 }
 
 /** ONB-29: the sessions a new Induction Program starts with. */
@@ -56,19 +66,27 @@ const INDUCTION_SESSIONS = [
   'Agentic engineering',
   'Great pull requests',
   'Tech stack training',
-  'Client culture and stakeholders',
+  'Client induction',
   'Domain training',
-  'Architecture walkthrough',
+  'Project architecture',
 ]
 
 let nextKey = 0
 const newKey = () => `t${++nextKey}`
+
+const draftSession = (title = '', description = '', files: TaskFile[] = []): DraftSession => ({
+  key: newKey(),
+  title,
+  description,
+  files,
+})
 
 const blankTask = (typeId = '', step = ''): DraftTask => ({
   key: newKey(),
   step,
   subtasks: '',
   induction: false,
+  sessions: [],
   title: '',
   description: '',
   typeId,
@@ -95,6 +113,11 @@ function toDraft(
       step: t.step ?? '',
       subtasks: (t.subtasks ?? []).join('\n'),
       induction: t.induction ?? false,
+      sessions: t.induction
+        ? (t.sessions && t.sessions.length > 0
+            ? t.sessions.map((s) => draftSession(s.title, s.description ?? '', s.files))
+            : (t.subtasks ?? []).map((title) => draftSession(title)))
+        : [],
       title: t.title,
       description: t.description ?? '',
       typeId: t.typeId ?? '',
@@ -293,7 +316,28 @@ function TemplateEditor({
     const name = window.prompt('Name of the new step, e.g. "Domain"')?.trim()
     if (name) addTask(name)
   }
-  function addPlan(planned: PlanTask[]) {
+  function addPlan(all: PlanTask[]) {
+    // ONB-36: learning goes into the Induction program as sessions; the rest becomes tasks.
+    const sessions = all.filter((p) => p.session)
+    const planned = all.filter((p) => !p.session)
+    let next = tasks
+    if (sessions.length > 0) {
+      const induction = next.find((t) => t.induction) ?? {
+        ...blankTask(firstType, 'Induction program'),
+        title: 'Induction program',
+        description: 'Live sessions with trainers before Day 1, each with materials, the recording, a quiz and an exercise.',
+        induction: true,
+      }
+      const replaced = new Set(sessions.map((p) => p.replaces?.toLowerCase()).filter(Boolean))
+      let list = induction.sessions.filter((s) => !replaced.has(s.title.toLowerCase()))
+      for (const p of sessions) {
+        const same = list.find((s) => s.title.toLowerCase() === p.title.toLowerCase())
+        if (same) list = list.map((s) => (s === same ? { ...s, description: sessionDescription(p) } : s))
+        else list = [...list, draftSession(p.title, sessionDescription(p))]
+      }
+      const updated = { ...induction, sessions: list }
+      next = next.includes(induction) ? next.map((t) => (t === induction ? updated : t)) : [...next, updated]
+    }
     const added = planned.map((p) => ({
       ...blankTask(p.typeId ?? firstType, p.step ?? 'Readiness'),
       title: p.title,
@@ -304,9 +348,9 @@ function TemplateEditor({
       subtasks: p.subtasks.join('\n'),
     }))
     // An untouched blank task from a new template makes way for the plan.
-    const kept = tasks.filter((t) => t.title.trim() || t.description.trim())
+    const kept = next.filter((t) => t.title.trim() || t.description.trim())
     setTasks([...kept, ...added])
-    setChosenStep(added[0]?.step ?? null)
+    setChosenStep(sessions.length > 0 ? 'Induction program' : (added[0]?.step ?? null))
     setPlanning(false)
   }
 
@@ -331,8 +375,14 @@ function TemplateEditor({
         newHire: t.defaultAssigneeId === NEW_HIRE,
         asks: t.defaultAssigneeId === NEW_HIRE ? t.asks.filter((a) => a.label.trim()) : [],
         step: t.step.trim() || null,
-        subtasks: linesOf(t.subtasks),
+        subtasks: t.induction ? t.sessions.map((s) => s.title.trim()).filter(Boolean) : linesOf(t.subtasks),
         induction: t.induction && t.defaultAssigneeId !== NEW_HIRE,
+        sessions:
+          t.induction && t.defaultAssigneeId !== NEW_HIRE
+            ? t.sessions
+                .filter((s) => s.title.trim())
+                .map((s) => ({ title: s.title.trim(), description: s.description.trim() || null, fileIds: s.files.map((f) => f.id) }))
+            : undefined,
       })),
     }
     try {
@@ -457,32 +507,45 @@ function TemplateEditor({
                     onChange={(e) =>
                       change(task.key, {
                         induction: e.target.checked,
-                        subtasks:
-                          e.target.checked && !task.subtasks.trim()
-                            ? INDUCTION_SESSIONS.join('\n')
-                            : task.subtasks,
+                        sessions:
+                          e.target.checked && task.sessions.length === 0
+                            ? INDUCTION_SESSIONS.map((title) => draftSession(title))
+                            : task.sessions,
                       })
                     }
                   />
                   <span>
                     <strong>Induction program</strong>{' '}
                     <span className="muted">
-                      · each line below becomes a live session with a trainer, Meet invite, materials, recording, quiz and
+                      · each session below is run live with a trainer, Meet invite, materials, recording, quiz and
                       exercise
                     </span>
                   </span>
                 </label>
               )}
-              <label className="field">
-                {task.induction ? 'Sessions (one per line)' : 'Checklist (optional, one item per line)'}
-                <textarea
-                  className="input"
-                  rows={Math.min(8, Math.max(2, task.subtasks.split('\n').length))}
-                  value={task.subtasks}
-                  onChange={(e) => change(task.key, { subtasks: e.target.value })}
-                  placeholder={'e.g. Install Claude Code\nRaise a practice PR'}
+              {task.induction ? (
+                <SessionsEditor
+                  sessions={task.sessions}
+                  fileUrl={(f) =>
+                    template && template.tasks.some((t) => t.sessions?.some((s) => s.files.some((x) => x.id === f.id)))
+                      ? templateFileUrl(template.id, f.id)
+                      : null
+                  }
+                  onError={setError}
+                  onChange={(sessions) => change(task.key, { sessions })}
                 />
-              </label>
+              ) : (
+                <label className="field">
+                  Checklist (optional, one item per line)
+                  <textarea
+                    className="input"
+                    rows={Math.min(8, Math.max(2, task.subtasks.split('\n').length))}
+                    value={task.subtasks}
+                    onChange={(e) => change(task.key, { subtasks: e.target.value })}
+                    placeholder={'e.g. Install Claude Code\nRaise a practice PR'}
+                  />
+                </label>
+              )}
               {task.defaultAssigneeId === NEW_HIRE && (
                 <AsksEditor asks={task.asks} onChange={(asks) => change(task.key, { asks })} />
               )}
@@ -631,6 +694,80 @@ export function OnboardingTemplatesPage() {
           </div>
         )}
       </Card>
+    </div>
+  )
+}
+
+/**
+ * ONB-36: the Induction program's sessions in a template: each with what it covers and the materials (slides, docs,
+ * exercises) every new hire gets in their portal. Trainers, times, quizzes and exercises are set per hire.
+ */
+function SessionsEditor({
+  sessions,
+  fileUrl,
+  onError,
+  onChange,
+}: {
+  sessions: DraftSession[]
+  fileUrl: (f: TaskFile) => string | null
+  onError: (message: string) => void
+  onChange: (sessions: DraftSession[]) => void
+}) {
+  const update = (key: string, patch: Partial<DraftSession>) =>
+    onChange(sessions.map((s) => (s.key === key ? { ...s, ...patch } : s)))
+  const move = (index: number, by: number) => {
+    const next = [...sessions]
+    const [moved] = next.splice(index, 1)
+    next.splice(index + by, 0, moved)
+    onChange(next)
+  }
+  return (
+    <div className="stack" style={{ gap: 'var(--space-2)' }}>
+      <span className="muted">
+        Sessions. Add what each covers and the materials every new hire gets; trainers and times are set per hire.
+      </span>
+      {sessions.map((s, i) => (
+        <fieldset key={s.key} className="onb-template-session stack">
+          <legend className="muted">Session {i + 1}</legend>
+          <input
+            className="input"
+            aria-label={`Session ${i + 1} title`}
+            value={s.title}
+            onChange={(e) => update(s.key, { title: e.target.value })}
+            placeholder="e.g. Client induction"
+          />
+          <textarea
+            className="input"
+            aria-label={`What ${s.title || `session ${i + 1}`} covers`}
+            rows={2}
+            value={s.description}
+            onChange={(e) => update(s.key, { description: e.target.value })}
+            placeholder="What it covers"
+          />
+          <FileChips files={s.files} urlFor={fileUrl} onRemove={(f) => update(s.key, { files: s.files.filter((x) => x.id !== f.id) })} />
+          <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+            <UploadButton
+              label="+ Add material"
+              onError={onError}
+              onUploaded={(files) => update(s.key, { files: [...s.files, ...files] })}
+            />
+            <Button size="sm" variant="ghost" disabled={i === 0} onClick={() => move(i, -1)}>
+              ↑
+            </Button>
+            <Button size="sm" variant="ghost" disabled={i === sessions.length - 1} onClick={() => move(i, 1)}>
+              ↓
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => onChange(sessions.filter((x) => x.key !== s.key))}>
+              Remove
+            </Button>
+          </div>
+        </fieldset>
+      ))}
+      <div>
+        <Button size="sm" variant="secondary" onClick={() => onChange([...sessions, draftSession()])}>
+          + Add a session
+        </Button>
+      </div>
     </div>
   )
 }

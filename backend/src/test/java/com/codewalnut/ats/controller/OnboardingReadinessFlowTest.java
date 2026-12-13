@@ -74,13 +74,16 @@ class OnboardingReadinessFlowTest {
         String template = ok(HR, get("/api/v1/onboarding/templates/" + id), null);
         List<String> steps = JsonPath.read(template, "$.tasks[*].step");
         assertThat(steps.stream().distinct().toList()).containsExactly("Paperwork", "Your mentor",
-                "Laptop, ID and access", "Induction program", "Agentic engineering", "Great pull requests", "Tech stack",
-                "Client and domain", "Architecture", "Day 1");
-        List<List<String>> agentic = JsonPath.read(template,
-                "$.tasks[?(@.title == 'Agentic engineering practices')].subtasks");
-        assertThat(agentic.get(0)).hasSize(5).first().asString().contains("Claude Code");
-        List<Boolean> newHire = JsonPath.read(template, "$.tasks[?(@.title == 'Stakeholder map')].newHire");
-        assertThat(newHire).containsExactly(true);
+                "Laptop, ID and access", "Induction program", "Day 1");
+        // ONB-36: the learning lives inside the Induction program as sessions, each with what it covers.
+        assertThat(JsonPath.<List<String>>read(template, "$.tasks[?(@.step == 'Induction program')].sessions[*].title"))
+                .containsExactly("Agentic engineering", "Great pull requests", "Tech stack training",
+                        "Client induction", "Domain training", "Project architecture");
+        assertThat(JsonPath.<List<String>>read(template,
+                "$.tasks[?(@.step == 'Induction program')].sessions[0].description").get(0)).contains("Claude Code");
+        // A task for the company email ID, owned by whoever HR names in the template.
+        assertThat(JsonPath.<List<String>>read(template, "$.tasks[?(@.title == 'Create the company email ID')].step"))
+                .containsExactly("Laptop, ID and access");
     }
 
     @Test
@@ -91,25 +94,32 @@ class OnboardingReadinessFlowTest {
                  "clientSite":"Report to reception, 4th floor, at 9:30."}""");
         assertThat((Boolean) JsonPath.read(plan, "$.ai")).isFalse();
         List<String> titles = JsonPath.read(plan, "$.tasks[*].title");
-        assertThat(titles).contains("Assign a CodeWalnut mentor", "Agentic engineering practices",
-                "How to raise a great PR", "Front end: React", "Back end: Spring Boot", "Database: MongoDB",
-                "Sabre culture and ways of working", "Stakeholder map for Fares engine", "Sabre domain training",
-                "Fares engine architecture walkthrough", "Day 1 at Sabre: where to go");
+        assertThat(titles).containsExactly("Assign a CodeWalnut mentor", "Meet your mentor", "Agentic engineering",
+                "Great pull requests", "Front end: React", "Back end: Spring Boot", "Database: MongoDB",
+                "Client induction", "Domain training", "Project architecture", "Set up and run Fares engine",
+                "Day 1 at Sabre: where to go");
         List<String> steps = JsonPath.read(plan, "$.tasks[*].step");
-        assertThat(steps.stream().distinct().toList()).containsExactly("Your mentor", "Agentic engineering",
-                "Great pull requests", "Tech stack", "Client and domain", "Architecture", "Day 1");
+        assertThat(steps.stream().distinct().toList()).containsExactly("Your mentor", "Induction program", "Day 1");
+        // ONB-36: learning comes back as Induction sessions; stack sessions replace the generic one.
+        assertThat(JsonPath.<List<String>>read(plan, "$.tasks[?(@.session == true)].title")).containsExactly(
+                "Agentic engineering", "Great pull requests", "Front end: React", "Back end: Spring Boot",
+                "Database: MongoDB", "Client induction", "Domain training", "Project architecture");
+        assertThat(JsonPath.<List<String>>read(plan, "$.tasks[?(@.title == 'Front end: React')].replaces"))
+                .containsExactly("Tech stack training");
+        assertThat(JsonPath.<List<String>>read(plan, "$.tasks[?(@.title == 'Domain training')].description").get(0))
+                .contains("Fares engine");
         List<List<String>> react = JsonPath.read(plan, "$.tasks[?(@.title == 'Front end: React')].subtasks");
         assertThat(react.get(0)).contains("React components, props and hooks");
-        List<String> site = JsonPath.read(plan, "$.tasks[?(@.step == 'Day 1')].description");
+        List<String> site = JsonPath.read(plan, "$.tasks[?(@.title == 'Day 1 at Sabre: where to go')].description");
         assertThat(site.get(0)).contains("4th floor");
-        List<List<String>> day1 = JsonPath.read(plan, "$.tasks[?(@.step == 'Day 1')].subtasks");
+        List<List<String>> day1 = JsonPath.read(plan, "$.tasks[?(@.title == 'Day 1 at Sabre: where to go')].subtasks");
         assertThat(day1.get(0)).contains("Collect the Sabre laptop", "Collect your Sabre ID card");
 
         // Only the areas asked for.
         String some = ok(HR, post("/api/v1/onboarding/plan"),
                 "{\"clientName\":\"Maersk\",\"techStack\":\"Angular, Kafka\",\"focus\":[\"STACK\",\"DOMAIN\"]}");
         assertThat(JsonPath.<List<String>>read(some, "$.tasks[*].title")).containsExactly("Front end: Angular",
-                "Messaging: Kafka", "Maersk domain training");
+                "Messaging: Kafka", "Domain training");
 
         // Only people who run onboarding.
         call(post("/api/v1/onboarding/plan").with(RECRUITER), "{\"clientName\":\"Sabre\"}")

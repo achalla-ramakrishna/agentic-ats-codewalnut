@@ -33,6 +33,7 @@ import com.codewalnut.ats.dto.OnboardingDtos.TaskAssignment;
 import com.codewalnut.ats.dto.OnboardingDtos.TaskView;
 import com.codewalnut.ats.dto.OnboardingDtos.TaskWork;
 import com.codewalnut.ats.dto.OnboardingDtos.TemplateSummary;
+import com.codewalnut.ats.dto.OnboardingDtos.TemplateSessionInput;
 import com.codewalnut.ats.dto.OnboardingDtos.TemplateTaskInput;
 import com.codewalnut.ats.dto.OnboardingDtos.TemplateTaskView;
 import com.codewalnut.ats.dto.OnboardingDtos.TemplateView;
@@ -172,7 +173,8 @@ public class OnboardingService {
             template.setActive(request.active());
         }
         List<OnboardingFiles.Ref> existingFiles = template.getTasks().stream()
-                .flatMap(t -> OnboardingFiles.parse(t.getFilesJson()).stream()).toList();
+                .flatMap(t -> java.util.stream.Stream.concat(OnboardingFiles.parse(t.getFilesJson()).stream(),
+                        TemplateSessions.files(t.getSessionsJson()).stream())).toList();
         template.getTasks().clear();
         templateRepository.saveAndFlush(template);
         replaceTemplateTasks(template, request.tasks(), existingFiles, actor);
@@ -180,6 +182,44 @@ public class OnboardingService {
         auditService.record(actor, AuditAction.ONBOARDING_TEMPLATE_UPDATED, "OnboardingTemplate", template.getId(),
                 Map.of("name", template.getName(), "tasks", template.getTasks().size(), "active", template.isActive()));
         return templateView(template);
+    }
+
+    /** The template's sessions; older templates have the session titles as a checklist. */
+    private static List<TemplateSessions.Session> templateSessions(OnboardingTemplateTask source) {
+        List<TemplateSessions.Session> sessions = TemplateSessions.parse(source.getSessionsJson());
+        return sessions.isEmpty() ? OnboardingSteps.titles(source.getSubtasksJson()).stream()
+                .map(t -> new TemplateSessions.Session(t, null, List.of())).toList() : sessions;
+    }
+
+    private static boolean induction(TemplateTaskInput input, boolean newHire) {
+        return Boolean.TRUE.equals(input.induction()) && !newHire;
+    }
+
+    /** ONB-36: the induction task's sessions, with their descriptions and materials; titles only when none are sent. */
+    private String sessionsJson(TemplateTaskInput input, AppUser actor, List<OnboardingFiles.Ref> existingFiles) {
+        if (input.sessions() == null) {
+            List<String> titles = input.subtasks() == null ? List.of() : input.subtasks();
+            return TemplateSessions.write(titles.stream().filter(StringUtils::hasText)
+                    .map(t -> new TemplateSessions.Session(t.strip(), null, List.of())).toList());
+        }
+        List<TemplateSessions.Session> sessions = new ArrayList<>();
+        for (TemplateSessionInput s : input.sessions()) {
+            sessions.add(new TemplateSessions.Session(s.title().strip(), trimToNull(s.description()),
+                    fileService.refs(s.fileIds(), OnboardingFiles.Kind.REFERENCE, actor, existingFiles)));
+        }
+        return TemplateSessions.write(sessions);
+    }
+
+    /** The sessions a template's induction task sets up; older templates have titles only. */
+    private static List<com.codewalnut.ats.dto.OnboardingDtos.TemplateSessionView> sessionViews(OnboardingTemplateTask t) {
+        List<TemplateSessions.Session> sessions = TemplateSessions.parse(t.getSessionsJson());
+        if (sessions.isEmpty()) {
+            return OnboardingSteps.titles(t.getSubtasksJson()).stream()
+                    .map(title -> new com.codewalnut.ats.dto.OnboardingDtos.TemplateSessionView(title, null, List.of()))
+                    .toList();
+        }
+        return sessions.stream().map(s -> new com.codewalnut.ats.dto.OnboardingDtos.TemplateSessionView(s.title(),
+                s.description(), OnboardingFileService.views(OnboardingFiles.write(s.files())))).toList();
     }
 
     private void replaceTemplateTasks(OnboardingTemplate template, List<TemplateTaskInput> inputs,
@@ -206,8 +246,10 @@ public class OnboardingService {
                     .template(template)
                     .position(position++)
                     .step(OnboardingSteps.cleanStep(input.step()))
-                    .subtasksJson(OnboardingSteps.writeTitles(input.subtasks()))
-                    .induction(Boolean.TRUE.equals(input.induction()) && !newHire)
+                    .subtasksJson(OnboardingSteps.writeTitles(induction(input, newHire) && input.sessions() != null
+                            ? input.sessions().stream().map(TemplateSessionInput::title).toList() : input.subtasks()))
+                    .sessionsJson(induction(input, newHire) ? sessionsJson(input, actor, existingFiles) : null)
+                    .induction(induction(input, newHire))
                     .title(input.title().trim())
                     .description(trimToNull(input.description()))
                     .category(type.getKind())
@@ -232,7 +274,7 @@ public class OnboardingService {
                         t.getApprovalLevel() == null ? null : t.getApprovalLevel().name(),
                         person(people.get(t.getApproverId())), OnboardingFileService.views(t.getFilesJson()),
                         OnboardingSteps.stepOf(t.getStep(), t.getCategory()), OnboardingSteps.titles(t.getSubtasksJson()),
-                        t.isInduction()))
+                        t.isInduction(), t.isInduction() ? sessionViews(t) : List.of()))
                 .toList();
         return new TemplateView(template.getId(), template.getName(), template.getDescription(), template.isActive(),
                 tasks);
@@ -413,8 +455,14 @@ public class OnboardingService {
             if (t.isInduction()) {
                 OnboardingTemplateTask source = sources.stream().filter(x -> x.isInduction()
                         && x.getTitle().equals(t.getTitle())).findFirst().orElse(null);
-                inductionService.seed(packet, t, source == null ? null : OnboardingSteps.titles(source.getSubtasksJson()));
+                inductionService.seedSessions(packet, t, source == null ? List.of() : templateSessions(source));
             }
+        }
+        // ONB-36: sessions from a readiness plan, into the induction (added when the template has none).
+        if (request.inductionSessions() != null && !request.inductionSessions().isEmpty()) {
+            OnboardingTask induction = tasks.stream().filter(OnboardingTask::isInduction).findFirst()
+                    .orElseGet(() -> inductionService.newInductionTask(packet, tasks.size() + 1));
+            inductionService.addPlanned(packet, induction, request.inductionSessions());
         }
         // ONB-25: tasks the template doesn't have, added while starting the packet.
         for (AddTaskRequest extra : request.extraTasks() == null ? List.<AddTaskRequest>of() : request.extraTasks()) {
@@ -802,7 +850,8 @@ public class OnboardingService {
     public com.codewalnut.ats.domain.OnboardingFile templateFile(AppUser actor, UUID templateId, UUID fileId) {
         accessPolicy.require(actor, Capability.MANAGE_ONBOARDING);
         boolean found = findTemplate(templateId).getTasks().stream()
-                .anyMatch(t -> OnboardingFiles.contains(t.getFilesJson(), fileId));
+                .anyMatch(t -> OnboardingFiles.contains(t.getFilesJson(), fileId)
+                        || TemplateSessions.files(t.getSessionsJson()).stream().anyMatch(f -> f.id().equals(fileId)));
         if (!found) {
             throw new NotFoundException("File not found");
         }
@@ -1069,7 +1118,10 @@ public class OnboardingService {
                     type == null ? null : type.getId(), type == null ? null : type.getName(), p.newHire(),
                     p.dueOffsetDays(), p.newHire() || p.doneMeans() == null ? null : cut(p.doneMeans(), 2000),
                     p.subtasks() == null ? List.of() : p.subtasks().stream()
-                            .limit(OnboardingSteps.MAX_SUBTASKS).map(x -> cut(x, OnboardingSteps.MAX_TITLE)).toList());
+                            .limit(OnboardingSteps.MAX_SUBTASKS).map(x -> cut(x, OnboardingSteps.MAX_TITLE)).toList(),
+                    p.newHire() && com.codewalnut.ats.client.ReadinessLibrary.INDUCTION
+                            .equalsIgnoreCase(OnboardingSteps.cleanStep(p.step())),
+                    com.codewalnut.ats.client.ReadinessLibrary.replaces(p.title()));
         }).toList();
         return new com.codewalnut.ats.dto.OnboardingDtos.PlanResult(views, ai, used);
     }

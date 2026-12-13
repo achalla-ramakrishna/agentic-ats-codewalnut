@@ -226,6 +226,15 @@ export interface TemplateTask {
   subtasks?: string[]
   /** ONB-29: the Induction Program. */
   induction?: boolean
+  /** ONB-36: for the Induction Program, each session with what it covers and its materials. */
+  sessions?: TemplateSession[]
+}
+
+/** ONB-36: an induction session as a template sets it up; every new hire gets its materials. */
+export interface TemplateSession {
+  title: string
+  description: string | null
+  files: TaskFile[]
 }
 
 export interface TemplateSummary {
@@ -260,6 +269,8 @@ export interface TemplateTaskInput {
   asks?: AskInput[]
   step?: string | null
   subtasks?: string[]
+  /** ONB-36: the Induction Program's sessions. */
+  sessions?: { title: string; description: string | null; fileIds: string[] }[]
   induction?: boolean
 }
 
@@ -383,6 +394,8 @@ export interface CreatePacket {
   extraTasks?: NewTask[]
   /** ONB-35: the new hire's mentor; they are emailed. */
   mentorId?: string | null
+  /** ONB-36: induction sessions from a readiness plan. */
+  inductionSessions?: { title: string; description: string | null; replaces?: string | null }[]
 }
 
 /** A task added to a packet, when starting it or later (ONB-06, ONB-25). */
@@ -707,7 +720,15 @@ export interface PlanTask {
   dueOffsetDays: number | null
   doneMeans: string | null
   subtasks: string[]
+  /** ONB-36: a session of the Induction program rather than a task of its own. */
+  session?: boolean
+  /** The standard session it stands in for, e.g. "Tech stack training". */
+  replaces?: string | null
 }
+
+/** A planned session's description: what it is, then what it covers. */
+export const sessionDescription = (p: PlanTask) =>
+  [p.description, ...p.subtasks.map((s) => `• ${s}`)].filter(Boolean).join('\n')
 
 export const buildPlan = (input: PlanRequest) =>
   api<{ tasks: PlanTask[]; ai: boolean; usedKnowledge: string[] }>('/onboarding/plan', {
