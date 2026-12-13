@@ -64,6 +64,23 @@ export interface Session {
   exerciseComment: string | null
   done: boolean
   canEdit: boolean
+  /** ONB-34: only for those who run the session. */
+  reminders: Reminders | null
+}
+
+/**
+ * Induction session reminders (ONB-34): automatic WhatsApp to the new hire a day and an hour before, and the last
+ * reminder sent with "Send reminder".
+ */
+export interface Reminders {
+  autoWhatsApp: boolean
+  autoProblem: string | null
+  dayAt: string | null
+  hourAt: string | null
+  lastAt: string | null
+  lastBy: Person | null
+  lastNote: string | null
+  whatsAppLink: string | null
 }
 
 export interface Induction {
@@ -150,6 +167,9 @@ export const scheduleSession = (packetId: string, sessionId: string, startsAt: s
   })
 export const unscheduleSession = (packetId: string, sessionId: string) =>
   api<Session>(`${base(packetId)}/sessions/${sessionId}/schedule`, { method: 'DELETE' })
+/** Emails the new hire, trainer and mentor from your Gmail, and WhatsApps the new hire. */
+export const sendReminder = (packetId: string, sessionId: string) =>
+  api<Session>(`${base(packetId)}/sessions/${sessionId}/remind`, { method: 'POST' })
 export const markHeld = (packetId: string, sessionId: string, held: boolean) =>
   api<Session>(`${base(packetId)}/sessions/${sessionId}/held`, { method: 'PUT', body: json({ held }) })
 export const addMaterials = (packetId: string, sessionId: string, fileIds: string[]) =>

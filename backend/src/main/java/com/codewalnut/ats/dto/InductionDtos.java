@@ -39,7 +39,15 @@ public final class InductionDtos {
             List<Question> quiz, int passMark, Integer quizScore, int quizAttempts, Instant quizPassedAt,
             String exercisePrompt, String exerciseGood, String exerciseStatus, String exerciseAnswer,
             String exerciseLink, Instant exerciseSubmittedAt, Review exerciseReview, Person exerciseReviewedBy,
-            Instant exerciseReviewedAt, String exerciseComment, boolean done, boolean canEdit) {}
+            Instant exerciseReviewedAt, String exerciseComment, boolean done, boolean canEdit, Reminders reminders) {}
+
+    /**
+     * ONB-34, for those who run the session: the automatic WhatsApp reminders (a day and an hour before) and the
+     * last reminder sent by hand. autoWhatsApp: they will go; otherwise autoProblem says why not. whatsAppLink: a
+     * click-to-chat link with the reminder, to send from your own WhatsApp.
+     */
+    public record Reminders(boolean autoWhatsApp, String autoProblem, Instant dayAt, Instant hourAt,
+            Instant lastAt, Person lastBy, String lastNote, String whatsAppLink) {}
 
     /** canManage: may add or remove sessions; canSetMentor: a coordinator. */
     public record InductionView(UUID packetId, UUID taskId, String newHireName, String newHireEmail, String clientName,

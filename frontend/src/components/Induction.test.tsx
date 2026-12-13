@@ -43,6 +43,7 @@ const session = (over: Partial<Session> = {}): Session => ({
   exerciseComment: null,
   done: false,
   canEdit: true,
+  reminders: null,
   ...over,
 })
 
@@ -97,6 +98,79 @@ describe('InductionPanel', () => {
     )
     expect(screen.getByLabelText('Mentor')).toBeInTheDocument()
     expect(screen.getByLabelText('Question 1 text')).toHaveValue('Who owns the agent’s code?')
+  })
+})
+
+describe('Session reminders', () => {
+  it('shows the automatic WhatsApp reminders and sends one now', async () => {
+    const reminders = {
+      autoWhatsApp: true,
+      autoProblem: null,
+      dayAt: '2099-01-13T05:00:00Z',
+      hourAt: null,
+      lastAt: null,
+      lastBy: null,
+      lastNote: null,
+      whatsAppLink: 'https://wa.me/919000011111?text=Hi',
+    }
+    const scheduled = session({
+      status: 'SCHEDULED',
+      statusLabel: 'Scheduled',
+      startsAt: '2099-01-14T04:30:00Z',
+      meetLink: 'https://meet.google.com/abc',
+      reminders,
+    })
+    const sent = {
+      ...scheduled,
+      reminders: { ...reminders, lastAt: '2099-01-13T06:00:00Z', lastBy: people[0], lastNote: 'Sent email to 3 people and WhatsApp to Ravi' },
+    }
+    const fetch = fakeFetch([
+      { path: '/onboarding/packets/p1/induction/sessions/s1/remind', method: 'POST', body: sent },
+      { path: '/onboarding/packets/p1/induction', body: induction([scheduled]) },
+    ])
+    const user = userEvent.setup()
+    render(<InductionPanel packetId="p1" people={people} />)
+
+    await user.click(await screen.findByRole('button', { name: /Agentic engineering/ }))
+    expect(screen.getByText(/day-before WhatsApp sent/)).toBeInTheDocument()
+    expect(screen.getByText(/WhatsApp an hour before/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Remind on WhatsApp' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Send reminder now' }))
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        '/api/v1/onboarding/packets/p1/induction/sessions/s1/remind',
+        expect.objectContaining({ method: 'POST' }),
+      ),
+    )
+  })
+
+  it('offers a WhatsApp link when reminders cannot go automatically', async () => {
+    const scheduled = session({
+      status: 'SCHEDULED',
+      statusLabel: 'Scheduled',
+      startsAt: '2099-01-14T04:30:00Z',
+      meetLink: 'https://meet.google.com/abc',
+      reminders: {
+        autoWhatsApp: false,
+        autoProblem: "WhatsApp Business isn't set up, so reminders can't go automatically. Send one from your WhatsApp.",
+        dayAt: null,
+        hourAt: null,
+        lastAt: null,
+        lastBy: null,
+        lastNote: null,
+        whatsAppLink: 'https://wa.me/919000011111?text=Hi',
+      },
+    })
+    fakeFetch([{ path: '/onboarding/packets/p1/induction', body: induction([scheduled]) }])
+    const user = userEvent.setup()
+    render(<InductionPanel packetId="p1" people={people} />)
+
+    await user.click(await screen.findByRole('button', { name: /Agentic engineering/ }))
+    expect(screen.getByText(/WhatsApp Business isn't set up/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Remind on WhatsApp' })).toHaveAttribute(
+      'href',
+      'https://wa.me/919000011111?text=Hi',
+    )
   })
 })
 

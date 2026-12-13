@@ -140,6 +140,7 @@ public class InductionService {
     private final OnboardingTypeService typeService;
     private final OnboardingWorkAssistant assistant;
     private final CalendarClient calendarClient;
+    private final InductionReminders reminders;
 
     // ------------------------------------------------------------------ creating
 
@@ -481,6 +482,10 @@ public class InductionService {
         CalendarClient.Event event = s.getCalendarEventId() == null
                 ? calendarClient.create(invite)
                 : calendarClient.update(s.getCalendarEventId(), invite);
+        if (!start.equals(s.getStartsAt())) {
+            s.setReminderDayAt(null);
+            s.setReminderHourAt(null);
+        }
         s.setStartsAt(start);
         s.setDurationMinutes(minutes);
         s.setPlannedDate(request.startsAt().toLocalDate());
@@ -511,6 +516,8 @@ public class InductionService {
         s.setCalendarLink(null);
         s.setStartsAt(null);
         s.setScheduledBy(null);
+        s.setReminderDayAt(null);
+        s.setReminderHourAt(null);
         if (InductionSession.SCHEDULED.equals(s.getStatus())) {
             s.setStatus(InductionSession.PLANNED);
         }
@@ -806,7 +813,23 @@ public class InductionService {
                 s.getExerciseSubmittedAt(), check == null ? null : new Review(check.checks().stream()
                         .map(c -> new Check(c.check(), c.passed(), c.reason())).toList(), check.verdict(), check.ai()),
                 person(people.get(s.getExerciseReviewedById())), s.getExerciseReviewedAt(), s.getExerciseComment(),
-                s.done(), canEdit(viewer, packet, s));
+                s.done(), canEdit(viewer, packet, s),
+                canEdit(viewer, packet, s) ? reminders.view(s, packet, people.get(s.getRemindedById())) : null);
+    }
+
+    /** ONB-34: the open packet and session, after checking the actor may run it. */
+    public InductionSession editable(AppUser actor, UUID packetId, UUID sessionId) {
+        OnboardingPacket packet = openPacket(packetId);
+        InductionSession s = findSession(packetId, sessionId);
+        requireEdit(actor, packet, s);
+        return s;
+    }
+
+    /** ONB-34: the session as the actor sees it, after a reminder. */
+    public SessionView sessionView(AppUser actor, UUID packetId, UUID sessionId) {
+        OnboardingPacket packet = openPacket(packetId);
+        InductionSession s = findSession(packetId, sessionId);
+        return sessionView(s, people(List.of(s)), packet, actor, earlier(List.of(s), packet));
     }
 
     private HireSession hireSession(InductionSession s, Map<UUID, AppUser> people,
@@ -979,6 +1002,7 @@ public class InductionService {
         sessions.forEach(s -> {
             ids.add(s.getTrainerId());
             ids.add(s.getExerciseReviewedById());
+            ids.add(s.getRemindedById());
         });
         ids.remove(null);
         Map<UUID, AppUser> result = new HashMap<>();

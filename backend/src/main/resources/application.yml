@@ -90,6 +90,11 @@ ats:
     think-seconds: ${ATS_INTERVIEW_THINK_SECONDS:30}
     takes: ${ATS_INTERVIEW_TAKES:2}
     reading-alert-after: ${ATS_INTERVIEW_READING_ALERT_AFTER:1}
+  # Induction session reminders (ONB-34, ADR-0043): the job that sends WhatsApp reminders a day and an hour
+  # before each scheduled session looks every few minutes.
+  induction:
+    reminders: true
+    reminder-ms: ${ATS_INDUCTION_REMINDER_MS:300000}
   coding:
     runner-url: ${ATS_CODE_RUNNER_URL:}
     runner-token: ${ATS_CODE_RUNNER_TOKEN:}

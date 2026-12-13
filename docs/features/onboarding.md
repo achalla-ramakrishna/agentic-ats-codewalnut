@@ -69,6 +69,7 @@ tasks from **My onboarding tasks**.
 | ONB-31 | A session can have a multiple-choice quiz with a pass mark; the AI drafts questions for the trainer to edit. The new hire takes it in the portal and may retry until they pass; answers are never sent to the portal. | MVP |
 | ONB-32 | A session can have an exercise; the new hire hands in an answer or a link, the AI reviews it first, and the trainer or mentor accepts it or sends it back with a comment. | MVP |
 | ONB-33 | Trainers and mentors see their sessions under My onboarding tasks. The dashboard shows each hire's induction (sessions, quizzes, exercises, next session, behind) and, by session, where people struggle. New sessions reuse the last hire's content for the same client, and earlier recordings are offered. | MVP |
+| ONB-34 | Induction session reminders: WhatsApp to the new hire a day and an hour before each scheduled session, automatically, when WhatsApp Business is set up and the packet has their mobile number. "Send reminder now" emails the new hire, trainer and mentor from the sender's Gmail and WhatsApps the new hire; without the API, a click-to-chat link. The session shows what was sent and why automatic reminders won't go (ADR-0043). | MVP |
 
 ## Business rules
 
@@ -136,3 +137,4 @@ Payroll or HRMS integration, the readiness academy and knowledge features (see t
 | 2026-12-12 | Mobile number on the packet; approver, documents and extra tasks chosen while starting a packet (ONB-25). |
 | 2026-12-13 | Steps as tabs, checklists on tasks, readiness plans built with AI, and template tasks that can be left out of a packet (ONB-26…ONB-28). |
 | 2026-12-13 | The Induction Program: sessions with trainers, Meet invites, materials, recordings, quizzes and exercises; mentors; dashboard figures (ONB-29…ONB-33, ADR-0042). Packet tasks are edited as cards; the client is picked from a list. |
+| 2026-12-13 | Induction session reminders by WhatsApp (automatic) and email ("Send reminder now") (ONB-34, ADR-0043). |

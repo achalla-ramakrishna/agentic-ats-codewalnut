@@ -89,6 +89,23 @@ public class InductionSession extends CompanyOwned {
     @Column(name = "held_at")
     private Instant heldAt;
 
+    /** ONB-34: the automatic WhatsApp reminders a day and an hour before; cleared when the session moves. */
+    @Column(name = "reminder_day_at")
+    private Instant reminderDayAt;
+
+    @Column(name = "reminder_hour_at")
+    private Instant reminderHourAt;
+
+    /** The last reminder someone sent with "Send reminder", and what it reached. */
+    @Column(name = "reminded_at")
+    private Instant remindedAt;
+
+    @Column(name = "reminded_by_id")
+    private UUID remindedById;
+
+    @Column(name = "reminder_note", length = 500)
+    private String reminderNote;
+
     /** Materials as JSON (see {@code OnboardingFiles}); the bytes are in {@code onboarding_file}. */
     @Column(name = "materials_json", columnDefinition = "TEXT")
     private String materialsJson;

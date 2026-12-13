@@ -11,6 +11,7 @@ import {
   removeSession,
   reviewExercise,
   scheduleSession,
+  sendReminder,
   sessionTime,
   setMentor,
   unscheduleSession,
@@ -335,6 +336,10 @@ function SessionCard({
               </div>
             )}
           </div>
+
+          {s.reminders && s.status === 'SCHEDULED' && s.startsAt && new Date(s.startsAt) > new Date() && (
+            <SessionReminders packetId={packetId} session={s} locked={locked} run={run} />
+          )}
 
           {/* Materials */}
           <div className="induction-block">
@@ -664,6 +669,66 @@ function QuizEditor({
         </div>
       )}
       {note && <p className="muted">{note}</p>}
+    </div>
+  )
+}
+
+/** ONB-34: what reminders go out for a scheduled session, and "Send reminder". */
+function SessionReminders({
+  packetId,
+  session: s,
+  locked,
+  run,
+}: {
+  packetId: string
+  session: Session
+  locked: boolean
+  run: (action: () => Promise<unknown>) => Promise<void>
+}) {
+  const r = s.reminders
+  const [sending, setSending] = useState(false)
+  if (!r) return null
+  const auto = r.autoWhatsApp
+    ? [
+        r.dayAt ? `day-before WhatsApp sent ${sessionTime(r.dayAt)}` : 'WhatsApp a day before',
+        r.hourAt ? `hour-before WhatsApp sent ${sessionTime(r.hourAt)}` : 'WhatsApp an hour before',
+      ].join(' · ')
+    : r.autoProblem
+  return (
+    <div className="induction-block">
+      <h4>Reminders</h4>
+      <p className="muted">
+        {r.autoWhatsApp ? 'Automatic: ' : ''}
+        {auto} Everyone invited also gets Google Calendar's own reminders.
+      </p>
+      {r.lastAt && (
+        <p className="muted">
+          Last sent {sessionTime(r.lastAt)}
+          {r.lastBy ? ` by ${r.lastBy.name ?? r.lastBy.email}` : ''}: {r.lastNote}
+        </p>
+      )}
+      {!locked && (
+        <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={sending}
+            onClick={async () => {
+              setSending(true)
+              await run(() => sendReminder(packetId, s.id))
+              setSending(false)
+            }}
+          >
+            {sending ? 'Sending…' : 'Send reminder now'}
+          </Button>
+          {!r.autoWhatsApp && r.whatsAppLink && (
+            <a className="btn btn-ghost btn-sm" href={r.whatsAppLink} target="_blank" rel="noreferrer">
+              Remind on WhatsApp
+            </a>
+          )}
+          <span className="muted">Emails the new hire, trainer and mentor from your Gmail{r.autoWhatsApp ? ' and WhatsApps the new hire' : ''}.</span>
+        </div>
+      )}
     </div>
   )
 }

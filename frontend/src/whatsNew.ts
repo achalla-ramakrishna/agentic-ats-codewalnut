@@ -16,6 +16,19 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-13-induction-reminders',
+    date: '2026-12-13',
+    title: 'Reminders for induction sessions',
+    summary:
+      'New hires now get a WhatsApp reminder a day before and an hour before each induction session, with the time and the Meet link. You can also send a reminder by email (from your Gmail) to the new hire, the trainer and the mentor at any time.',
+    steps: [
+      'Open a packet → Induction program → open a scheduled session.',
+      'Under Reminders, see what goes out automatically and press Send reminder now to email everyone.',
+      'The new hire needs a mobile number on the packet for WhatsApp reminders.',
+    ],
+    capability: 'WORK_ONBOARDING_TASKS',
+  },
+  {
     id: '2026-12-13-induction-program',
     date: '2026-12-13',
     title: 'The Induction Program: live sessions, quizzes and exercises for every new joinee',

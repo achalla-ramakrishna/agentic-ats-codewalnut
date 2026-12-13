@@ -22,6 +22,9 @@ ats:
     dir: ${java.io.tmpdir}/ats-test-media
   interview:
     async: false
+  # Tests call the induction reminder job themselves, with their own clock.
+  induction:
+    reminders: false
   # Background work must say which company it acts for (ADR-0034); fail instead of guessing.
   platform:
     strict-background: true

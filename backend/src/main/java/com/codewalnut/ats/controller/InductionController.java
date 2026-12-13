@@ -13,6 +13,7 @@ import com.codewalnut.ats.dto.InductionDtos.ScheduleRequest;
 import com.codewalnut.ats.dto.InductionDtos.SessionView;
 import com.codewalnut.ats.dto.InductionDtos.UpdateSessionRequest;
 import com.codewalnut.ats.security.CurrentUserService;
+import com.codewalnut.ats.service.InductionReminderService;
 import com.codewalnut.ats.service.InductionService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -37,6 +38,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class InductionController {
 
     private final InductionService induction;
+    private final InductionReminderService reminders;
     private final CurrentUserService currentUserService;
 
     @GetMapping("/induction/mine")
@@ -85,6 +87,14 @@ public class InductionController {
     @DeleteMapping("/packets/{id}/induction/sessions/{sessionId}/schedule")
     public SessionView unschedule(@PathVariable UUID id, @PathVariable UUID sessionId) {
         return induction.unschedule(currentUserService.require(), id, sessionId);
+    }
+
+    /** ONB-34: email (from your Gmail) and WhatsApp the people in the session now. */
+    @PostMapping("/packets/{id}/induction/sessions/{sessionId}/remind")
+    public SessionView remind(@PathVariable UUID id, @PathVariable UUID sessionId) {
+        String portal = org.springframework.web.servlet.support.ServletUriComponentsBuilder.fromCurrentContextPath()
+                .path("/welcome").toUriString();
+        return reminders.remindNow(currentUserService.require(), id, sessionId, portal);
     }
 
     @PutMapping("/packets/{id}/induction/sessions/{sessionId}/held")
