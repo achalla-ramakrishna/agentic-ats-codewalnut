@@ -88,6 +88,7 @@ public class NewHirePortalService {
 
     private final OnboardingPacketRepository packetRepository;
     private final OnboardingTaskRepository taskRepository;
+    private final com.codewalnut.ats.repository.InductionSessionRepository inductionSessionRepository;
     private final OnboardingArticleRepository articleRepository;
     private final AppUserRepository userRepository;
     private final ApplicationRepository applicationRepository;
@@ -100,6 +101,7 @@ public class NewHirePortalService {
     private final AuditService auditService;
     private final CompanyScope companyScope;
     private final NewHireAssistant assistant;
+    private final InductionService inductionService;
     private final TransactionTemplate tx;
     private final Clock clock = Clock.system(INDIA);
 
@@ -109,7 +111,11 @@ public class NewHirePortalService {
             CandidateDocumentRepository documentRepository, CompanyRepository companyRepository,
             DocumentService documentService, OnboardingService onboardingService, OnboardingApprovalService approvals,
             AuditService auditService,
-            CompanyScope companyScope, NewHireAssistant assistant, PlatformTransactionManager transactionManager) {
+            CompanyScope companyScope, NewHireAssistant assistant, InductionService inductionService,
+            com.codewalnut.ats.repository.InductionSessionRepository inductionSessionRepository,
+            PlatformTransactionManager transactionManager) {
+        this.inductionService = inductionService;
+        this.inductionSessionRepository = inductionSessionRepository;
         this.packetRepository = packetRepository;
         this.taskRepository = taskRepository;
         this.articleRepository = articleRepository;
@@ -299,6 +305,51 @@ public class NewHirePortalService {
         }));
     }
 
+    // ------------------------------------------------------------------ induction (ONB-29..33)
+
+    private record MySession(OnboardingPacket packet, com.codewalnut.ats.domain.InductionSession session) {}
+
+    /** The session, if it is in an open packet of this person; otherwise not found. */
+    private MySession mySession(CandidateAccount account, UUID sessionId) {
+        com.codewalnut.ats.domain.InductionSession session = inductionSessionRepository.findById(sessionId)
+                .orElseThrow(() -> new NotFoundException("Session not found"));
+        OnboardingPacket packet = packetRepository.findById(session.getPacketId())
+                .filter(p -> ownedBy(p, account))
+                .orElseThrow(() -> new NotFoundException("Session not found"));
+        return new MySession(packet, session);
+    }
+
+    private <T> T asCompanyOfSession(UUID sessionId, Supplier<T> work) {
+        UUID company = companyScope.ownerOf(com.codewalnut.ats.domain.InductionSession.class, sessionId);
+        if (company == null) {
+            throw new NotFoundException("Session not found");
+        }
+        return CompanyContext.runAs(company, work);
+    }
+
+    public com.codewalnut.ats.dto.InductionDtos.QuizResult takeQuiz(CandidateAccount account, UUID sessionId,
+            List<Integer> answers) {
+        return asCompanyOfSession(sessionId, () -> tx.execute(s -> {
+            MySession mine = mySession(account, sessionId);
+            return inductionService.takeQuiz(email(account), mine.packet(), mine.session(), answers);
+        }));
+    }
+
+    public com.codewalnut.ats.dto.InductionDtos.HireSession submitExercise(CandidateAccount account, UUID sessionId,
+            com.codewalnut.ats.dto.InductionDtos.SubmitExerciseRequest request) {
+        return asCompanyOfSession(sessionId, () -> tx.execute(s -> {
+            MySession mine = mySession(account, sessionId);
+            return inductionService.submitExercise(email(account), mine.packet(), mine.session(), request);
+        }));
+    }
+
+    public com.codewalnut.ats.domain.OnboardingFile material(CandidateAccount account, UUID sessionId, UUID fileId) {
+        return asCompanyOfSession(sessionId, () -> tx.execute(s -> {
+            MySession mine = mySession(account, sessionId);
+            return inductionService.hireMaterial(mine.session(), fileId);
+        }));
+    }
+
     // ------------------------------------------------------------------ questions
 
     /** Answers from the company's handbook and the new hire's own packet; says who to ask when it doesn't know. */
@@ -415,7 +466,7 @@ public class NewHirePortalService {
                 .map(OnboardingTask::getId)
                 .orElse(null);
         List<TeamTask> team = tasks.stream()
-                .filter(t -> t.getDoneBy() == OnboardingDoer.STAFF)
+                .filter(t -> t.getDoneBy() == OnboardingDoer.STAFF && !t.isInduction())
                 .map(t -> new TeamTask(t.getTitle(), t.getCategory().label(), firstName(people.get(t.getAssigneeId())),
                         t.getStatus().finished(), t.getStatus().label(), t.getDueDate()))
                 .toList();
@@ -424,7 +475,8 @@ public class NewHirePortalService {
                 packet.getClientName(), packet.getJoiningDate(),
                 packet.getJoiningDate() == null ? null : (int) ChronoUnit.DAYS.between(today, packet.getJoiningDate()),
                 percent, packet.getStatus() == OnboardingPacketStatus.COMPLETED, contact(packet), next,
-                mineTasks.stream().map(t -> yourTask(t, tasks)).toList(), team, SUGGESTED);
+                mineTasks.stream().map(t -> yourTask(t, tasks)).toList(), team, SUGGESTED,
+                inductionService.forHire(packet));
     }
 
     private YourTask yourTask(OnboardingTask t, List<OnboardingTask> all) {

@@ -35,6 +35,8 @@ import { ApprovalActions, ApprovalBadge, ChecksList, FileChips, UploadButton } f
 import { Badge, Button, Card, PageHeader } from '../components/ui'
 import { Checklist, linesOf, StepTabs } from '../components/Steps'
 import { ClientPicker } from '../components/ClientPicker'
+import { InductionPanel } from '../components/InductionPanel'
+import { addInduction } from '../api/induction'
 import { Progress } from './OnboardingPage'
 import './Onboarding.css'
 
@@ -191,6 +193,9 @@ function TaskCard({
         />
       </label>
 
+      {task.induction ? (
+        <InductionPanel packetId={packetId} people={options.assignees} locked={locked} onChanged={onChanged} />
+      ) : (
       <div className="stack" style={{ gap: 'var(--space-1)' }}>
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <span className="muted">Checklist</span>
@@ -224,6 +229,7 @@ function TaskCard({
           <span className="muted">No checklist</span>
         )}
       </div>
+      )}
 
       {task.newHire && <NewHireAnswers packetId={packetId} task={task} />}
 
@@ -968,6 +974,28 @@ export function OnboardingPacketPage() {
           Assigned people see their tasks under My onboarding tasks and mark them done there. Tasks for the new hire
           are done in their own portal.
         </p>
+        {!locked && !packet.tasks.some((t) => t.induction) && (
+          <div className="onb-induction-offer">
+            <span>
+              <strong>No induction program yet.</strong> Add live sessions on agentic engineering, great pull requests,
+              the tech stack, the client, the domain and the architecture, with a quiz and an exercise each.
+            </span>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() =>
+                void addInduction(s.id)
+                  .then(() => {
+                    load()
+                    setActiveStep('Induction program')
+                  })
+                  .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not add the induction'))
+              }
+            >
+              + Add induction program
+            </Button>
+          </div>
+        )}
         <StepTabs
           label="Onboarding steps"
           steps={groups.map((g) => ({

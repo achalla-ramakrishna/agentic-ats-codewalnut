@@ -18,6 +18,7 @@ import { useAuth } from '../auth/AuthContext'
 import { Markdown } from '../components/Markdown'
 import { Badge, Button, Card } from '../components/ui'
 import { Checklist, StepTabs } from '../components/Steps'
+import { HireInductionCard } from '../components/HireInduction'
 import './WelcomePage.css'
 
 /**
@@ -194,6 +195,8 @@ function Joining({ initial }: { initial: Welcome }) {
           ))
         )}
       </section>
+
+      {welcome.induction && <HireInductionCard initial={welcome.induction} />}
 
       <Ask welcome={welcome} />
 

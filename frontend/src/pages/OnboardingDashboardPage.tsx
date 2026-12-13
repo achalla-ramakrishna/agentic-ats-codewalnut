@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { formatDate, getDashboard, type HireProgress, type OnboardingDashboard } from '../api/onboarding'
+import { formatDate, getDashboard, type HireProgress, type InductionStats, type OnboardingDashboard } from '../api/onboarding'
 import { Badge, Card, PageHeader } from '../components/ui'
 import './Onboarding.css'
 
@@ -67,6 +67,96 @@ const days = (d: number | null) => (d == null ? '—' : `${d} day${d === 1 ? '' 
  * ONB-15: how much onboarding is complete, and what is stuck. Every number opens the hires or tasks behind it
  * (UX rule 18: each part answers a question someone asks).
  */
+/** ONB-33: how far each hire's Induction Program is, and which sessions people struggle with. */
+function InductionSection({ stats }: { stats: InductionStats }) {
+  return (
+    <Card className="stack" aria-label="Induction program">
+      <div>
+        <h2 style={{ marginBottom: 'var(--space-1)' }}>Induction program</h2>
+        <p className="muted" style={{ margin: 0 }}>
+          {stats.done} of {stats.sessions} sessions done for {stats.hires} new hire{stats.hires === 1 ? '' : 's'} ·{' '}
+          {stats.quizzesPassed} of {stats.quizzes} quizzes passed
+          {stats.averageQuizScore !== null && ` (average ${stats.averageQuizScore}%)`} · {stats.exercisesAccepted} of{' '}
+          {stats.exercises} exercises accepted
+          {stats.reviewsWaiting > 0 && ` · ${stats.reviewsWaiting} waiting for review`}
+          {stats.notScheduled > 0 && ` · ${stats.notScheduled} not scheduled yet`}
+        </p>
+      </div>
+      <div className="table-wrap">
+        <table className="table">
+          <thead>
+            <tr>
+              <th>New hire</th>
+              <th>Sessions done</th>
+              <th>Quizzes</th>
+              <th>Exercises</th>
+              <th>Next</th>
+            </tr>
+          </thead>
+          <tbody>
+            {stats.people.map((p) => (
+              <tr key={p.packetId}>
+                <td>
+                  <Link to={`/onboarding/packets/${p.packetId}`}>{p.newHireName}</Link>
+                  <div className="muted">
+                    {[p.clientName, p.joiningDate && `joins ${formatDate(p.joiningDate)}`].filter(Boolean).join(' · ')}
+                  </div>
+                </td>
+                <td>
+                  <Meter percent={p.percent} label={`${p.newHireName}: ${p.done} of ${p.sessions} sessions done`} />
+                  <span className="muted">
+                    {p.done} of {p.sessions}
+                  </span>
+                  {p.behind && (
+                    <>
+                      {' '}
+                      <Badge tone="danger">Behind</Badge>
+                    </>
+                  )}
+                </td>
+                <td>{p.quizzes ? `${p.quizzesPassed} of ${p.quizzes} passed` : '–'}</td>
+                <td>{p.exercises ? `${p.exercisesAccepted} of ${p.exercises} accepted` : '–'}</td>
+                <td>{p.next}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {stats.modules.length > 0 && (
+        <details>
+          <summary>By session: where people struggle</summary>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Session</th>
+                  <th>Done</th>
+                  <th>Average quiz score</th>
+                  <th>Quiz retries</th>
+                  <th>Exercises sent back</th>
+                </tr>
+              </thead>
+              <tbody>
+                {stats.modules.map((m) => (
+                  <tr key={m.title}>
+                    <td>{m.title}</td>
+                    <td>
+                      {m.done} of {m.hires}
+                    </td>
+                    <td>{m.averageQuizScore === null ? '–' : `${m.averageQuizScore}%`}</td>
+                    <td>{m.retries}</td>
+                    <td>{m.sentBack}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+    </Card>
+  )
+}
+
 export function OnboardingDashboardPage() {
   const [data, setData] = useState<OnboardingDashboard | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -122,6 +212,8 @@ export function OnboardingDashboardPage() {
               <HireList hires={data.joiningSoon} empty="Nobody joins in the next 14 days." />
             </Card>
           </div>
+
+          {data.induction && data.induction.sessions > 0 && <InductionSection stats={data.induction} />}
 
           <div className="onb-dash-grid">
             <Card className="stack">

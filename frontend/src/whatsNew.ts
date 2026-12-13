@@ -16,6 +16,31 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-13-induction-program',
+    date: '2026-12-13',
+    title: 'The Induction Program: live sessions, quizzes and exercises for every new joinee',
+    summary:
+      'Each packet can now run an Induction Program: sessions on agentic engineering, great pull requests, the tech stack, the client, the domain and the architecture. Each session has a trainer, a Google Meet invite, materials, the Fathom recording, a quiz and an exercise. A named mentor guides the new hire, and the dashboard shows how far everyone is.',
+    steps: [
+      'Open a packet and go to the Induction program tab (or press + Add induction program on an older packet).',
+      'Choose the mentor, then open a session: pick the trainer, a time, and press Send Meet invite.',
+      'Add materials, paste the Fathom link after the session, and use ✨ Draft questions with AI for the quiz.',
+      'The new hire takes the quiz and hands in the exercise in their portal; the trainer accepts or sends it back.',
+      'Trainers and mentors find their sessions under My onboarding tasks.',
+    ],
+    capability: 'MANAGE_ONBOARDING',
+  },
+  {
+    id: '2026-12-13-induction-trainers',
+    date: '2026-12-13',
+    title: 'Induction sessions you train or mentor',
+    summary:
+      'If you train an induction session or mentor a new hire, it now appears under My onboarding tasks. Open it to schedule the Meet, share materials, add the recording and review the exercise.',
+    steps: ['Onboarding → My tasks → Induction sessions → Open induction.'],
+    link: { to: '/onboarding/my-tasks', label: 'Open my tasks' },
+    capability: 'WORK_ONBOARDING_TASKS',
+  },
+  {
     id: '2026-12-13-readiness-steps',
     date: '2026-12-13',
     title: 'Ready on Day 1: steps, checklists and AI readiness plans',

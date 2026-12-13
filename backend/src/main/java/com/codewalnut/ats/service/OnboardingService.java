@@ -98,6 +98,7 @@ public class OnboardingService {
     private final com.codewalnut.ats.client.OnboardingWorkAssistant workAssistant;
     private final com.codewalnut.ats.repository.OnboardingArticleRepository articleRepository;
     private final com.codewalnut.ats.repository.ClientRepository clientRepository;
+    private final InductionService inductionService;
     private final Clock clock = Clock.system(INDIA);
 
     // ------------------------------------------------------------------ options
@@ -206,6 +207,7 @@ public class OnboardingService {
                     .position(position++)
                     .step(OnboardingSteps.cleanStep(input.step()))
                     .subtasksJson(OnboardingSteps.writeTitles(input.subtasks()))
+                    .induction(Boolean.TRUE.equals(input.induction()) && !newHire)
                     .title(input.title().trim())
                     .description(trimToNull(input.description()))
                     .category(type.getKind())
@@ -229,7 +231,8 @@ public class OnboardingService {
                         OnboardingAsks.views(OnboardingAsks.parse(t.getAsksJson())), t.getTypeId(), t.getDoneMeans(),
                         t.getApprovalLevel() == null ? null : t.getApprovalLevel().name(),
                         person(people.get(t.getApproverId())), OnboardingFileService.views(t.getFilesJson()),
-                        OnboardingSteps.stepOf(t.getStep(), t.getCategory()), OnboardingSteps.titles(t.getSubtasksJson())))
+                        OnboardingSteps.stepOf(t.getStep(), t.getCategory()), OnboardingSteps.titles(t.getSubtasksJson()),
+                        t.isInduction()))
                 .toList();
         return new TemplateView(template.getId(), template.getName(), template.getDescription(), template.isActive(),
                 tasks);
@@ -383,7 +386,9 @@ public class OnboardingService {
                     .packetId(packet.getId())
                     .position(++position)
                     .step(source.getStep())
-                    .subtasksJson(OnboardingSteps.checklist(OnboardingSteps.titles(source.getSubtasksJson())))
+                    .subtasksJson(source.isInduction() ? null
+                            : OnboardingSteps.checklist(OnboardingSteps.titles(source.getSubtasksJson())))
+                    .induction(source.isInduction())
                     .title(source.getTitle())
                     .description(source.getDescription())
                     .category(source.getCategory())
@@ -401,6 +406,14 @@ public class OnboardingService {
                     .build());
         }
         taskRepository.saveAllAndFlush(tasks);
+        // ONB-29: the Induction Program's sessions, from the template's session names.
+        for (OnboardingTask t : List.copyOf(tasks)) {
+            if (t.isInduction()) {
+                OnboardingTemplateTask source = sources.stream().filter(x -> x.isInduction()
+                        && x.getTitle().equals(t.getTitle())).findFirst().orElse(null);
+                inductionService.seed(packet, t, source == null ? null : OnboardingSteps.titles(source.getSubtasksJson()));
+            }
+        }
         // ONB-25: tasks the template doesn't have, added while starting the packet.
         for (AddTaskRequest extra : request.extraTasks() == null ? List.<AddTaskRequest>of() : request.extraTasks()) {
             tasks.add(newTask(actor, packet.getId(), extra, ++position));
@@ -461,6 +474,9 @@ public class OnboardingService {
             }
         }
         packetRepository.saveAndFlush(packet);
+        if (!java.util.Objects.equals(oldJoining, packet.getJoiningDate())) {
+            inductionService.joiningMoved(packet); // ONB-29: unscheduled sessions are spread again
+        }
         auditService.record(actor, AuditAction.ONBOARDING_PACKET_UPDATED, "OnboardingPacket", packet.getId(),
                 Map.of("joiningDate", String.valueOf(packet.getJoiningDate())));
         return packetView(packet, actor);
@@ -1098,12 +1114,14 @@ public class OnboardingService {
         List<UUID> ids = peopleIds(tasks, types);
         ids.add(packet.getCreatedById());
         ids.add(packet.getSignedOffById());
+        ids.add(packet.getMentorId());
         Map<UUID, AppUser> people = users(ids);
         Map<UUID, CandidateDocumentRepository.Info> docs = documents(tasks);
         return new PacketView(summary(packet, tasks, people), packet.getNewHireEmail(), packet.getApplicationId(),
                 tasks.stream().map(t -> taskView(t, people, docs, types, viewer)).toList(),
                 packet.getNewHireFirstSeenAt(), packet.getNewHireLastSeenAt(), inviteView(packet),
-                approvals.readiness(packet, tasks, viewer, people), packet.getNewHirePhone());
+                approvals.readiness(packet, tasks, viewer, people), packet.getNewHirePhone(),
+                person(people.get(packet.getMentorId())));
     }
 
     /** Everyone a list of task views names: assignees, who completed them, approvers. */
@@ -1153,7 +1171,7 @@ public class OnboardingService {
                 person(people.get(t.getCompletedById())), t.getCompletedAt(), t.getDoneBy() == OnboardingDoer.NEW_HIRE,
                 OnboardingAsks.views(OnboardingAsks.parse(t.getAsksJson())),
                 docs == null ? null : answerViews(t, docs), work, OnboardingSteps.stepOf(t.getStep(), t.getCategory()),
-                subtaskViews(t));
+                subtaskViews(t), t.isInduction());
     }
 
     public static List<com.codewalnut.ats.dto.OnboardingDtos.SubtaskView> subtaskViews(OnboardingTask t) {

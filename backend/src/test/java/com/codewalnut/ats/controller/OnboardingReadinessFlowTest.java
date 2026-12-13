@@ -74,7 +74,7 @@ class OnboardingReadinessFlowTest {
         String template = ok(HR, get("/api/v1/onboarding/templates/" + id), null);
         List<String> steps = JsonPath.read(template, "$.tasks[*].step");
         assertThat(steps.stream().distinct().toList()).containsExactly("Paperwork", "Your mentor",
-                "Laptop, ID and access", "Agentic engineering", "Great pull requests", "Tech stack",
+                "Laptop, ID and access", "Induction program", "Agentic engineering", "Great pull requests", "Tech stack",
                 "Client and domain", "Architecture", "Day 1");
         List<List<String>> agentic = JsonPath.read(template,
                 "$.tasks[?(@.title == 'Agentic engineering practices')].subtasks");

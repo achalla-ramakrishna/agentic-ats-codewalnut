@@ -73,6 +73,10 @@ public class OnboardingPacket extends CompanyOwned {
     @Column(name = "created_by_id", nullable = false)
     private UUID createdById;
 
+    /** The CodeWalnut mentor who guides the new hire (ONB-29); a staff member who can work onboarding tasks. */
+    @Column(name = "mentor_id")
+    private UUID mentorId;
+
     /** What the packet is called (ONB-23); null = the new hire's name. */
     @Column(length = 250)
     private String name;

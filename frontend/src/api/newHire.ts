@@ -53,6 +53,8 @@ export interface Welcome {
   yourTasks: YourTask[]
   teamTasks: TeamTask[]
   suggestedQuestions: string[]
+  /** ONB-29: the Induction Program, when the packet has one. */
+  induction?: import('./induction').HireInduction | null
 }
 
 export interface Proposed {

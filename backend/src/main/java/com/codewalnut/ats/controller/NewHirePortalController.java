@@ -70,4 +70,25 @@ public class NewHirePortalController {
     public AskAnswer ask(@PathVariable UUID packetId, @Valid @RequestBody AskRequest request) {
         return portal.ask(currentCandidateService.require(), packetId, request);
     }
+
+    // ---- Induction (ONB-29..33)
+
+    @PostMapping("/induction/{sessionId}/quiz")
+    public com.codewalnut.ats.dto.InductionDtos.QuizResult quiz(@PathVariable UUID sessionId,
+            @Valid @RequestBody com.codewalnut.ats.dto.InductionDtos.TakeQuizRequest request) {
+        return portal.takeQuiz(currentCandidateService.require(), sessionId, request.answers());
+    }
+
+    @PostMapping("/induction/{sessionId}/exercise")
+    public com.codewalnut.ats.dto.InductionDtos.HireSession exercise(@PathVariable UUID sessionId,
+            @Valid @RequestBody com.codewalnut.ats.dto.InductionDtos.SubmitExerciseRequest request) {
+        return portal.submitExercise(currentCandidateService.require(), sessionId, request);
+    }
+
+    @org.springframework.web.bind.annotation.GetMapping("/induction/{sessionId}/materials/{fileId}")
+    public org.springframework.http.ResponseEntity<byte[]> material(@PathVariable UUID sessionId,
+            @PathVariable UUID fileId, @RequestParam(defaultValue = "false") boolean inline) {
+        var f = portal.material(currentCandidateService.require(), sessionId, fileId);
+        return DocumentController.file(f.getFileName(), f.getContentType(), f.getData(), inline);
+    }
 }

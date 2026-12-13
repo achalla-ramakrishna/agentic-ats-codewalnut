@@ -45,9 +45,21 @@ interface DraftTask {
   asks: AskInput[]
   /** ONB-26: the step (tab) the task sits in. */
   step: string
-  /** ONB-27: the checklist, one item per line. */
+  /** ONB-27: the checklist, one item per line; for the Induction Program, its sessions. */
   subtasks: string
+  /** ONB-29: the Induction Program. */
+  induction: boolean
 }
+
+/** ONB-29: the sessions a new Induction Program starts with. */
+const INDUCTION_SESSIONS = [
+  'Agentic engineering',
+  'Great pull requests',
+  'Tech stack training',
+  'Client culture and stakeholders',
+  'Domain training',
+  'Architecture walkthrough',
+]
 
 let nextKey = 0
 const newKey = () => `t${++nextKey}`
@@ -56,6 +68,7 @@ const blankTask = (typeId = '', step = ''): DraftTask => ({
   key: newKey(),
   step,
   subtasks: '',
+  induction: false,
   title: '',
   description: '',
   typeId,
@@ -81,6 +94,7 @@ function toDraft(
       key: newKey(),
       step: t.step ?? '',
       subtasks: (t.subtasks ?? []).join('\n'),
+      induction: t.induction ?? false,
       title: t.title,
       description: t.description ?? '',
       typeId: t.typeId ?? '',
@@ -318,6 +332,7 @@ function TemplateEditor({
         asks: t.defaultAssigneeId === NEW_HIRE ? t.asks.filter((a) => a.label.trim()) : [],
         step: t.step.trim() || null,
         subtasks: linesOf(t.subtasks),
+        induction: t.induction && t.defaultAssigneeId !== NEW_HIRE,
       })),
     }
     try {
@@ -434,11 +449,35 @@ function TemplateEditor({
                 What to do
                 <input className="input" value={task.description} onChange={(e) => change(task.key, { description: e.target.value })} />
               </label>
+              {task.defaultAssigneeId !== NEW_HIRE && (
+                <label className="row" style={{ gap: 'var(--space-2)' }}>
+                  <input
+                    type="checkbox"
+                    checked={task.induction}
+                    onChange={(e) =>
+                      change(task.key, {
+                        induction: e.target.checked,
+                        subtasks:
+                          e.target.checked && !task.subtasks.trim()
+                            ? INDUCTION_SESSIONS.join('\n')
+                            : task.subtasks,
+                      })
+                    }
+                  />
+                  <span>
+                    <strong>Induction program</strong>{' '}
+                    <span className="muted">
+                      · each line below becomes a live session with a trainer, Meet invite, materials, recording, quiz and
+                      exercise
+                    </span>
+                  </span>
+                </label>
+              )}
               <label className="field">
-                Checklist (optional, one item per line)
+                {task.induction ? 'Sessions (one per line)' : 'Checklist (optional, one item per line)'}
                 <textarea
                   className="input"
-                  rows={Math.min(6, Math.max(2, task.subtasks.split('\n').length))}
+                  rows={Math.min(8, Math.max(2, task.subtasks.split('\n').length))}
                   value={task.subtasks}
                   onChange={(e) => change(task.key, { subtasks: e.target.value })}
                   placeholder={'e.g. Install Claude Code\nRaise a practice PR'}

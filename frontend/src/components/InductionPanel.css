@@ -1,0 +1,174 @@
+/* The Induction Program on a packet (ONB-29..33). */
+.induction {
+  gap: var(--space-3);
+}
+.induction-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+.induction-bar {
+  width: 220px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--color-surface-muted);
+  overflow: hidden;
+}
+.induction-bar span {
+  display: block;
+  height: 100%;
+  background: var(--color-primary);
+}
+.induction-mentor {
+  min-width: 240px;
+}
+.induction-sessions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.induction-session {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md, 8px);
+  background: var(--color-surface);
+}
+.induction-session.is-done {
+  background: var(--color-primary-soft);
+}
+.induction-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3);
+  background: none;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+.induction-num {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--color-surface-muted);
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+.is-done .induction-num {
+  background: var(--color-primary);
+  color: var(--color-primary-text);
+}
+.induction-title {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.induction-badges {
+  display: flex;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.induction-body {
+  padding: 0 var(--space-3) var(--space-3);
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-3);
+}
+.induction-block {
+  display: grid;
+  gap: var(--space-2);
+}
+.induction-block h4 {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+.induction-block p {
+  margin: 0;
+}
+.induction-held {
+  gap: var(--space-1);
+  margin-left: auto;
+}
+.induction-earlier,
+.induction-checks {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-4);
+  font-size: 0.875rem;
+}
+.induction-checks {
+  list-style: none;
+  padding-left: 0;
+}
+.induction-summary-text {
+  background: var(--color-surface-muted);
+  border-radius: var(--radius-md, 8px);
+  padding: var(--space-2) var(--space-3);
+}
+.induction-question {
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-md, 8px);
+  padding: var(--space-2);
+  margin: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+.induction-option {
+  gap: var(--space-2);
+  padding-left: var(--space-3);
+}
+.induction-option .input {
+  flex: 1;
+}
+.induction-submission {
+  border-left: 3px solid var(--color-primary);
+  padding-left: var(--space-3);
+  gap: var(--space-2);
+}
+.induction-add .input {
+  flex: 1;
+}
+.welcome-wrong {
+  color: var(--color-danger);
+  font-weight: 400;
+}
+.induction-mine {
+  margin: 0;
+  padding-left: var(--space-4);
+  display: grid;
+  gap: var(--space-1);
+}
+.induction-mine .badge {
+  margin-left: var(--space-2);
+}
+.induction-option.row {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.induction-option input[type='radio'] {
+  flex: none;
+  margin-top: 0.3em;
+}
+.induction-option > span {
+  flex: 1;
+  min-width: 0;
+}
+.induction-block details {
+  display: grid;
+  gap: var(--space-2);
+}
+.induction-block details textarea {
+  width: 100%;
+}
+.induction-block details .btn {
+  justify-self: start;
+}

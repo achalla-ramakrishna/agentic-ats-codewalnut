@@ -376,3 +376,15 @@
 .onb-packet-task.onb-finished {
   background: var(--color-surface-muted, transparent);
 }
+
+/* A packet without an induction program (ONB-29). */
+.onb-induction-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md, 8px);
+  background: var(--color-primary-soft);
+}

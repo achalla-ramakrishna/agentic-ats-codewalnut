@@ -50,15 +50,18 @@ public class OnboardingDashboardService {
     private final AppUserRepository userRepository;
     private final AccessPolicy accessPolicy;
     private final Clock clock;
+    private final InductionService inductionService;
 
     @org.springframework.beans.factory.annotation.Autowired
     public OnboardingDashboardService(OnboardingPacketRepository packetRepository, OnboardingTaskRepository taskRepository,
-            AppUserRepository userRepository, AccessPolicy accessPolicy) {
-        this(packetRepository, taskRepository, userRepository, accessPolicy, Clock.system(ZoneId.of("Asia/Kolkata")));
+            AppUserRepository userRepository, AccessPolicy accessPolicy, InductionService inductionService) {
+        this(packetRepository, taskRepository, userRepository, accessPolicy, Clock.system(ZoneId.of("Asia/Kolkata")),
+                inductionService);
     }
 
     OnboardingDashboardService(OnboardingPacketRepository packetRepository, OnboardingTaskRepository taskRepository,
-            AppUserRepository userRepository, AccessPolicy accessPolicy, Clock clock) {
+            AppUserRepository userRepository, AccessPolicy accessPolicy, Clock clock, InductionService inductionService) {
+        this.inductionService = inductionService;
         this.packetRepository = packetRepository;
         this.taskRepository = taskRepository;
         this.userRepository = userRepository;
@@ -104,7 +107,83 @@ public class OnboardingDashboardService {
 
         return new Dashboard(overall, joiningSoon, atRisk, timeToOnboard(packets, tasksByPacket, now),
                 byCategory(activeTasks, packets, tasksByPacket, today), byOwner(activeTasks, today),
-                byClient(active, tasksByPacket, today));
+                byClient(active, tasksByPacket, today), induction(active, today));
+    }
+
+    /** ONB-33: how far each hire's Induction Program is, and which sessions people struggle with. */
+    private com.codewalnut.ats.dto.OnboardingDashboardDtos.Induction induction(List<OnboardingPacket> active,
+            LocalDate today) {
+        Map<UUID, List<com.codewalnut.ats.domain.InductionSession>> byPacket = inductionService.sessionsOf(
+                active.stream().map(OnboardingPacket::getId).toList());
+        java.time.format.DateTimeFormatter when = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM, HH:mm",
+                java.util.Locale.ENGLISH).withZone(java.time.ZoneId.of("Asia/Kolkata"));
+        List<com.codewalnut.ats.dto.OnboardingDashboardDtos.HireInduction> people = new ArrayList<>();
+        List<com.codewalnut.ats.domain.InductionSession> all = new ArrayList<>();
+        for (OnboardingPacket p : active) {
+            List<com.codewalnut.ats.domain.InductionSession> sessions = byPacket.getOrDefault(p.getId(), List.of())
+                    .stream().sorted(java.util.Comparator.comparingInt(
+                            com.codewalnut.ats.domain.InductionSession::getPosition)).toList();
+            if (sessions.isEmpty()) {
+                continue;
+            }
+            all.addAll(sessions);
+            int held = (int) sessions.stream().filter(s -> "HELD".equals(s.getStatus())).count();
+            int done = (int) sessions.stream().filter(com.codewalnut.ats.domain.InductionSession::done).count();
+            int quizzes = (int) sessions.stream().filter(com.codewalnut.ats.domain.InductionSession::hasQuiz).count();
+            int passed = (int) sessions.stream().filter(s -> s.hasQuiz() && s.getQuizPassedAt() != null).count();
+            int exercises = (int) sessions.stream().filter(com.codewalnut.ats.domain.InductionSession::hasExercise)
+                    .count();
+            int accepted = (int) sessions.stream().filter(s -> "ACCEPTED".equals(s.getExerciseStatus())).count();
+            String next = sessions.stream()
+                    .filter(s -> "SCHEDULED".equals(s.getStatus()) && s.getStartsAt() != null)
+                    .min(java.util.Comparator.comparing(com.codewalnut.ats.domain.InductionSession::getStartsAt))
+                    .map(s -> s.getTitle() + " · " + when.format(s.getStartsAt()))
+                    .orElse(null);
+            long unscheduled = sessions.stream().filter(s -> "PLANNED".equals(s.getStatus())).count();
+            if (next == null) {
+                next = done == sessions.size() ? "All sessions done"
+                        : unscheduled > 0 ? unscheduled + (unscheduled == 1 ? " session" : " sessions") + " to schedule"
+                        : "Quizzes and exercises to finish";
+            }
+            long workdaysLeft = p.getJoiningDate() == null ? Long.MAX_VALUE
+                    : today.datesUntil(p.getJoiningDate()).filter(d -> d.getDayOfWeek().getValue() <= 5).count();
+            boolean behind = sessions.size() - done > workdaysLeft;
+            people.add(new com.codewalnut.ats.dto.OnboardingDashboardDtos.HireInduction(p.getId(), p.getNewHireName(),
+                    p.getClientName(), p.getJoiningDate(), sessions.size(), held, done, passed, quizzes, accepted,
+                    exercises, percent(done, sessions.size()), next, behind));
+        }
+        people.sort(java.util.Comparator.comparing(
+                com.codewalnut.ats.dto.OnboardingDashboardDtos.HireInduction::joiningDate,
+                java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())));
+        Map<String, List<com.codewalnut.ats.domain.InductionSession>> byTitle = all.stream().collect(
+                Collectors.groupingBy(s -> s.getTitle().strip(), java.util.LinkedHashMap::new, Collectors.toList()));
+        List<com.codewalnut.ats.dto.OnboardingDashboardDtos.ModuleStat> modules = byTitle.entrySet().stream()
+                .map(e -> {
+                    List<com.codewalnut.ats.domain.InductionSession> ss = e.getValue();
+                    List<Integer> scores = ss.stream().map(com.codewalnut.ats.domain.InductionSession::getQuizScore)
+                            .filter(java.util.Objects::nonNull).toList();
+                    return new com.codewalnut.ats.dto.OnboardingDashboardDtos.ModuleStat(e.getKey(), ss.size(),
+                            (int) ss.stream().filter(com.codewalnut.ats.domain.InductionSession::done).count(),
+                            scores.isEmpty() ? null
+                                    : (int) Math.round(scores.stream().mapToInt(Integer::intValue).average().orElse(0)),
+                            ss.stream().mapToInt(s -> Math.max(0, s.getQuizAttempts() - 1)).sum(),
+                            (int) ss.stream().filter(s -> "SENT_BACK".equals(s.getExerciseStatus())).count(),
+                            (int) ss.stream().filter(s -> "SUBMITTED".equals(s.getExerciseStatus())).count());
+                })
+                .toList();
+        List<Integer> scores = all.stream().map(com.codewalnut.ats.domain.InductionSession::getQuizScore)
+                .filter(java.util.Objects::nonNull).toList();
+        int done = (int) all.stream().filter(com.codewalnut.ats.domain.InductionSession::done).count();
+        return new com.codewalnut.ats.dto.OnboardingDashboardDtos.Induction(people.size(), all.size(),
+                (int) all.stream().filter(s -> "HELD".equals(s.getStatus())).count(), done, percent(done, all.size()),
+                (int) all.stream().filter(s -> s.hasQuiz() && s.getQuizPassedAt() != null).count(),
+                (int) all.stream().filter(com.codewalnut.ats.domain.InductionSession::hasQuiz).count(),
+                scores.isEmpty() ? null
+                        : (int) Math.round(scores.stream().mapToInt(Integer::intValue).average().orElse(0)),
+                (int) all.stream().filter(s -> "ACCEPTED".equals(s.getExerciseStatus())).count(),
+                (int) all.stream().filter(com.codewalnut.ats.domain.InductionSession::hasExercise).count(),
+                (int) all.stream().filter(s -> "SUBMITTED".equals(s.getExerciseStatus())).count(),
+                (int) all.stream().filter(s -> "PLANNED".equals(s.getStatus())).count(), people, modules);
     }
 
     private HireProgress progress(OnboardingPacket p, List<OnboardingTask> tasks, LocalDate today) {

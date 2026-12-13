@@ -31,6 +31,9 @@ public interface OnboardingWorkAssistant {
     record PlannedTask(String step, String title, String description, String typeId, boolean newHire,
             Integer dueOffsetDays, String doneMeans, List<String> subtasks) {}
 
+    /** A multiple-choice question for an induction session (ONB-31); {@code answer} is the index of the right option. */
+    record QuizQuestion(String question, List<String> options, int answer) {}
+
     boolean usesAi();
 
     /** One result per line of {@code doneMeans}, in order. */
@@ -44,4 +47,14 @@ public interface OnboardingWorkAssistant {
      * @param knowledge what the company already knows: handbook articles and earlier hires' tasks for the client
      */
     List<PlannedTask> plan(PlanBrief brief, List<TypeOption> types, List<String> knowledge);
+
+    /**
+     * Drafts a short quiz for an induction session (ONB-31) from what it covers; a trainer edits it before use.
+     *
+     * @param source the session's description, its recording summary or transcript, and its materials' names
+     */
+    List<QuizQuestion> quiz(String title, String source);
+
+    /** Sums up a session recording's transcript (ONB-30) in a few lines the next hire can skim. */
+    String summarise(String title, String transcript);
 }

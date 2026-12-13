@@ -46,7 +46,7 @@ public final class OnboardingDtos {
     public record TemplateTaskView(UUID id, int position, String title, String description, String category,
             String categoryLabel, Person defaultAssignee, Integer dueOffsetDays, boolean newHire, List<AskView> asks,
             UUID typeId, String doneMeans, String approvalLevel, Person approver, List<FileView> files, String step,
-            List<String> subtasks) {}
+            List<String> subtasks, boolean induction) {}
 
     public record TemplateSummary(UUID id, String name, String description, boolean active, int taskCount,
             Instant updatedAt) {}
@@ -67,7 +67,17 @@ public final class OnboardingDtos {
             UUID approverId,
             @Size(max = 20) List<UUID> fileIds,
             @Size(max = 60) String step,
-            @Size(max = 20) List<@Size(max = 300) String> subtasks) {
+            @Size(max = 20) List<@Size(max = 300) String> subtasks,
+            Boolean induction) {
+
+        /** Before the Induction Program (ONB-29). */
+        public TemplateTaskInput(String title, String description, OnboardingCategory category, UUID defaultAssigneeId,
+                Integer dueOffsetDays, Boolean newHire, List<AskInput> asks, UUID typeId, String doneMeans,
+                com.codewalnut.ats.domain.OnboardingApprovalLevel approvalLevel, UUID approverId, List<UUID> fileIds,
+                String step, List<String> subtasks) {
+            this(title, description, category, defaultAssigneeId, dueOffsetDays, newHire, asks, typeId, doneMeans,
+                    approvalLevel, approverId, fileIds, step, subtasks, null);
+        }
 
         /** The fields every template task had before types, files and approvals (ONB-18..20). */
         public TemplateTaskInput(String title, String description, OnboardingCategory category, UUID defaultAssigneeId,
@@ -245,7 +255,8 @@ public final class OnboardingDtos {
     public record TaskView(UUID id, int position, String title, String description, String category,
             String categoryLabel, Person assignee, LocalDate dueDate, boolean overdue, String status,
             String statusLabel, String note, Person completedBy, Instant completedAt, boolean newHire,
-            List<AskView> asks, List<AnswerView> answers, TaskWork work, String step, List<SubtaskView> subtasks) {}
+            List<AskView> asks, List<AnswerView> answers, TaskWork work, String step, List<SubtaskView> subtasks,
+            boolean induction) {}
 
     /** One item of a task's checklist (ONB-27). */
     public record SubtaskView(UUID id, String title, boolean done, String doneBy, Instant doneAt) {}
@@ -258,7 +269,7 @@ public final class OnboardingDtos {
 
     public record PacketView(PacketSummary summary, String newHireEmail, UUID applicationId, List<TaskView> tasks,
             Instant newHireFirstSeenAt, Instant newHireLastSeenAt, InviteView invite, Readiness readiness,
-            String newHirePhone) {}
+            String newHirePhone, Person mentor) {}
 
     /** ONB-17. status: null (older packet), PENDING, SENT or NOT_SENT (problem says why). */
     public record InviteView(String status, Instant sentAt, String sentTo, String sentBy, String problem) {}

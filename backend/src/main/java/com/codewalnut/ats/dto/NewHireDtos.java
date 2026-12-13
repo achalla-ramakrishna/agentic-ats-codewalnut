@@ -23,7 +23,8 @@ public final class NewHireDtos {
     /** One joining: what is left for the new hire, and how the team is getting ready for them. */
     public record Welcome(UUID packetId, String companyName, String firstName, String jobTitle, String clientName,
             LocalDate joiningDate, Integer daysToJoin, int percentComplete, boolean completed, Contact contact,
-            UUID nextTaskId, List<YourTask> yourTasks, List<TeamTask> teamTasks, List<String> suggestedQuestions) {}
+            UUID nextTaskId, List<YourTask> yourTasks, List<TeamTask> teamTasks, List<String> suggestedQuestions,
+            com.codewalnut.ats.dto.InductionDtos.HireInduction induction) {}
 
     public record YourTask(UUID id, String title, String description, String categoryLabel, LocalDate dueDate,
             boolean overdue, boolean done, List<AskView> asks, List<AnswerView> answers, String whoSees,

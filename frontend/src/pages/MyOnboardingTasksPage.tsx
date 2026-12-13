@@ -17,9 +17,11 @@ import {
   type TaskStatus,
 } from '../api/onboarding'
 import { ApprovalActions, ApprovalBadge, ChecksList, FileChips, UploadButton } from '../components/OnboardingWork'
-import { Button, Card, PageHeader } from '../components/ui'
+import { Badge, Button, Card, PageHeader } from '../components/ui'
+import { myInduction, sessionTime, type MyInduction } from '../api/induction'
 import { Checklist } from '../components/Steps'
 import './Onboarding.css'
+import '../components/InductionPanel.css'
 
 const STATUSES: TaskStatus[] = ['TODO', 'IN_PROGRESS', 'DONE', 'NOT_NEEDED']
 
@@ -166,6 +168,7 @@ function MyTaskCard({ item, onChanged, onError }: { item: MyTask; onChanged: () 
 export function MyOnboardingTasksPage() {
   const [items, setItems] = useState<MyTask[] | null>(null)
   const [approvals, setApprovals] = useState<ApprovalItem[]>([])
+  const [inductions, setInductions] = useState<MyInduction[]>([])
   const [error, setError] = useState<string | null>(null)
 
   const load = useCallback(() => {
@@ -176,6 +179,10 @@ export function MyOnboardingTasksPage() {
     getApprovals()
       .then((inbox) => setApprovals(inbox.superAdmin ? [] : inbox.waiting))
       .catch(() => setApprovals([]))
+    // ONB-33: induction sessions I train, and new hires I mentor.
+    myInduction()
+      .then(setInductions)
+      .catch(() => setInductions([]))
   }, [])
 
   useEffect(load, [load])
@@ -190,6 +197,44 @@ export function MyOnboardingTasksPage() {
         <div role="alert" className="alert alert-error">
           {error}
         </div>
+      )}
+      {inductions.length > 0 && (
+        <Card>
+          <h2>Induction sessions</h2>
+          <p className="muted">Sessions you train, and new hires you mentor. Open one to schedule, add materials or review.</p>
+          <div className="stack">
+            {inductions.map((i) => (
+              <div key={i.packetId} className="onb-template-task stack">
+                <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
+                  <span>
+                    <strong>{i.newHireName}</strong>
+                    <span className="muted">
+                      {i.clientName ? ` · ${i.clientName}` : ''}
+                      {i.joiningDate ? ` · joins ${formatDate(i.joiningDate)}` : ''}
+                      {i.mentor ? ' · you mentor them' : ''} · {i.done} of {i.total} sessions done
+                    </span>
+                  </span>
+                  <Link className="btn btn-secondary btn-sm" to={`/onboarding/induction/${i.packetId}`}>
+                    Open induction
+                  </Link>
+                </div>
+                <ul className="induction-mine">
+                  {i.sessions.map((s) => (
+                    <li key={s.id}>
+                      {s.done ? '✓ ' : ''}
+                      {s.title}
+                      <span className="muted">
+                        {' · '}
+                        {s.startsAt ? sessionTime(s.startsAt) : s.statusLabel}
+                      </span>
+                      {s.reviewWaiting && <Badge tone="primary">Exercise to review</Badge>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </Card>
       )}
       {approvals.length > 0 && (
         <Card>

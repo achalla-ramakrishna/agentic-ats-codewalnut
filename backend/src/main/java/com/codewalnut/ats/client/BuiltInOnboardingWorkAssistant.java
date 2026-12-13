@@ -95,4 +95,78 @@ public class BuiltInOnboardingWorkAssistant implements OnboardingWorkAssistant {
                 .distinct()
                 .toList();
     }
+
+    /** Starter questions by topic (ONB-31): a trainer edits them; without AI nothing is read from the recording. */
+    private static final List<Map.Entry<String, List<QuizQuestion>>> QUIZZES = List.of(
+            Map.entry("agentic|claude|agent", List.of(
+                    new QuizQuestion("What should a CLAUDE.md file hold?",
+                            List.of("The repo's rules, commands and conventions for the agent",
+                                    "The team's passwords and API keys", "A copy of every source file"), 0),
+                    new QuizQuestion("Before letting an agent change a lot of code, what should you do first?",
+                            List.of("Merge straight to main", "Ask it for a plan and review the plan",
+                                    "Turn off the tests"), 1),
+                    new QuizQuestion("Who is responsible for code an agent wrote in your pull request?",
+                            List.of("The agent", "The reviewer", "You, the author"), 2),
+                    new QuizQuestion("How do you know an agent's change works?",
+                            List.of("It says so", "You run the tests and try it yourself", "The diff is short"), 1))),
+            Map.entry("pull request|\\bpr\\b|review", List.of(
+                    new QuizQuestion("What makes a pull request easy to review?",
+                            List.of("One focused change with a clear description",
+                                    "Many unrelated fixes together", "No description, the code speaks"), 0),
+                    new QuizQuestion("What belongs in a pull request description?",
+                            List.of("Only the ticket number", "What changed, why, and how it was tested",
+                                    "The full chat with the agent"), 1),
+                    new QuizQuestion("A reviewer asks for a change you disagree with. What do you do?",
+                            List.of("Ignore it and merge", "Explain your reasoning in the thread and agree a way forward",
+                                    "Close the pull request"), 1),
+                    new QuizQuestion("When should the tests and checks pass?",
+                            List.of("Before you ask for review", "After merging", "Only at release time"), 0))),
+            Map.entry("architecture|design", List.of(
+                    new QuizQuestion("Where do you start to understand a new system's architecture?",
+                            List.of("The main flows end to end and the diagrams, with your mentor",
+                                    "Reading every file alphabetically", "The oldest commits"), 0),
+                    new QuizQuestion("Before changing how two services talk to each other, what do you check?",
+                            List.of("Nothing", "Who else depends on that interface", "The colour scheme"), 1))),
+            Map.entry("domain|client|culture|stakeholder", List.of(
+                    new QuizQuestion("Who should you go to first with a question about the client's domain?",
+                            List.of("Your mentor or the named domain contact", "The client's CEO",
+                                    "Nobody, guess"), 0),
+                    new QuizQuestion("Why does knowing the stakeholder map matter on Day 1?",
+                            List.of("So you know who decides, who to update and who to ask",
+                                    "It doesn't", "To skip stand-ups"), 0))));
+
+    /** The starter questions for a session's topic; empty when the title matches no topic. */
+    public static List<QuizQuestion> starterQuiz(String title) {
+        String text = (title == null ? "" : title).toLowerCase(Locale.ROOT);
+        for (Map.Entry<String, List<QuizQuestion>> e : QUIZZES) {
+            if (Pattern.compile(e.getKey()).matcher(text).find()) {
+                return e.getValue();
+            }
+        }
+        return List.of();
+    }
+
+    @Override
+    public List<QuizQuestion> quiz(String title, String source) {
+        List<QuizQuestion> starter = starterQuiz(title);
+        if (!starter.isEmpty()) {
+            return starter;
+        }
+        return List.of(new QuizQuestion("What was the most important idea in \"" + title + "\"?",
+                List.of("(write the right answer here)", "(a wrong answer)", "(another wrong answer)"), 0));
+    }
+
+    @Override
+    public String summarise(String title, String transcript) {
+        if (transcript == null || transcript.isBlank()) {
+            return null;
+        }
+        // Without AI: the first few substantial sentences, so there is something to skim.
+        return java.util.Arrays.stream(transcript.replaceAll("\\s+", " ").split("(?<=[.!?])\\s+"))
+                .map(String::strip)
+                .filter(x -> x.split(" ").length >= 6)
+                .limit(5)
+                .map(x -> "- " + (x.length() > 240 ? x.substring(0, 240) + "…" : x))
+                .collect(Collectors.joining("\n"));
+    }
 }

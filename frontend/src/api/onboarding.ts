@@ -220,8 +220,10 @@ export interface TemplateTask {
   files: TaskFile[]
   /** ONB-26: the step (tab) the task sits in. */
   step?: string
-  /** ONB-27: the checklist's items. */
+  /** ONB-27: the checklist's items; for the Induction Program, its sessions. */
   subtasks?: string[]
+  /** ONB-29: the Induction Program. */
+  induction?: boolean
 }
 
 export interface TemplateSummary {
@@ -256,6 +258,7 @@ export interface TemplateTaskInput {
   asks?: AskInput[]
   step?: string | null
   subtasks?: string[]
+  induction?: boolean
 }
 
 export interface SaveTemplate {
@@ -301,6 +304,8 @@ export interface Task {
   step?: string
   /** ONB-27: the checklist. */
   subtasks?: Subtask[]
+  /** ONB-29: the Induction Program task; its sessions are on the induction endpoints. */
+  induction?: boolean
 }
 
 export interface Subtask {
@@ -341,6 +346,8 @@ export interface Packet {
   invite?: PacketInvite | null
   readiness: Readiness
   newHirePhone?: string | null
+  /** ONB-29: the CodeWalnut mentor. */
+  mentor?: Person | null
 }
 
 export interface PacketInvite {
@@ -535,6 +542,48 @@ export interface OnboardingDashboard {
   byCategory: { category: string; label: string; openTasks: number; overdueTasks: number; averageDaysToFinish: number | null }[]
   byOwner: { userId: string | null; name: string | null; email: string | null; openTasks: number; overdueTasks: number }[]
   byClient: { clientName: string | null; activePackets: number; percentComplete: number; overdueTasks: number }[]
+  /** ONB-33: the Induction Program across active packets. */
+  induction?: InductionStats
+}
+
+export interface InductionStats {
+  hires: number
+  sessions: number
+  held: number
+  done: number
+  percentComplete: number
+  quizzesPassed: number
+  quizzes: number
+  averageQuizScore: number | null
+  exercisesAccepted: number
+  exercises: number
+  reviewsWaiting: number
+  notScheduled: number
+  people: {
+    packetId: string
+    newHireName: string
+    clientName: string | null
+    joiningDate: string | null
+    sessions: number
+    held: number
+    done: number
+    quizzesPassed: number
+    quizzes: number
+    exercisesAccepted: number
+    exercises: number
+    percent: number
+    next: string
+    behind: boolean
+  }[]
+  modules: {
+    title: string
+    hires: number
+    done: number
+    averageQuizScore: number | null
+    retries: number
+    sentBack: number
+    reviewsWaiting: number
+  }[]
 }
 
 export const getDashboard = () => api<OnboardingDashboard>('/onboarding/dashboard')

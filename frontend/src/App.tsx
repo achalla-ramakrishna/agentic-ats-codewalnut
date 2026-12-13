@@ -40,6 +40,7 @@ import { OnboardingHandbookPage } from './pages/OnboardingHandbookPage'
 import { WelcomePage } from './pages/WelcomePage'
 import { OnboardingPage } from './pages/OnboardingPage'
 import { OnboardingPacketPage } from './pages/OnboardingPacketPage'
+import { OnboardingInductionPage } from './pages/OnboardingInductionPage'
 import { OnboardingTemplatesPage } from './pages/OnboardingTemplatesPage'
 import { OnboardingTypesPage } from './pages/OnboardingTypesPage'
 import { OnboardingApprovalsPage } from './pages/OnboardingApprovalsPage'
@@ -230,6 +231,9 @@ function StaffApp() {
         )}
         {state.me.navigation.some((item) => item.key === 'onboarding') && (
           <Route path="/onboarding/packets/:id" element={<OnboardingPacketPage />} />
+        )}
+        {state.me.navigation.some((item) => item.key === 'my-onboarding-tasks' || item.key === 'onboarding') && (
+          <Route path="/onboarding/induction/:id" element={<OnboardingInductionPage />} />
         )}
         {redirectHome && <Route path="/" element={<Navigate to={home} replace />} />}
         <Route path="/whats-new" element={<WhatsNewPage />} />
