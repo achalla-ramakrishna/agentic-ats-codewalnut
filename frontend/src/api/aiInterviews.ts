@@ -123,8 +123,22 @@ export function bytes(n: number) {
 export interface OverviewRow {
   jobId: string
   jobTitle: string
-  format: 'RECORDED' | 'CALL'
+  format: 'RECORDED' | 'CALL' | 'TECH_CALL'
   candidate: RankedCandidate
+}
+
+/** Send the AI Tech Interview to candidates picked from the Coffee Chat results (AINT-33). */
+export const sendTechInterviews = (applicationIds: string[], dueDays: number, sendEmail: boolean) =>
+  api<{ sent: string[]; skipped: string[] }>('/ai-interviews/tech-interviews', {
+    method: 'POST',
+    body: JSON.stringify({ applicationIds, dueDays, sendEmail }),
+  })
+
+/** How each kind of AI interview is shown. */
+export const FORMAT_LABEL: Record<OverviewRow['format'], string> = {
+  RECORDED: '🎥 AI interview',
+  CALL: '☕ AI Coffee Chat',
+  TECH_CALL: '🧠 AI Tech Interview',
 }
 
 export const allInterviews = () => api<{ interviews: OverviewRow[] }>('/ai-interviews/all')

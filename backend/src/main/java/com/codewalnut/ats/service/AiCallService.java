@@ -39,6 +39,8 @@ public class AiCallService {
 
     /** Questions at most, the opening included; the AI normally ends after about ten. */
     static final int MAX_TURNS = 14;
+    /** The AI Tech Interview (AINT-33) is longer: 25 minutes, up to 20 questions. */
+    static final int MAX_TECH_TURNS = 20;
     /** Minutes over the 15 the call may run to finish the current topic; after that it ends. */
     static final int OVERRUN_MINUTES = 3;
     static final int MAX_ANSWER_SECONDS = 240;
@@ -73,7 +75,7 @@ public class AiCallService {
         if (turns.findByInviteIdOrderByPositionAsc(inviteId).isEmpty()) {
             String first = firstName(invite.getApplication().getCandidate().getName());
             turns.save(InterviewCallTurn.builder().inviteId(inviteId).position(1).phase(InterviewPhase.INTRO.name())
-                    .question(CallScript.opening(first, new InterviewAgent.Job(invite.getApplication().getJob().getTitle(), invite.getApplication().getJob().getDescription()))).build());
+                    .question(opening(invite, first)).build());
         }
         return state(invite, null);
     }
@@ -107,7 +109,7 @@ public class AiCallService {
         long elapsed = Duration.between(invite.getStartedAt(), Instant.now()).toSeconds();
         int minutesLeft = (int) Math.floor((minutes * 60L - elapsed) / 60.0);
         InterviewAgent.CallTurn next;
-        if (all.size() >= MAX_TURNS || elapsed >= (minutes + OVERRUN_MINUTES) * 60L) {
+        if (all.size() >= (tech(invite) ? MAX_TECH_TURNS : MAX_TURNS) || elapsed >= (minutes + OVERRUN_MINUTES) * 60L) {
             next = new InterviewAgent.CallTurn("SOFT_SKILLS", CallScript.CLOSING, true);
         } else {
             next = nextTurn(invite, all, minutesLeft);
@@ -129,7 +131,7 @@ public class AiCallService {
         JobOpening opening = invite.getApplication().getJob();
         InterviewAgent.Job job = new InterviewAgent.Job(opening.getTitle(), opening.getDescription());
         try {
-            InterviewAgent.CallTurn t = agent.callTurn(job, history, minutesLeft);
+            InterviewAgent.CallTurn t = agent.callTurn(job, history, minutesLeft, tech(invite));
             if (t != null && (t.done() || (t.question() != null && !t.question().isBlank() && t.question().length() <= 600))) {
                 return t;
             }
@@ -138,7 +140,7 @@ public class AiCallService {
         } catch (RuntimeException e) {
             log.warn("AI call {}: the next question failed; using the plan", invite.getId(), e);
         }
-        return CallScript.next(job, history);
+        return CallScript.next(job, history, tech(invite));
     }
 
     private CallState state(AssessmentInvite invite, String closing) {
@@ -159,10 +161,20 @@ public class AiCallService {
 
     private AssessmentInvite callInvite(CandidateAccount account, UUID inviteId) {
         AssessmentInvite invite = inviteService.ownInvite(account, inviteId);
-        if (invite.getAssessment().getFormat() != Assessment.Format.CALL) {
+        if (!invite.getAssessment().liveCall()) {
             throw new NotFoundException("AI call not found");
         }
         return invite;
+    }
+
+    private static boolean tech(AssessmentInvite invite) {
+        return invite.getAssessment().getFormat() == Assessment.Format.TECH_CALL;
+    }
+
+    private static String opening(AssessmentInvite invite, String first) {
+        JobOpening opening = invite.getApplication().getJob();
+        InterviewAgent.Job job = new InterviewAgent.Job(opening.getTitle(), opening.getDescription());
+        return tech(invite) ? CallScript.techOpening(first, job) : CallScript.opening(first, job);
     }
 
     private static String phase(String phase) {

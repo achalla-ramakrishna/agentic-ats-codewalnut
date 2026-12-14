@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeFetch } from '../test/fakeFetch'
 import { AiInterviewsPage } from './AiInterviewsPage'
 
+vi.mock('../auth/AuthContext', () => ({ useCan: () => true }))
+
 const row = (id: string, name: string, jobId: string, jobTitle: string, format: 'RECORDED' | 'CALL', extra: object) => ({
   jobId,
   jobTitle,
@@ -63,5 +65,44 @@ describe('AI interviews page (AINT-31)', () => {
     expect(screen.getByText('Meera N')).toBeInTheDocument()
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Type' }), 'CALL')
     expect(await screen.findByRole('region', { name: 'Summary' })).toHaveTextContent('1Sent')
+  })
+
+  it('picks the best Coffee Chats, sends them the AI Tech Interview and shortlists for Google Meet (AINT-33)', async () => {
+    const fetchMock = fakeFetch([
+      {
+        path: '/ai-interviews/all',
+        body: {
+          interviews: [
+            row('c1', 'Asha Rao', 'j1', 'Java Full Stack Developer', 'CALL', { aiScore: 82 }),
+            row('c2', 'Ravi Kumar', 'j1', 'Java Full Stack Developer', 'CALL', { aiScore: 55 }),
+            row('t1', 'Asha Rao', 'j1', 'Java Full Stack Developer', 'TECH_CALL', { applicationId: 'a-c1', aiScore: 78 }),
+          ],
+        },
+      },
+      { path: '/ai-interviews/tech-interviews', method: 'POST', body: { sent: ['t9'], skipped: [] } },
+      { path: '/applications/a-c1/stage', method: 'PATCH', body: {} },
+    ])
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(
+      <MemoryRouter>
+        <AiInterviewsPage />
+      </MemoryRouter>,
+    )
+    const funnel = await screen.findByRole('region', { name: 'Funnel' })
+    expect(funnel).toHaveTextContent('2☕ Took the Coffee Chat')
+    expect(funnel).toHaveTextContent('1🧠 Took the Tech Interview')
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Type' }), 'CALL')
+    await userEvent.click(screen.getByRole('button', { name: 'Tick' }))
+    expect(screen.getByRole('checkbox', { name: 'Tick Asha Rao' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Tick Ravi Kumar' })).not.toBeChecked()
+    await userEvent.click(screen.getByRole('button', { name: '🧠 Send AI Tech Interview (1)' }))
+    expect(await screen.findByText('Sent the AI Tech Interview to 1.')).toBeInTheDocument()
+    const sent = fetchMock.mock.calls.find(([u, i]) => String(u).includes('/tech-interviews') && i?.method === 'POST')
+    expect(JSON.parse(String(sent?.[1]?.body))).toEqual({ applicationIds: ['a-c1'], dueDays: 3, sendEmail: true })
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Tick Asha Rao' }))
+    await userEvent.click(screen.getByRole('button', { name: '✅ Shortlist for Google Meet (1)' }))
+    expect(await screen.findByText('Shortlisted 1 for the Google Meet interview.')).toBeInTheDocument()
   })
 })

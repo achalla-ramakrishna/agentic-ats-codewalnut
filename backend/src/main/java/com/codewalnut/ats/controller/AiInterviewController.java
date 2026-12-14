@@ -34,6 +34,7 @@ public class AiInterviewController {
 
     private final AiInterviewService interviews;
     private final com.codewalnut.ats.service.AiCallService calls;
+    private final com.codewalnut.ats.service.AiTechInterviewService techInterviews;
     private final CurrentUserService currentUserService;
     private final CurrentCandidateService currentCandidateService;
     private final com.codewalnut.ats.service.InterviewAnswerChecks answerChecks;
@@ -117,6 +118,14 @@ public class AiInterviewController {
     public com.codewalnut.ats.dto.AiInterviewDtos.Deleted delete(
             @Valid @RequestBody com.codewalnut.ats.dto.AiInterviewDtos.DeleteInterviewsRequest request) {
         return interviews.deleteInterviews(currentUserService.require(), request.inviteIds());
+    }
+
+    /** Send the AI Tech Interview to the candidates picked from the Coffee Chat results (AINT-33). */
+    @PostMapping("/api/v1/ai-interviews/tech-interviews")
+    public com.codewalnut.ats.dto.AiInterviewDtos.TechSendResult sendTech(
+            @jakarta.validation.Valid @org.springframework.web.bind.annotation.RequestBody com.codewalnut.ats.dto.AiInterviewDtos.TechSendRequest request) {
+        return techInterviews.send(currentUserService.require(), request.applicationIds(), request.dueDays(), request.sendEmail(),
+                org.springframework.web.servlet.support.ServletUriComponentsBuilder.fromCurrentContextPath().path("/").toUriString());
     }
 
     /** Every opening's AI interviews and calls, for the AI interviews page and its analytics (AINT-31). */

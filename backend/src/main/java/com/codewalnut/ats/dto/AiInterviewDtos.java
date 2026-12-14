@@ -88,6 +88,14 @@ public final class AiInterviewDtos {
     /** A row of the all-openings AI interviews page (AINT-31): the opening, RECORDED or CALL, and the ranking row. */
     public record OverviewRow(UUID jobId, String jobTitle, String format, RankedCandidate candidate) {}
 
+    /** Send the AI Tech Interview to these candidates (AINT-33). */
+    public record TechSendRequest(
+            @jakarta.validation.constraints.NotEmpty @jakarta.validation.constraints.Size(max = 100) List<UUID> applicationIds,
+            @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(14) int dueDays, boolean sendEmail) {}
+
+    /** sent: the new invites; skipped: why some couldn't be sent, one line each. */
+    public record TechSendResult(List<UUID> sent, List<String> skipped) {}
+
     public record AllInterviews(List<OverviewRow> interviews) {}
 
     public record JobInterviews(List<RankedCandidate> candidates, int sent, int started, int submitted, int reviewed) {}

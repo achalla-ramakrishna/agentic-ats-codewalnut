@@ -210,6 +210,10 @@ public class AssessmentInviteService {
                         ? "Your AI Coffee Chat is ready: a relaxed " + assessment.getDurationMinutes() + "-minute voice chat with our AI "
                                 + "interviewer, any time before the due date. Please use Chrome or Edge on a laptop with a microphone, in a "
                                 + "quiet place. Only your voice is recorded."
+                        : interview && assessment.getFormat() == Assessment.Format.TECH_CALL
+                        ? "Well done on the AI Coffee Chat! Your next step is the AI Tech Interview: a " + assessment.getDurationMinutes()
+                                + "-minute technical voice conversation with our AI interviewer, any time before the due date. Please use "
+                                + "Chrome or Edge on a laptop with a microphone, in a quiet place. Only your voice is recorded."
                         : interview
                         ? "Your AI interview is ready: you answer the questions on camera, in about " + assessment.getDurationMinutes()
                                 + " minutes. Please use Chrome or Edge on a laptop with a camera and microphone, in a quiet place."
@@ -312,7 +316,7 @@ public class AssessmentInviteService {
                 ? answerChecks.findByInviteId(invite.getId()).stream().collect(java.util.stream.Collectors.toMap(
                         com.codewalnut.ats.domain.InterviewAnswerCheck::getQuestionId, c -> c, (a, b) -> a))
                 : Map.of();
-        boolean call = invite.getAssessment().getFormat() == Assessment.Format.CALL;
+        boolean call = invite.getAssessment().liveCall();
         List<AnswerReview> review = show && call ? callAnswers(invite)
                 : show ? questionRepository.findByAssessmentIdOrderByPositionAsc(invite.getAssessment().getId()).stream()
                         .map(q -> new AnswerReview(q.getPosition(), q.getKind(), q.getPrompt(), q.getCode(),

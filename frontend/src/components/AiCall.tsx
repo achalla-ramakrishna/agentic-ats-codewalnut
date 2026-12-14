@@ -49,6 +49,8 @@ function speak(text: string): Promise<void> {
  * starts it from their link before the due date.
  */
 export function AiCall({ test }: { test: MyTest }) {
+  const tech = test.format === 'TECH_CALL'
+  const name = tech ? '🧠 AI Tech Interview' : '☕ AI Coffee Chat'
   const [call, setCall] = useState<CallState | null>(null)
   const [phase, setPhase] = useState<Phase>('intro')
   const [stream, setStream] = useState<MediaStream | null>(null)
@@ -277,7 +279,7 @@ export function AiCall({ test }: { test: MyTest }) {
         <p style={{ margin: 0 }}>{test.description}</p>
         <ul style={{ margin: 0, paddingLeft: 20 }}>
           <li>About {test.durationMinutes} minutes. The AI asks one question at a time, out loud, and listens to your answer.</li>
-          <li>Answer in your own words, as you would over coffee with a person. When you’ve finished an answer, click <strong>Done — next question</strong>.</li>
+          <li>Answer in your own words, {tech ? 'and think out loud — it’s fine to take a moment before you answer.' : 'as you would over coffee with a person.'} When you’ve finished an answer, click <strong>Done — next question</strong>.</li>
           <li>Use Chrome or Edge on a laptop or desktop, with a microphone (headphones help), in a quiet place. Only your voice is recorded, not video.</li>
           <li>Your answers are recorded for the hiring team.</li>
         </ul>
@@ -296,7 +298,7 @@ export function AiCall({ test }: { test: MyTest }) {
         ) : (
           <div>
             <Button disabled={!canTranscribe || !call} onClick={() => void begin()}>
-              {resuming ? '☕ Continue the chat' : '☕ Start the chat'}
+              {tech ? (resuming ? '🧠 Continue the interview' : '🧠 Start the interview') : resuming ? '☕ Continue the chat' : '☕ Start the chat'}
             </Button>
           </div>
         )}
@@ -304,9 +306,11 @@ export function AiCall({ test }: { test: MyTest }) {
     )
   }
   return (
-    <Card className="stack" style={{ gap: 12 }} aria-label="AI Coffee Chat">
+    <Card className="stack" style={{ gap: 12 }} aria-label={name.slice(name.indexOf(" ") + 1)}>
       <div className="row" style={{ justifyContent: 'space-between', gap: 12 }}>
-        <strong>☕ {test.jobTitle} — AI Coffee Chat</strong>
+        <strong>
+          {name.slice(0, name.indexOf(' '))} {test.jobTitle} — {name.slice(name.indexOf(' ') + 1)}
+        </strong>
         <span role="timer" aria-label="Time left" className={left < 60 ? 'test-timer low' : 'test-timer'}>
           {clock(left)}
         </span>

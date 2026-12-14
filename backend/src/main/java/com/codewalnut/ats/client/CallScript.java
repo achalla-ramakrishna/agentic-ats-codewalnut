@@ -122,9 +122,101 @@ public final class CallScript {
     /** What the AI says when the call ends. */
     public static final String CLOSING = "Thank you, that's everything for today. The team will review your answers and get back to you soon. All the best!";
 
+    // ---- the AI Tech Interview (AINT-33): 25 minutes, deeper technical questions ----
+
+    private static final List<Step> TECH_JAVA_FULL_STACK = List.of(
+            new Step("ARCHITECTURE", "In that project, which part was hardest to get right, and what trade-offs did you make?"),
+            new Step("TECHNICAL", "How does a HashMap work inside, and what happens when two keys have the same hash code?"),
+            new Step("TECHNICAL", "How would you make a piece of Java code thread-safe, and when would you use a ConcurrentHashMap or a lock instead?"),
+            new Step("TECHNICAL", "How does dependency injection work in Spring Boot, and what's the difference between a component, a service and a repository?"),
+            new Step("TECHNICAL", "How do you handle transactions in Spring, and what happens when a transactional method calls another method in the same class?"),
+            new Step("TECHNICAL", "A query on a large orders table has become slow. How would you find out why, and what would you try to fix it?"),
+            new Step("TECHNICAL", "In React or Angular, what causes a screen to re-render more than it should, and how do you prevent it?"),
+            new Step("ARCHITECTURE", "How would you design a REST API for booking a seat on a flight, so that two people can never book the same seat?"),
+            new Step("ARCHITECTURE", "How would you secure that API: signing in, tokens, and checking what each user is allowed to do?"),
+            new Step("TECHNICAL", "Right after a deploy, production starts returning a lot of 500 errors. Walk me through your first fifteen minutes."),
+            new Step("SOFT_SKILLS", "Tell me about a code review where you disagreed with someone. What happened, and how did you settle it?"));
+
+    private static final List<Step> TECH_JAVA_FULL_STACK_FRESHER = List.of(
+            new Step("ARCHITECTURE", "In that project, which part was hardest to build, and why did you build it the way you did?"),
+            new Step("TECHNICAL", "What's the difference between an ArrayList and a LinkedList in Java, and when would you pick each?"),
+            new Step("TECHNICAL", "What are checked and unchecked exceptions in Java? Give me an example of each."),
+            new Step("TECHNICAL", "Explain polymorphism with an example from code you've written."),
+            new Step("TECHNICAL", "Walk me through building one REST endpoint in Spring Boot that returns a list of students from a database."),
+            new Step("TECHNICAL", "What's the difference between an inner join and a left join, and when would you need a left join?"),
+            new Step("TECHNICAL", "In React, what's the difference between props and state, and what is useEffect used for?"),
+            new Step("ARCHITECTURE", "How would you design a small library system: which tables would you create, and which APIs would the front end call?"),
+            new Step("TECHNICAL", "Your page goes blank after you click a button. How would you find the problem?"),
+            new Step("SOFT_SKILLS", "When ChatGPT or Copilot gives you code, how do you check it is correct before you use it?"));
+
+    private static final List<Step> TECH_FRESHER = List.of(
+            new Step("ARCHITECTURE", "In that project, which part was hardest to build, and why did you build it the way you did?"),
+            new Step("TECHNICAL", "In JavaScript, what's the difference between double equals and triple equals, and between let, const and var?"),
+            new Step("TECHNICAL", "In React, what's the difference between props and state, and what is useEffect used for?"),
+            new Step("TECHNICAL", "How would you show a list from an API on a page, including while it's loading and when the call fails?"),
+            new Step("TECHNICAL", "How do you make a page layout work well on both a phone and a laptop?"),
+            new Step("TECHNICAL", "What happens, step by step, between typing a website address in the browser and seeing the page?"),
+            new Step("TECHNICAL", "Your page goes blank after you click a button. How would you find the problem?"),
+            new Step("SOFT_SKILLS", "When ChatGPT or Copilot gives you code, how do you check it is correct before you use it?"));
+
+    private static final List<Step> TECH_GENERAL = List.of(
+            new Step("ARCHITECTURE", "In that project, which part was hardest to get right, and what trade-offs did you make?"),
+            new Step("TECHNICAL", "How do you make sure your code works: what do you test, and how?"),
+            new Step("TECHNICAL", "A page or an API you own has become slow as the data grew. How would you find the cause and fix it?"),
+            new Step("ARCHITECTURE", "How would you design an API for booking a meeting room, so that two people can never book the same slot?"),
+            new Step("ARCHITECTURE", "How would you secure that API: signing in, and checking what each user is allowed to do?"),
+            new Step("TECHNICAL", "Right after a release, users report errors. Walk me through your first fifteen minutes."),
+            new Step("SOFT_SKILLS", "Tell me about a code review where you disagreed with someone. What happened?"));
+
+    private static final Step TECH_LAST = new Step("SOFT_SKILLS", "That's all my questions. Do you have any questions for us? I'll pass them on to the team.");
+
+    static List<Step> techPlan(Profile p) {
+        List<Step> steps = new ArrayList<>(p.javaFullStack() ? (p.fresher() ? TECH_JAVA_FULL_STACK_FRESHER : TECH_JAVA_FULL_STACK)
+                : p.fresher() ? TECH_FRESHER : TECH_GENERAL);
+        steps.add(TECH_LAST);
+        return steps;
+    }
+
+    /** The questions of the AI Tech Interview's fixed plan for an opening, in order (without the opening and goodbye). */
+    public static List<String> techQuestions(Job job) {
+        return techPlan(Profile.of(job)).stream().map(Step::question).toList();
+    }
+
+    /** The AI Tech Interview's first question: a greeting and a project to dive into. */
+    public static String techOpening(String firstName, Job job) {
+        String name = firstName == null || firstName.isBlank() ? "" : " " + firstName;
+        String title = job == null || job.title() == null ? "this" : "the " + job.title();
+        String project = Profile.of(job).fresher() ? "a college or personal project you built" : "one project you know really well";
+        return "Hi" + name + ", welcome back, and well done on the coffee chat. This is a 25-minute technical interview for "
+                + title + " role. Think out loud, and it's fine to take a moment before answering. To start, pick " + project
+                + " and walk me through how it works: the main parts, and how they talk to each other.";
+    }
+
+    /** Extra instructions for the AI on the Tech Interview for this opening. */
+    public static String techGuidance(Job job) {
+        Profile p = Profile.of(job);
+        StringBuilder g = new StringBuilder();
+        if (p.fresher()) {
+            g.append("The candidate is a student or fresh graduate: ask fresher-level questions on fundamentals and their own "
+                    + "college or personal projects, and go deeper only when they answer well.\n");
+        }
+        if (p.javaFullStack()) {
+            g.append("This is a Java full-stack role: cover core Java (collections, OOP, exceptions"
+                    + (p.fresher() ? "" : ", concurrency") + "), Spring Boot (REST, dependency injection"
+                    + (p.fresher() ? "" : ", transactions, JPA") + "), SQL (joins" + (p.fresher() ? "" : ", indexes, slow queries")
+                    + "), the front end (React or Angular: state, effects, rendering) and one small design problem.\n");
+        }
+        return g.toString();
+    }
+
     /** The next scripted question after the answers so far (the opening is turn 1), or done when the plan is covered. */
     public static CallTurn next(Job job, List<CallExchange> history) {
-        List<Step> plan = plan(Profile.of(job));
+        return next(job, history, false);
+    }
+
+    /** tech: the AI Tech Interview's plan instead of the Coffee Chat's. */
+    public static CallTurn next(Job job, List<CallExchange> history, boolean tech) {
+        List<Step> plan = tech ? techPlan(Profile.of(job)) : plan(Profile.of(job));
         int asked = Math.max(0, history.size() - 1); // without the opening
         if (asked >= plan.size()) {
             return new CallTurn("SOFT_SKILLS", CLOSING, true);

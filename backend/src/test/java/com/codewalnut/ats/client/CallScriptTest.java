@@ -52,4 +52,24 @@ class CallScriptTest {
         assertThat(t.question()).isEqualTo(CallScript.CLOSING);
         assertThat(history).hasSizeLessThanOrEqualTo(14);
     }
+
+    @Test
+    void theTechInterviewGoesDeeperAndSkipsNoticeAndSalary() {
+        String exp = String.join(" ", CallScript.techQuestions(JAVA_FS));
+        assertThat(exp).contains("HashMap", "transactional", "two people can never book the same seat", "500 errors")
+                .doesNotContain("notice period", "salary");
+        String fresher = String.join(" ", CallScript.techQuestions(JAVA_FS_FRESHER));
+        assertThat(fresher).contains("ArrayList", "left join", "library system").doesNotContain("thread-safe");
+        assertThat(String.join(" ", CallScript.techQuestions(INTERN))).contains("useEffect", "phone and a laptop");
+        assertThat(CallScript.techOpening("Asha", JAVA_FS)).contains("welcome back", "25-minute technical interview");
+        assertThat(CallScript.techGuidance(JAVA_FS)).contains("transactions");
+        assertThat(CallScript.techGuidance(JAVA_FS_FRESHER)).contains("fresher-level").doesNotContain("transactions");
+
+        List<CallExchange> history = new ArrayList<>(List.of(new CallExchange("ARCHITECTURE", "hi", "hello")));
+        CallTurn t;
+        while (!(t = CallScript.next(JAVA_FS, history, true)).done()) {
+            history.add(new CallExchange(t.phase(), t.question(), "answer"));
+        }
+        assertThat(history).hasSizeLessThanOrEqualTo(20);
+    }
 }

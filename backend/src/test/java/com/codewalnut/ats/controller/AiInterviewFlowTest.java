@@ -727,5 +727,35 @@ class AiInterviewFlowTest {
                 .andExpect(jsonPath("$.candidates[0].aiScore").isNumber());
         // Not a call: the call endpoints don't open a recorded AI interview.
         candidate(session, "POST", "/api/v1/candidate/calls/" + UUID.randomUUID() + "/start", "").andExpect(status().isNotFound());
+
+        // AINT-33: passed the Coffee Chat, so the team sends the AI Tech Interview (made for the opening on first use).
+        String strangerApp = JsonPath.read(body(json(RECRUITER, "POST", "/api/v1/jobs/" + job + "/applications",
+                "{\"name\":\"No Email\",\"stage\":\"SCREENING\"}")), "$.id");
+        json(HM, "POST", "/api/v1/ai-interviews/tech-interviews",
+                "{\"applicationIds\":[\"" + app + "\"],\"dueDays\":2,\"sendEmail\":false}").andExpect(status().isForbidden());
+        String sent = body(json(RECRUITER, "POST", "/api/v1/ai-interviews/tech-interviews",
+                "{\"applicationIds\":[\"" + app + "\",\"" + strangerApp + "\"],\"dueDays\":2,\"sendEmail\":false}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sent.length()").value(1))
+                .andExpect(jsonPath("$.skipped[0]").value(Matchers.containsString("email"))));
+        String tech = JsonPath.read(sent, "$.sent[0]");
+        // Sending again: already open, skipped.
+        json(RECRUITER, "POST", "/api/v1/ai-interviews/tech-interviews",
+                "{\"applicationIds\":[\"" + app + "\"],\"dueDays\":2,\"sendEmail\":false}")
+                .andExpect(jsonPath("$.sent.length()").value(0))
+                .andExpect(jsonPath("$.skipped[0]").value(Matchers.containsString("already has this test open")));
+        candidate(session, "GET", "/api/v1/candidate/tests", "")
+                .andExpect(jsonPath("$[?(@.id == '" + tech + "')].format").value(Matchers.hasItem("TECH_CALL")));
+        state = body(candidate(session, "POST", "/api/v1/candidate/calls/" + tech + "/start", "")
+                .andExpect(jsonPath("$.minutes").value(25))
+                .andExpect(jsonPath("$.current.question").value(Matchers.containsString("welcome back"))));
+        state = body(mockMvc.perform(multipart("/api/v1/candidate/calls/" + tech + "/answer")
+                .param("turnId", (String) JsonPath.read(state, "$.current.turnId")).param("transcript", "A seat booking app.")
+                .param("seconds", "60").session(session).with(csrf())));
+        assertThat((String) JsonPath.read(state, "$.current.question")).contains("hardest to build");
+        // Both rows show on the AI interviews page: the Coffee Chat and the Tech Interview.
+        mockMvc.perform(get("/api/v1/ai-interviews/all").with(RECRUITER))
+                .andExpect(jsonPath("$.interviews[?(@.candidate.inviteId == '" + tech + "')].format").value(Matchers.hasItem("TECH_CALL")))
+                .andExpect(jsonPath("$.interviews[?(@.candidate.inviteId == '" + invite + "')].format").value(Matchers.hasItem("CALL")));
     }
 }

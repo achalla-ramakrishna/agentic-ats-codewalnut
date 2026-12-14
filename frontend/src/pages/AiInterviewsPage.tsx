@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AREA_SHORT, allInterviews, type OverviewRow } from '../api/aiInterviews'
+import { AREA_SHORT, FORMAT_LABEL, allInterviews, sendTechInterviews, type OverviewRow } from '../api/aiInterviews'
+import { moveStage } from '../api/tracker'
+import { useCan } from '../auth/AuthContext'
 import { DECISION_LABEL, type Decision } from '../api/aiReviews'
 import { Verdicts } from '../components/Verdicts'
-import { Badge, Card, PageHeader } from '../components/ui'
+import { Badge, Button, Card, PageHeader } from '../components/ui'
 import './AiInterviewsPage.css'
 
-type Kind = '' | 'RECORDED' | 'CALL'
+type Kind = '' | 'RECORDED' | 'CALL' | 'TECH_CALL'
 type Period = 0 | 7 | 30
 type Show = 'taken' | 'waiting' | 'all'
 
@@ -25,6 +27,8 @@ const BANDS: { label: string; from: number; to: number }[] = [
   { label: '0–39', from: 0, to: 39 },
 ]
 const DECISIONS: Decision[] = ['SELECT', 'HOLD', 'REJECT']
+/** Stages at or after Shortlisted, other than leaving: already put forward for the live (Google Meet) interview. */
+const FORWARD = ['SHORTLISTED', 'SUBMITTED_TO_CLIENT', 'CLIENT_INTERVIEW', 'SELECTED', 'OFFER_SENT', 'OFFER_ACCEPTED', 'JOINED']
 
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '–'
@@ -73,11 +77,20 @@ export function AiInterviewsPage() {
   const [period, setPeriod] = useState<Period>(0)
   const [show, setShow] = useState<Show>('taken')
   const [search, setSearch] = useState('')
+  const canSend = useCan('MANAGE_JOBS')
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [minScore, setMinScore] = useState(70)
+  const [days, setDays] = useState(3)
+  const [email, setEmail] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
 
-  useEffect(() => {
+  const load = () =>
     allInterviews()
       .then((r) => setRows(r.interviews))
       .catch((e: Error) => setError(e.message))
+  useEffect(() => {
+    void load()
   }, [])
 
   const jobs = useMemo(() => {
@@ -95,6 +108,62 @@ export function AiInterviewsPage() {
   const scores = taken.map((r) => r.candidate.aiScore).filter((s): s is number => s != null)
   const decided = taken.map(teamDecision)
   const read = taken.filter((r) => r.candidate.soundsRead > 0).length
+
+  // The funnel (AINT-33): Coffee Chat → AI Tech Interview → shortlisted for the Google Meet interview.
+  const inJob = (rows ?? []).filter((r) => !job || r.jobId === job)
+  const chatTaken = new Set(inJob.filter((r) => r.format === 'CALL' && r.candidate.status === 'SUBMITTED').map((r) => r.candidate.applicationId))
+  const techRows = inJob.filter((r) => r.format === 'TECH_CALL')
+  const techSent = new Set(techRows.map((r) => r.candidate.applicationId))
+  const techTaken = techRows.filter((r) => r.candidate.status === 'SUBMITTED')
+  const forward = new Set(techTaken.filter((r) => FORWARD.includes(r.candidate.stage)).map((r) => r.candidate.applicationId))
+
+  const pickedRows = (rows ?? []).filter((r) => picked.has(r.candidate.applicationId))
+  const pickedApps = [...new Set(pickedRows.map((r) => r.candidate.applicationId))]
+  const toggle = (id: string) =>
+    setPicked((s) => {
+      const n = new Set(s)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
+
+  async function sendTech() {
+    if (!window.confirm(`Send the 🧠 AI Tech Interview to ${pickedApps.length} candidate(s), due in ${days} days?`)) return
+    setBusy(true)
+    setNotice(null)
+    try {
+      const r = await sendTechInterviews(pickedApps, days, email)
+      setNotice(
+        `Sent the AI Tech Interview to ${r.sent.length}.` + (r.skipped.length ? ` Not sent to ${r.skipped.length}: ${r.skipped.join('; ')}` : ''),
+      )
+      setPicked(new Set())
+      await load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not send')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function shortlist() {
+    if (!window.confirm(`Move ${pickedApps.length} candidate(s) to Shortlisted, for the Google Meet interview?`)) return
+    setBusy(true)
+    setNotice(null)
+    let moved = 0
+    const failed: string[] = []
+    for (const id of pickedApps) {
+      try {
+        await moveStage(id, 'SHORTLISTED', 'Shortlisted for the Google Meet interview after the AI Coffee Chat and AI Tech Interview.')
+        moved++
+      } catch (e) {
+        failed.push(`${pickedRows.find((r) => r.candidate.applicationId === id)?.candidate.candidateName}: ${e instanceof Error ? e.message : 'failed'}`)
+      }
+    }
+    setNotice(`Shortlisted ${moved} for the Google Meet interview.` + (failed.length ? ` Not moved: ${failed.join('; ')}` : ''))
+    setPicked(new Set())
+    setBusy(false)
+    await load()
+  }
 
   const byJob = jobs
     .map(([id, title]) => {
@@ -144,9 +213,10 @@ export function AiInterviewsPage() {
               ))}
             </select>
             <select aria-label="Type" value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
-              <option value="">AI interviews and Coffee Chats</option>
+              <option value="">All kinds</option>
               <option value="RECORDED">AI interviews only</option>
               <option value="CALL">☕ AI Coffee Chats only</option>
+              <option value="TECH_CALL">🧠 AI Tech Interviews only</option>
             </select>
             <select aria-label="Sent" value={period} onChange={(e) => setPeriod(Number(e.target.value) as Period)}>
               <option value={0}>All time</option>
@@ -185,6 +255,30 @@ export function AiInterviewsPage() {
               <span className="aii-tile-label">May have read answers out</span>
             </div>
           </section>
+
+          {chatTaken.size + techSent.size > 0 && (
+            <section className="aii-funnel" aria-label="Funnel">
+              <div className="aii-step">
+                <span className="aii-tile-value">{chatTaken.size}</span>
+                <span className="aii-tile-label">☕ Took the Coffee Chat</span>
+              </div>
+              <span className="aii-arrow" aria-hidden="true">→</span>
+              <div className="aii-step">
+                <span className="aii-tile-value">{techSent.size}</span>
+                <span className="aii-tile-label">🧠 Sent the Tech Interview</span>
+              </div>
+              <span className="aii-arrow" aria-hidden="true">→</span>
+              <div className="aii-step">
+                <span className="aii-tile-value">{techTaken.length}</span>
+                <span className="aii-tile-label">🧠 Took the Tech Interview</span>
+              </div>
+              <span className="aii-arrow" aria-hidden="true">→</span>
+              <div className="aii-step">
+                <span className="aii-tile-value">{forward.size}</span>
+                <span className="aii-tile-label">✅ Shortlisted for Google Meet</span>
+              </div>
+            </section>
+          )}
 
           {taken.length > 0 && (
             <Card className="aii-charts">
@@ -262,6 +356,65 @@ export function AiInterviewsPage() {
               </select>
               <input type="search" placeholder="Search by name" aria-label="Search by name" value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
+            {canSend && (
+              <div className="aii-actions" role="group" aria-label="Next step">
+                <span>
+                  Tick everyone scoring{' '}
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    aria-label="Lowest score"
+                    value={minScore}
+                    onChange={(e) => setMinScore(Number(e.target.value))}
+                    style={{ width: 60 }}
+                  />
+                  +{' '}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() =>
+                      setPicked(
+                        new Set(
+                          list
+                            .filter((r) => r.candidate.status === 'SUBMITTED' && (r.candidate.aiScore ?? -1) >= minScore)
+                            .map((r) => r.candidate.applicationId),
+                        ),
+                      )
+                    }
+                  >
+                    Tick
+                  </Button>
+                </span>
+                {picked.size > 0 && (
+                  <>
+                    <strong>{pickedApps.length} ticked</strong>
+                    <label>
+                      Due in{' '}
+                      <input type="number" min={1} max={14} aria-label="Days to finish" value={days} onChange={(e) => setDays(Number(e.target.value))} style={{ width: 52 }} />{' '}
+                      days
+                    </label>
+                    <label>
+                      <input type="checkbox" checked={email} onChange={(e) => setEmail(e.target.checked)} /> Email them the link
+                    </label>
+                    <Button size="sm" disabled={busy} onClick={() => void sendTech()}>
+                      🧠 Send AI Tech Interview ({pickedApps.length})
+                    </Button>
+                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => void shortlist()}>
+                      ✅ Shortlist for Google Meet ({pickedApps.length})
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>
+                      Clear
+                    </Button>
+                  </>
+                )}
+              </div>
+            )}
+            {notice && (
+              <div role="status" className="alert">
+                {notice}
+              </div>
+            )}
             {list.length === 0 ? (
               <p className="muted">{scoped.length === 0 ? 'No AI interviews or Coffee Chats sent yet.' : 'No one matches.'}</p>
             ) : (
@@ -269,6 +422,7 @@ export function AiInterviewsPage() {
                 <table className="aii-table">
                   <thead>
                     <tr>
+                      {canSend && <th aria-label="Tick" />}
                       <th>Candidate</th>
                       <th>Opening</th>
                       <th>Score</th>
@@ -283,10 +437,20 @@ export function AiInterviewsPage() {
                       const done = c.status === 'SUBMITTED'
                       return (
                         <tr key={c.inviteId}>
+                          {canSend && (
+                            <td>
+                              <input
+                                type="checkbox"
+                                aria-label={`Tick ${c.candidateName}`}
+                                checked={picked.has(c.applicationId)}
+                                onChange={() => toggle(c.applicationId)}
+                              />
+                            </td>
+                          )}
                           <td>
                             {done ? <Link to={`/ai-reviews/${c.inviteId}`}>{c.candidateName}</Link> : c.candidateName}
                             <div className="muted aii-small">
-                              {r.format === 'CALL' ? '☕ AI Coffee Chat' : '🎥 AI interview'}
+                              {FORMAT_LABEL[r.format]}
                               {c.soundsRead > 0 && <> · ⚠️ may have read {c.soundsRead} out</>}
                             </div>
                           </td>

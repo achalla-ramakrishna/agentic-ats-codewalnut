@@ -214,6 +214,40 @@ public class AiInterviewService {
         return assessmentService.detail(a);
     }
 
+    /**
+     * The opening's AI Tech Interview (AINT-33), made the first time someone is sent one: a 25-minute technical voice
+     * call for candidates who did well in the Coffee Chat. Returns its id.
+     */
+    @Transactional
+    public UUID techCallFor(AppUser actor, UUID applicationId) {
+        accessPolicy.require(actor, Capability.MANAGE_JOBS);
+        JobOpening job = applicationRepository.findById(applicationId).orElseThrow(() -> new NotFoundException("Candidate not found")).getJob();
+        List<Assessment> made = assessmentRepository.findByJobIdAndFormatAndStatusOrderByCreatedAtDesc(job.getId(),
+                Assessment.Format.TECH_CALL, Assessment.Status.READY);
+        if (!made.isEmpty()) {
+            return made.get(0).getId();
+        }
+        String title = "AI Tech Interview (25 min) — " + job.getTitle();
+        Assessment a = assessmentRepository.save(Assessment.builder()
+                .title(title.length() > 200 ? title.substring(0, 200) : title)
+                .category(Assessment.Category.INTERVIEW)
+                .format(Assessment.Format.TECH_CALL)
+                .description("A 25-minute technical voice interview with CodeWalnut's AI interviewer about the " + job.getTitle()
+                        + " role, the next step after the AI Coffee Chat. It asks technical questions out loud, one at a time, and "
+                        + "follows up on your answers: a project you built, the main technologies of the role, a small design "
+                        + "problem and debugging. Think out loud; it's fine to take a moment. Use Chrome or Edge on a laptop with a "
+                        + "microphone, in a quiet place. Only your voice is recorded.")
+                .durationMinutes(25)
+                .passPercent(0)
+                .jobId(job.getId())
+                .status(Assessment.Status.READY)
+                .createdBy(actor.getEmail())
+                .build());
+        auditService.record(actor, AuditAction.ASSESSMENT_CREATED, "Assessment", a.getId(),
+                Map.of("interview", true, "techCall", true, "jobId", job.getId()));
+        return a.getId();
+    }
+
     /** trusted: a hand-written set, whose multiple choice may be used as is (drafted multiple choice never is). */
     /** Staff: the questions of hand-written set 1–4 (A–D), with answers and reviewer notes, before creating it. */
     public com.codewalnut.ats.dto.AiInterviewDtos.QuestionSetPreview previewSet(AppUser actor, int set) {
@@ -456,7 +490,7 @@ public class AiInterviewService {
         if (invite == null || invite.getEvaluation() != AssessmentInvite.Evaluation.PENDING) {
             return null;
         }
-        if (invite.getAssessment().getFormat() == Assessment.Format.CALL) {
+        if (invite.getAssessment().liveCall()) {
             // A live AI call (AINT-29): the questions the AI asked and what the candidate said.
             List<InterviewAgent.Answer> said = callTurns.findByInviteIdOrderByPositionAsc(inviteId).stream()
                     .filter(t -> t.getAnsweredAt() != null)
@@ -872,11 +906,12 @@ public class AiInterviewService {
     @Transactional
     public AllInterviews all(AppUser actor) {
         accessPolicy.require(actor, Capability.VIEW_CANDIDATES);
-        Map<UUID, AssessmentInvite> latest = new HashMap<>();
+        // One row per candidate, opening and format: their Coffee Chat and their Tech Interview both show (AINT-33).
+        Map<String, AssessmentInvite> latest = new HashMap<>();
         for (AssessmentInvite i : inviteRepository.findByAssessmentCategoryOrderBySentAtDesc(Assessment.Category.INTERVIEW)) {
             if (i.getStatus() != AssessmentInvite.Status.CANCELLED) {
                 inviteService.finalise(i);
-                latest.putIfAbsent(i.getApplication().getId(), i);
+                latest.putIfAbsent(i.getApplication().getId() + ":" + i.getAssessment().getFormat(), i);
             }
         }
         Map<UUID, AssessmentInvite> byId = latest.values().stream().collect(Collectors.toMap(AssessmentInvite::getId, i -> i));

@@ -63,8 +63,16 @@ public class Assessment extends CompanyOwned {
     @Column(name = "job_id")
     private UUID jobId;
 
-    /** RECORDED: fixed questions the candidate answers on camera; CALL: a 15-minute live AI call (AINT-29). */
-    public enum Format { RECORDED, CALL }
+    /**
+     * RECORDED: fixed questions the candidate answers on camera; CALL: the 15-minute AI Coffee Chat (AINT-29);
+     * TECH_CALL: the 25-minute AI Tech Interview, a deeper technical voice call for those who passed the chat (AINT-33).
+     */
+    public enum Format { RECORDED, CALL, TECH_CALL }
+
+    /** A live voice call with the AI (the Coffee Chat or the Tech Interview), rather than recorded questions. */
+    public boolean liveCall() {
+        return format == Format.CALL || format == Format.TECH_CALL;
+    }
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

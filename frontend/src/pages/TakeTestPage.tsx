@@ -92,7 +92,7 @@ export function TakeTestPage() {
           setError('Test not found. Make sure you signed in with the email address the test was sent to.')
           return
         }
-        if (t.format === 'CALL') {
+        if (t.format === 'CALL' || t.format === 'TECH_CALL') {
           setCall(t)
         } else if (t.status === 'STARTED') {
           resumeTest(id).then(begin).catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not open the test'))
