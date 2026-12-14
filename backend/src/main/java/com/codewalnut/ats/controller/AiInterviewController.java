@@ -174,8 +174,12 @@ public class AiInterviewController {
 
     /** A recorded answer; supports byte ranges so the player can seek. */
     @GetMapping("/api/v1/tests/{id}/videos/{videoId}")
-    public ResponseEntity<Resource> video(@PathVariable UUID id, @PathVariable UUID videoId) {
-        AiInterviewService.VideoFile file = interviews.video(currentUserService.require(), id, videoId);
+    public ResponseEntity<Resource> video(@PathVariable UUID id, @PathVariable UUID videoId,
+            @RequestParam(value = "as", required = false) String as) {
+        // ?as=mp4: a copy iPhones and Safari can play (Chrome records WebM).
+        AiInterviewService.VideoFile file = "mp4".equals(as)
+                ? interviews.mp4(interviews.videoRecord(currentUserService.require(), id, videoId))
+                : interviews.video(currentUserService.require(), id, videoId);
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(file.contentType()))
                 .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate())

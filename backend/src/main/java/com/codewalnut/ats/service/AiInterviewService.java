@@ -516,6 +516,37 @@ public class AiInterviewService {
 
     public record VideoFile(Resource resource, String contentType) {}
 
+    /** Staff: a recorded answer's details (who may see it is checked here), before the player fetches the file. */
+    @Transactional(readOnly = true)
+    public InterviewVideo videoRecord(AppUser actor, UUID inviteId, UUID videoId) {
+        if (!accessPolicy.has(actor, Capability.REVIEW_AI_INTERVIEWS)) {
+            accessPolicy.require(actor, Capability.VIEW_CANDIDATES);
+        }
+        return videoRepository.findById(videoId).filter(x -> x.getInviteId().equals(inviteId))
+                .orElseThrow(() -> new NotFoundException("Video not found"));
+    }
+
+    /**
+     * An MP4 copy of a recording for iPhones and Safari, which can't play Chrome's WebM (made on first request, outside
+     * any database transaction since it can take a while). The original when it is already MP4.
+     */
+    public VideoFile mp4(InterviewVideo v) {
+        String type = v.getContentType() == null ? "video/webm" : v.getContentType();
+        if (type.contains("mp4")) {
+            Resource r = storage.load(v.getStorageKey());
+            if (r == null) {
+                throw new NotFoundException("The video file is missing (was ATS_MEDIA_DIR on a volume?)");
+            }
+            return new VideoFile(r, type);
+        }
+        boolean audio = type.startsWith("audio/");
+        Resource copy = storage.loadMp4(v.getStorageKey(), audio);
+        if (copy == null) {
+            throw new NotFoundException("No MP4 copy of this recording could be made");
+        }
+        return new VideoFile(copy, audio ? "audio/mp4" : "video/mp4");
+    }
+
     /** Staff: a recorded answer, for the player. */
     @Transactional(readOnly = true)
     public VideoFile video(AppUser actor, UUID inviteId, UUID videoId) {

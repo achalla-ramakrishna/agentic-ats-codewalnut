@@ -100,8 +100,74 @@ public class VideoStorage {
     public void delete(String key) {
         try {
             Files.deleteIfExists(resolve(key));
+            Files.deleteIfExists(resolve(key + MP4));
         } catch (IOException e) {
             log.warn("Couldn't delete video {}: {}", key, e.getMessage());
+        }
+    }
+
+    private static final String MP4 = ".mp4";
+    private static final long CONVERT_SECONDS = 180;
+    private final java.util.concurrent.ConcurrentHashMap<String, Object> converting = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * An MP4 copy of a recording, for iPhones and Safari, which can't play the WebM that Chrome records. Made with
+     * ffmpeg the first time it's asked for, then kept next to the original. Null when the original is missing or
+     * ffmpeg isn't installed or fails (the player then falls back to the original).
+     */
+    public Resource loadMp4(String key, boolean audioOnly) {
+        Path src = resolve(key);
+        Path out = resolve(key + MP4);
+        if (!Files.isRegularFile(src)) {
+            return null;
+        }
+        Object lock = converting.computeIfAbsent(key, k -> new Object());
+        synchronized (lock) {
+            try {
+                if (!Files.isRegularFile(out) || Files.size(out) == 0) {
+                    convert(src, out, audioOnly);
+                }
+                return Files.isRegularFile(out) && Files.size(out) > 0 ? new FileSystemResource(out) : null;
+            } catch (IOException e) {
+                log.warn("Couldn't make an MP4 of {}: {}", key, e.getMessage());
+                return null;
+            } finally {
+                converting.remove(key);
+            }
+        }
+    }
+
+    private static void convert(Path src, Path out, boolean audioOnly) throws IOException {
+        Path tmp = out.resolveSibling(out.getFileName() + ".part.mp4");
+        java.util.List<String> cmd = new java.util.ArrayList<>(java.util.List.of("ffmpeg", "-y", "-v", "error", "-i", src.toString()));
+        if (audioOnly) {
+            cmd.addAll(java.util.List.of("-vn"));
+        } else {
+            cmd.addAll(java.util.List.of("-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-pix_fmt", "yuv420p",
+                    "-vf", "scale='min(640,iw)':-2"));
+        }
+        cmd.addAll(java.util.List.of("-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", tmp.toString()));
+        Process p;
+        try {
+            p = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        } catch (IOException e) {
+            throw new IOException("ffmpeg isn't installed", e);
+        }
+        try {
+            if (!p.waitFor(CONVERT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)) {
+                p.destroyForcibly();
+                throw new IOException("ffmpeg took too long");
+            }
+            if (p.exitValue() != 0) {
+                throw new IOException("ffmpeg failed (" + p.exitValue() + ")");
+            }
+            Files.move(tmp, out, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            p.destroyForcibly();
+            throw new IOException("interrupted");
+        } finally {
+            Files.deleteIfExists(tmp);
         }
     }
 

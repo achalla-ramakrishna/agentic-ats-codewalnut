@@ -16,6 +16,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-14-iphone-playback',
+    date: '2026-12-14',
+    title: 'Watch AI interview answers on your iPhone',
+    summary: 'Recorded answers now play on iPhones and Safari, including ones recorded before today. The first time you open an answer there it may take a few seconds to start while the server prepares a copy your phone can play.',
+    steps: ['Open any AI interview, Coffee Chat or Tech Interview on your phone and press play.'],
+    capability: 'VIEW_CANDIDATES',
+  },
+  {
     id: '2026-12-14-chat-on-video',
     date: '2026-12-14',
     title: 'Coffee Chat and Tech Interview now on video',

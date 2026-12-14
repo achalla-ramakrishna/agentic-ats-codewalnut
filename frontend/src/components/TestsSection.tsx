@@ -178,7 +178,7 @@ export function TestAnswers({
                 a.given[0] ? (
                   <>
                     <AnswerSignalsNote signals={a.signals} />
-                    <RecordedVideo src={videoUrl(inviteId, a.given[0])} label={`Answer to question ${a.position}`} />
+                    <RecordedVideo src={videoUrl(inviteId, a.given[0])} mp4={`${videoUrl(inviteId, a.given[0])}?as=mp4`} label={`Answer to question ${a.position}`} />
                     <span className="muted">{a.given[1] ? `Transcript: ${a.given[1]}` : 'No transcript (recorded in a browser without speech-to-text).'}</span>
                   </>
                 ) : a.given[1] ? (

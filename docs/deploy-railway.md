@@ -113,6 +113,10 @@ survives redeploys:
    volumes as root and the app runs as a non-root user, so without `RAILWAY_RUN_UID=0` it can't
    write there (Railway's volume docs, "Permissions").
 
+iPhones and Safari can't play the WebM that Chrome records, so the first time an answer is played there the
+app makes an MP4 copy with ffmpeg (installed in the Docker image) and keeps it on the same volume; that copy is
+about the size of the original, and only answers watched on an iPhone or Safari get one.
+
 Without a volume, interviews still work but the videos disappear on the next deploy. If the folder
 isn't writable, the app logs an error at start-up ("Can't write interview videos to …") and saves
 to a temporary folder instead. With

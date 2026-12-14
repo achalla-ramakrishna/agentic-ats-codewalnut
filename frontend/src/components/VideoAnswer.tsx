@@ -36,14 +36,25 @@ export function clock(seconds: number) {
  * A recorded answer with a working seek bar. Chrome's recordings carry no length, so the player
  * reads it by jumping to the end once.
  */
-export function RecordedVideo({ src, label }: { src: string; label: string }) {
+/** Whether this browser plays WebM (Chrome, Edge, Firefox); iPhones and older Safari don't. */
+function playsWebm(): boolean {
+  if (typeof document === 'undefined') return true
+  return document.createElement('video').canPlayType('video/webm') !== ''
+}
+
+/**
+ * A recorded answer. mp4: the server's MP4 copy, for browsers that can't play Chrome's WebM (iPhones, Safari); it's
+ * tried first there, and second elsewhere in case the original won't play.
+ */
+export function RecordedVideo({ src, label, mp4 }: { src: string; label: string; mp4?: string }) {
+  const sources = mp4 ? (playsWebm() ? [src, mp4] : [mp4, src]) : null
   return (
     <video
       className="video-answer"
       controls
       playsInline
       preload="metadata"
-      src={src}
+      src={sources ? undefined : src}
       aria-label={label}
       onLoadedMetadata={(e) => {
         const v = e.currentTarget
@@ -52,7 +63,9 @@ export function RecordedVideo({ src, label }: { src: string; label: string }) {
           v.currentTime = 1e9
         }
       }}
-    />
+    >
+      {sources?.map((s) => <source key={s} src={s} type={s === mp4 ? 'video/mp4' : undefined} />)}
+    </video>
   )
 }
 

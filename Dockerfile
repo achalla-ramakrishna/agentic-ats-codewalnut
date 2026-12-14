@@ -18,6 +18,8 @@ RUN mvn -B -q package -DskipTests
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
+# ffmpeg makes MP4 copies of interview recordings for iPhones and Safari, which can't play Chrome's WebM.
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system ats && useradd --system --gid ats ats \
     # AI interview videos (ATS_MEDIA_DIR defaults to /app/data/media); mount a volume here to keep them.
     && mkdir -p /app/data/media && chown -R ats:ats /app/data

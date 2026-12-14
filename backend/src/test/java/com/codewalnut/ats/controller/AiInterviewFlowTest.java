@@ -641,6 +641,9 @@ class AiInterviewFlowTest {
                 .andExpect(jsonPath("$.answers[0].given[0]").value(""))
                 .andExpect(jsonPath("$.answers[0].given[1]").value("my answer 1"));
         mockMvc.perform(get("/api/v1/tests/" + invites[0] + "/videos/" + videoIds[0]).with(RECRUITER)).andExpect(status().isOk());
+        // AINT-36: the test recording isn't a real video, so no MP4 copy can be made; the player falls back to the original.
+        mockMvc.perform(get("/api/v1/tests/" + invites[0] + "/videos/" + videoIds[0] + "?as=mp4").with(RECRUITER)).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/tests/" + invites[0] + "/videos/" + UUID.randomUUID() + "?as=mp4").with(RECRUITER)).andExpect(status().isNotFound());
         // Asked to include shortlisted candidates too.
         mockMvc.perform(delete("/api/v1/ai-interviews/old-videos?days=7&includeShortlisted=true").with(RECRUITER).with(csrf()))
                 .andExpect(status().isOk());
