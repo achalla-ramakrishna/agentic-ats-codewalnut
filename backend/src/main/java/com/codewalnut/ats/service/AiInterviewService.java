@@ -200,7 +200,7 @@ public class AiInterviewService {
                 .description("A 15-minute call with CodeWalnut's AI interviewer about the " + job.getTitle() + " role. It asks its "
                         + "questions out loud and listens to your answers, with follow-up questions, like a phone screen: your work, "
                         + "a project, a few technical questions, and your notice period and expectations. Use Chrome or Edge on a "
-                        + "laptop with a camera and microphone, in a quiet place, and answer in your own words.")
+                        + "laptop with a microphone, in a quiet place, and answer in your own words. Only your voice is recorded.")
                 .durationMinutes(15)
                 .passPercent(0)
                 .jobId(job.getId())

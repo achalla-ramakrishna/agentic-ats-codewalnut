@@ -33,7 +33,7 @@ export function answerCall(id: string, turnId: string, transcript: string, secon
   body.append('turnId', turnId)
   body.append('transcript', transcript)
   body.append('seconds', String(Math.max(1, Math.round(seconds))))
-  if (video && video.size > 0) body.append('file', video, video.type.includes('mp4') ? 'answer.mp4' : 'answer.webm')
+  if (video && video.size > 0) body.append('file', video, video.type.includes('mp4') ? 'answer.m4a' : 'answer.webm')
   return api<CallState>(`/candidate/calls/${id}/answer`, { method: 'POST', body })
 }
 

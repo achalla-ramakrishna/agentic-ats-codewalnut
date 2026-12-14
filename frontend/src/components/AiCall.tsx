@@ -4,7 +4,13 @@ import { answerCall, getCall, startCall, type CallQuestion, type CallState } fro
 import type { MyTest } from '../api/assessments'
 import { SignedOutNotice, isSignedOut } from './SignedOut'
 import { Button, Card } from './ui'
-import { clock, recordingType, speechRecognition, type Recognition } from './VideoAnswer'
+import { clock, speechRecognition, type Recognition } from './VideoAnswer'
+
+/** Calls are audio only (about 0.25 MB a minute): Opus in WebM (Chrome, Edge), else MP4 audio. */
+function audioType(): string | undefined {
+  if (typeof MediaRecorder === 'undefined') return undefined
+  return ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported(t))
+}
 
 type Phase = 'intro' | 'starting' | 'speaking' | 'listening' | 'sending' | 'error' | 'done'
 
@@ -37,14 +43,6 @@ function speak(text: string): Promise<void> {
   })
 }
 
-function VideoPreview({ stream }: { stream: MediaStream }) {
-  const ref = useRef<HTMLVideoElement>(null)
-  useEffect(() => {
-    if (ref.current) ref.current.srcObject = stream
-  }, [stream])
-  return <video ref={ref} className="video-answer mirrored" autoPlay muted playsInline aria-label="Camera preview" style={{ maxWidth: 220 }} />
-}
-
 /**
  * A 15-minute live AI call (AINT-29): the AI speaks each question, the candidate answers out loud (recorded, with
  * the browser's speech-to-text), and the AI chooses the next question from the answer. No scheduling: the candidate
@@ -59,7 +57,7 @@ export function AiCall({ test }: { test: MyTest }) {
   const [answerSeconds, setAnswerSeconds] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [signedOut, setSignedOut] = useState(false)
-  // The camera stream for handlers created on earlier renders (recorder callbacks), which can't see newer state.
+  // The microphone stream for handlers created on earlier renders (recorder callbacks), which can't see newer state.
   const streamRef = useRef<MediaStream | null>(null)
   const recorder = useRef<MediaRecorder | null>(null)
   const chunks = useRef<Blob[]>([])
@@ -100,7 +98,7 @@ export function AiCall({ test }: { test: MyTest }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase])
 
-  // Camera off and voice quiet when the call ends or the page closes.
+  // Microphone off and voice quiet when the call ends or the page closes.
   useEffect(() => {
     if (!stream) return
     return () => stream.getTracks().forEach((t) => t.stop())
@@ -111,15 +109,15 @@ export function AiCall({ test }: { test: MyTest }) {
     if (recorder.current?.state === 'recording') recorder.current.stop()
   }, [])
 
-  async function camera(): Promise<MediaStream | null> {
+  async function microphone(): Promise<MediaStream | null> {
     if (stream) return stream
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, frameRate: { ideal: 15, max: 20 } }, audio: true })
+      const s = await navigator.mediaDevices.getUserMedia({ audio: true })
       streamRef.current = s
       setStream(s)
       return s
     } catch {
-      setError('We couldn’t use your camera and microphone. Allow them for this site in the browser’s address bar, then try again.')
+      setError('We couldn’t use your microphone. Allow it for this site in the browser’s address bar, then try again.')
       return null
     }
   }
@@ -136,7 +134,7 @@ export function AiCall({ test }: { test: MyTest }) {
 
   async function begin() {
     setError(null)
-    const s = await camera()
+    const s = await microphone()
     if (!s) return
     setPhase('starting')
     try {
@@ -159,10 +157,10 @@ export function AiCall({ test }: { test: MyTest }) {
     chunks.current = []
     answerStarted.current = Date.now()
     setAnswerSeconds(0)
-    const type = recordingType()
+    const type = audioType()
     try {
-      // About 1.9 MB a minute, as for AI interviews.
-      const rec = new MediaRecorder(s, { mimeType: type, videoBitsPerSecond: 200_000, audioBitsPerSecond: 48_000 })
+      // Audio only, about 0.25 MB a minute: a whole call is a few MB.
+      const rec = new MediaRecorder(s, { mimeType: type, audioBitsPerSecond: 32_000 })
       rec.ondataavailable = (e) => {
         if (e.data.size > 0) chunks.current.push(e.data)
       }
@@ -173,7 +171,7 @@ export function AiCall({ test }: { test: MyTest }) {
           turnId: q.turnId,
           transcript: finalText.current,
           seconds: (Date.now() - answerStarted.current) / 1000,
-          blob: new Blob(chunks.current, { type: rec.mimeType || type || 'video/webm' }),
+          blob: new Blob(chunks.current, { type: rec.mimeType || type || 'audio/webm' }),
         }
         void send()
       }
@@ -280,7 +278,7 @@ export function AiCall({ test }: { test: MyTest }) {
         <ul style={{ margin: 0, paddingLeft: 20 }}>
           <li>About {test.durationMinutes} minutes. The AI asks one question at a time, out loud, and listens to your answer.</li>
           <li>Answer in your own words, as you would on a phone call. When you’ve finished an answer, click <strong>Done — next question</strong>.</li>
-          <li>Use Chrome or Edge on a laptop, with your camera and microphone on, in a quiet place. Turn your speaker volume up.</li>
+          <li>Use Chrome or Edge on a laptop or desktop, with a microphone (headphones help), in a quiet place. Only your voice is recorded, not video.</li>
           <li>Your answers are recorded for the hiring team.</li>
         </ul>
         {!canTranscribe && (
@@ -359,7 +357,11 @@ export function AiCall({ test }: { test: MyTest }) {
             </>
           )}
         </div>
-        {stream && <VideoPreview stream={stream} />}
+        {stream && (
+          <span className="muted" style={{ fontSize: 13 }} aria-label="Microphone">
+            🎙️ {phase === 'listening' ? 'Recording your voice' : 'Microphone on'}
+          </span>
+        )}
       </div>
     </Card>
   )
