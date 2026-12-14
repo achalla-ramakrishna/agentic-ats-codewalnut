@@ -16,6 +16,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-14-send-coffee-chat',
+    date: '2026-12-14',
+    title: '☕ Send the Coffee Chat in three clicks',
+    summary: 'On the AI interviews page, ☕ Send Coffee Chat lists everyone in an opening who hasn’t taken an AI interview yet. Tick the first 10 (or pick by hand) and send; the Coffee Chat is created for the opening if it doesn’t exist yet.',
+    steps: ['Menu → AI interviews → ☕ Send Coffee Chat.', 'Choose the opening → Tick the first 10 → ☕ Send Coffee Chat.'],
+    link: { to: '/ai-interviews', label: 'Open AI interviews' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-14-ai-tech-interview',
     date: '2026-12-14',
     title: '🧠 AI Tech Interview: the step before your Google Meet',

@@ -88,6 +88,9 @@ public final class AiInterviewDtos {
     /** A row of the all-openings AI interviews page (AINT-31): the opening, RECORDED or CALL, and the ranking row. */
     public record OverviewRow(UUID jobId, String jobTitle, String format, RankedCandidate candidate) {}
 
+    /** A candidate who hasn't taken any AI interview or Coffee Chat yet (AINT-34). note: never sent, expired or waiting. */
+    public record NotTaken(UUID applicationId, String candidateName, com.codewalnut.ats.domain.Stage stage, boolean hasEmail, String note) {}
+
     /** Send the AI Tech Interview to these candidates (AINT-33). */
     public record TechSendRequest(
             @jakarta.validation.constraints.NotEmpty @jakarta.validation.constraints.Size(max = 100) List<UUID> applicationIds,

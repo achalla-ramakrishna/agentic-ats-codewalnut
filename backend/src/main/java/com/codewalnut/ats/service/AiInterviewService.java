@@ -21,6 +21,7 @@ import com.codewalnut.ats.dto.AiInterviewDtos.CreateInterviewRequest;
 import com.codewalnut.ats.dto.AiInterviewDtos.CreateInterviewResult;
 import com.codewalnut.ats.dto.AiInterviewDtos.AllInterviews;
 import com.codewalnut.ats.dto.AiInterviewDtos.JobInterviews;
+import com.codewalnut.ats.dto.AiInterviewDtos.NotTaken;
 import com.codewalnut.ats.dto.AiInterviewDtos.OverviewRow;
 import com.codewalnut.ats.dto.AiInterviewDtos.RankedCandidate;
 import com.codewalnut.ats.dto.AiInterviewDtos.VideoSaved;
@@ -212,6 +213,55 @@ public class AiInterviewService {
         auditService.record(actor, AuditAction.ASSESSMENT_CREATED, "Assessment", a.getId(),
                 Map.of("interview", true, "call", true, "jobId", job.getId()));
         return assessmentService.detail(a);
+    }
+
+    /** The opening's AI Coffee Chat (AINT-34), made the first time someone is sent one from the AI interviews page. */
+    @Transactional
+    public UUID coffeeChatFor(AppUser actor, UUID applicationId) {
+        accessPolicy.require(actor, Capability.MANAGE_JOBS);
+        JobOpening job = applicationRepository.findById(applicationId).orElseThrow(() -> new NotFoundException("Candidate not found")).getJob();
+        List<Assessment> made = assessmentRepository.findByJobIdAndFormatAndStatusOrderByCreatedAtDesc(job.getId(),
+                Assessment.Format.CALL, Assessment.Status.READY);
+        return made.isEmpty() ? createCall(actor, job.getId()).summary().id() : made.get(0).getId();
+    }
+
+    /**
+     * The opening's candidates who haven't taken any AI interview or AI Coffee Chat yet (AINT-34), still in the
+     * running (not rejected, withdrawn or on hold), and without a Coffee Chat already waiting for them.
+     */
+    @Transactional
+    public List<NotTaken> notTaken(AppUser actor, UUID jobId) {
+        accessPolicy.require(actor, Capability.VIEW_CANDIDATES);
+        List<Application> apps = applicationRepository.findByJobIdOrderByCandidateNameAsc(jobId).stream()
+                .filter(a -> !a.getStage().isExit()).toList();
+        if (apps.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, List<AssessmentInvite>> invites = new HashMap<>();
+        for (AssessmentInvite i : inviteRepository.findByApplicationIdInOrderBySentAtDesc(apps.stream().map(Application::getId).toList())) {
+            if (i.getAssessment().getCategory() == Assessment.Category.INTERVIEW && i.getStatus() != AssessmentInvite.Status.CANCELLED) {
+                inviteService.finalise(i);
+                invites.computeIfAbsent(i.getApplication().getId(), k -> new ArrayList<>()).add(i);
+            }
+        }
+        List<NotTaken> out = new ArrayList<>();
+        for (Application a : apps) {
+            List<AssessmentInvite> mine = invites.getOrDefault(a.getId(), List.of());
+            if (mine.stream().anyMatch(i -> i.getStatus() == AssessmentInvite.Status.SUBMITTED)) {
+                continue;
+            }
+            boolean chatWaiting = mine.stream().anyMatch(i -> i.getAssessment().getFormat() == Assessment.Format.CALL
+                    && (i.getStatus() == AssessmentInvite.Status.SENT || i.getStatus() == AssessmentInvite.Status.STARTED));
+            if (chatWaiting) {
+                continue;
+            }
+            String note = mine.isEmpty() ? "Never sent an AI interview"
+                    : mine.get(0).getStatus() == AssessmentInvite.Status.EXPIRED ? "AI interview expired without being taken"
+                    : "AI interview sent, not taken yet";
+            String email = a.getCandidate().getEmail();
+            out.add(new NotTaken(a.getId(), a.getCandidate().getName(), a.getStage(), email != null && !email.isBlank(), note));
+        }
+        return out;
     }
 
     /**

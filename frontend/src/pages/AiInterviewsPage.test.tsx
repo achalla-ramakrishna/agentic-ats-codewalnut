@@ -7,7 +7,7 @@ import { AiInterviewsPage } from './AiInterviewsPage'
 
 vi.mock('../auth/AuthContext', () => ({ useCan: () => true }))
 
-const row = (id: string, name: string, jobId: string, jobTitle: string, format: 'RECORDED' | 'CALL', extra: object) => ({
+const row = (id: string, name: string, jobId: string, jobTitle: string, format: 'RECORDED' | 'CALL' | 'TECH_CALL', extra: object) => ({
   jobId,
   jobTitle,
   format,

@@ -142,6 +142,8 @@ part of Shortlisted; selected and offer accepted are part of Offer sent; withdra
   The questions follow the opening: intern/fresher openings ask about studies, college projects, AI tools and
   when they can join (no notice period or current salary); Java full-stack openings get Java, Spring Boot,
   React/Angular and SQL questions.
+- Send the Coffee Chat to people who haven't taken any AI interview: menu → AI interviews → ☕ Send Coffee Chat →
+  choose the opening → Tick the first 10 (or tick by hand) → ☕ Send Coffee Chat. It's created for the opening if needed.
 - From Coffee Chat to Google Meet: menu → AI interviews → Type: ☕ AI Coffee Chats only → Tick everyone scoring 70+
   → 🧠 Send AI Tech Interview (a 25-minute technical voice call). When they've taken it, Type: 🧠 AI Tech Interviews
   only → tick the best → ✅ Shortlist for Google Meet (moves them to Shortlisted). The funnel shows each step's count.

@@ -25,6 +25,15 @@ public class AiTechInterviewService {
     private final AssessmentInviteService inviteService;
 
     public TechSendResult send(AppUser actor, List<UUID> applicationIds, int dueDays, boolean sendEmail, String baseUrl) {
+        return send(actor, applicationIds, dueDays, sendEmail, baseUrl, true);
+    }
+
+    /** The AI Coffee Chat to candidates who haven't taken an AI interview yet (AINT-34). */
+    public TechSendResult sendCoffeeChats(AppUser actor, List<UUID> applicationIds, int dueDays, boolean sendEmail, String baseUrl) {
+        return send(actor, applicationIds, dueDays, sendEmail, baseUrl, false);
+    }
+
+    private TechSendResult send(AppUser actor, List<UUID> applicationIds, int dueDays, boolean sendEmail, String baseUrl, boolean tech) {
         if (applicationIds == null || applicationIds.isEmpty()) {
             throw new IllegalArgumentException("applicationIds: pick at least one candidate");
         }
@@ -35,7 +44,7 @@ public class AiTechInterviewService {
         List<String> skipped = new ArrayList<>();
         for (UUID applicationId : new LinkedHashSet<>(applicationIds)) {
             try {
-                UUID techCall = interviews.techCallFor(actor, applicationId);
+                UUID techCall = tech ? interviews.techCallFor(actor, applicationId) : interviews.coffeeChatFor(actor, applicationId);
                 var result = inviteService.send(actor, applicationId,
                         new SendTestRequest(techCall, dueDays, sendEmail, false, null), baseUrl);
                 sent.add(result.invite().id());

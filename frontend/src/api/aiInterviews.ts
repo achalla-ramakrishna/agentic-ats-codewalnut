@@ -134,6 +134,24 @@ export const sendTechInterviews = (applicationIds: string[], dueDays: number, se
     body: JSON.stringify({ applicationIds, dueDays, sendEmail }),
   })
 
+/** A candidate who hasn't taken any AI interview or Coffee Chat yet (AINT-34). */
+export interface NotTaken {
+  applicationId: string
+  candidateName: string
+  stage: Stage
+  hasEmail: boolean
+  note: string
+}
+
+export const notTaken = (jobId: string) => api<NotTaken[]>(`/jobs/${jobId}/ai-interviews/not-taken`)
+
+/** Send the opening's AI Coffee Chat (made on first use) to these candidates. */
+export const sendCoffeeChats = (applicationIds: string[], dueDays: number, sendEmail: boolean) =>
+  api<{ sent: string[]; skipped: string[] }>('/ai-interviews/coffee-chats', {
+    method: 'POST',
+    body: JSON.stringify({ applicationIds, dueDays, sendEmail }),
+  })
+
 /** How each kind of AI interview is shown. */
 export const FORMAT_LABEL: Record<OverviewRow['format'], string> = {
   RECORDED: '🎥 AI interview',

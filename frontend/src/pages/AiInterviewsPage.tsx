@@ -4,6 +4,7 @@ import { AREA_SHORT, FORMAT_LABEL, allInterviews, sendTechInterviews, type Overv
 import { moveStage } from '../api/tracker'
 import { useCan } from '../auth/AuthContext'
 import { DECISION_LABEL, type Decision } from '../api/aiReviews'
+import { SendCoffeeChat } from '../components/SendCoffeeChat'
 import { Verdicts } from '../components/Verdicts'
 import { Badge, Button, Card, PageHeader } from '../components/ui'
 import './AiInterviewsPage.css'
@@ -84,6 +85,7 @@ export function AiInterviewsPage() {
   const [email, setEmail] = useState(true)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const [chat, setChat] = useState(false)
 
   const load = () =>
     allInterviews()
@@ -223,7 +225,13 @@ export function AiInterviewsPage() {
               <option value={7}>Sent in the last 7 days</option>
               <option value={30}>Sent in the last 30 days</option>
             </select>
+            {canSend && !chat && (
+              <Button size="sm" onClick={() => setChat(true)}>
+                ☕ Send Coffee Chat
+              </Button>
+            )}
           </div>
+          {chat && <SendCoffeeChat initialJob={job} onSent={() => void load()} onClose={() => setChat(false)} />}
 
           <section className="aii-tiles" aria-label="Summary">
             <div className="aii-tile">

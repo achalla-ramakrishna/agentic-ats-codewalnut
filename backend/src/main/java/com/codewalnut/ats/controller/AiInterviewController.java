@@ -120,6 +120,20 @@ public class AiInterviewController {
         return interviews.deleteInterviews(currentUserService.require(), request.inviteIds());
     }
 
+    /** The opening's candidates who haven't taken any AI interview yet, to send the Coffee Chat to (AINT-34). */
+    @GetMapping("/api/v1/jobs/{id}/ai-interviews/not-taken")
+    public java.util.List<com.codewalnut.ats.dto.AiInterviewDtos.NotTaken> notTaken(@PathVariable UUID id) {
+        return interviews.notTaken(currentUserService.require(), id);
+    }
+
+    /** Send the opening's AI Coffee Chat to these candidates (AINT-34), made on first use. */
+    @PostMapping("/api/v1/ai-interviews/coffee-chats")
+    public com.codewalnut.ats.dto.AiInterviewDtos.TechSendResult sendCoffeeChats(
+            @jakarta.validation.Valid @org.springframework.web.bind.annotation.RequestBody com.codewalnut.ats.dto.AiInterviewDtos.TechSendRequest request) {
+        return techInterviews.sendCoffeeChats(currentUserService.require(), request.applicationIds(), request.dueDays(), request.sendEmail(),
+                org.springframework.web.servlet.support.ServletUriComponentsBuilder.fromCurrentContextPath().path("/").toUriString());
+    }
+
     /** Send the AI Tech Interview to the candidates picked from the Coffee Chat results (AINT-33). */
     @PostMapping("/api/v1/ai-interviews/tech-interviews")
     public com.codewalnut.ats.dto.AiInterviewDtos.TechSendResult sendTech(

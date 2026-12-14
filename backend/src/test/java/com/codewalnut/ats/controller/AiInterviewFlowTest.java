@@ -758,4 +758,35 @@ class AiInterviewFlowTest {
                 .andExpect(jsonPath("$.interviews[?(@.candidate.inviteId == '" + tech + "')].format").value(Matchers.hasItem("TECH_CALL")))
                 .andExpect(jsonPath("$.interviews[?(@.candidate.inviteId == '" + invite + "')].format").value(Matchers.hasItem("CALL")));
     }
+
+    @Test
+    void sendsTheCoffeeChatToThoseWhoHaventTakenAnAiInterview() throws Exception {
+        String job = JsonPath.read(body(json(RECRUITER, "POST", "/api/v1/jobs",
+                "{\"title\":\"Java Full Stack Developer " + tag + "\",\"hiringType\":\"INTERNAL\"}")), "$.id");
+        String withEmail = JsonPath.read(body(json(RECRUITER, "POST", "/api/v1/jobs/" + job + "/applications",
+                "{\"name\":\"Arjun Sample\",\"email\":\"arjun." + tag + "@gmail.com\",\"stage\":\"SOURCED\"}")), "$.id");
+        String noEmail = JsonPath.read(body(json(RECRUITER, "POST", "/api/v1/jobs/" + job + "/applications",
+                "{\"name\":\"Bina Sample\",\"stage\":\"SOURCED\"}")), "$.id");
+        mockMvc.perform(get("/api/v1/jobs/" + job + "/ai-interviews/not-taken").with(RECRUITER))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].candidateName").value("Arjun Sample"))
+                .andExpect(jsonPath("$[0].hasEmail").value(true))
+                .andExpect(jsonPath("$[0].note").value("Never sent an AI interview"))
+                .andExpect(jsonPath("$[1].hasEmail").value(false));
+        json(HM, "POST", "/api/v1/ai-interviews/coffee-chats",
+                "{\"applicationIds\":[\"" + withEmail + "\"],\"dueDays\":2,\"sendEmail\":false}").andExpect(status().isForbidden());
+        String sent = body(json(RECRUITER, "POST", "/api/v1/ai-interviews/coffee-chats",
+                "{\"applicationIds\":[\"" + withEmail + "\",\"" + noEmail + "\"],\"dueDays\":2,\"sendEmail\":false}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sent.length()").value(1))
+                .andExpect(jsonPath("$.skipped[0]").value(Matchers.containsString("email"))));
+        String invite = JsonPath.read(sent, "$.sent[0]");
+        mockMvc.perform(get("/api/v1/tests/" + invite).with(RECRUITER))
+                .andExpect(jsonPath("$.invite.title").value(Matchers.startsWith("AI Coffee Chat (15 min) — Java Full Stack Developer")));
+        // Arjun now has a Coffee Chat waiting, so only Bina is left.
+        mockMvc.perform(get("/api/v1/jobs/" + job + "/ai-interviews/not-taken").with(RECRUITER))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].candidateName").value("Bina Sample"));
+    }
 }
