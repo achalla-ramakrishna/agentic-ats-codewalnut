@@ -138,6 +138,9 @@ part of Shortlisted; selected and offer accepted are part of Offer sent; withdra
   an AI interview (Candidates → tick people → 🎥 Send AI interview, or WhatsApp link). The candidate opens the link
   in Chrome or Edge (microphone only; just their voice is recorded, a few MB a call); the AI asks questions out
   loud and follows up on the answers. Results appear in the ranking.
+  The questions follow the opening: intern/fresher openings ask about studies, college projects, AI tools and
+  when they can join (no notice period or current salary); Java full-stack openings get Java, Spring Boot,
+  React/Angular and SQL questions.
 - Share a candidate's AI interview with the team: opening → 🎥 AI interview → 🔗 Share next to the name (or on
   the review page) → Copy link, 💬 WhatsApp or ✉️ Email. Teammates sign in to open it; people without access can
   be added under Users as AI interview reviewers.

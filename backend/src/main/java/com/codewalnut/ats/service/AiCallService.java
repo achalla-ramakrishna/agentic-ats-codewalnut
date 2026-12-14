@@ -73,7 +73,7 @@ public class AiCallService {
         if (turns.findByInviteIdOrderByPositionAsc(inviteId).isEmpty()) {
             String first = firstName(invite.getApplication().getCandidate().getName());
             turns.save(InterviewCallTurn.builder().inviteId(inviteId).position(1).phase(InterviewPhase.INTRO.name())
-                    .question(CallScript.opening(first, invite.getApplication().getJob().getTitle())).build());
+                    .question(CallScript.opening(first, new InterviewAgent.Job(invite.getApplication().getJob().getTitle(), invite.getApplication().getJob().getDescription()))).build());
         }
         return state(invite, null);
     }
@@ -126,9 +126,10 @@ public class AiCallService {
         List<InterviewAgent.CallExchange> history = all.stream()
                 .map(t -> new InterviewAgent.CallExchange(t.getPhase(), t.getQuestion(), t.getAnswer() == null ? "" : t.getAnswer()))
                 .toList();
-        JobOpening job = invite.getApplication().getJob();
+        JobOpening opening = invite.getApplication().getJob();
+        InterviewAgent.Job job = new InterviewAgent.Job(opening.getTitle(), opening.getDescription());
         try {
-            InterviewAgent.CallTurn t = agent.callTurn(new InterviewAgent.Job(job.getTitle(), job.getDescription()), history, minutesLeft);
+            InterviewAgent.CallTurn t = agent.callTurn(job, history, minutesLeft);
             if (t != null && (t.done() || (t.question() != null && !t.question().isBlank() && t.question().length() <= 600))) {
                 return t;
             }
@@ -137,7 +138,7 @@ public class AiCallService {
         } catch (RuntimeException e) {
             log.warn("AI call {}: the next question failed; using the plan", invite.getId(), e);
         }
-        return CallScript.next(history);
+        return CallScript.next(job, history);
     }
 
     private CallState state(AssessmentInvite invite, String closing) {

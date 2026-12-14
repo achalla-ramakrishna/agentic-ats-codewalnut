@@ -143,7 +143,7 @@ public interface InterviewAgent {
      * @throws CalendarException when the AI can't answer now (the caller falls back to the plan)
      */
     default CallTurn callTurn(Job job, List<CallExchange> history, int minutesLeft) {
-        return CallScript.next(history);
+        return CallScript.next(job, history);
     }
 
     /** True when this agent uses a model; false for the built-in rules. */

@@ -144,7 +144,8 @@ public class ClaudeInterviewAgent implements InterviewAgent {
             about the skills the job asks for, ideally about something they mentioned (TECHNICAL); why this role and their \
             goals (SOFT_SKILLS); notice period and how soon they can join, current and expected salary, and whether the \
             location and office work suit them (READINESS); finally ask whether they have questions for the team \
-            (SOFT_SKILLS). The introduction has already been asked.
+            (SOFT_SKILLS). The introduction has already been asked. When a <focus> block is given, it fits these \
+            topics to the opening (for example a fresher or a Java full-stack role): follow it.
 
             When an answer is vague, too short or sounds memorised, ask one specific follow-up about it (for example, "what \
             did you do yourself?" or "how did you measure that?"); at most two follow-ups per topic, then move on. If an \
@@ -158,7 +159,12 @@ public class ClaudeInterviewAgent implements InterviewAgent {
 
     @Override
     public CallTurn callTurn(Job job, List<CallExchange> history, int minutesLeft) {
-        StringBuilder prompt = new StringBuilder(jobBlock(job)).append("\n<conversation>\n");
+        StringBuilder prompt = new StringBuilder(jobBlock(job));
+        String focus = CallScript.guidance(job);
+        if (!focus.isEmpty()) {
+            prompt.append("\n<focus>\n").append(focus).append("</focus>");
+        }
+        prompt.append("\n<conversation>\n");
         for (CallExchange e : history) {
             prompt.append("Interviewer (").append(e.phase()).append("): ").append(e.question().replace("</conversation>", "")).append('\n')
                     .append("Candidate: ").append(e.answer() == null || e.answer().isBlank() ? "(no answer heard)"

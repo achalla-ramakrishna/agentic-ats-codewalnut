@@ -16,6 +16,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-14-ai-call-questions',
+    date: '2026-12-14',
+    title: 'AI call questions now fit freshers and Java full-stack roles',
+    summary: 'For intern and fresher openings the AI call asks about studies, college projects, AI tools and when they can join, instead of notice period and current salary. Java full-stack openings get technical questions on Java, Spring Boot, React or Angular, and SQL.',
+    steps: ['Opening → 🎥 AI interview → 📞 Create a 15-minute AI call.', 'Send it as usual; the questions follow the opening title.'],
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-14-ai-call',
     date: '2026-12-14',
     title: '15-minute AI call: a quick first screen for everyone',

@@ -704,7 +704,7 @@ class AiInterviewFlowTest {
                         .andExpect(jsonPath("$.asked").value(2));
             }
         }
-        assertThat(answered).isEqualTo(10); // the opening and the plan's nine questions
+        assertThat(answered).isEqualTo(11); // the opening and the fresher plan's ten questions
         assertThat((String) JsonPath.read(state, "$.closing")).contains("The team will review your answers");
         candidate(session, "GET", "/api/v1/candidate/tests", "")
                 .andExpect(jsonPath("$[?(@.id == '" + invite + "')].status").value(Matchers.hasItem("SUBMITTED")));
@@ -712,7 +712,7 @@ class AiInterviewFlowTest {
         // Reviewed and ranked like an AI interview; the staff view shows each question and answer.
         mockMvc.perform(get("/api/v1/tests/" + invite).with(RECRUITER))
                 .andExpect(jsonPath("$.invite.evaluation").value("DONE"))
-                .andExpect(jsonPath("$.answers.length()").value(10))
+                .andExpect(jsonPath("$.answers.length()").value(11))
                 .andExpect(jsonPath("$.answers[0].section").value("INTRO"))
                 .andExpect(jsonPath("$.answers[0].given[0]").value(Matchers.not("")))
                 .andExpect(jsonPath("$.answers[1].given[0]").value(""))
