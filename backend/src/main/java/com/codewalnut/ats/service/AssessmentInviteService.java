@@ -206,7 +206,11 @@ public class AssessmentInviteService {
         boolean interview = assessment.getCategory() == Assessment.Category.INTERVIEW;
         String body = "Hi " + firstName(application.getCandidate().getName()) + ", this is CodeWalnut about the "
                 + application.getJob().getTitle() + " role. "
-                + (interview
+                + (interview && assessment.getFormat() == Assessment.Format.CALL
+                        ? "Your AI Coffee Chat is ready: a relaxed " + assessment.getDurationMinutes() + "-minute voice chat with our AI "
+                                + "interviewer, any time before the due date. Please use Chrome or Edge on a laptop with a microphone, in a "
+                                + "quiet place. Only your voice is recorded."
+                        : interview
                         ? "Your AI interview is ready: you answer the questions on camera, in about " + assessment.getDurationMinutes()
                                 + " minutes. Please use Chrome or Edge on a laptop with a camera and microphone, in a quiet place."
                         : "Your " + assessment.getTitle() + " test is ready (" + assessment.getDurationMinutes() + " minutes).")

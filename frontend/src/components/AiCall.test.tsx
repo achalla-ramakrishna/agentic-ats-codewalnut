@@ -65,7 +65,7 @@ describe('15-minute live AI call (AINT-29)', () => {
         </Routes>
       </MemoryRouter>,
     )
-    await userEvent.click(await screen.findByRole('button', { name: '📞 Start the call' }))
+    await userEvent.click(await screen.findByRole('button', { name: '☕ Start the chat' }))
     expect(await screen.findByText('Hi Kavya, please introduce yourself.')).toBeInTheDocument()
     expect(await screen.findByText('I build React apps and Java APIs.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Done — next question' }))
@@ -91,6 +91,6 @@ describe('15-minute live AI call (AINT-29)', () => {
       </MemoryRouter>,
     )
     expect(await screen.findByText(/This browser can’t listen to your answers/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '📞 Start the call' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '☕ Start the chat' })).toBeDisabled()
   })
 })

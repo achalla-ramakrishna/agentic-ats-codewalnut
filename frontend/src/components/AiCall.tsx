@@ -277,7 +277,7 @@ export function AiCall({ test }: { test: MyTest }) {
         <p style={{ margin: 0 }}>{test.description}</p>
         <ul style={{ margin: 0, paddingLeft: 20 }}>
           <li>About {test.durationMinutes} minutes. The AI asks one question at a time, out loud, and listens to your answer.</li>
-          <li>Answer in your own words, as you would on a phone call. When you’ve finished an answer, click <strong>Done — next question</strong>.</li>
+          <li>Answer in your own words, as you would over coffee with a person. When you’ve finished an answer, click <strong>Done — next question</strong>.</li>
           <li>Use Chrome or Edge on a laptop or desktop, with a microphone (headphones help), in a quiet place. Only your voice is recorded, not video.</li>
           <li>Your answers are recorded for the hiring team.</li>
         </ul>
@@ -292,11 +292,11 @@ export function AiCall({ test }: { test: MyTest }) {
           </div>
         )}
         {call && call.status !== 'SENT' && call.status !== 'STARTED' ? (
-          <p className="muted" style={{ margin: 0 }}>This call is no longer open.</p>
+          <p className="muted" style={{ margin: 0 }}>This chat is no longer open.</p>
         ) : (
           <div>
             <Button disabled={!canTranscribe || !call} onClick={() => void begin()}>
-              {resuming ? '📞 Continue the call' : '📞 Start the call'}
+              {resuming ? '☕ Continue the chat' : '☕ Start the chat'}
             </Button>
           </div>
         )}
@@ -304,9 +304,9 @@ export function AiCall({ test }: { test: MyTest }) {
     )
   }
   return (
-    <Card className="stack" style={{ gap: 12 }} aria-label="AI call">
+    <Card className="stack" style={{ gap: 12 }} aria-label="AI Coffee Chat">
       <div className="row" style={{ justifyContent: 'space-between', gap: 12 }}>
-        <strong>📞 {test.jobTitle} — AI call</strong>
+        <strong>☕ {test.jobTitle} — AI Coffee Chat</strong>
         <span role="timer" aria-label="Time left" className={left < 60 ? 'test-timer low' : 'test-timer'}>
           {clock(left)}
         </span>

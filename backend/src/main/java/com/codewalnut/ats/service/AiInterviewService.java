@@ -194,14 +194,14 @@ public class AiInterviewService {
     public com.codewalnut.ats.dto.AssessmentDtos.AssessmentDetail createCall(AppUser actor, UUID jobId) {
         accessPolicy.require(actor, Capability.MANAGE_JOBS);
         JobOpening job = jobRepository.findById(jobId).orElseThrow(() -> new NotFoundException("Opening not found"));
-        String title = "AI call (15 min) — " + job.getTitle();
+        String title = "AI Coffee Chat (15 min) — " + job.getTitle();
         Assessment a = assessmentRepository.save(Assessment.builder()
                 .title(title.length() > 200 ? title.substring(0, 200) : title)
                 .category(Assessment.Category.INTERVIEW)
                 .format(Assessment.Format.CALL)
-                .description("A 15-minute call with CodeWalnut's AI interviewer about the " + job.getTitle() + " role. It asks its "
+                .description("A relaxed 15-minute chat with CodeWalnut's AI interviewer about the " + job.getTitle() + " role. It asks its "
                         + "questions out loud and listens to your answers, with follow-up questions, like a phone screen: your work, "
-                        + "a project, a few technical questions, and your notice period and expectations. Use Chrome or Edge on a "
+                        + "a project, a few technical questions, and when you can join. Use Chrome or Edge on a "
                         + "laptop with a microphone, in a quiet place, and answer in your own words. Only your voice is recorded.")
                 .durationMinutes(15)
                 .passPercent(0)

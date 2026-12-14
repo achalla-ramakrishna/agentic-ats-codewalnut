@@ -124,7 +124,7 @@ export function AiInterviewsPage() {
     <>
       <PageHeader
         title="AI interviews"
-        description="Everyone who has taken an AI interview or AI call, across all openings: scores, the AI’s feedback, reviewers’ verdicts and analytics. Open one to hear the answers and read the transcripts."
+        description="Everyone who has taken an AI interview or AI Coffee Chat, across all openings: scores, the AI’s feedback, reviewers’ verdicts and analytics. Open one to hear the answers and read the transcripts."
       />
       {error && (
         <div role="alert" className="alert alert-error">
@@ -144,9 +144,9 @@ export function AiInterviewsPage() {
               ))}
             </select>
             <select aria-label="Type" value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
-              <option value="">AI interviews and calls</option>
+              <option value="">AI interviews and Coffee Chats</option>
               <option value="RECORDED">AI interviews only</option>
-              <option value="CALL">AI calls only</option>
+              <option value="CALL">☕ AI Coffee Chats only</option>
             </select>
             <select aria-label="Sent" value={period} onChange={(e) => setPeriod(Number(e.target.value) as Period)}>
               <option value={0}>All time</option>
@@ -263,7 +263,7 @@ export function AiInterviewsPage() {
               <input type="search" placeholder="Search by name" aria-label="Search by name" value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
             {list.length === 0 ? (
-              <p className="muted">{scoped.length === 0 ? 'No AI interviews or calls sent yet.' : 'No one matches.'}</p>
+              <p className="muted">{scoped.length === 0 ? 'No AI interviews or Coffee Chats sent yet.' : 'No one matches.'}</p>
             ) : (
               <div className="aii-table-wrap">
                 <table className="aii-table">
@@ -286,7 +286,7 @@ export function AiInterviewsPage() {
                           <td>
                             {done ? <Link to={`/ai-reviews/${c.inviteId}`}>{c.candidateName}</Link> : c.candidateName}
                             <div className="muted aii-small">
-                              {r.format === 'CALL' ? '📞 AI call' : '🎥 AI interview'}
+                              {r.format === 'CALL' ? '☕ AI Coffee Chat' : '🎥 AI interview'}
                               {c.soundsRead > 0 && <> · ⚠️ may have read {c.soundsRead} out</>}
                             </div>
                           </td>

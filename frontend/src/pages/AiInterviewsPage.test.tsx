@@ -53,7 +53,7 @@ describe('AI interviews page (AINT-31)', () => {
     const asha = screen.getByRole('link', { name: 'Asha Rao' })
     expect(asha).toHaveAttribute('href', '/ai-reviews/i1')
     const ashaRow = asha.closest('tr') as HTMLElement
-    expect(ashaRow).toHaveTextContent('📞 AI call')
+    expect(ashaRow).toHaveTextContent('☕ AI Coffee Chat')
     expect(ashaRow).toHaveTextContent('Built a Spring Boot booking service.')
     expect(ashaRow).toHaveTextContent('Notice: 30 days')
     expect(within(ashaRow).getByRole('link', { name: '▶ Answers & review' })).toBeInTheDocument()

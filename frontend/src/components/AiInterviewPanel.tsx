@@ -92,7 +92,7 @@ export function AiInterviewPanel({
       setMessage(`Created “${c.summary.title}”. It’s ready: send it like an AI interview (Candidates tab → tick people → 🎥 Send AI interview), then WhatsApp them the link.`)
       onChanged()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not create the call')
+      setError(e instanceof Error ? e.message : 'Could not create the AI Coffee Chat')
     } finally {
       setBusy(false)
     }
@@ -268,7 +268,7 @@ export function AiInterviewPanel({
           </div>
           <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <Button variant="secondary" disabled={busy} onClick={() => void createCall()}>
-              📞 Create a 15-minute AI call
+              ☕ Create an AI Coffee Chat (15 min)
             </Button>
             <span className="muted" style={{ fontSize: 13 }}>
               A quick first screen: the AI asks questions out loud, listens and follows up on the answers (work, a project, a technical

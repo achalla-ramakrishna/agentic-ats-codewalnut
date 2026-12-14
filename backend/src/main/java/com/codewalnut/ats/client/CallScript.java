@@ -115,7 +115,7 @@ public final class CallScript {
         String ask = Profile.of(job).fresher()
                 ? "what you're studying, and the technologies you enjoy working with most."
                 : "your current role, and how many years you've worked with the main technologies on your résumé.";
-        return "Hi" + name + ", thanks for joining. I'm CodeWalnut's AI interviewer, and this is a short 15-minute call about "
+        return "Hi" + name + ", thanks for joining. I'm CodeWalnut's AI interviewer, and this is a short 15-minute coffee chat about "
                 + title + " role. Answer in your own words, as you would with a person. To start, please introduce yourself: " + ask;
     }
 

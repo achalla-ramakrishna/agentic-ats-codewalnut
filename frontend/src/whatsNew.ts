@@ -16,6 +16,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-14-ai-coffee-chat',
+    date: '2026-12-14',
+    title: 'Say hello to the AI Coffee Chat ☕',
+    summary: 'The 15-minute AI call has a friendlier name: the AI Coffee Chat. Same quick voice screen, with follow-up questions that fit the opening. Its WhatsApp message now tells candidates it’s a voice chat, microphone only.',
+    steps: ['Opening → 🎥 AI interview → ☕ Create an AI Coffee Chat (15 min).', 'Menu → AI interviews → choose “☕ AI Coffee Chats only” to see everyone who took one.'],
+    link: { to: '/ai-interviews', label: 'See AI Coffee Chats' },
+    capability: 'VIEW_CANDIDATES',
+  },
+  {
     id: '2026-12-14-ai-interviews-page',
     date: '2026-12-14',
     title: 'AI interviews page: everyone who took one, in one place',
