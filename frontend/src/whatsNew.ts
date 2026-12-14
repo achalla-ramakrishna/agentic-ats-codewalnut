@@ -16,6 +16,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-14-ai-interviews-page',
+    date: '2026-12-14',
+    title: 'AI interviews page: everyone who took one, in one place',
+    summary: 'A new AI interviews page lists every AI interview and AI call across your openings, with each candidate’s score, the AI’s feedback and reviewers’ verdicts, plus analytics: how many took it, average score, score bands, verdicts and ratings by area. Open anyone to hear their answers and read the transcripts.',
+    steps: ['Menu → AI interviews.', 'Filter by opening, type or date.', 'Click a name to hear the answers and read the full AI review.'],
+    link: { to: '/ai-interviews', label: 'Open AI interviews' },
+    capability: 'VIEW_CANDIDATES',
+  },
+  {
     id: '2026-12-14-ai-call-questions',
     date: '2026-12-14',
     title: 'AI call questions now fit freshers and Java full-stack roles',

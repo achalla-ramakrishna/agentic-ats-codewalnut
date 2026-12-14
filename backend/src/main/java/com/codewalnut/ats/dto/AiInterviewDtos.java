@@ -85,5 +85,10 @@ public final class AiInterviewDtos {
     public record RevealedQuestion(UUID questionId, String prompt, String code, Instant revealedAt, int thinkSeconds,
             int thinkSecondsLeft, int takesLeft, String warning) {}
 
+    /** A row of the all-openings AI interviews page (AINT-31): the opening, RECORDED or CALL, and the ranking row. */
+    public record OverviewRow(UUID jobId, String jobTitle, String format, RankedCandidate candidate) {}
+
+    public record AllInterviews(List<OverviewRow> interviews) {}
+
     public record JobInterviews(List<RankedCandidate> candidates, int sent, int started, int submitted, int reviewed) {}
 }

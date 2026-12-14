@@ -1,0 +1,345 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { AREA_SHORT, allInterviews, type OverviewRow } from '../api/aiInterviews'
+import { DECISION_LABEL, type Decision } from '../api/aiReviews'
+import { Verdicts } from '../components/Verdicts'
+import { Badge, Card, PageHeader } from '../components/ui'
+import './AiInterviewsPage.css'
+
+type Kind = '' | 'RECORDED' | 'CALL'
+type Period = 0 | 7 | 30
+type Show = 'taken' | 'waiting' | 'all'
+
+const AREAS = ['TECHNICAL', 'ARCHITECTURE', 'COMMUNICATION', 'EXPERIENCE', 'READINESS']
+const AREA_NAME: Record<string, string> = {
+  TECHNICAL: 'Technical',
+  ARCHITECTURE: 'Design',
+  COMMUNICATION: 'Communication',
+  EXPERIENCE: 'Experience',
+  READINESS: 'Readiness',
+}
+const BANDS: { label: string; from: number; to: number }[] = [
+  { label: '80–100', from: 80, to: 100 },
+  { label: '60–79', from: 60, to: 79 },
+  { label: '40–59', from: 40, to: 59 },
+  { label: '0–39', from: 0, to: 39 },
+]
+const DECISIONS: Decision[] = ['SELECT', 'HOLD', 'REJECT']
+
+const when = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '–'
+const pct = (n: number, of: number) => (of === 0 ? '–' : `${Math.round((n * 100) / of)}%`)
+const avg = (xs: number[]) => (xs.length === 0 ? null : Math.round(xs.reduce((a, b) => a + b, 0) / xs.length))
+
+/** Each candidate's verdict in one word: the most common decision of the people who reviewed them. */
+function teamDecision(r: OverviewRow): Decision | null {
+  const v = r.candidate.verdicts
+  if (v.length === 0) return null
+  const count = (d: Decision) => v.filter((x) => x.decision === d).length
+  return [...DECISIONS].sort((a, b) => count(b) - count(a))[0]
+}
+
+function Bars({ title, rows, max, unit = '' }: { title: string; rows: { label: string; value: number; note?: string }[]; max: number; unit?: string }) {
+  return (
+    <figure className="aii-bars" aria-label={title}>
+      <figcaption>{title}</figcaption>
+      {rows.map((r) => (
+        <div key={r.label} className="aii-bar-row" title={`${r.label}: ${r.value}${unit}${r.note ? ` (${r.note})` : ''}`}>
+          <span className="aii-bar-label">{r.label}</span>
+          <span className="aii-bar-track">
+            <span className="aii-bar-fill" style={{ width: `${max === 0 ? 0 : Math.max(r.value > 0 ? 2 : 0, (r.value * 100) / max)}%` }} />
+          </span>
+          <span className="aii-bar-value">
+            {r.value}
+            {unit}
+            {r.note && <span className="muted"> · {r.note}</span>}
+          </span>
+        </div>
+      ))}
+    </figure>
+  )
+}
+
+/**
+ * Every opening's AI interviews and AI calls in one place (AINT-31): who has taken one, their AI score and summary,
+ * the reviewers' verdicts, and analytics. Each row opens the review page with the recordings, transcripts and the
+ * AI's full review.
+ */
+export function AiInterviewsPage() {
+  const [rows, setRows] = useState<OverviewRow[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [job, setJob] = useState('')
+  const [kind, setKind] = useState<Kind>('')
+  const [period, setPeriod] = useState<Period>(0)
+  const [show, setShow] = useState<Show>('taken')
+  const [search, setSearch] = useState('')
+
+  useEffect(() => {
+    allInterviews()
+      .then((r) => setRows(r.interviews))
+      .catch((e: Error) => setError(e.message))
+  }, [])
+
+  const jobs = useMemo(() => {
+    const m = new Map<string, string>()
+    rows?.forEach((r) => m.set(r.jobId, r.jobTitle))
+    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]))
+  }, [rows])
+
+  const since = period === 0 ? 0 : Date.now() - period * 24 * 3600 * 1000
+  const scoped = (rows ?? []).filter(
+    (r) => (!job || r.jobId === job) && (!kind || r.format === kind) && (since === 0 || new Date(r.candidate.sentAt).getTime() >= since),
+  )
+  const taken = scoped.filter((r) => r.candidate.status === 'SUBMITTED')
+  const inProgress = scoped.filter((r) => r.candidate.status === 'STARTED').length
+  const scores = taken.map((r) => r.candidate.aiScore).filter((s): s is number => s != null)
+  const decided = taken.map(teamDecision)
+  const read = taken.filter((r) => r.candidate.soundsRead > 0).length
+
+  const byJob = jobs
+    .map(([id, title]) => {
+      const mine = scoped.filter((r) => r.jobId === id)
+      const done = mine.filter((r) => r.candidate.status === 'SUBMITTED')
+      return {
+        id,
+        title,
+        sent: mine.length,
+        taken: done.length,
+        score: avg(done.map((r) => r.candidate.aiScore).filter((s): s is number => s != null)),
+        selected: done.filter((r) => teamDecision(r) === 'SELECT').length,
+      }
+    })
+    .filter((j) => j.sent > 0)
+
+  const list = scoped
+    .filter((r) =>
+      show === 'taken' ? r.candidate.status === 'SUBMITTED' : show === 'waiting' ? r.candidate.status !== 'SUBMITTED' : true,
+    )
+    .filter((r) => r.candidate.candidateName.toLowerCase().includes(search.trim().toLowerCase()))
+    .sort((a, b) =>
+      show === 'taken' ? (b.candidate.aiScore ?? -1) - (a.candidate.aiScore ?? -1) : 0,
+    )
+
+  return (
+    <>
+      <PageHeader
+        title="AI interviews"
+        description="Everyone who has taken an AI interview or AI call, across all openings: scores, the AI’s feedback, reviewers’ verdicts and analytics. Open one to hear the answers and read the transcripts."
+      />
+      {error && (
+        <div role="alert" className="alert alert-error">
+          {error}
+        </div>
+      )}
+      {rows == null && !error && <p className="muted">Loading…</p>}
+      {rows != null && (
+        <div className="stack" style={{ gap: 16 }}>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <select aria-label="Opening" value={job} onChange={(e) => setJob(e.target.value)}>
+              <option value="">All openings</option>
+              {jobs.map(([id, title]) => (
+                <option key={id} value={id}>
+                  {title}
+                </option>
+              ))}
+            </select>
+            <select aria-label="Type" value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
+              <option value="">AI interviews and calls</option>
+              <option value="RECORDED">AI interviews only</option>
+              <option value="CALL">AI calls only</option>
+            </select>
+            <select aria-label="Sent" value={period} onChange={(e) => setPeriod(Number(e.target.value) as Period)}>
+              <option value={0}>All time</option>
+              <option value={7}>Sent in the last 7 days</option>
+              <option value={30}>Sent in the last 30 days</option>
+            </select>
+          </div>
+
+          <section className="aii-tiles" aria-label="Summary">
+            <div className="aii-tile">
+              <span className="aii-tile-value">{scoped.length}</span>
+              <span className="aii-tile-label">Sent</span>
+            </div>
+            <div className="aii-tile">
+              <span className="aii-tile-value">{taken.length}</span>
+              <span className="aii-tile-label">Taken · {pct(taken.length, scoped.length)} of sent</span>
+            </div>
+            <div className="aii-tile">
+              <span className="aii-tile-value">{inProgress}</span>
+              <span className="aii-tile-label">In progress now</span>
+            </div>
+            <div className="aii-tile">
+              <span className="aii-tile-value">{avg(scores) ?? '–'}</span>
+              <span className="aii-tile-label">Average AI score</span>
+            </div>
+            <div className="aii-tile">
+              <span className="aii-tile-value">{decided.filter((d) => d === 'SELECT').length}</span>
+              <span className="aii-tile-label">Selected for next round</span>
+            </div>
+            <div className="aii-tile">
+              <span className="aii-tile-value">{taken.length - decided.filter((d) => d != null).length}</span>
+              <span className="aii-tile-label">Waiting for a reviewer</span>
+            </div>
+            <div className="aii-tile">
+              <span className="aii-tile-value">{read}</span>
+              <span className="aii-tile-label">May have read answers out</span>
+            </div>
+          </section>
+
+          {taken.length > 0 && (
+            <Card className="aii-charts">
+              <Bars
+                title="AI score"
+                max={Math.max(...BANDS.map((b) => scores.filter((s) => s >= b.from && s <= b.to).length))}
+                rows={BANDS.map((b) => {
+                  const n = scores.filter((s) => s >= b.from && s <= b.to).length
+                  return { label: b.label, value: n, note: pct(n, scores.length) }
+                })}
+              />
+              <Bars
+                title="Reviewers’ verdict"
+                max={taken.length}
+                rows={[
+                  ...DECISIONS.map((d) => ({ label: DECISION_LABEL[d], value: decided.filter((x) => x === d).length })),
+                  { label: 'Not reviewed yet', value: decided.filter((x) => x == null).length },
+                ]}
+              />
+              <Bars
+                title="Average rating by area (out of 5)"
+                max={5}
+                rows={AREAS.map((a) => {
+                  const rs = taken.map((r) => r.candidate.areas[a] ?? 0).filter((x) => x > 0)
+                  const mean = rs.length === 0 ? 0 : Math.round((rs.reduce((x, y) => x + y, 0) / rs.length) * 10) / 10
+                  return { label: AREA_NAME[a], value: mean }
+                })}
+              />
+            </Card>
+          )}
+
+          {byJob.length > 1 && (
+            <Card>
+              <h2 className="aii-h2">By opening</h2>
+              <div className="aii-table-wrap">
+                <table className="aii-table">
+                  <thead>
+                    <tr>
+                      <th>Opening</th>
+                      <th>Sent</th>
+                      <th>Taken</th>
+                      <th>Average AI score</th>
+                      <th>Selected</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {byJob.map((j) => (
+                      <tr key={j.id}>
+                        <td>
+                          <Link to={`/jobs/${j.id}?tab=interview`}>{j.title}</Link>
+                        </td>
+                        <td>{j.sent}</td>
+                        <td>
+                          {j.taken} <span className="muted">({pct(j.taken, j.sent)})</span>
+                        </td>
+                        <td>{j.score ?? '–'}</td>
+                        <td>{j.selected}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          )}
+
+          <Card className="stack" style={{ gap: 10 }}>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <h2 className="aii-h2" style={{ margin: 0 }}>
+                Candidates
+              </h2>
+              <select aria-label="Show" value={show} onChange={(e) => setShow(e.target.value as Show)}>
+                <option value="taken">Taken ({taken.length})</option>
+                <option value="waiting">Not taken yet ({scoped.length - taken.length})</option>
+                <option value="all">Everyone ({scoped.length})</option>
+              </select>
+              <input type="search" placeholder="Search by name" aria-label="Search by name" value={search} onChange={(e) => setSearch(e.target.value)} />
+            </div>
+            {list.length === 0 ? (
+              <p className="muted">{scoped.length === 0 ? 'No AI interviews or calls sent yet.' : 'No one matches.'}</p>
+            ) : (
+              <div className="aii-table-wrap">
+                <table className="aii-table">
+                  <thead>
+                    <tr>
+                      <th>Candidate</th>
+                      <th>Opening</th>
+                      <th>Score</th>
+                      <th>AI feedback</th>
+                      <th>Reviewers</th>
+                      <th>Taken</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {list.map((r) => {
+                      const c = r.candidate
+                      const done = c.status === 'SUBMITTED'
+                      return (
+                        <tr key={c.inviteId}>
+                          <td>
+                            {done ? <Link to={`/ai-reviews/${c.inviteId}`}>{c.candidateName}</Link> : c.candidateName}
+                            <div className="muted aii-small">
+                              {r.format === 'CALL' ? '📞 AI call' : '🎥 AI interview'}
+                              {c.soundsRead > 0 && <> · ⚠️ may have read {c.soundsRead} out</>}
+                            </div>
+                          </td>
+                          <td>{r.jobTitle}</td>
+                          <td>
+                            {done ? (
+                              c.aiScore != null ? (
+                                <strong>{c.aiScore}</strong>
+                              ) : (
+                                <span className="muted">{c.evaluation === 'FAILED' ? 'Review failed' : 'Reviewing…'}</span>
+                              )
+                            ) : (
+                              <Badge>{c.status === 'STARTED' ? 'In progress' : c.status === 'EXPIRED' ? 'Expired' : 'Not started'}</Badge>
+                            )}
+                            {done && c.aiScore != null && (
+                              <div className="muted aii-small">
+                                {AREAS.filter((a) => (c.areas[a] ?? 0) > 0)
+                                  .map((a) => `${AREA_SHORT[a]} ${c.areas[a]}`)
+                                  .join(' · ')}
+                              </div>
+                            )}
+                          </td>
+                          <td className="aii-summary">
+                            {c.summary ?? <span className="muted">–</span>}
+                            {(c.noticePeriod || c.expectedSalary) && (
+                              <div className="muted aii-small">
+                                {[c.noticePeriod && `Notice: ${c.noticePeriod}`, c.expectedSalary && `Expects: ${c.expectedSalary}`]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </div>
+                            )}
+                          </td>
+                          <td>{c.verdicts.length > 0 ? <Verdicts verdicts={c.verdicts} /> : <span className="muted">–</span>}</td>
+                          <td className="aii-nowrap">
+                            {when(c.submittedAt)}
+                            {done && (
+                              <div>
+                                <Link to={`/ai-reviews/${c.inviteId}`} className="aii-small">
+                                  ▶ Answers & review
+                                </Link>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+    </>
+  )
+}

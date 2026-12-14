@@ -1,5 +1,6 @@
 package com.codewalnut.ats.repository;
 
+import com.codewalnut.ats.domain.Assessment;
 import com.codewalnut.ats.domain.AssessmentInvite;
 import java.util.Collection;
 import java.util.List;
@@ -19,6 +20,9 @@ public interface AssessmentInviteRepository extends JpaRepository<AssessmentInvi
     List<AssessmentInvite> findByAssessmentId(UUID assessmentId);
 
     List<AssessmentInvite> findByStatus(AssessmentInvite.Status status);
+
+    /** Every invite to tests of one category (AI interviews: INTERVIEW), newest first. */
+    List<AssessmentInvite> findByAssessmentCategoryOrderBySentAtDesc(Assessment.Category category);
 
     /** Submitted results nobody has looked at yet, newest first. */
     List<AssessmentInvite> findByStatusAndReviewedAtIsNullOrderBySubmittedAtDesc(AssessmentInvite.Status status);

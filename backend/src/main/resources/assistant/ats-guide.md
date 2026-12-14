@@ -141,6 +141,9 @@ part of Shortlisted; selected and offer accepted are part of Offer sent; withdra
   The questions follow the opening: intern/fresher openings ask about studies, college projects, AI tools and
   when they can join (no notice period or current salary); Java full-stack openings get Java, Spring Boot,
   React/Angular and SQL questions.
+- See everyone who has taken an AI interview or AI call, across openings: menu → AI interviews. Filters for
+  opening, type and date; summary numbers, score bands, reviewers' verdicts and ratings by area; click a name to
+  hear the answers, read the transcripts and the AI's review.
 - Share a candidate's AI interview with the team: opening → 🎥 AI interview → 🔗 Share next to the name (or on
   the review page) → Copy link, 💬 WhatsApp or ✉️ Email. Teammates sign in to open it; people without access can
   be added under Users as AI interview reviewers.

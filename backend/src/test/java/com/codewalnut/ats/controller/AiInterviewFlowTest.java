@@ -710,6 +710,10 @@ class AiInterviewFlowTest {
                 .andExpect(jsonPath("$[?(@.id == '" + invite + "')].status").value(Matchers.hasItem("SUBMITTED")));
 
         // Reviewed and ranked like an AI interview; the staff view shows each question and answer.
+        // On the all-openings AI interviews page too, marked as a call (AINT-31).
+        mockMvc.perform(get("/api/v1/ai-interviews/all").with(RECRUITER))
+                .andExpect(jsonPath("$.interviews[?(@.candidate.inviteId == '" + invite + "')].format").value(Matchers.hasItem("CALL")))
+                .andExpect(jsonPath("$.interviews[?(@.candidate.inviteId == '" + invite + "')].candidate.status").value(Matchers.hasItem("SUBMITTED")));
         mockMvc.perform(get("/api/v1/tests/" + invite).with(RECRUITER))
                 .andExpect(jsonPath("$.invite.evaluation").value("DONE"))
                 .andExpect(jsonPath("$.answers.length()").value(11))

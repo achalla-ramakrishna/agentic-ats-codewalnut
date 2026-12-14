@@ -119,6 +119,16 @@ export function bytes(n: number) {
   return `${v >= 10 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`
 }
 
+/** A row of the all-openings AI interviews page (AINT-31). format: RECORDED (AI interview) or CALL (AI call). */
+export interface OverviewRow {
+  jobId: string
+  jobTitle: string
+  format: 'RECORDED' | 'CALL'
+  candidate: RankedCandidate
+}
+
+export const allInterviews = () => api<{ interviews: OverviewRow[] }>('/ai-interviews/all')
+
 export const jobInterviews = (jobId: string) => api<JobInterviews>(`/jobs/${jobId}/ai-interviews`)
 
 /** Let the candidate finish a submitted interview: reopens it for the minutes given, keeping saved answers. */

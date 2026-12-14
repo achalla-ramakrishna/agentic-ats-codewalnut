@@ -119,6 +119,12 @@ public class AiInterviewController {
         return interviews.deleteInterviews(currentUserService.require(), request.inviteIds());
     }
 
+    /** Every opening's AI interviews and calls, for the AI interviews page and its analytics (AINT-31). */
+    @GetMapping("/api/v1/ai-interviews/all")
+    public com.codewalnut.ats.dto.AiInterviewDtos.AllInterviews all() {
+        return interviews.all(currentUserService.require());
+    }
+
     @GetMapping("/api/v1/jobs/{id}/ai-interviews")
     public JobInterviews ranking(@PathVariable UUID id) {
         return interviews.ranking(currentUserService.require(), id);

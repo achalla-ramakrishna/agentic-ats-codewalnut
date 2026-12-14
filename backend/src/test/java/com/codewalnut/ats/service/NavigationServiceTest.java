@@ -33,7 +33,7 @@ class NavigationServiceTest {
     void aiInterviewReviewerSeesOnlyTheirReviews() {
         assertThat(keysFor(Role.AI_INTERVIEW_REVIEWER)).containsExactly("ai-reviews");
         assertThat(keysFor(Role.HIRING_MANAGER)).contains("ai-reviews");
-        assertThat(keysFor(Role.RECRUITER)).doesNotContain("ai-reviews");
+        assertThat(keysFor(Role.RECRUITER)).doesNotContain("ai-reviews").contains("ai-interviews");
     }
 
     @Test
@@ -61,7 +61,7 @@ class NavigationServiceTest {
     @Test
     void adminSeesEverythingInOrder() {
         assertThat(keysFor(Role.ADMIN)).containsExactly("dashboard", "ask", "jobs", "candidates", "workflow", "messages", "clients",
-                "interviews", "interview-questions", "ai-reviews", "tests", "approvals", "reports",
+                "interviews", "interview-questions", "ai-interviews", "ai-reviews", "tests", "approvals", "reports",
                 "onboarding-dashboard", "onboarding", "my-onboarding-tasks", "my-new-hires", "onboarding-approvals", "onboarding-templates", "onboarding-types", "onboarding-handbook", "admin-updates", "users", "view-as", "audit-log");
     }
 

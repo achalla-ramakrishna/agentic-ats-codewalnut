@@ -19,7 +19,9 @@ import com.codewalnut.ats.domain.MessageAuthorType;
 import com.codewalnut.ats.domain.MessageChannel;
 import com.codewalnut.ats.dto.AiInterviewDtos.CreateInterviewRequest;
 import com.codewalnut.ats.dto.AiInterviewDtos.CreateInterviewResult;
+import com.codewalnut.ats.dto.AiInterviewDtos.AllInterviews;
 import com.codewalnut.ats.dto.AiInterviewDtos.JobInterviews;
+import com.codewalnut.ats.dto.AiInterviewDtos.OverviewRow;
 import com.codewalnut.ats.dto.AiInterviewDtos.RankedCandidate;
 import com.codewalnut.ats.dto.AiInterviewDtos.VideoSaved;
 import com.codewalnut.ats.repository.ApplicationRepository;
@@ -856,6 +858,41 @@ public class AiInterviewService {
                 latest.putIfAbsent(i.getApplication().getId(), i);
             }
         }
+        List<RankedCandidate> rows = rows(latest.values());
+        int started = (int) rows.stream().filter(r -> r.status() == AssessmentInvite.Status.STARTED).count();
+        int submitted = (int) rows.stream().filter(r -> r.status() == AssessmentInvite.Status.SUBMITTED).count();
+        int reviewed = (int) rows.stream().filter(r -> r.evaluation() == AssessmentInvite.Evaluation.DONE).count();
+        return new JobInterviews(rows, rows.size(), started, submitted, reviewed);
+    }
+
+    /**
+     * Every opening's AI interviews and AI calls in one list (AINT-31): each candidate's latest one per opening, with
+     * the opening and the format, for the AI interviews page and its analytics.
+     */
+    @Transactional
+    public AllInterviews all(AppUser actor) {
+        accessPolicy.require(actor, Capability.VIEW_CANDIDATES);
+        Map<UUID, AssessmentInvite> latest = new HashMap<>();
+        for (AssessmentInvite i : inviteRepository.findByAssessmentCategoryOrderBySentAtDesc(Assessment.Category.INTERVIEW)) {
+            if (i.getStatus() != AssessmentInvite.Status.CANCELLED) {
+                inviteService.finalise(i);
+                latest.putIfAbsent(i.getApplication().getId(), i);
+            }
+        }
+        Map<UUID, AssessmentInvite> byId = latest.values().stream().collect(Collectors.toMap(AssessmentInvite::getId, i -> i));
+        List<OverviewRow> out = rows(latest.values()).stream().map(r -> {
+            AssessmentInvite i = byId.get(r.inviteId());
+            var job = i.getApplication().getJob();
+            Assessment.Format format = i.getAssessment().getFormat() == null ? Assessment.Format.RECORDED : i.getAssessment().getFormat();
+            return new OverviewRow(job.getId(), job.getTitle(), format.name(), r);
+        }).sorted(Comparator.comparing((OverviewRow o) -> o.candidate().submittedAt(), Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(o -> o.candidate().sentAt(), Comparator.nullsLast(Comparator.reverseOrder())))
+                .toList();
+        return new AllInterviews(out);
+    }
+
+    private List<RankedCandidate> rows(java.util.Collection<AssessmentInvite> invites) {
+        Map<UUID, AssessmentInvite> latest = invites.stream().collect(Collectors.toMap(AssessmentInvite::getId, i -> i));
         Map<UUID, Long> videos = videoRepository.findByInviteIdIn(latest.values().stream().map(AssessmentInvite::getId).toList()).stream()
                 .collect(Collectors.groupingBy(InterviewVideo::getInviteId, Collectors.counting()));
         Map<UUID, List<com.codewalnut.ats.dto.AiReviewDtos.VerdictBrief>> people =
@@ -880,10 +917,7 @@ public class AiInterviewService {
         rows.sort(Comparator.comparingInt(AiInterviewService::rank)
                 .thenComparing(r -> r.aiScore() == null ? -1 : r.aiScore(), Comparator.reverseOrder())
                 .thenComparing(RankedCandidate::candidateName, String.CASE_INSENSITIVE_ORDER));
-        int started = (int) rows.stream().filter(r -> r.status() == AssessmentInvite.Status.STARTED).count();
-        int submitted = (int) rows.stream().filter(r -> r.status() == AssessmentInvite.Status.SUBMITTED).count();
-        int reviewed = (int) rows.stream().filter(r -> r.evaluation() == AssessmentInvite.Evaluation.DONE).count();
-        return new JobInterviews(rows, rows.size(), started, submitted, reviewed);
+        return rows;
     }
 
     private static int reading(Map<UUID, com.codewalnut.ats.domain.InterviewAnswerCheck> checks,

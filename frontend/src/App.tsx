@@ -29,6 +29,7 @@ import { TakeTestPage } from './pages/TakeTestPage'
 import { AskPage } from './pages/AskPage'
 import { WorkflowPage } from './pages/WorkflowPage'
 import { AiReviewPage, AiReviewsPage } from './pages/AiReviewsPage'
+import { AiInterviewsPage } from './pages/AiInterviewsPage'
 import { TestsPage } from './pages/TestsPage'
 import { ViewAsPage } from './pages/ViewAsPage'
 import { ViewAsBanner } from './components/ViewAsBanner'
@@ -58,6 +59,7 @@ const SCREENS: Record<string, ReactElement> = {
   interviews: <InterviewsPage />,
   'interview-questions': <InterviewQuestionsPage />,
   tests: <TestsPage />,
+  'ai-interviews': <AiInterviewsPage />,
   'ai-reviews': <AiReviewsPage />,
   'view-as': <ViewAsPage />,
   messages: <MessagesPage />,
