@@ -63,6 +63,14 @@ public class Assessment extends CompanyOwned {
     @Column(name = "job_id")
     private UUID jobId;
 
+    /** RECORDED: fixed questions the candidate answers on camera; CALL: a 15-minute live AI call (AINT-29). */
+    public enum Format { RECORDED, CALL }
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    @Builder.Default
+    private Format format = Format.RECORDED;
+
     @Column(name = "created_by", nullable = false, length = 254)
     private String createdBy;
 

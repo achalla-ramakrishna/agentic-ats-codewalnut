@@ -16,6 +16,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-14-ai-call',
+    date: '2026-12-14',
+    title: '15-minute AI call: a quick first screen for everyone',
+    summary: 'The AI interviewer now talks: it asks each question out loud, listens to the answer and asks follow-ups, like a phone screen. About 15 minutes covering their work, a project, a technical question, notice period and salary. Candidates take it from their link, no scheduling; results are ranked and shared like AI interviews.',
+    steps: ['Opening → 🎥 AI interview → 📞 Create a 15-minute AI call.', 'Candidates tab → tick people → 🎥 Send AI interview → choose the AI call.', 'Watch the answers and the AI review in the ranking.'],
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-13-new-hire-company-email',
     date: '2026-12-13',
     title: 'New hires switch to their company email',

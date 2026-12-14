@@ -134,6 +134,9 @@ part of Shortlisted; selected and offer accepted are part of Offer sent; withdra
 - Candidates missed the AI interview deadline: opening → 🎥 AI interview → untick Only submitted → Tick
   everyone who hasn't taken it → 📅 Extend due date → 15 days → keep "Email each their link" ticked → Extend.
   Someone whose interview was submitted half-done: open them → Let them finish.
+- 15-minute AI call (quick first screen): opening → 🎥 AI interview → 📞 Create a 15-minute AI call → send it like
+  an AI interview (Candidates → tick people → 🎥 Send AI interview, or WhatsApp link). The candidate opens the link
+  in Chrome or Edge; the AI asks questions out loud and follows up on the answers. Results appear in the ranking.
 - Share a candidate's AI interview with the team: opening → 🎥 AI interview → 🔗 Share next to the name (or on
   the review page) → Copy link, 💬 WhatsApp or ✉️ Email. Teammates sign in to open it; people without access can
   be added under Users as AI interview reviewers.

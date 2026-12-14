@@ -217,12 +217,13 @@ public class IntegrationsConfig {
     @Bean
     public com.codewalnut.ats.client.InterviewAgent interviewAgent(@Value("${ANTHROPIC_API_KEY:}") String apiKey,
             @Value("${ats.assistant.model:${CLAUDE_MODEL:claude-haiku-5-5}}") String model,
-            @Value("${ats.ai.models.read-check}") String readCheckModel, Environment environment) {
+            @Value("${ats.ai.models.read-check}") String readCheckModel,
+            @Value("${ats.ai.models.call}") String callModel, Environment environment) {
         if (environment.acceptsProfiles(org.springframework.core.env.Profiles.of("dev", "demo"))) {
             return new com.codewalnut.ats.client.BuiltInInterviewAgent();
         }
         return anthropic(apiKey).<com.codewalnut.ats.client.InterviewAgent>map(
-                        c -> new com.codewalnut.ats.client.ClaudeInterviewAgent(c, model, readCheckModel))
+                        c -> new com.codewalnut.ats.client.ClaudeInterviewAgent(c, model, readCheckModel, callModel))
                 .orElseGet(com.codewalnut.ats.client.BuiltInInterviewAgent::new);
     }
 

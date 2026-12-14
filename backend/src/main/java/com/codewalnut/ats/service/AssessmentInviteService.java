@@ -97,6 +97,8 @@ public class AssessmentInviteService {
     private final InterviewReviews interviewReviews;
     private final com.codewalnut.ats.repository.InterviewAnswerCheckRepository answerChecks;
     private final InterviewRules interviewRules;
+    private final com.codewalnut.ats.repository.InterviewCallTurnRepository callTurns;
+    private final com.codewalnut.ats.repository.InterviewVideoRepository interviewVideos;
 
     /** Sample runs a candidate may make per coding question, and per test. */
     static final int RUNS_PER_QUESTION = 30;
@@ -306,8 +308,9 @@ public class AssessmentInviteService {
                 ? answerChecks.findByInviteId(invite.getId()).stream().collect(java.util.stream.Collectors.toMap(
                         com.codewalnut.ats.domain.InterviewAnswerCheck::getQuestionId, c -> c, (a, b) -> a))
                 : Map.of();
-        List<AnswerReview> review = show
-                ? questionRepository.findByAssessmentIdOrderByPositionAsc(invite.getAssessment().getId()).stream()
+        boolean call = invite.getAssessment().getFormat() == Assessment.Format.CALL;
+        List<AnswerReview> review = show && call ? callAnswers(invite)
+                : show ? questionRepository.findByAssessmentIdOrderByPositionAsc(invite.getAssessment().getId()).stream()
                         .map(q -> new AnswerReview(q.getPosition(), q.getKind(), q.getPrompt(), q.getCode(),
                                 assessmentService.options(q), answers.getOrDefault(q.getId(), List.of()),
                                 assessmentService.correct(q), assessmentService.accepted(q), q.getPoints(),
@@ -318,6 +321,25 @@ public class AssessmentInviteService {
                 : List.of();
         return new InviteDetail(view(invite), review, sectionScores(review), activity(invite),
                 interviewReviews.view(invite, invite.getMaxScore() == null || invite.getMaxScore() == 0 ? null : invite.getPercent()));
+    }
+
+    /** A live AI call's questions and answers (AINT-29), shown like spoken answers: [video id or "", transcript]. */
+    private List<AnswerReview> callAnswers(AssessmentInvite invite) {
+        Map<UUID, UUID> videos = interviewVideos.findByInviteId(invite.getId()).stream()
+                .collect(java.util.stream.Collectors.toMap(com.codewalnut.ats.domain.InterviewVideo::getQuestionId,
+                        com.codewalnut.ats.domain.InterviewVideo::getId, (a, b) -> a));
+        return callTurns.findByInviteIdOrderByPositionAsc(invite.getId()).stream()
+                .map(t -> new AnswerReview(t.getPosition(), AssessmentQuestion.Kind.VIDEO, t.getQuestion(), null, List.of(),
+                        List.of(videos.containsKey(t.getId()) ? videos.get(t.getId()).toString() : "", t.getAnswer() == null ? "" : t.getAnswer()),
+                        List.of(), List.of(), 0, 0, null, null, t.getPhase(), null, null, null))
+                .toList();
+    }
+
+    /** Ends a live AI call now (AINT-29): submitted with what was said, then reviewed like an AI interview. */
+    void submitNow(AssessmentInvite invite) {
+        if (invite.getStatus() == AssessmentInvite.Status.STARTED) {
+            score(invite, Instant.now());
+        }
     }
 
     /**
@@ -943,7 +965,7 @@ public class AssessmentInviteService {
         Assessment a = i.getAssessment();
         return new MyTest(i.getId(), a.getTitle(), a.getCategory(), a.getDescription(), i.getApplication().getJob().getTitle(),
                 (int) questionRepository.countByAssessmentId(a.getId()), a.getDurationMinutes(), effective(i), i.getDueAt(),
-                i.getStartedAt(), i.getDeadlineAt(), i.getSubmittedAt());
+                i.getStartedAt(), i.getDeadlineAt(), i.getSubmittedAt(), a.getFormat());
     }
 
     private static String closedMessage(AssessmentInvite.Status status) {

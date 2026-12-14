@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AREA_SHORT, bytes, createAiInterview, deleteAiInterviews, jobInterviews, reviewAllAgain, type JobInterviews, type RankedCandidate } from '../api/aiInterviews'
 import { extendTests, remindTest } from '../api/assessments'
+import { createAiCall } from '../api/aiCalls'
 import { moveStage } from '../api/tracker'
 import { Dots } from './InterviewReviewCard'
 import { Verdicts } from './Verdicts'
@@ -81,6 +82,21 @@ export function AiInterviewPanel({
     const timer = window.setTimeout(load, 5000)
     return () => window.clearTimeout(timer)
   }, [data, load])
+
+  /** A 15-minute live AI call (AINT-29): ready to send at once, no questions to check. */
+  async function createCall() {
+    setBusy(true)
+    setError(null)
+    try {
+      const c = await createAiCall(jobId)
+      setMessage(`Created “${c.summary.title}”. It’s ready: send it like an AI interview (Candidates tab → tick people → 🎥 Send AI interview), then WhatsApp them the link.`)
+      onChanged()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not create the call')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function create() {
     setBusy(true)
@@ -249,6 +265,15 @@ export function AiInterviewPanel({
             <Button disabled={busy} onClick={() => void create()}>
               {busy ? 'Creating…' : questionSet === 'all' ? '✨ Create all four sets' : '✨ Create this interview'}
             </Button>
+          </div>
+          <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <Button variant="secondary" disabled={busy} onClick={() => void createCall()}>
+              📞 Create a 15-minute AI call
+            </Button>
+            <span className="muted" style={{ fontSize: 13 }}>
+              A quick first screen: the AI asks questions out loud, listens and follows up on the answers (work, a project, a technical
+              question, notice period and salary). Ranked and shared like an AI interview.
+            </span>
           </div>
           <span className="muted" style={{ fontSize: 13 }}>
             Senior Java openings and front-end / Java intern openings have four hand-written sets each (A–D), covering the same skills

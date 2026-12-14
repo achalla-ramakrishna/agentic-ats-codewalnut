@@ -95,6 +95,7 @@ public class AiInterviewService {
     private final AiReviewService verdicts;
     private final com.codewalnut.ats.repository.AiInterviewVerdictRepository verdictRepository;
     private final InterviewAnswerChecks answerChecks;
+    private final com.codewalnut.ats.repository.InterviewCallTurnRepository callTurns;
 
     // ---- building an interview for an opening ----
 
@@ -181,6 +182,34 @@ public class AiInterviewService {
         auditService.record(actor, AuditAction.ASSESSMENT_CREATED, "Assessment", a.getId(),
                 Map.of("interview", true, "jobId", job.getId(), "questions", position, "ai", drafted));
         return new CreateInterviewResult(assessmentService.detail(a), notes);
+    }
+
+    /**
+     * A 15-minute live AI call for the opening (AINT-29): no fixed questions; the AI asks them one at a time, out loud,
+     * with follow-ups. Ready to send at once. Reviewed, ranked and shared like an AI interview.
+     */
+    @Transactional
+    public com.codewalnut.ats.dto.AssessmentDtos.AssessmentDetail createCall(AppUser actor, UUID jobId) {
+        accessPolicy.require(actor, Capability.MANAGE_JOBS);
+        JobOpening job = jobRepository.findById(jobId).orElseThrow(() -> new NotFoundException("Opening not found"));
+        String title = "AI call (15 min) — " + job.getTitle();
+        Assessment a = assessmentRepository.save(Assessment.builder()
+                .title(title.length() > 200 ? title.substring(0, 200) : title)
+                .category(Assessment.Category.INTERVIEW)
+                .format(Assessment.Format.CALL)
+                .description("A 15-minute call with CodeWalnut's AI interviewer about the " + job.getTitle() + " role. It asks its "
+                        + "questions out loud and listens to your answers, with follow-up questions, like a phone screen: your work, "
+                        + "a project, a few technical questions, and your notice period and expectations. Use Chrome or Edge on a "
+                        + "laptop with a camera and microphone, in a quiet place, and answer in your own words.")
+                .durationMinutes(15)
+                .passPercent(0)
+                .jobId(job.getId())
+                .status(Assessment.Status.READY)
+                .createdBy(actor.getEmail())
+                .build());
+        auditService.record(actor, AuditAction.ASSESSMENT_CREATED, "Assessment", a.getId(),
+                Map.of("interview", true, "call", true, "jobId", job.getId()));
+        return assessmentService.detail(a);
     }
 
     /** trusted: a hand-written set, whose multiple choice may be used as is (drafted multiple choice never is). */
@@ -334,6 +363,26 @@ public class AiInterviewService {
         }
         int limit = q.getMaxSeconds() == null ? 180 : q.getMaxSeconds();
         int length = Math.max(1, Math.min(seconds, limit));
+        InterviewVideo video = storeVideo(inviteId, questionId, file, length);
+        long size = video.getSizeBytes();
+        Map<UUID, List<String>> answers = new LinkedHashMap<>(inviteService.answers(invite));
+        String text = transcript == null ? "" : transcript.strip();
+        answers.put(questionId, List.of(video.getId().toString(),
+                text.length() > AssessmentInviteService.MAX_OPEN_ANSWER ? text.substring(0, AssessmentInviteService.MAX_OPEN_ANSWER) : text));
+        invite.setAnswersJson(write(answers));
+        if (check != null) {
+            answerChecks.afterUpload(check, length, focusLosses, text);
+        }
+        auditService.recordAnonymous(account.getEmail(), AuditAction.INTERVIEW_VIDEO_UPLOADED,
+                Map.of("inviteId", inviteId, "questionId", questionId, "seconds", length));
+        return new VideoSaved(video.getId(), length, size);
+    }
+
+    /** Saves a recording (WebM or MP4, checked by its first bytes) for one answer; recording again replaces it. */
+    InterviewVideo storeVideo(UUID inviteId, UUID questionId, MultipartFile file, int length) throws IOException {
+        if (file.getSize() > MAX_VIDEO_BYTES) {
+            throw new IllegalArgumentException("file: the recording is too large — keep the answer shorter");
+        }
         String extension;
         String contentType;
         String key;
@@ -363,17 +412,7 @@ public class AiInterviewService {
         if (old != null) {
             storage.delete(old);
         }
-        Map<UUID, List<String>> answers = new LinkedHashMap<>(inviteService.answers(invite));
-        String text = transcript == null ? "" : transcript.strip();
-        answers.put(questionId, List.of(video.getId().toString(),
-                text.length() > AssessmentInviteService.MAX_OPEN_ANSWER ? text.substring(0, AssessmentInviteService.MAX_OPEN_ANSWER) : text));
-        invite.setAnswersJson(write(answers));
-        if (check != null) {
-            answerChecks.afterUpload(check, length, focusLosses, text);
-        }
-        auditService.recordAnonymous(account.getEmail(), AuditAction.INTERVIEW_VIDEO_UPLOADED,
-                Map.of("inviteId", inviteId, "questionId", questionId, "seconds", length));
-        return new VideoSaved(video.getId(), length, size);
+        return video;
     }
 
     /** "webm" / "mp4" from the file's first bytes, or null. */
@@ -414,6 +453,16 @@ public class AiInterviewService {
         AssessmentInvite invite = inviteRepository.findById(inviteId).orElse(null);
         if (invite == null || invite.getEvaluation() != AssessmentInvite.Evaluation.PENDING) {
             return null;
+        }
+        if (invite.getAssessment().getFormat() == Assessment.Format.CALL) {
+            // A live AI call (AINT-29): the questions the AI asked and what the candidate said.
+            List<InterviewAgent.Answer> said = callTurns.findByInviteIdOrderByPositionAsc(inviteId).stream()
+                    .filter(t -> t.getAnsweredAt() != null)
+                    .map(t -> new InterviewAgent.Answer(t.getPhase(), "VIDEO", t.getQuestion(),
+                            t.getAnswer() == null || t.getAnswer().isBlank() ? "(nothing was heard)" : t.getAnswer(), t.getSeconds(), null))
+                    .toList();
+            JobOpening callJob = invite.getApplication().getJob();
+            return new ReviewWork(new InterviewAgent.Job(callJob.getTitle(), callJob.getDescription()), said);
         }
         Map<UUID, List<String>> given = inviteService.answers(invite);
         Map<UUID, Integer> seconds = videoRepository.findByInviteId(inviteId).stream()

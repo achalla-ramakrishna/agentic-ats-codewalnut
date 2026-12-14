@@ -646,4 +646,82 @@ class AiInterviewFlowTest {
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/tests/" + invites[0] + "/videos/" + videoIds[0]).with(RECRUITER)).andExpect(status().isNotFound());
     }
+    @Test
+    void aFifteenMinuteLiveAiCallAsksOneQuestionAtATimeThenIsReviewedAndRanked() throws Exception {
+        String job = JsonPath.read(body(json(RECRUITER, "POST", "/api/v1/jobs",
+                "{\"title\":\"Front End Engineer Intern " + tag + "\",\"hiringType\":\"INTERNAL\"}")), "$.id");
+        // AINT-29: managers create it; ready to send at once.
+        json(HM, "POST", "/api/v1/ai-interviews/call", "{\"jobId\":\"" + job + "\"}").andExpect(status().isForbidden());
+        String call = JsonPath.read(body(json(RECRUITER, "POST", "/api/v1/ai-interviews/call", "{\"jobId\":\"" + job + "\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.summary.status").value("READY"))
+                .andExpect(jsonPath("$.summary.durationMinutes").value(15))), "$.summary.id");
+        String email = "caller." + tag + "@gmail.com";
+        String app = JsonPath.read(body(json(RECRUITER, "POST", "/api/v1/jobs/" + job + "/applications",
+                "{\"name\":\"Kavya Sample\",\"email\":\"" + email + "\",\"stage\":\"SCREENING\"}")), "$.id");
+        String invite = JsonPath.read(body(json(RECRUITER, "POST", "/api/v1/applications/" + app + "/tests",
+                "{\"assessmentId\":\"" + call + "\",\"dueDays\":3,\"sendEmail\":false,\"sendWhatsApp\":false}")), "$.invite.id");
+        MockHttpSession session = candidateSession(email);
+        candidate(session, "GET", "/api/v1/candidate/tests", "")
+                .andExpect(jsonPath("$[?(@.id == '" + invite + "')].format").value(Matchers.hasItem("CALL")));
+        candidate(session, "GET", "/api/v1/candidate/calls/" + invite, "")
+                .andExpect(jsonPath("$.status").value("SENT"))
+                .andExpect(jsonPath("$.current").doesNotExist());
+
+        String state = body(candidate(session, "POST", "/api/v1/candidate/calls/" + invite + "/start", "")
+                .andExpect(jsonPath("$.status").value("STARTED"))
+                .andExpect(jsonPath("$.current.phase").value("INTRO"))
+                .andExpect(jsonPath("$.current.question").value(Matchers.startsWith("Hi Kavya, thanks for joining"))));
+        // Starting again (a reload) carries on with the same question.
+        candidate(session, "POST", "/api/v1/candidate/calls/" + invite + "/start", "")
+                .andExpect(jsonPath("$.current.turnId").value((String) JsonPath.read(state, "$.current.turnId")));
+        MockHttpSession stranger = candidateSession("stranger.call." + tag + "@gmail.com");
+        candidate(stranger, "GET", "/api/v1/candidate/calls/" + invite, "").andExpect(status().isNotFound());
+
+        String[] said = {"I'm a final-year MCA student, two years of React and Java through projects.",
+                "In my internship our team built a booking dashboard; I owned the search page.",
+                "A seat booking app in React with a Spring Boot API; I built the API and the seat map.",
+                "Two people booking the same seat; I used a unique constraint and showed a clear error.",
+                "I'd check the network tab and the slow query log, then add an index and paginate.",
+                "I want to build products used by many people; in two years I'd like to lead features.",
+                "I can join in January after my exams.", "I'm a student; I expect the stipend you mentioned.",
+                "I'm in Bangalore and happy to work from the office.", "No questions, thank you."};
+        int answered = 0;
+        while (JsonPath.read(state, "$.done").equals(Boolean.FALSE)) {
+            String turn = JsonPath.read(state, "$.current.turnId");
+            var request = multipart("/api/v1/candidate/calls/" + invite + "/answer");
+            if (answered == 0) {
+                request.file(new MockMultipartFile("file", "answer.webm", "video/webm", WEBM)); // the video is optional
+            }
+            request.param("turnId", turn).param("transcript", said[Math.min(answered, said.length - 1)]).param("seconds", "40");
+            state = body(mockMvc.perform(request.session(session).with(csrf())).andExpect(status().isOk()));
+            answered++;
+            assertThat(answered).isLessThan(16);
+            if (answered == 1) {
+                // The same answer again changes nothing.
+                mockMvc.perform(multipart("/api/v1/candidate/calls/" + invite + "/answer").param("turnId", turn)
+                                .param("transcript", "again").param("seconds", "5").session(session).with(csrf()))
+                        .andExpect(jsonPath("$.asked").value(2));
+            }
+        }
+        assertThat(answered).isEqualTo(10); // the opening and the plan's nine questions
+        assertThat((String) JsonPath.read(state, "$.closing")).contains("The team will review your answers");
+        candidate(session, "GET", "/api/v1/candidate/tests", "")
+                .andExpect(jsonPath("$[?(@.id == '" + invite + "')].status").value(Matchers.hasItem("SUBMITTED")));
+
+        // Reviewed and ranked like an AI interview; the staff view shows each question and answer.
+        mockMvc.perform(get("/api/v1/tests/" + invite).with(RECRUITER))
+                .andExpect(jsonPath("$.invite.evaluation").value("DONE"))
+                .andExpect(jsonPath("$.answers.length()").value(10))
+                .andExpect(jsonPath("$.answers[0].section").value("INTRO"))
+                .andExpect(jsonPath("$.answers[0].given[0]").value(Matchers.not("")))
+                .andExpect(jsonPath("$.answers[1].given[0]").value(""))
+                .andExpect(jsonPath("$.answers[6].given[1]").value("I can join in January after my exams."))
+                .andExpect(jsonPath("$.review.areas.length()").value(5));
+        mockMvc.perform(get("/api/v1/jobs/" + job + "/ai-interviews").with(RECRUITER))
+                .andExpect(jsonPath("$.candidates[0].candidateName").value("Kavya Sample"))
+                .andExpect(jsonPath("$.candidates[0].aiScore").isNumber());
+        // Not a call: the call endpoints don't open a recorded AI interview.
+        candidate(session, "POST", "/api/v1/candidate/calls/" + UUID.randomUUID() + "/start", "").andExpect(status().isNotFound());
+    }
 }

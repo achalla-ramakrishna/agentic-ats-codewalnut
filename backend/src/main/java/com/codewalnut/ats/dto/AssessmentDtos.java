@@ -201,7 +201,7 @@ public final class AssessmentDtos {
     public record MyTest(
             UUID id, String title, Assessment.Category category, String description, String jobTitle,
             int questionCount, int durationMinutes, AssessmentInvite.Status status, Instant dueAt,
-            Instant startedAt, Instant deadlineAt, Instant submittedAt) {}
+            Instant startedAt, Instant deadlineAt, Instant submittedAt, Assessment.Format format) {}
 
     public record CandidateQuestion(
             UUID id, int position, AssessmentQuestion.Kind kind, String prompt, String code, List<String> options,

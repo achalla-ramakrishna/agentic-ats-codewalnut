@@ -4,7 +4,7 @@ import { SignedOutNotice, isSignedOut } from './SignedOut'
 import { Button } from './ui'
 
 /** The browser's speech-to-text (Chrome, Edge); not in TypeScript's DOM types. */
-interface Recognition {
+export interface Recognition {
   lang: string
   continuous: boolean
   interimResults: boolean
@@ -22,7 +22,7 @@ export function speechRecognition(): RecognitionCtor | null {
 }
 
 /** The first recording format this browser supports (WebM in Chrome/Edge/Firefox, MP4 in Safari). */
-function recordingType(): string | undefined {
+export function recordingType(): string | undefined {
   if (typeof MediaRecorder === 'undefined') return undefined
   return ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].find((t) => MediaRecorder.isTypeSupported(t))
 }

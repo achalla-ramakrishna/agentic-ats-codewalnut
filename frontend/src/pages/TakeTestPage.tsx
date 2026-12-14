@@ -16,6 +16,7 @@ import { VideoAnswer, speechRecognition } from '../components/VideoAnswer'
 import { Figure } from '../components/Figure'
 import { Button, Card } from '../components/ui'
 import { sectionTitle } from '../api/questionBank'
+import { AiCall } from '../components/AiCall'
 import { SignedOutNotice, isSignedOut } from '../components/SignedOut'
 import '../components/tracker.css'
 import './CandidateHomePage.css'
@@ -39,6 +40,8 @@ function VideoPreview({ stream }: { stream: MediaStream }) {
 export function TakeTestPage() {
   const { id = '' } = useParams()
   const [intro, setIntro] = useState<MyTest | null>(null)
+  // A 15-minute live AI call has its own page (AINT-29).
+  const [call, setCall] = useState<MyTest | null>(null)
   const [taking, setTaking] = useState<TakeTest | null>(null)
   const [answers, setAnswers] = useState<Record<string, string[]>>({})
   const [left, setLeft] = useState(0)
@@ -89,7 +92,9 @@ export function TakeTestPage() {
           setError('Test not found. Make sure you signed in with the email address the test was sent to.')
           return
         }
-        if (t.status === 'STARTED') {
+        if (t.format === 'CALL') {
+          setCall(t)
+        } else if (t.status === 'STARTED') {
           resumeTest(id).then(begin).catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not open the test'))
         } else if (t.status === 'SUBMITTED') {
           setDone(t)
@@ -209,6 +214,22 @@ export function TakeTestPage() {
     if (window.confirm(missing ? `${missing} question(s) unanswered. Submit anyway?` : 'Submit your answers? You can’t change them after.')) void submit()
   }
   const hasCoding = (intro?.category === 'CODING') || (taking?.questions.some((q) => q.kind === 'CODING') ?? false)
+
+  if (call) {
+    return (
+      <div className="candidate">
+        <header className="candidate-bar">
+          <div className="brand">
+            <img src="/favicon.svg" alt="" />
+            <span>CodeWalnut Careers</span>
+          </div>
+        </header>
+        <main className="candidate-main stack">
+          <AiCall test={call} />
+        </main>
+      </div>
+    )
+  }
 
   return (
     <div className="candidate">

@@ -358,6 +358,8 @@ export interface MyTest {
   startedAt: string | null
   deadlineAt: string | null
   submittedAt: string | null
+  /** CALL: a 15-minute live AI call (AINT-29); RECORDED: fixed questions. */
+  format?: 'RECORDED' | 'CALL'
 }
 
 export interface CandidateQuestion {

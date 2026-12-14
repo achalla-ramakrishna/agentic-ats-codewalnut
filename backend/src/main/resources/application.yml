@@ -72,6 +72,8 @@ ats:
     models:
       resumes: ${ATS_MODEL_RESUMES:${CLAUDE_MODEL:claude-haiku-5-5}}
       read-check: ${ATS_MODEL_READ_CHECK:${CLAUDE_MODEL:claude-haiku-5-5}}
+      # The live AI call's next question (AINT-29): a short turn after every answer, so it should be fast.
+      call: ${ATS_MODEL_CALL:${CLAUDE_MODEL:claude-haiku-5-5}}
       ranking: ${ATS_MODEL_RANKING:${CLAUDE_MODEL:claude-haiku-5-5}}
       ask: ${ATS_MODEL_ASK:${CLAUDE_MODEL:claude-haiku-5-5}}
       new-hire: ${ATS_MODEL_NEW_HIRE:${CLAUDE_MODEL:claude-haiku-5-5}}

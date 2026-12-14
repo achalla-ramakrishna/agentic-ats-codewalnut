@@ -124,6 +124,28 @@ public interface InterviewAgent {
         return null;
     }
 
+    // ---- live AI call, one question at a time (AINT-29) ----
+
+    /** One question asked on a call and what the candidate said (empty while unanswered). */
+    record CallExchange(String phase, String question, String answer) {}
+
+    record CallTurn(
+            @JsonPropertyDescription("The phase of the question: INTRO, EXPERIENCE, PROJECTS, TECHNICAL, ARCHITECTURE, SOFT_SKILLS "
+                    + "or READINESS") String phase,
+            @JsonPropertyDescription("What to say next, spoken aloud: at most two short sentences, one question. When done, a short "
+                    + "thank-you and goodbye") String question,
+            @JsonPropertyDescription("true when the call should end now: everything is covered or time is up") boolean done) {}
+
+    /**
+     * The next thing the interviewer says on a live call, given the conversation so far. The built-in agent follows
+     * a fixed plan ({@link CallScript}).
+     *
+     * @throws CalendarException when the AI can't answer now (the caller falls back to the plan)
+     */
+    default CallTurn callTurn(Job job, List<CallExchange> history, int minutesLeft) {
+        return CallScript.next(history);
+    }
+
     /** True when this agent uses a model; false for the built-in rules. */
     boolean usesAi();
 

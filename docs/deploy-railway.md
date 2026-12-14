@@ -94,6 +94,7 @@ appear. Set `ATS_AI_WORKERS` (default 3) to read more résumés at a time.
 | `ATS_MODEL_READ_CHECK` | AI interview "sounds read out?" check after each answer | `CLAUDE_MODEL` |
 | `ATS_MODEL_RANKING` | Ranking a Naukri import | `CLAUDE_MODEL` |
 | `ATS_MODEL_ASK` | Ask ATS and the assistant | `CLAUDE_MODEL` |
+| `ATS_MODEL_CALL` | The 15-minute AI call: the next question after each answer (keep it fast) | `CLAUDE_MODEL` |
 | `ATS_ASSISTANT_MODEL` | Everything else: AI interview reviews, drafting questions, tests and kits, client résumés | `CLAUDE_MODEL` |
 
 Set any of them to `claude-haiku-5-5`, `claude-sonnet-5-5` or `claude-opus-5-5` and redeploy. A feature's own

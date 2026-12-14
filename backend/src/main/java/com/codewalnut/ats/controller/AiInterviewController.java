@@ -33,9 +33,41 @@ import org.springframework.web.multipart.MultipartFile;
 public class AiInterviewController {
 
     private final AiInterviewService interviews;
+    private final com.codewalnut.ats.service.AiCallService calls;
     private final CurrentUserService currentUserService;
     private final CurrentCandidateService currentCandidateService;
     private final com.codewalnut.ats.service.InterviewAnswerChecks answerChecks;
+
+    /** A 15-minute live AI call for the opening (AINT-29), ready to send. */
+    @PostMapping("/api/v1/ai-interviews/call")
+    public com.codewalnut.ats.dto.AssessmentDtos.AssessmentDetail createCall(@RequestBody java.util.Map<String, UUID> body) {
+        UUID jobId = body.get("jobId");
+        if (jobId == null) {
+            throw new IllegalArgumentException("jobId: choose the opening");
+        }
+        return interviews.createCall(currentUserService.require(), jobId);
+    }
+
+    // ---- the candidate's side of a live AI call ----
+
+    @GetMapping("/api/v1/candidate/calls/{id}")
+    public com.codewalnut.ats.dto.AiCallDtos.CallState callState(@PathVariable UUID id) {
+        return calls.state(currentCandidateService.require(), id);
+    }
+
+    @PostMapping("/api/v1/candidate/calls/{id}/start")
+    public com.codewalnut.ats.dto.AiCallDtos.CallState startCall(@PathVariable UUID id) {
+        return calls.start(currentCandidateService.require(), id);
+    }
+
+    /** The answer to the current question: the transcript, its length and (optionally) the recording. */
+    @PostMapping("/api/v1/candidate/calls/{id}/answer")
+    public com.codewalnut.ats.dto.AiCallDtos.CallState answerCall(@PathVariable UUID id, @RequestParam("turnId") UUID turnId,
+            @RequestPart(value = "file", required = false) MultipartFile file,
+            @RequestParam(value = "transcript", required = false) String transcript, @RequestParam("seconds") int seconds)
+            throws IOException {
+        return calls.answer(currentCandidateService.require(), id, turnId, file, transcript, seconds);
+    }
 
     @PostMapping("/api/v1/ai-interviews")
     public CreateInterviewResult create(@Valid @RequestBody CreateInterviewRequest request) {
