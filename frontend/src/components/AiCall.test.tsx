@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -55,9 +55,32 @@ describe('15-minute live AI call (AINT-29)', () => {
       { path: '/candidate/calls/c1', body: state({ status: 'SENT', secondsLeft: 900, asked: 0 }) },
       { path: '/candidate/tests', body: [myCall] },
     ])
-    vi.stubGlobal('navigator', { ...navigator, mediaDevices: { getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: vi.fn() }] })) } })
+    const getUserMedia = vi.fn(async () => ({ getTracks: () => [{ stop: vi.fn() }], getVideoTracks: () => [{}] }))
+    vi.stubGlobal('navigator', { ...navigator, mediaDevices: { getUserMedia } })
     vi.stubGlobal('MediaRecorder', FakeRecorder)
     vi.stubGlobal('webkitSpeechRecognition', FakeRecognition)
+    // A voice that never finishes on its own (what candidates hit): "Start answering" must not wait for it.
+    const queued: { onerror: (() => void) | null; text: string }[] = []
+    class FakeUtterance {
+      onend: (() => void) | null = null
+      onerror: (() => void) | null = null
+      voice: unknown = null
+      lang = ''
+      rate = 1
+      text: string
+      constructor(text: string) {
+        this.text = text
+      }
+    }
+    const synth = {
+      getVoices: () => [{ lang: 'en-IN' }],
+      addEventListener: vi.fn(),
+      resume: vi.fn(),
+      speak: vi.fn((u: FakeUtterance) => queued.push(u)),
+      cancel: vi.fn(() => queued.splice(0).forEach((u) => u.onerror?.())),
+    }
+    vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance)
+    vi.stubGlobal('speechSynthesis', synth)
     render(
       <MemoryRouter initialEntries={['/tests/c1']}>
         <Routes>
@@ -67,6 +90,12 @@ describe('15-minute live AI call (AINT-29)', () => {
     )
     await userEvent.click(await screen.findByRole('button', { name: '☕ Start the chat' }))
     expect(await screen.findByText('Hi Kavya, please introduce yourself.')).toBeInTheDocument()
+    // Camera and microphone, like the AI interview, with the candidate's own picture (AINT-35).
+    expect(getUserMedia).toHaveBeenCalledWith(expect.objectContaining({ audio: true, video: expect.anything() }))
+    expect(screen.getByLabelText('Your camera')).toBeInTheDocument()
+    await waitFor(() => expect(synth.speak).toHaveBeenCalled())
+    expect(synth.speak.mock.calls[0][0].text).toBe('Hi Kavya, please introduce yourself.')
+    await userEvent.click(screen.getByRole('button', { name: 'Start answering' }))
     expect(await screen.findByText('I build React apps and Java APIs.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Done — next question' }))
     expect(await screen.findByText('Thank you!', {}, { timeout: 4000 })).toBeInTheDocument()

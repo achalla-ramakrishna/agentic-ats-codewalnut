@@ -207,13 +207,13 @@ public class AssessmentInviteService {
         String body = "Hi " + firstName(application.getCandidate().getName()) + ", this is CodeWalnut about the "
                 + application.getJob().getTitle() + " role. "
                 + (interview && assessment.getFormat() == Assessment.Format.CALL
-                        ? "Your AI Coffee Chat is ready: a relaxed " + assessment.getDurationMinutes() + "-minute voice chat with our AI "
-                                + "interviewer, any time before the due date. Please use Chrome or Edge on a laptop with a microphone, in a "
-                                + "quiet place. Only your voice is recorded."
+                        ? "Your AI Coffee Chat is ready: a relaxed " + assessment.getDurationMinutes() + "-minute video chat with our AI "
+                                + "interviewer, any time before the due date. Please use Chrome or Edge on a laptop with a camera and "
+                                + "microphone, in a quiet place."
                         : interview && assessment.getFormat() == Assessment.Format.TECH_CALL
                         ? "Well done on the AI Coffee Chat! Your next step is the AI Tech Interview: a " + assessment.getDurationMinutes()
-                                + "-minute technical voice conversation with our AI interviewer, any time before the due date. Please use "
-                                + "Chrome or Edge on a laptop with a microphone, in a quiet place. Only your voice is recorded."
+                                + "-minute technical video interview with our AI interviewer, any time before the due date. Please use "
+                                + "Chrome or Edge on a laptop with a camera and microphone, in a quiet place."
                         : interview
                         ? "Your AI interview is ready: you answer the questions on camera, in about " + assessment.getDurationMinutes()
                                 + " minutes. Please use Chrome or Edge on a laptop with a camera and microphone, in a quiet place."

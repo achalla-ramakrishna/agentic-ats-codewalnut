@@ -203,7 +203,8 @@ public class AiInterviewService {
                 .description("A relaxed 15-minute chat with CodeWalnut's AI interviewer about the " + job.getTitle() + " role. It asks its "
                         + "questions out loud and listens to your answers, with follow-up questions, like a phone screen: your work, "
                         + "a project, a few technical questions, and when you can join. Use Chrome or Edge on a "
-                        + "laptop with a microphone, in a quiet place, and answer in your own words. Only your voice is recorded.")
+                        + "laptop with a camera and microphone, in a quiet place, and answer in your own words. Each question is shown "
+                        + "on screen and read aloud; your answers are recorded on video.")
                 .durationMinutes(15)
                 .passPercent(0)
                 .jobId(job.getId())
@@ -286,7 +287,8 @@ public class AiInterviewService {
                         + " role, the next step after the AI Coffee Chat. It asks technical questions out loud, one at a time, and "
                         + "follows up on your answers: a project you built, the main technologies of the role, a small design "
                         + "problem and debugging. Think out loud; it's fine to take a moment. Use Chrome or Edge on a laptop with a "
-                        + "microphone, in a quiet place. Only your voice is recorded.")
+                        + "camera and microphone, in a quiet place. Each question is shown on screen and read aloud; your answers "
+                        + "are recorded on video.")
                 .durationMinutes(25)
                 .passPercent(0)
                 .jobId(job.getId())

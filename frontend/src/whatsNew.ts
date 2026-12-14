@@ -16,6 +16,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-14-chat-on-video',
+    date: '2026-12-14',
+    title: 'Coffee Chat and Tech Interview now on video',
+    summary: 'Candidates see themselves on camera and their answers are recorded on video, like the AI interview. Each question is on screen and read aloud; if they can’t hear the voice they click Start answering. The voice is fixed for browsers that stayed silent.',
+    steps: ['Nothing to change: Coffee Chats already sent switch to video when the candidate opens them.', 'Watch the answers from Menu → AI interviews.'],
+    capability: 'VIEW_CANDIDATES',
+  },
+  {
     id: '2026-12-14-send-coffee-chat',
     date: '2026-12-14',
     title: '☕ Send the Coffee Chat in three clicks',

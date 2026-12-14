@@ -137,8 +137,9 @@ part of Shortlisted; selected and offer accepted are part of Offer sent; withdra
 - AI Coffee Chat ☕ (the 15-minute AI call, a quick first screen): opening → 🎥 AI interview → ☕ Create an AI Coffee
   Chat (15 min) → send it like
   an AI interview (Candidates → tick people → 🎥 Send AI interview, or WhatsApp link). The candidate opens the link
-  in Chrome or Edge (microphone only; just their voice is recorded, a few MB a call); the AI asks questions out
-  loud and follows up on the answers. Results appear in the ranking.
+  in Chrome or Edge with camera and microphone (recorded on video like an AI interview, about 2 MB a minute); each
+  question is shown on screen and read aloud (if they can't hear it they click Start answering), and the AI follows
+  up on the answers. Results appear in the ranking.
   The questions follow the opening: intern/fresher openings ask about studies, college projects, AI tools and
   when they can join (no notice period or current salary); Java full-stack openings get Java, Spring Boot,
   React/Angular and SQL questions.

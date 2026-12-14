@@ -4,7 +4,7 @@ import { answerCall, getCall, startCall, type CallQuestion, type CallState } fro
 import type { MyTest } from '../api/assessments'
 import { SignedOutNotice, isSignedOut } from './SignedOut'
 import { Button, Card } from './ui'
-import { clock, speechRecognition, type Recognition } from './VideoAnswer'
+import { clock, recordingType, speechRecognition, type Recognition } from './VideoAnswer'
 
 /** Calls are audio only (about 0.25 MB a minute): Opus in WebM (Chrome, Edge), else MP4 audio. */
 function audioType(): string | undefined {
@@ -17,30 +17,68 @@ type Phase = 'intro' | 'starting' | 'speaking' | 'listening' | 'sending' | 'erro
 /** The longest a single answer may run; the page moves on by itself after this. */
 const MAX_ANSWER_SECONDS = 180
 
-/** Reads the text aloud with the browser's voice (free); resolves when it has finished, or at once without a voice. */
-function speak(text: string): Promise<void> {
-  const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined
-  if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return Promise.resolve()
+let speechRun = 0
+
+/** Stops the voice at once (the candidate chose to start answering). */
+function stopSpeaking() {
+  speechRun++
+  window.speechSynthesis?.cancel()
+}
+
+/** The browser's voices, which Chrome loads a moment after the page opens. */
+function voices(synth: SpeechSynthesis): Promise<SpeechSynthesisVoice[]> {
+  const now = synth.getVoices()
+  if (now.length > 0) return Promise.resolve(now)
   return new Promise((resolve) => {
-    let finished = false
-    const end = () => {
-      if (!finished) {
-        finished = true
-        resolve()
-      }
-    }
-    synth.cancel()
-    const u = new SpeechSynthesisUtterance(text)
-    const voices = synth.getVoices()
-    u.voice = voices.find((v) => v.lang === 'en-IN') ?? voices.find((v) => v.lang.startsWith('en-GB')) ?? voices.find((v) => v.lang.startsWith('en')) ?? null
-    u.lang = u.voice?.lang ?? 'en-IN'
-    u.rate = 1
-    u.onend = end
-    u.onerror = end
-    // Some browsers never fire onend: move on after a generous estimate of the reading time.
-    window.setTimeout(end, 4000 + text.length * 90)
-    synth.speak(u)
+    const done = () => resolve(synth.getVoices())
+    synth.addEventListener('voiceschanged', done, { once: true })
+    window.setTimeout(done, 1500)
   })
+}
+
+// Kept so the browser doesn't drop an utterance before it ends (a Chrome bug).
+const speaking: SpeechSynthesisUtterance[] = []
+
+/**
+ * Reads the text aloud with the browser's voice (free), sentence by sentence: Chrome cuts off long utterances and
+ * drops one spoken right after a cancel. Resolves when it has finished, when stopped, or at once without a voice.
+ */
+async function speak(text: string): Promise<void> {
+  const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined
+  if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return
+  const run = ++speechRun
+  synth.cancel()
+  const all = await voices(synth)
+  const voice =
+    all.find((v) => v.lang === 'en-IN') ?? all.find((v) => v.lang.startsWith('en-GB')) ?? all.find((v) => v.lang.startsWith('en')) ?? null
+  const parts = text.match(/[^.!?]+[.!?]*\s*/g) ?? [text]
+  await new Promise((r) => window.setTimeout(r, 150))
+  for (const part of parts) {
+    if (run !== speechRun || !part.trim()) continue
+    await new Promise<void>((resolve) => {
+      let finished = false
+      const end = () => {
+        if (!finished) {
+          finished = true
+          speaking.splice(speaking.indexOf(u), 1)
+          resolve()
+        }
+      }
+      const u = new SpeechSynthesisUtterance(part.trim())
+      if (voice) {
+        u.voice = voice
+        u.lang = voice.lang
+      }
+      u.rate = 1
+      u.onend = end
+      u.onerror = end
+      speaking.push(u)
+      // Some browsers never fire onend: move on after a generous estimate of the reading time.
+      window.setTimeout(end, 3000 + part.length * 90)
+      synth.resume()
+      synth.speak(u)
+    })
+  }
 }
 
 /**
@@ -59,6 +97,8 @@ export function AiCall({ test }: { test: MyTest }) {
   const [answerSeconds, setAnswerSeconds] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [signedOut, setSignedOut] = useState(false)
+  const [cameraOff, setCameraOff] = useState(false)
+  const preview = useRef<HTMLVideoElement | null>(null)
   // The microphone stream for handlers created on earlier renders (recorder callbacks), which can't see newer state.
   const streamRef = useRef<MediaStream | null>(null)
   const recorder = useRef<MediaRecorder | null>(null)
@@ -111,17 +151,36 @@ export function AiCall({ test }: { test: MyTest }) {
     if (recorder.current?.state === 'recording') recorder.current.stop()
   }, [])
 
+  // Like the AI interview (AINT-35): camera and microphone, the candidate sees themselves.
   async function microphone(): Promise<MediaStream | null> {
     if (stream) return stream
+    let s: MediaStream | null = null
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ audio: true })
-      streamRef.current = s
-      setStream(s)
-      return s
+      s = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 15 } },
+      })
     } catch {
-      setError('We couldn’t use your microphone. Allow it for this site in the browser’s address bar, then try again.')
-      return null
+      try {
+        s = await navigator.mediaDevices.getUserMedia({ audio: true })
+        setCameraOff(true)
+      } catch {
+        setError('We couldn’t use your camera and microphone. Allow them for this site in the browser’s address bar, then try again.')
+        return null
+      }
     }
+    streamRef.current = s
+    setStream(s)
+    return s
+  }
+
+  // Show the candidate their own camera.
+  useEffect(() => {
+    if (preview.current && stream && preview.current.srcObject !== stream) preview.current.srcObject = stream
+  })
+
+  function answerNow() {
+    stopSpeaking()
   }
 
   const ask = useCallback(async (q: CallQuestion, s: MediaStream) => {
@@ -159,10 +218,13 @@ export function AiCall({ test }: { test: MyTest }) {
     chunks.current = []
     answerStarted.current = Date.now()
     setAnswerSeconds(0)
-    const type = audioType()
+    const video = s.getVideoTracks().length > 0
+    const type = video ? recordingType() : audioType()
     try {
-      // Audio only, about 0.25 MB a minute: a whole call is a few MB.
-      const rec = new MediaRecorder(s, { mimeType: type, audioBitsPerSecond: 32_000 })
+      // Video at a low rate (about 2 MB a minute), or voice only when there's no camera.
+      const rec = new MediaRecorder(s, video
+        ? { mimeType: type, videoBitsPerSecond: 250_000, audioBitsPerSecond: 32_000 }
+        : { mimeType: type, audioBitsPerSecond: 32_000 })
       rec.ondataavailable = (e) => {
         if (e.data.size > 0) chunks.current.push(e.data)
       }
@@ -180,7 +242,7 @@ export function AiCall({ test }: { test: MyTest }) {
       recorder.current = rec
       rec.start(1000)
     } catch {
-      recorder.current = null // no video in this browser: the transcript still goes
+      recorder.current = null // no recording in this browser: the transcript still goes
     }
     const Ctor = speechRecognition()
     if (Ctor) {
@@ -280,7 +342,8 @@ export function AiCall({ test }: { test: MyTest }) {
         <ul style={{ margin: 0, paddingLeft: 20 }}>
           <li>About {test.durationMinutes} minutes. The AI asks one question at a time, out loud, and listens to your answer.</li>
           <li>Answer in your own words, {tech ? 'and think out loud — it’s fine to take a moment before you answer.' : 'as you would over coffee with a person.'} When you’ve finished an answer, click <strong>Done — next question</strong>.</li>
-          <li>Use Chrome or Edge on a laptop or desktop, with a microphone (headphones help), in a quiet place. Only your voice is recorded, not video.</li>
+          <li>Use Chrome or Edge on a laptop or desktop, with a camera and microphone, in a quiet place. Your answers are recorded on video, like a video interview.</li>
+          <li>Each question is shown on screen and read aloud. Can’t hear it? Just read it and click <strong>Start answering</strong>.</li>
           <li>Your answers are recorded for the hiring team.</li>
         </ul>
         {!canTranscribe && (
@@ -334,6 +397,11 @@ export function AiCall({ test }: { test: MyTest }) {
               {q.question}
             </p>
           )}
+          {phase === 'speaking' && (
+            <div>
+              <Button onClick={answerNow}>Start answering</Button>
+            </div>
+          )}
           {phase === 'listening' && (
             <>
               <p className="muted" style={{ margin: 0, minHeight: 40 }} aria-label="What we heard">
@@ -362,9 +430,20 @@ export function AiCall({ test }: { test: MyTest }) {
           )}
         </div>
         {stream && (
-          <span className="muted" style={{ fontSize: 13 }} aria-label="Microphone">
-            🎙️ {phase === 'listening' ? 'Recording your voice' : 'Microphone on'}
-          </span>
+          <div className="stack" style={{ gap: 4, flex: '0 0 280px' }}>
+            {cameraOff ? (
+              <span className="muted" style={{ fontSize: 13 }} aria-label="Microphone">
+                🎙️ {phase === 'listening' ? 'Recording your voice (no camera found)' : 'Microphone on (no camera found)'}
+              </span>
+            ) : (
+              <>
+                <video ref={preview} muted autoPlay playsInline aria-label="Your camera" style={{ width: 280, borderRadius: 8, background: '#000', transform: 'scaleX(-1)' }} />
+                <span className="muted" style={{ fontSize: 13 }}>
+                  {phase === 'listening' ? '🔴 Recording' : '🎥 Camera on'}
+                </span>
+              </>
+            )}
+          </div>
         )}
       </div>
     </Card>
