@@ -211,6 +211,28 @@ public class ClaudeInterviewAgent implements InterviewAgent {
         return model;
     }
 
+    static final String HANDS_ON_SYSTEM = """
+            You write the hands-on coding assignment for one job opening at CodeWalnut, a software services company. \
+            The candidate does it live in 60-120 minutes while sharing their screen with an interviewer, in their own \
+            editor, and may use Claude or any other AI tool: we are judging how well they deliver quality work with AI \
+            (planning, owning and checking the AI's output, tests, hygiene, judgment), not whether they can code without it.
+
+            Write one realistic feature from typical client work (e.g. a booking or ordering flow, a search page, a small \
+            service) that fits the role's must-haves and level: backend roles build an API with tests; full-stack roles add a \
+            small UI; front-end roles build a page against a mock API. Scope it so a strong candidate finishes the core in the \
+            time box. Requirements must be concrete and checkable. Add one to three open questions a real client brief would \
+            leave open. Use the rubric and walkthrough given as the base; adjust wording to the role but keep every \
+            criterion. Never ask for proprietary code or real client data. Plain text, no markdown.""";
+
+    @Override
+    public HandsOnDraft handsOn(Job job, List<String> mustHaves, List<String> niceToHaves) {
+        String prompt = jobBlock(job) + "\n<must_haves>\n" + String.join("\n", mustHaves) + "\n</must_haves>\n<nice_to_haves>\n"
+                + String.join("\n", niceToHaves) + "\n</nice_to_haves>\n<rubric>\n" + String.join("\n", HandsOnTemplate.RUBRIC)
+                + "\n</rubric>\n<walkthrough>\n" + String.join("\n", HandsOnTemplate.WALKTHROUGH)
+                + "\n</walkthrough>\nWrite the hands-on assignment for this opening.";
+        return call(model, HANDS_ON_SYSTEM, HandsOnDraft.class, prompt, "draft the hands-on assignment", 6000L);
+    }
+
     @Override
     public Draft draft(Job job) {
         return call(DRAFT_SYSTEM, Draft.class, jobBlock(job) + "\nWrite the interview questions for this opening.", "draft the questions");

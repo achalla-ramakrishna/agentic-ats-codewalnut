@@ -29,6 +29,8 @@ import { TakeTestPage } from './pages/TakeTestPage'
 import { AskPage } from './pages/AskPage'
 import { WorkflowPage } from './pages/WorkflowPage'
 import { AiReviewPage, AiReviewsPage } from './pages/AiReviewsPage'
+import { HandsOnPage } from './pages/HandsOnPage'
+import { HandsOnCandidatePage } from './pages/HandsOnCandidatePage'
 import { AiInterviewsPage } from './pages/AiInterviewsPage'
 import { TestsPage } from './pages/TestsPage'
 import { ViewAsPage } from './pages/ViewAsPage'
@@ -116,6 +118,14 @@ export function App() {
     return (
       <Routes>
         <Route path="/book/:token" element={<BookingPage />} />
+      </Routes>
+    )
+  }
+  // ASMT-50: a candidate's hands-on assignment link, shared on the call, works without signing in.
+  if (location.pathname.startsWith('/hands-on/do/')) {
+    return (
+      <Routes>
+        <Route path="/hands-on/do/:token" element={<HandsOnCandidatePage />} />
       </Routes>
     )
   }
@@ -232,6 +242,9 @@ function StaffApp() {
         )}
         {(state.me.navigation.some((item) => item.key === 'ai-reviews') || state.me.capabilities.includes('VIEW_CANDIDATES')) && (
           <Route path="/ai-reviews/:id" element={<AiReviewPage />} />
+        )}
+        {(state.me.capabilities.includes('VIEW_INTERVIEWS') || state.me.capabilities.includes('MANAGE_JOBS')) && (
+          <Route path="/hands-on/:id" element={<HandsOnPage />} />
         )}
         {state.me.navigation.some((item) => item.key === 'onboarding') && (
           <Route path="/onboarding/packets/:id" element={<OnboardingPacketPage />} />

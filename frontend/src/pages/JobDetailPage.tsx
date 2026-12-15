@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { HandsOnPanel } from '../components/HandsOnPanel'
 import { RequirementsEditor } from '../components/RequirementsEditor'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -209,9 +210,9 @@ export function JobDetailPage() {
   // Add/import forms open at the top of the Candidates tab; everything else has its own tab.
   const [panel, setPanel] = useState<'none' | 'add' | 'import' | 'naukri' | 'resumes'>('none')
   const [searchParams, setSearchParams] = useSearchParams()
-  const tab = (['candidates', 'interview', 'slots', 'details'].includes(searchParams.get('tab') ?? '')
+  const tab = (['candidates', 'interview', 'hands-on', 'slots', 'details'].includes(searchParams.get('tab') ?? '')
     ? searchParams.get('tab')
-    : 'candidates') as 'candidates' | 'interview' | 'slots' | 'details'
+    : 'candidates') as 'candidates' | 'interview' | 'hands-on' | 'slots' | 'details'
   const showTab = (t: typeof tab) =>
     setSearchParams(
       (p) => {
@@ -553,6 +554,7 @@ export function JobDetailPage() {
           [
             ['candidates', `Candidates (${job.total})`],
             ['interview', '🎥 AI interview'],
+            ['hands-on', '💻 Hands-on'],
             ['slots', 'Interview slots'],
             ['details', 'Opening details'],
           ] as const
@@ -633,6 +635,7 @@ export function JobDetailPage() {
           onChanged={load}
         />
       )}
+      {tab === 'hands-on' && <HandsOnPanel jobId={job.id} />}
       {tab === 'slots' && <InterviewSlots jobId={job.id} me={me.email} onChanged={load} />}
       {tab === 'candidates' && (
         <>

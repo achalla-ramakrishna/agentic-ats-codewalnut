@@ -16,6 +16,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-15-hands-on',
+    date: '2026-12-15',
+    title: '💻 Hands-on coding assignments, done live with AI',
+    summary: 'Each opening can have a hands-on assignment drafted from its job description. The interviewers approve it by email; on the call they share a private link, the candidate shares their screen and builds it with Claude or any AI tool, hands in their repo, and the interviewer scores how well they delivered.',
+    steps: [
+      'Opening → 💻 Hands-on → Draft from the job description → Edit if needed.',
+      'Tick the interviewers → Email them to approve.',
+      'On the call: choose the candidate → Create their link → paste it in the chat → Score afterwards.',
+    ],
+    capability: 'VIEW_INTERVIEWS',
+  },
+  {
     id: '2026-12-15-onboarding-flow',
     date: '2026-12-15',
     title: 'Onboarding runs itself: owners emailed, sessions planned by HR',

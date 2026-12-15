@@ -1,0 +1,64 @@
+.hands-on-h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.hands-on-h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.hands-on-small {
+  font-size: 13px;
+}
+
+.hands-on-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+  margin: 4px 0 2px;
+}
+
+.hands-on-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+}
+
+.hands-on-list li + li {
+  margin-top: 3px;
+}
+
+.hands-on-textarea {
+  font-family: inherit;
+  font-size: 14px;
+  width: 100%;
+}
+
+.hands-on-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--color-surface-muted);
+  font-size: 14px;
+}
+
+.hands-on-session {
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.hands-on-score {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  font-size: 14px;
+}

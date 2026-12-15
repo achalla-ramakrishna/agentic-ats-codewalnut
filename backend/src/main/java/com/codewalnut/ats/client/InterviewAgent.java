@@ -41,6 +41,22 @@ public interface InterviewAgent {
 
     record Draft(List<DraftQuestion> questions) {}
 
+    /** ASMT-50: a hands-on coding assignment for the opening, done live with AI tools allowed. Lists: one item each. */
+    record HandsOnDraft(
+            @JsonPropertyDescription("A short name for the problem, e.g. Meeting-room booking service") String title,
+            @JsonPropertyDescription("The brief for the candidate, 3-5 sentences: the realistic client problem, what to build, that AI tools are allowed and quality is what counts") String brief,
+            @JsonPropertyDescription("4-6 concrete requirements they must deliver") List<String> requirements,
+            @JsonPropertyDescription("1-3 open questions where the candidate must decide or ask, like a real client brief") List<String> openQuestions,
+            @JsonPropertyDescription("What they hand in") List<String> deliverables,
+            @JsonPropertyDescription("Time box in minutes for the live session, 60-120") int minutes,
+            @JsonPropertyDescription("What the interviewer judges, one criterion per item") List<String> rubric,
+            @JsonPropertyDescription("Steps for the interviewer running the live session") List<String> walkthrough) {}
+
+    /** ASMT-50: drafts the opening's hands-on assignment; the built-in agent uses a template for the role. */
+    default HandsOnDraft handsOn(Job job, List<String> mustHaves, List<String> niceToHaves) {
+        return HandsOnTemplate.draft(job, mustHaves);
+    }
+
     record DraftQuestion(
             @JsonPropertyDescription("Phase: INTRO, EXPERIENCE, SKILLS, PROJECTS, ARCHITECTURE, TECHNICAL, SOFT_SKILLS or READINESS") String phase,
             @JsonPropertyDescription("VIDEO (spoken answer on camera), WRITTEN (short typed answer) or FILL_BLANK (one word or phrase)") String kind,

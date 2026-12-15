@@ -151,6 +151,10 @@ part of Shortlisted; selected and offer accepted are part of Offer sent; withdra
   or Fill from the job description). Reviewers see them and the résumé beside every answer.
 - Split the reviews: menu → AI interviews → Review lists → Assign the next N waiting to a reviewer (or tick candidates →
   Assign ticked). Each interview is on one list only; the reviewer is emailed theirs.
+- Hands-on coding assignment: opening → 💻 Hands-on → Draft from the job description (edit it) → tick the interviewers →
+  Email them to approve. They approve or ask for changes on the page in the email. On the call: choose the candidate →
+  Create their link → share it; the candidate shares their screen, builds it with any AI tool and hands in their repo;
+  then Score (rubric 1-5, notes, verdict), which goes into the team notes.
 - From Coffee Chat to Google Meet: menu → AI interviews → Type: ☕ AI Coffee Chats only → Tick everyone scoring 70+
   → 🧠 Send AI Tech Interview (a 25-minute technical voice call). When they've taken it, Type: 🧠 AI Tech Interviews
   only → tick the best → ✅ Shortlist for Google Meet (moves them to Shortlisted). The funnel shows each step's count.
