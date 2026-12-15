@@ -16,6 +16,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-15-imagineer',
+    date: '2026-12-15',
+    title: '🎓 High-bar AI interview and hands-on exercise for the Imagineer (IIT MTech) internship',
+    summary: 'Openings titled Imagineer in Tech (or for IIT MTech students) now get four hand-written AI interview sets pitched at a top-company bar: research depth, alternatives on data, fundamentals, code review out loud, coding, dependable LLM systems, system design and client scenarios. The 💻 Hands-on tab gives a two-hour exercise on making an LLM dependable.',
+    steps: [
+      'Create the opening “Imagineer in Tech (Intern)” and paste the JD.',
+      'Opening → 🎥 AI interview → Create the AI interview → preview Sets A–D → send.',
+      'Opening → 💻 Hands-on → Draft → email the interviewers to approve.',
+    ],
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-15-personal-interview',
     date: '2026-12-15',
     title: '🤝 Request a personal interview, and a “Selected for interview” stage',

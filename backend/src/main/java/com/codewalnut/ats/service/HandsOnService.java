@@ -101,7 +101,9 @@ public class HandsOnService {
         InterviewAgent.HandsOnDraft d;
         boolean ai = agent.usesAi();
         try {
-            d = agent.handsOn(j, req.mustHaves(), req.niceToHaves());
+            // The Imagineer (IIT MTech) exercise is hand-written; no AI call needed.
+            d = HandsOnTemplate.imagineer(j) ? HandsOnTemplate.draft(j, req.mustHaves()) : agent.handsOn(j, req.mustHaves(), req.niceToHaves());
+            ai = ai && !HandsOnTemplate.imagineer(j);
         } catch (RuntimeException e) {
             log.warn("Hands-on draft for {} fell back to the template: {}", jobId, e.getMessage());
             d = HandsOnTemplate.draft(j, req.mustHaves());

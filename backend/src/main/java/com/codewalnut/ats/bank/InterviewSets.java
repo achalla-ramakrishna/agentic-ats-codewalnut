@@ -23,7 +23,11 @@ public final class InterviewSets {
                 + "booking: production scenarios, code reading and design"),
         FRONT_END_INTERN("front-end and Java intern", 90, "a campus-style interview for freshers: projects, HTML/CSS, "
                 + "JavaScript, React and Java fundamentals with code-output questions, two coding problems, a small front-end "
-                + "design question, teamwork, AI tools and availability");
+                + "design question, teamwork, AI tools and availability"),
+        IMAGINEER("IIT MTech Imagineer intern", 110, "a high-bar loop for MTech engineers: thesis depth, weighing alternatives on "
+                + "data, CS, ML and distributed-systems fundamentals, production code review out loud, a typed coding problem, "
+                + "determinism in LLM systems (LangGraph, RAG, evaluation), robust system design in aviation and shipping, "
+                + "forward-deployed client scenarios, working with AI agents and availability");
 
         private final String label;
         private final int minutes;
@@ -48,7 +52,11 @@ public final class InterviewSets {
         }
 
         public List<DraftQuestion> questions(int set) {
-            return this == SENIOR_JAVA ? seniorJava(set) : FrontEndInternSets.set(set);
+            return switch (this) {
+                case SENIOR_JAVA -> seniorJava(set);
+                case FRONT_END_INTERN -> FrontEndInternSets.set(set);
+                case IMAGINEER -> ImagineerSets.set(set);
+            };
         }
 
         /**
@@ -56,6 +64,10 @@ public final class InterviewSets {
          * description. seniorJava: the opening is a senior/lead Java role.
          */
         public static Track forOpening(String text, boolean seniorJava) {
+            // The Imagineer in Tech internship for IIT MTech students has its own, higher-bar sets.
+            if (text.matches("(?s).*\\bimagineers?\\b.*") || (text.matches("(?s).*\\bm\\.? ?tech\\b.*") && text.matches("(?s).*\\biits?\\b.*"))) {
+                return IMAGINEER;
+            }
             if (seniorJava) {
                 return SENIOR_JAVA;
             }

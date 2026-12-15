@@ -23,6 +23,44 @@ class InterviewSetsTest {
     }
 
     @Test
+    void theImagineerOpeningGetsItsOwnHighBarSets() {
+        assertThat(Track.forOpening("imagineer in tech (intern) mtech engineers across iits. web engineering java, react", false))
+                .isEqualTo(Track.IMAGINEER);
+        assertThat(Track.forOpening("software engineering intern for m.tech students at iit", false)).isEqualTo(Track.IMAGINEER);
+        assertThat(Track.forOpening("software engineering intern (react, java)", false)).isEqualTo(Track.FRONT_END_INTERN);
+        Set<String> prompts = new HashSet<>();
+        for (int set = 1; set <= 4; set++) {
+            List<DraftQuestion> q = Track.IMAGINEER.questions(set);
+            assertThat(q).as("set %d", set).hasSize(22);
+            assertThat(q.stream().map(DraftQuestion::phase).distinct())
+                    .containsExactlyInAnyOrder("INTRO", "EXPERIENCE", "PROJECTS", "SKILLS", "TECHNICAL", "ARCHITECTURE", "SOFT_SKILLS",
+                            "READINESS");
+            assertThat(q.stream().filter(d -> d.kind().equals("MULTIPLE_CHOICE"))).hasSize(4);
+            assertThat(q.stream().filter(d -> d.kind().equals("FILL_BLANK"))).hasSize(3);
+            for (DraftQuestion d : q) {
+                if (d.kind().equals("MULTIPLE_CHOICE")) {
+                    assertThat(d.correctOption()).as(d.prompt()).isBetween(0, d.options().size() - 1);
+                    assertThat(new HashSet<>(d.options())).as(d.prompt()).hasSameSizeAs(d.options());
+                }
+                if (d.kind().equals("FILL_BLANK")) {
+                    assertThat(d.prompt()).contains("____");
+                }
+                if (d.kind().equals("VIDEO")) {
+                    assertThat(d.maxSeconds()).isBetween(60, 180);
+                    assertThat(d.goodAnswer()).as(d.prompt()).isNotBlank();
+                }
+                if (d.kind().equals("VIDEO") || d.kind().equals("WRITTEN") && d.phase().equals("TECHNICAL")) {
+                    // the shared intro, repo, AI-agents and why-us questions repeat by design
+                    if (!List.of("INTRO", "READINESS").contains(d.phase()) && !d.prompt().startsWith("Tell us about a repository")
+                            && !d.prompt().startsWith("How do you use AI coding agents")) {
+                        assertThat(prompts.add(d.prompt())).as("repeated across sets: %s", d.prompt()).isTrue();
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     void everyInternSetIsACompleteInterview() {
         Set<String> prompts = new HashSet<>();
         for (int set = 1; set <= 4; set++) {

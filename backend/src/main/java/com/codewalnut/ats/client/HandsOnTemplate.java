@@ -31,7 +31,17 @@ public final class HandsOnTemplate {
             "Last 15 minutes: they run the tests, show it working, and push; ask what they'd do next with more time",
             "Ask for one small change live (e.g. a new validation rule) to see how they extend their own code");
 
+    /** The Imagineer in Tech internship (IIT MTech), which has its own hand-written exercise. */
+    public static boolean imagineer(Job job) {
+        String text = ((job.title() == null ? "" : job.title()) + " " + (job.description() == null ? "" : job.description()))
+                .toLowerCase(java.util.Locale.ROOT);
+        return com.codewalnut.ats.bank.InterviewSets.Track.forOpening(text, false) == com.codewalnut.ats.bank.InterviewSets.Track.IMAGINEER;
+    }
+
     public static HandsOnDraft draft(Job job, List<String> mustHaves) {
+        if (imagineer(job)) {
+            return imagineerDraft();
+        }
         CallScript.Profile p = CallScript.Profile.of(job);
         String text = ((job.title() == null ? "" : job.title()) + " " + (job.description() == null ? "" : job.description()))
                 .toLowerCase(java.util.Locale.ROOT);
@@ -85,6 +95,54 @@ public final class HandsOnTemplate {
                 List.of("Should unequal splits (by percentage or shares) be supported?",
                         "How should currencies be handled if a trip spans two countries?"),
                 deliverables(), minutes, RUBRIC, WALKTHROUGH);
+    }
+
+    /**
+     * Imagineer in Tech: research, alternatives compared on data, and determinism around an LLM, in one working slice. Sized
+     * for two hours with must-haves and stretch goals, so the interviewer sees how they scope.
+     */
+    private static HandsOnDraft imagineerDraft() {
+        return new HandsOnDraft("Dependable disruption-notice extractor",
+                "An airline's operations team receives hundreds of free-text disruption notices a day (emails from airports, "
+                        + "crew control and ground handlers). Build a small service, in Python or Java, that turns each notice "
+                        + "into a validated structured record the ops system can trust, using an LLM where it adds value. The "
+                        + "real test is dependability: an LLM is probabilistic, the ops system is not. Research first, compare "
+                        + "two approaches on data, and recommend one with evidence. You may use Claude or any AI tool (and the "
+                        + "LLM API of your choice, or a stub if you have no key); we want to see how you deliver quality with it.",
+                List.of("Write 15-20 realistic synthetic notices yourself, with the expected record for each (your evaluation set); "
+                                + "include messy ones: delays in hours, ranges, two flights in one notice, 'no delay', typos",
+                        "Output schema: flight number, date, disruption type (delay / cancellation / diversion / gate change / other), "
+                                + "delay in minutes or unknown, airports affected, a confidence, and the source text span",
+                        "Approach 1: LLM only, with schema-constrained output. Approach 2: deterministic parsing first (e.g. regex "
+                                + "for flight numbers and times), LLM only for what rules can't settle",
+                        "Validation with bounded retries; 'unknown' or a review flag instead of a guess; never crash on bad input",
+                        "An evaluation script that scores both approaches per field (and cost / latency if you call a real model), "
+                                + "and a one-paragraph recommendation in the README based on the numbers",
+                        "Tests for the parsing and validation logic that run without calling the LLM",
+                        "Stretch: wrap it as a small API, or a LangGraph flow with a human-review step for low-confidence records"),
+                List.of("Which fields are safety- or money-critical, and should those ever be filled by the LLM alone?",
+                        "What accuracy would the ops team need before they stop checking every record, and how would you show it?",
+                        "How should a notice mentioning two flights be represented?"),
+                List.of("A Git repository (GitHub link) with a history of small commits, not one big commit",
+                        "A README: how to run it, the evaluation results table for both approaches, your recommendation, trade-offs "
+                                + "and what you'd do next for production (monitoring, drift, cost)",
+                        "The evaluation set you wrote, and how you used AI: the key prompts or your session log, and your CLAUDE.md "
+                                + "or rules file if you used one",
+                        "A short PR-style description of the change"),
+                120,
+                List.of("Research and framing: starts from what the ops team needs; states assumptions and success criteria before coding",
+                        "Alternatives on data: a fair evaluation of both approaches; a recommendation that follows from the numbers",
+                        "Determinism: schema, validation, retries, 'unknown' and review flags; the system never passes a guess as fact",
+                        "Owns the AI's output: reviews, corrects and understands what the agent wrote; can explain any line",
+                        "Quality and tests: readable, well-structured code; meaningful tests that run without the LLM",
+                        "Communication: a README a client engineer could act on; explains trade-offs in plain words"),
+                List.of("Ask them to share their screen and their AI tool, and to think out loud",
+                        "First 15 minutes: they read the brief, ask clarifying questions as if you were the client, and write a short "
+                                + "plan with success criteria",
+                        "While they build: watch whether they write the evaluation set early, and how they prompt and check the agent",
+                        "Midway: pick a messy notice and ask how each approach handles it and why",
+                        "Last 20 minutes: they run the evaluation, show the table and make their recommendation as if to the ops head",
+                        "Ask for one change live (e.g. a new disruption type) and see whether the evaluation catches regressions"));
     }
 
     private static List<String> deliverables() {
