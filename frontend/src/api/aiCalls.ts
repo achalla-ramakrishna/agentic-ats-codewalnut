@@ -25,7 +25,9 @@ export interface CallState {
 }
 
 export const getCall = (id: string) => api<CallState>(`/candidate/calls/${id}`)
-export const startCall = (id: string) => api<CallState>(`/candidate/calls/${id}/start`, { method: 'POST' })
+/** honest: the candidate agreed to answer honestly (AINT-38); the call doesn't start without it. */
+export const startCall = (id: string, honest = false) =>
+  api<CallState>(`/candidate/calls/${id}/start${honest ? '?honest=true' : ''}`, { method: 'POST' })
 
 /** The answer to the current question: what was heard, how long, and the recording when there is one. */
 export function answerCall(id: string, turnId: string, transcript: string, seconds: number, video: Blob | null) {

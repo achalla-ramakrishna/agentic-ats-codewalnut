@@ -475,9 +475,16 @@ public class AssessmentInviteService {
     /** Starts the timer. Starting again just returns the test in progress. */
     @Transactional
     public TakeTest start(CandidateAccount account, UUID inviteId) {
+        return start(account, inviteId, false);
+    }
+
+    /** honest: the candidate agreed to answer honestly in their own words; an AI interview doesn't start without it. */
+    @Transactional
+    public TakeTest start(CandidateAccount account, UUID inviteId, boolean honest) {
         AssessmentInvite invite = ownInvite(account, inviteId);
         AssessmentInvite.Status status = finalise(invite);
         if (status == AssessmentInvite.Status.SENT) {
+            confirmHonesty(invite, honest);
             Instant now = Instant.now();
             invite.setStatus(AssessmentInvite.Status.STARTED);
             invite.setStartedAt(now);
@@ -487,6 +494,22 @@ public class AssessmentInviteService {
             throw new IllegalArgumentException(closedMessage(status));
         }
         return take(invite);
+    }
+
+    /**
+     * AINT-38: before an AI interview (recorded, Coffee Chat or Tech Interview) starts, the candidate agrees to answer
+     * honestly in their own words: not read out, no help, no AI tools. Kept with the invite for the reviewers.
+     */
+    void confirmHonesty(AssessmentInvite invite, boolean honest) {
+        if (invite.getAssessment().getCategory() != Assessment.Category.INTERVIEW) {
+            return;
+        }
+        if (!honest) {
+            throw new IllegalArgumentException("Please confirm that you'll answer honestly, in your own words, before you start.");
+        }
+        if (invite.getHonestyConfirmedAt() == null) {
+            invite.setHonestyConfirmedAt(Instant.now());
+        }
     }
 
     @Transactional
@@ -966,7 +989,8 @@ public class AssessmentInviteService {
                 i.getSubmittedAt(), i.getScore(), i.getMaxScore(), i.getPercent(),
                 i.getPercent() == null ? null : i.getPercent() >= i.getAssessment().getPassPercent(),
                 i.getAssessment().getPassPercent(), i.getReminderCount(), i.getLastRemindedAt(), nudge || status == AssessmentInvite.Status.EXPIRED,
-                status == AssessmentInvite.Status.SUBMITTED && i.getReviewedAt() == null, i.getGrading(), i.getAiScore(), i.getEvaluation());
+                status == AssessmentInvite.Status.SUBMITTED && i.getReviewedAt() == null, i.getGrading(), i.getAiScore(), i.getEvaluation(),
+                i.getHonestyConfirmedAt());
     }
 
     private MyTest mine(AssessmentInvite i) {

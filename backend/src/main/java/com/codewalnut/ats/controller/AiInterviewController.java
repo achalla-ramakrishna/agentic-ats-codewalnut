@@ -57,8 +57,9 @@ public class AiInterviewController {
     }
 
     @PostMapping("/api/v1/candidate/calls/{id}/start")
-    public com.codewalnut.ats.dto.AiCallDtos.CallState startCall(@PathVariable UUID id) {
-        return calls.start(currentCandidateService.require(), id);
+    public com.codewalnut.ats.dto.AiCallDtos.CallState startCall(@PathVariable UUID id,
+            @RequestParam(value = "honest", defaultValue = "false") boolean honest) {
+        return calls.start(currentCandidateService.require(), id, honest);
     }
 
     /** The answer to the current question: the transcript, its length and (optionally) the recording. */

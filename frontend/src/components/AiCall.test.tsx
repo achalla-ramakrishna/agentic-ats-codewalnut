@@ -1,9 +1,16 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TakeTestPage } from '../pages/TakeTestPage'
 import { fakeFetch } from '../test/fakeFetch'
+
+/** AINT-38: the candidate agrees to answer honestly; Start waits for it. */
+async function agreeToAnswerHonestly() {
+  const start = await screen.findByRole('group', { name: /will you answer honestly/ })
+  for (const box of within(start).getAllByRole('checkbox')) await userEvent.click(box)
+}
+
 
 class FakeRecorder {
   static isTypeSupported = (t: string) => t === 'video/webm'
@@ -88,6 +95,7 @@ describe('15-minute live AI call (AINT-29)', () => {
         </Routes>
       </MemoryRouter>,
     )
+    await agreeToAnswerHonestly()
     await userEvent.click(await screen.findByRole('button', { name: '☕ Start the chat' }))
     expect(await screen.findByText('Hi Kavya, please introduce yourself.')).toBeInTheDocument()
     // Camera and microphone, like the AI interview, with the candidate's own picture (AINT-35).

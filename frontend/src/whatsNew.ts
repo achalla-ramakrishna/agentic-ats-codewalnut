@@ -16,6 +16,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-15-honesty-check',
+    date: '2026-12-15',
+    title: 'Candidates promise to answer honestly before an AI interview',
+    summary: 'Before an AI interview, Coffee Chat or Tech Interview starts, candidates tick that they’ll answer in their own words, won’t read answers out or use AI tools, and are on their own. They can’t start until they do. Reviewers see when they agreed.',
+    steps: ['Nothing to set up: it shows on every AI interview, Coffee Chat and Tech Interview.'],
+    capability: 'VIEW_CANDIDATES',
+  },
+  {
     id: '2026-12-15-review-email',
     date: '2026-12-15',
     title: 'AI interview reviews are emailed to the team',

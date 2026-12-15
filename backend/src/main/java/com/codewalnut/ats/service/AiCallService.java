@@ -61,9 +61,16 @@ public class AiCallService {
     /** Starts the call (or carries on after a reload): the first question is the greeting and introduction. */
     @Transactional
     public CallState start(CandidateAccount account, UUID inviteId) {
+        return start(account, inviteId, false);
+    }
+
+    /** honest: the candidate agreed to answer honestly in their own words (AINT-38); needed to start. */
+    @Transactional
+    public CallState start(CandidateAccount account, UUID inviteId, boolean honest) {
         AssessmentInvite invite = callInvite(account, inviteId);
         AssessmentInvite.Status status = inviteService.finalise(invite);
         if (status == AssessmentInvite.Status.SENT) {
+            inviteService.confirmHonesty(invite, honest);
             Instant now = Instant.now();
             invite.setStatus(AssessmentInvite.Status.STARTED);
             invite.setStartedAt(now);

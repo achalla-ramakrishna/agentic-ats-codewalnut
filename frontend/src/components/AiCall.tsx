@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { answerCall, getCall, startCall, type CallQuestion, type CallState } from '../api/aiCalls'
 import type { MyTest } from '../api/assessments'
+import { HonestyCheck } from './HonestyCheck'
 import { SignedOutNotice, isSignedOut } from './SignedOut'
 import { Button, Card } from './ui'
 import { clock, recordingType, speechRecognition, type Recognition } from './VideoAnswer'
@@ -98,6 +99,7 @@ export function AiCall({ test }: { test: MyTest }) {
   const [error, setError] = useState<string | null>(null)
   const [signedOut, setSignedOut] = useState(false)
   const [cameraOff, setCameraOff] = useState(false)
+  const [honest, setHonest] = useState(false)
   const preview = useRef<HTMLVideoElement | null>(null)
   // The microphone stream for handlers created on earlier renders (recorder callbacks), which can't see newer state.
   const streamRef = useRef<MediaStream | null>(null)
@@ -199,7 +201,7 @@ export function AiCall({ test }: { test: MyTest }) {
     if (!s) return
     setPhase('starting')
     try {
-      const c = await startCall(test.id)
+      const c = await startCall(test.id, honest)
       setCall(c)
       setLeft(c.secondsLeft)
       if (c.done || !c.current) {
@@ -360,7 +362,8 @@ export function AiCall({ test }: { test: MyTest }) {
           <p className="muted" style={{ margin: 0 }}>This chat is no longer open.</p>
         ) : (
           <div>
-            <Button disabled={!canTranscribe || !call} onClick={() => void begin()}>
+            {!resuming && <HonestyCheck onChange={setHonest} />}
+            <Button disabled={!canTranscribe || !call || (!resuming && !honest)} onClick={() => void begin()} style={{ marginTop: 10 }}>
               {tech ? (resuming ? '🧠 Continue the interview' : '🧠 Start the interview') : resuming ? '☕ Continue the chat' : '☕ Start the chat'}
             </Button>
           </div>

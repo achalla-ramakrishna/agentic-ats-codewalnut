@@ -168,7 +168,7 @@ public final class AssessmentDtos {
             AssessmentInvite.Status status, String sentBy, Instant sentAt, Instant dueAt, Instant startedAt,
             Instant submittedAt, Integer score, Integer maxScore, Integer percent, Boolean passed, int passPercent,
             int reminderCount, Instant lastRemindedAt, boolean needsNudge, boolean newResult, AssessmentInvite.Grading grading,
-            Integer aiScore, AssessmentInvite.Evaluation evaluation) {}
+            Integer aiScore, AssessmentInvite.Evaluation evaluation, Instant honestyConfirmedAt) {}
 
     /** A submitted test nobody has looked at yet, with where to find the candidate. */
     public record NewResult(InviteView invite, String candidateName, UUID jobId, String jobTitle) {}

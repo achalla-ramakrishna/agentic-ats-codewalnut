@@ -1,9 +1,16 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeFetch } from '../test/fakeFetch'
 import { TakeTestPage } from './TakeTestPage'
+
+/** AINT-38: the candidate agrees to answer honestly; Start waits for it. */
+async function agreeToAnswerHonestly() {
+  const start = await screen.findByRole('group', { name: /will you answer honestly/ })
+  for (const box of within(start).getAllByRole('checkbox')) await userEvent.click(box)
+}
+
 
 const test = {
   id: 'i1',
@@ -207,7 +214,10 @@ describe('TakeTestPage — AI interview (AINT-03, AINT-04)', () => {
     expect(await screen.findByText(/Recorded interview for/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Check camera and microphone' }))
     expect(await screen.findByLabelText('Camera preview')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Start the interview' })).toBeDisabled()
+    await agreeToAnswerHonestly()
     await userEvent.click(screen.getByRole('button', { name: 'Start the interview' }))
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/candidate/tests/i1/start?honest=true'))).toBe(true)
 
     // Phase 1 of 2: only the introduction is on screen.
     expect(await screen.findByText('Introduce yourself.')).toBeInTheDocument()
@@ -249,6 +259,7 @@ describe('TakeTestPage — AI interview (AINT-03, AINT-04)', () => {
         </Routes>
       </MemoryRouter>,
     )
+    await agreeToAnswerHonestly()
     await userEvent.click(await screen.findByRole('button', { name: 'Start the interview' }))
     await userEvent.click(await screen.findByRole('button', { name: '● Record answer' }))
     await userEvent.click(screen.getByRole('button', { name: '■ Stop and save' }))
@@ -276,6 +287,7 @@ describe('TakeTestPage — AI interview (AINT-03, AINT-04)', () => {
         </Routes>
       </MemoryRouter>,
     )
+    await agreeToAnswerHonestly()
     await userEvent.click(await screen.findByRole('button', { name: 'Start the interview' }))
     await userEvent.click(await screen.findByRole('button', { name: '● Record answer' }))
     await userEvent.click(screen.getByRole('button', { name: '■ Stop and save' }))
@@ -323,6 +335,7 @@ describe('TakeTestPage — AI interview (AINT-03, AINT-04)', () => {
         </Routes>
       </MemoryRouter>,
     )
+    await agreeToAnswerHonestly()
     await userEvent.click(await screen.findByRole('button', { name: 'Start the interview' }))
     expect(await screen.findByText(/Hidden until you start it/)).toBeInTheDocument()
     expect(screen.queryByText('Introduce yourself.')).not.toBeInTheDocument()

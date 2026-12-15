@@ -133,6 +133,10 @@ public class AssessmentInvite extends CompanyOwned {
     @Column(name = "reading_alerted_at")
     private Instant readingAlertedAt;
 
+    /** When the candidate agreed to answer honestly in their own words (AINT-38); AI interviews need it to start. */
+    @Column(name = "honesty_confirmed_at")
+    private Instant honestyConfirmedAt;
+
     @PrePersist
     void onCreate() {
         sentAt = Instant.now();

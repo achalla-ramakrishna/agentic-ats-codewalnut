@@ -207,8 +207,8 @@ public class AssessmentController {
     }
 
     @PostMapping("/api/v1/candidate/tests/{id}/start")
-    public TakeTest start(@PathVariable UUID id) {
-        return inviteService.start(currentCandidateService.require(), id);
+    public TakeTest start(@PathVariable UUID id, @org.springframework.web.bind.annotation.RequestParam(value = "honest", defaultValue = "false") boolean honest) {
+        return inviteService.start(currentCandidateService.require(), id, honest);
     }
 
     @GetMapping("/api/v1/candidate/tests/{id}")

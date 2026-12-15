@@ -224,7 +224,7 @@ export function AiReviewPage() {
     <>
       <PageHeader
         title={page.candidateName}
-        description={`AI interview · ${page.jobTitle} · finished ${when(d.invite.submittedAt)}`}
+        description={`AI interview · ${page.jobTitle} · finished ${when(d.invite.submittedAt)}${d.invite.honestyConfirmedAt ? ` · ✋ agreed to answer honestly ${when(d.invite.honestyConfirmedAt)}` : ''}`}
         actions={<ShareInterview inviteId={page.inviteId} candidateName={page.candidateName} jobTitle={page.jobTitle} />}
       />
       <div className="stack" style={{ gap: 12 }}>

@@ -260,6 +260,8 @@ export interface InviteView {
   /** AI interviews (ADR-0030): the app's 0–100 score from the review, and the review's state. */
   aiScore: number | null
   evaluation: Evaluation | null
+  /** When the candidate agreed to answer honestly in their own words (AINT-38). */
+  honestyConfirmedAt?: string | null
 }
 
 export type Evaluation = 'PENDING' | 'DONE' | 'FAILED'
@@ -452,7 +454,9 @@ export const cancelTest = (inviteId: string) => api<InviteView>(`/tests/${invite
 
 // candidate
 export const listMyTests = () => api<MyTest[]>('/candidate/tests')
-export const startTest = (id: string) => api<TakeTest>(`/candidate/tests/${id}/start`, { method: 'POST' })
+/** honest: the candidate agreed to answer honestly; AI interviews don't start without it (AINT-38). */
+export const startTest = (id: string, honest = false) =>
+  api<TakeTest>(`/candidate/tests/${id}/start${honest ? '?honest=true' : ''}`, { method: 'POST' })
 export const resumeTest = (id: string) => api<TakeTest>(`/candidate/tests/${id}`)
 export const saveAnswers = (id: string, answers: Record<string, string[]>) =>
   api<TakeTest>(`/candidate/tests/${id}/answers`, json('PUT', { answers }))

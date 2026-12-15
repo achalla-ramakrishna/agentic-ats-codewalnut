@@ -17,6 +17,7 @@ import { Figure } from '../components/Figure'
 import { Button, Card } from '../components/ui'
 import { sectionTitle } from '../api/questionBank'
 import { AiCall } from '../components/AiCall'
+import { HonestyCheck } from '../components/HonestyCheck'
 import { SignedOutNotice, isSignedOut } from '../components/SignedOut'
 import '../components/tracker.css'
 import './CandidateHomePage.css'
@@ -44,6 +45,7 @@ export function TakeTestPage() {
   const [call, setCall] = useState<MyTest | null>(null)
   const [taking, setTaking] = useState<TakeTest | null>(null)
   const [answers, setAnswers] = useState<Record<string, string[]>>({})
+  const [honest, setHonest] = useState(false)
   const [left, setLeft] = useState(0)
   const [done, setDone] = useState<MyTest | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -186,7 +188,7 @@ export function TakeTestPage() {
     setError(null)
     if (isInterview && !(await camera())) return
     try {
-      begin(await startTest(id))
+      begin(await startTest(id, isInterview && honest))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not start the test')
     }
@@ -313,7 +315,10 @@ export function TakeTestPage() {
             </ul>
             {intro.status === 'SENT' ? (
               <div>
-                <Button onClick={() => void onStart()}>{isInterview ? 'Start the interview' : 'Start the test'}</Button>
+                {isInterview && <HonestyCheck onChange={setHonest} />}
+                <Button disabled={isInterview && !honest} onClick={() => void onStart()} style={{ marginTop: 10 }}>
+                  {isInterview ? 'Start the interview' : 'Start the test'}
+                </Button>
               </div>
             ) : (
               <p className="alert alert-info">

@@ -143,6 +143,8 @@ part of Shortlisted; selected and offer accepted are part of Offer sent; withdra
   The questions follow the opening: intern/fresher openings ask about studies, college projects, AI tools and
   when they can join (no notice period or current salary); Java full-stack openings get Java, Spring Boot,
   React/Angular and SQL questions.
+- Before any AI interview, Coffee Chat or Tech Interview starts, the candidate must tick that they'll answer honestly in
+  their own words (no reading out, no AI tools, no help); reviewers see when they agreed on the review page.
 - Send the Coffee Chat to people who haven't taken any AI interview: menu → AI interviews → ☕ Send Coffee Chat →
   choose the opening → Tick the first 10 (or tick by hand) → ☕ Send Coffee Chat. It's created for the opening if needed.
 - From Coffee Chat to Google Meet: menu → AI interviews → Type: ☕ AI Coffee Chats only → Tick everyone scoring 70+

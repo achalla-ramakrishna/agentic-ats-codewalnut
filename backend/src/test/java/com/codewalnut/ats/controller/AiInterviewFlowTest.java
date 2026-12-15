@@ -195,7 +195,9 @@ class AiInterviewFlowTest {
                 .andExpect(status().isCreated());
 
         MockHttpSession session = candidateSession(email);
-        String taking = body(candidate(session, "POST", "/api/v1/candidate/tests/" + invite + "/start", "")
+        // AINT-38: an AI interview doesn't start until the candidate agrees to answer honestly.
+        candidate(session, "POST", "/api/v1/candidate/tests/" + invite + "/start", "").andExpect(status().isBadRequest());
+        String taking = body(candidate(session, "POST", "/api/v1/candidate/tests/" + invite + "/start?honest=true", "")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.questions[0].kind").value("VIDEO"))
                 .andExpect(jsonPath("$.questions[0].maxSeconds").value(60))
@@ -412,7 +414,7 @@ class AiInterviewFlowTest {
         String mcq = ((List<String>) JsonPath.read(detail, "$.questions[?(@.kind != 'VIDEO')].id")).get(0);
         // Not started yet.
         upload(session, invite, video, WEBM, "x").andExpect(status().isBadRequest());
-        candidate(session, "POST", "/api/v1/candidate/tests/" + invite + "/start", "").andExpect(status().isOk());
+        candidate(session, "POST", "/api/v1/candidate/tests/" + invite + "/start?honest=true", "").andExpect(status().isOk());
         // Only video questions take recordings.
         upload(session, invite, mcq, WEBM, "x").andExpect(status().isNotFound());
         upload(session, invite, video, WEBM, "x").andExpect(status().isOk());
@@ -447,7 +449,7 @@ class AiInterviewFlowTest {
         String invite = JsonPath.read(body(json(RECRUITER, "POST", "/api/v1/applications/" + app + "/tests",
                 "{\"assessmentId\":\"" + test + "\",\"dueDays\":3,\"sendEmail\":false,\"sendWhatsApp\":false}")), "$.invite.id");
         MockHttpSession session = candidateSession(email);
-        String taking = body(candidate(session, "POST", "/api/v1/candidate/tests/" + invite + "/start", ""));
+        String taking = body(candidate(session, "POST", "/api/v1/candidate/tests/" + invite + "/start?honest=true", ""));
         String video = ((List<String>) JsonPath.read(taking, "$.questions[?(@.kind == 'VIDEO')].id")).get(0);
         String videoId = JsonPath.read(body(upload(session, invite, video, WEBM, "hello")), "$.videoId");
         candidate(session, "POST", "/api/v1/candidate/tests/" + invite + "/submit", "{\"answers\":{}}").andExpect(status().isOk());
@@ -483,7 +485,7 @@ class AiInterviewFlowTest {
                     "{\"assessmentId\":\"" + test + "\",\"dueDays\":1,\"sendEmail\":false,\"sendWhatsApp\":false}")), "$.invite.id");
         }
         // The second one starts, so it isn't extended.
-        candidate(candidateSession("late1." + tag + "@gmail.com"), "POST", "/api/v1/candidate/tests/" + invites[1] + "/start", "")
+        candidate(candidateSession("late1." + tag + "@gmail.com"), "POST", "/api/v1/candidate/tests/" + invites[1] + "/start?honest=true", "")
                 .andExpect(status().isOk());
 
         // ASMT-42: managers only; 1–60 days; open till the end of that day.
@@ -532,7 +534,7 @@ class AiInterviewFlowTest {
         String prompt = ((List<String>) JsonPath.read(detail, "$.questions[?(@.kind == 'VIDEO')].prompt")).get(0);
 
         // The spoken question's text isn't sent until it is opened; the thinking time comes with the test.
-        String taking = body(candidate(session, "POST", "/api/v1/candidate/tests/" + invite + "/start", "")
+        String taking = body(candidate(session, "POST", "/api/v1/candidate/tests/" + invite + "/start?honest=true", "")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.thinkSeconds").value(30))
                 .andExpect(jsonPath("$.questions[0].hidden").value(true))
@@ -652,7 +654,7 @@ class AiInterviewFlowTest {
             invites[i] = JsonPath.read(body(json(RECRUITER, "POST", "/api/v1/applications/" + apps[i] + "/tests",
                     "{\"assessmentId\":\"" + test + "\",\"dueDays\":3,\"sendEmail\":false,\"sendWhatsApp\":false}")), "$.invite.id");
             MockHttpSession session = candidateSession(email);
-            String taking = body(candidate(session, "POST", "/api/v1/candidate/tests/" + invites[i] + "/start", ""));
+            String taking = body(candidate(session, "POST", "/api/v1/candidate/tests/" + invites[i] + "/start?honest=true", ""));
             String q = ((List<String>) JsonPath.read(taking, "$.questions[?(@.kind == 'VIDEO')].id")).get(0);
             videoIds[i] = JsonPath.read(body(upload(session, invites[i], q, WEBM, "my answer " + i)), "$.videoId");
             candidate(session, "POST", "/api/v1/candidate/tests/" + invites[i] + "/submit", "{\"answers\":{}}").andExpect(status().isOk());
@@ -707,12 +709,15 @@ class AiInterviewFlowTest {
                 .andExpect(jsonPath("$.status").value("SENT"))
                 .andExpect(jsonPath("$.current").doesNotExist());
 
-        String state = body(candidate(session, "POST", "/api/v1/candidate/calls/" + invite + "/start", "")
+        candidate(session, "POST", "/api/v1/candidate/calls/" + invite + "/start", "")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(Matchers.containsString("answer honestly")));
+        String state = body(candidate(session, "POST", "/api/v1/candidate/calls/" + invite + "/start?honest=true", "")
                 .andExpect(jsonPath("$.status").value("STARTED"))
                 .andExpect(jsonPath("$.current.phase").value("INTRO"))
                 .andExpect(jsonPath("$.current.question").value(Matchers.startsWith("Hi Kavya, thanks for joining"))));
         // Starting again (a reload) carries on with the same question.
-        candidate(session, "POST", "/api/v1/candidate/calls/" + invite + "/start", "")
+        candidate(session, "POST", "/api/v1/candidate/calls/" + invite + "/start?honest=true", "")
                 .andExpect(jsonPath("$.current.turnId").value((String) JsonPath.read(state, "$.current.turnId")));
         MockHttpSession stranger = candidateSession("stranger.call." + tag + "@gmail.com");
         candidate(stranger, "GET", "/api/v1/candidate/calls/" + invite, "").andExpect(status().isNotFound());
@@ -761,11 +766,13 @@ class AiInterviewFlowTest {
                 .andExpect(jsonPath("$.answers[1].given[0]").value(""))
                 .andExpect(jsonPath("$.answers[6].given[1]").value("I can join in January after my exams."))
                 .andExpect(jsonPath("$.review.areas.length()").value(5));
+        mockMvc.perform(get("/api/v1/tests/" + invite).with(RECRUITER))
+                .andExpect(jsonPath("$.invite.honestyConfirmedAt").isNotEmpty());
         mockMvc.perform(get("/api/v1/jobs/" + job + "/ai-interviews").with(RECRUITER))
                 .andExpect(jsonPath("$.candidates[0].candidateName").value("Kavya Sample"))
                 .andExpect(jsonPath("$.candidates[0].aiScore").isNumber());
         // Not a call: the call endpoints don't open a recorded AI interview.
-        candidate(session, "POST", "/api/v1/candidate/calls/" + UUID.randomUUID() + "/start", "").andExpect(status().isNotFound());
+        candidate(session, "POST", "/api/v1/candidate/calls/" + UUID.randomUUID() + "/start?honest=true", "").andExpect(status().isNotFound());
 
         // AINT-33: passed the Coffee Chat, so the team sends the AI Tech Interview (made for the opening on first use).
         String strangerApp = JsonPath.read(body(json(RECRUITER, "POST", "/api/v1/jobs/" + job + "/applications",
@@ -785,7 +792,7 @@ class AiInterviewFlowTest {
                 .andExpect(jsonPath("$.skipped[0]").value(Matchers.containsString("already has this test open")));
         candidate(session, "GET", "/api/v1/candidate/tests", "")
                 .andExpect(jsonPath("$[?(@.id == '" + tech + "')].format").value(Matchers.hasItem("TECH_CALL")));
-        state = body(candidate(session, "POST", "/api/v1/candidate/calls/" + tech + "/start", "")
+        state = body(candidate(session, "POST", "/api/v1/candidate/calls/" + tech + "/start?honest=true", "")
                 .andExpect(jsonPath("$.minutes").value(25))
                 .andExpect(jsonPath("$.current.question").value(Matchers.containsString("welcome back"))));
         state = body(mockMvc.perform(multipart("/api/v1/candidate/calls/" + tech + "/answer")
