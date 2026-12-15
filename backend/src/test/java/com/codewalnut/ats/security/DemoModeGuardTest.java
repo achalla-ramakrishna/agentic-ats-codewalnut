@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 class DemoModeGuardTest {
 
     private static AuthProperties withCode(String code) {
-        return new AuthProperties(List.of("codewalnut.com"), List.of(), true, code, null, null);
+        return new AuthProperties(List.of("codewalnut.com"), List.of(), true, code, null, null, null, null);
     }
 
     @Test

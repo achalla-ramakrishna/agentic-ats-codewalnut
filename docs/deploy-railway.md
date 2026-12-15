@@ -178,6 +178,10 @@ GOOGLE_CLIENT_ID=<client id>
 GOOGLE_CLIENT_SECRET=<client secret>
 ```
 
+- `ATS_AUTO_JOIN_DOMAINS` — domains whose people get a staff account the first time they sign in with Google, without
+  an admin adding them (e.g. `leadwalnut.com`). `ATS_AUTO_JOIN_ROLE` is the role they get (default `RECRUITER`; e.g.
+  `HIRING_MANAGER`, `AI_INTERVIEW_REVIEWER`). Admins change anyone's roles, or deactivate them, under Users. The
+  Google OAuth consent screen must be External (published) for accounts outside codewalnut.com to sign in.
 - `ATS_ALLOWED_DOMAINS` — staff domains. Staff must be added by an Admin; any
   other Google account signs in as a candidate.
 - `ATS_BOOTSTRAP_ADMINS` — becomes Admin on first sign-in and adds everyone

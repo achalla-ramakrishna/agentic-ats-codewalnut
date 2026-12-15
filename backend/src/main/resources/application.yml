@@ -45,6 +45,9 @@ ats:
   auth:
     allowed-domains: ${ATS_ALLOWED_DOMAINS:codewalnut.com}
     bootstrap-admins: ${ATS_BOOTSTRAP_ADMINS:}
+    # Everyone at these domains gets a staff account on first Google sign-in, with this role (e.g. leadwalnut.com).
+    auto-join-domains: ${ATS_AUTO_JOIN_DOMAINS:}
+    auto-join-role: ${ATS_AUTO_JOIN_ROLE:RECRUITER}
     dev-login-enabled: false
     success-url: ${ATS_LOGIN_SUCCESS_URL:/}
     failure-url: ${ATS_LOGIN_FAILURE_URL:/login?error}

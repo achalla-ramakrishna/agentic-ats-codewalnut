@@ -53,6 +53,9 @@ public class AuthService {
         if (existing == null && authProperties.isBootstrapAdmin(email)) {
             existing = provisionBootstrapAdmin(email, name);
         }
+        if (existing == null && authProperties.isAutoJoin(email)) {
+            existing = provisionAutoJoin(email, name);
+        }
         if (existing == null) {
             throw reject(email, "User is not provisioned");
         }
@@ -113,6 +116,32 @@ public class AuthService {
         List<GrantedAuthority> authorities = new ArrayList<>();
         authorities.add(new SimpleGrantedAuthority(SessionType.STAFF.authority()));
         return authorities;
+    }
+
+    /**
+     * A person at an auto-join domain (ATS_AUTO_JOIN_DOMAINS, e.g. leadwalnut.com) signing in for the first time: a staff
+     * account in the home company with the auto-join role (ATS_AUTO_JOIN_ROLE, Recruiter unless set). Audited.
+     */
+    private AppUser provisionAutoJoin(String email, String name) {
+        Role role;
+        try {
+            role = Role.valueOf(authProperties.autoJoinRole());
+        } catch (IllegalArgumentException e) {
+            org.slf4j.LoggerFactory.getLogger(AuthService.class).warn("ATS_AUTO_JOIN_ROLE {} is not a role; using RECRUITER", authProperties.autoJoinRole());
+            role = Role.RECRUITER;
+        }
+        Role given = role;
+        return CompanyContext.runAs(CompanyContext.home(), () -> transactions.execute(status -> {
+            AppUser user = userRepository.save(AppUser.builder()
+                    .email(email)
+                    .name(name)
+                    .lastCompanyId(CompanyContext.home())
+                    .build());
+            memberRepository.save(CompanyMember.builder().user(user).roles(EnumSet.of(given)).build());
+            auditService.record(user, AuditAction.USER_CREATED, "AppUser", user.getId(),
+                    Map.of("reason", "auto-join domain", "roles", List.of(given)));
+            return user;
+        }));
     }
 
     private AppUser provisionBootstrapAdmin(String email, String name) {
