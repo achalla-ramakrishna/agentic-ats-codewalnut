@@ -15,6 +15,8 @@ import {
 } from '../api/aiReviews'
 import { connectGoogleUrl } from '../api/interviews'
 import { useCan } from '../auth/AuthContext'
+import { ReviewContext } from '../components/ReviewContext'
+import '../components/ReviewContext.css'
 import { ShareInterview } from '../components/ShareInterview'
 import { TestAnswers } from '../components/TestsSection'
 import { Verdicts, verdictTone as tone } from '../components/Verdicts'
@@ -57,7 +59,7 @@ export function AiReviewsPage() {
     <>
       <PageHeader
         title="AI interview reviews"
-        description="Watch completed AI interviews, check the answers and the AI’s review, and say whether the candidate goes to the next round."
+        description="Watch completed AI interviews, check the answers against the role’s must-haves and the candidate’s résumé, and say whether they go to the next round. Interviews assigned to you come first; ones assigned to someone else aren’t shown."
       />
       <Card className="stack" style={{ gap: 10 }}>
         {error && (
@@ -113,6 +115,12 @@ export function AiReviewsPage() {
                   <tr key={r.inviteId}>
                     <td style={{ textAlign: 'left' }}>
                       <Link to={`/ai-reviews/${r.inviteId}`}>{r.candidateName}</Link>
+                      {r.assignedToMe && (
+                        <>
+                          {' '}
+                          <Badge tone="primary">Your list</Badge>
+                        </>
+                      )}
                     </td>
                     <td style={{ textAlign: 'left' }}>{r.jobTitle}</td>
                     <td>{when(r.submittedAt)}</td>
@@ -253,9 +261,13 @@ export function AiReviewPage() {
             ))}
           </Card>
         )}
+        <div className="review-layout">
+        <aside className="review-aside" aria-label="Job and résumé">
+          <ReviewContext inviteId={page.inviteId} job={page.job} resume={page.resume} />
+        </aside>
         <Card>
           <p className="muted" style={{ margin: '0 0 6px', fontSize: 13 }}>
-            Watch each answer and compare it with “Look for”. Marking answers is optional; it helps the next reviewer and the recruiter.
+            Watch each answer and compare it with “Look for”, the role’s must-haves and the candidate’s résumé. Marking answers is optional; it helps the next reviewer and the recruiter.
           </p>
           <TestAnswers
             inviteId={page.inviteId}
@@ -287,6 +299,7 @@ export function AiReviewPage() {
             )}
           />
         </Card>
+        </div>
         {canReview && (
         <Card className="stack" style={{ gap: 10 }}>
           <form className="stack" style={{ gap: 10 }} onSubmit={(e) => void save(e, false)} aria-label="Your verdict">

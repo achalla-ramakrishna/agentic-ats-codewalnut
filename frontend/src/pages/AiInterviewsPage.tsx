@@ -5,6 +5,8 @@ import { moveStage } from '../api/tracker'
 import { useCan } from '../auth/AuthContext'
 import { DECISION_LABEL, type Decision } from '../api/aiReviews'
 import { SendCoffeeChat } from '../components/SendCoffeeChat'
+import { ReviewLists } from '../components/ReviewLists'
+import { assignReviews, listReviewers, type Reviewer } from '../api/aiReviews'
 import { Verdicts } from '../components/Verdicts'
 import { Badge, Button, Card, PageHeader } from '../components/ui'
 import './AiInterviewsPage.css'
@@ -86,6 +88,20 @@ export function AiInterviewsPage() {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [chat, setChat] = useState(false)
+  const [reviewers, setReviewers] = useState<Reviewer[]>([])
+  const [assignTo, setAssignTo] = useState('')
+  const [listsKey, setListsKey] = useState(0)
+  useEffect(() => {
+    if (!canSend) return
+    listReviewers()
+      .then((r) => {
+        setReviewers(r)
+        setAssignTo((a) => a || r[0]?.email || '')
+      })
+      .catch(() => setReviewers([]))
+  }, [canSend, listsKey])
+  const reviewerName = (email: string | null | undefined) =>
+    email ? (reviewers.find((r) => r.email.toLowerCase() === email.toLowerCase())?.name ?? email) : null
 
   const load = () =>
     allInterviews()
@@ -142,6 +158,27 @@ export function AiInterviewsPage() {
       await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not send')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function assignTicked() {
+    const ids = pickedRows.filter((r) => r.candidate.status === 'SUBMITTED').map((r) => r.candidate.inviteId)
+    if (ids.length === 0) {
+      setNotice('Tick candidates who have taken an AI interview to put them on a review list.')
+      return
+    }
+    setBusy(true)
+    setNotice(null)
+    try {
+      const r = await assignReviews({ reviewerEmail: assignTo, inviteIds: ids, email: true })
+      setNotice(`Put ${r.assigned} on ${reviewerName(assignTo)}’s list.${r.emailResult ? ` ${r.emailResult}` : ''}`)
+      setPicked(new Set())
+      setListsKey((k) => k + 1)
+      await load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not assign')
     } finally {
       setBusy(false)
     }
@@ -232,6 +269,9 @@ export function AiInterviewsPage() {
             )}
           </div>
           {chat && <SendCoffeeChat initialJob={job} onSent={() => void load()} onClose={() => setChat(false)} />}
+          {canSend && (
+            <ReviewLists version={listsKey} jobs={jobs} jobId={job} onChanged={() => void load()} />
+          )}
 
           <section className="aii-tiles" aria-label="Summary">
             <div className="aii-tile">
@@ -411,6 +451,20 @@ export function AiInterviewsPage() {
                     <Button size="sm" variant="ghost" disabled={busy} onClick={() => void shortlist()}>
                       ✅ Shortlist for Google Meet ({pickedApps.length})
                     </Button>
+                    {reviewers.length > 0 && (
+                      <span className="row" style={{ gap: 4 }}>
+                        <select aria-label="Assign to reviewer" value={assignTo} onChange={(e) => setAssignTo(e.target.value)}>
+                          {reviewers.map((r) => (
+                            <option key={r.email} value={r.email}>
+                              {r.name}
+                            </option>
+                          ))}
+                        </select>
+                        <Button size="sm" variant="ghost" disabled={busy} onClick={() => void assignTicked()}>
+                          👤 Assign ticked ({pickedApps.length})
+                        </Button>
+                      </span>
+                    )}
                     <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>
                       Clear
                     </Button>
@@ -491,7 +545,10 @@ export function AiInterviewsPage() {
                               </div>
                             )}
                           </td>
-                          <td>{c.verdicts.length > 0 ? <Verdicts verdicts={c.verdicts} /> : <span className="muted">–</span>}</td>
+                          <td>
+                            {c.verdicts.length > 0 ? <Verdicts verdicts={c.verdicts} /> : <span className="muted">–</span>}
+                            {c.assignedReviewer && <div className="muted aii-small">👤 {reviewerName(c.assignedReviewer)}’s list</div>}
+                          </td>
                           <td className="aii-nowrap">
                             {when(c.submittedAt)}
                             {done && (

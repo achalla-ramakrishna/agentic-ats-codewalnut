@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { RequirementsEditor } from '../components/RequirementsEditor'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import {
   addCandidate,
@@ -610,7 +611,10 @@ export function JobDetailPage() {
               </div>
             ))}
           {canEdit ? (
-            <JobDetailsEditor key={`${job.title}|${job.client?.id ?? ''}`} job={job} onSaved={load} />
+            <>
+              <JobDetailsEditor key={`${job.title}|${job.client?.id ?? ''}`} job={job} onSaved={load} />
+              <RequirementsEditor jobId={job.id} description={job.description ?? null} />
+            </>
           ) : (
             <Card>{job.description ? <p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{job.description}</p> : <p className="muted">No description yet.</p>}</Card>
           )}

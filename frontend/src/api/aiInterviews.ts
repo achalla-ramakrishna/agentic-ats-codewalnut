@@ -30,6 +30,8 @@ export interface RankedCandidate {
   maybeRead: number
   /** When the team was told this candidate may be reading. */
   readingAlertedAt: string | null
+  /** Whose review list it's on (AINT-39), by email. */
+  assignedReviewer?: string | null
 }
 
 export interface JobInterviews {

@@ -54,6 +54,13 @@ public class JobOpening extends CompanyOwned {
     @Column(columnDefinition = "TEXT")
     private String description;
 
+    /** What AI interview reviewers judge answers against (AINT-39): one requirement per line. */
+    @Column(name = "must_haves", columnDefinition = "TEXT")
+    private String mustHaves;
+
+    @Column(name = "nice_to_haves", columnDefinition = "TEXT")
+    private String niceToHaves;
+
     @Column(length = 200)
     private String location;
 

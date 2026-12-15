@@ -147,6 +147,10 @@ part of Shortlisted; selected and offer accepted are part of Offer sent; withdra
   their own words (no reading out, no AI tools, no help); reviewers see when they agreed on the review page.
 - Send the Coffee Chat to people who haven't taken any AI interview: menu → AI interviews → ☕ Send Coffee Chat →
   choose the opening → Tick the first 10 (or tick by hand) → ☕ Send Coffee Chat. It's created for the opening if needed.
+- Reviewers' context: opening → Opening details → "What reviewers judge answers against" (must-haves and nice-to-haves,
+  or Fill from the job description). Reviewers see them and the résumé beside every answer.
+- Split the reviews: menu → AI interviews → Review lists → Assign the next N waiting to a reviewer (or tick candidates →
+  Assign ticked). Each interview is on one list only; the reviewer is emailed theirs.
 - From Coffee Chat to Google Meet: menu → AI interviews → Type: ☕ AI Coffee Chats only → Tick everyone scoring 70+
   → 🧠 Send AI Tech Interview (a 25-minute technical voice call). When they've taken it, Type: 🧠 AI Tech Interviews
   only → tick the best → ✅ Shortlist for Google Meet (moves them to Shortlisted). The funnel shows each step's count.

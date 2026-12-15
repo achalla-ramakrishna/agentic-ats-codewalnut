@@ -547,6 +547,12 @@ public class ResumeIntelligenceService {
                 insight.getAnalyzedAt(), fileName, parse(insight));
     }
 
+    /** What the AI read from an application's résumé, or null (AINT-39: beside the AI interview). No access check. */
+    @Transactional(readOnly = true)
+    public ResumeInsight readingOf(UUID applicationId) {
+        return insightRepository.findByApplicationId(applicationId).map(this::parse).orElse(null);
+    }
+
     /** Each candidate's stack (Java, Python, MERN) from their résumé reading, to send the matching test (ASMT-39). */
     @Transactional(readOnly = true)
     public List<com.codewalnut.ats.dto.InsightDtos.Background> backgrounds(AppUser actor, UUID jobId) {

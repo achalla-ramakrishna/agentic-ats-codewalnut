@@ -803,6 +803,60 @@ class AiInterviewFlowTest {
         mockMvc.perform(get("/api/v1/ai-interviews/all").with(RECRUITER))
                 .andExpect(jsonPath("$.interviews[?(@.candidate.inviteId == '" + tech + "')].format").value(Matchers.hasItem("TECH_CALL")))
                 .andExpect(jsonPath("$.interviews[?(@.candidate.inviteId == '" + invite + "')].format").value(Matchers.hasItem("CALL")));
+
+        // AINT-39: reviewers get the role's must-haves and nice-to-haves, the résumé beside the answers, and named lists.
+        json(RECRUITER, "PUT", "/api/v1/jobs/" + job + "/requirements",
+                "{\"mustHaves\":\"- React and JavaScript\\n- Core Java\",\"niceToHaves\":\"Spring Boot\"}")
+                .andExpect(jsonPath("$.mustHaves[1]").value("Core Java"))
+                .andExpect(jsonPath("$.fromDescription").value(false));
+        json(REVIEWER, "PUT", "/api/v1/jobs/" + job + "/requirements", "{\"mustHaves\":\"x\"}").andExpect(status().isForbidden());
+        String candidateId = JsonPath.<List<String>>read(body(mockMvc.perform(get("/api/v1/jobs/" + job + "/applications").with(RECRUITER))),
+                "$[?(@.id == '" + app + "')].candidateId").get(0);
+        mockMvc.perform(multipart("/api/v1/candidates/" + candidateId + "/documents")
+                .file(new MockMultipartFile("file", "kavya-resume.pdf", "application/pdf", "%PDF-1.4 resume".getBytes()))
+                .param("kind", "ORIGINAL_RESUME").with(RECRUITER).with(csrf())).andExpect(status().is2xxSuccessful());
+
+        mockMvc.perform(get("/api/v1/ai-reviews/reviewers").with(RECRUITER))
+                .andExpect(jsonPath("$[?(@.email == 'reviewer@codewalnut.test')].toReview").value(Matchers.hasItem(0)));
+        mockMvc.perform(get("/api/v1/ai-reviews/reviewers").with(REVIEWER)).andExpect(status().isForbidden());
+        com.codewalnut.ats.client.FakeMailClient mail = (com.codewalnut.ats.client.FakeMailClient) mailClient;
+        int before = mail.sent().size();
+        json(RECRUITER, "POST", "/api/v1/ai-reviews/assign",
+                "{\"reviewerEmail\":\"reviewer@codewalnut.test\",\"inviteIds\":[\"" + invite + "\"],\"email\":true}")
+                .andExpect(jsonPath("$.assigned").value(1))
+                .andExpect(jsonPath("$.emailResult").value(Matchers.startsWith("Emailed")));
+        com.codewalnut.ats.client.MailClient.Email told = mail.sent().get(mail.sent().size() - 1);
+        assertThat(mail.sent()).hasSize(before + 1);
+        assertThat(told.to()).isEqualTo("reviewer@codewalnut.test");
+        assertThat(told.body()).contains("Kavya Sample", "/ai-reviews/" + invite, "must-haves");
+        json(RECRUITER, "POST", "/api/v1/ai-reviews/assign", "{\"reviewerEmail\":\"interviewer@codewalnut.test\",\"count\":1}")
+                .andExpect(status().isBadRequest()); // not a reviewer
+
+        // On the reviewer's list, with the JD and the résumé; not on anyone else's, and nobody else decides on it.
+        mockMvc.perform(get("/api/v1/ai-reviews").with(REVIEWER))
+                .andExpect(jsonPath("$.interviews[?(@.inviteId == '" + invite + "')].assignedToMe").value(Matchers.hasItem(true)));
+        mockMvc.perform(get("/api/v1/ai-reviews").with(HM))
+                .andExpect(jsonPath("$.interviews[?(@.inviteId == '" + invite + "')]").isEmpty());
+        json(HM, "PUT", "/api/v1/ai-reviews/" + invite, "{\"decision\":\"SELECT\"}").andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/ai-reviews/" + invite).with(REVIEWER))
+                .andExpect(jsonPath("$.job.mustHaves[0]").value("React and JavaScript"))
+                .andExpect(jsonPath("$.job.niceToHaves[0]").value("Spring Boot"))
+                .andExpect(jsonPath("$.resume.fileName").value("kavya-resume.pdf"))
+                .andExpect(jsonPath("$.assignedTo").value("Dev AI Reviewer"));
+        mockMvc.perform(get("/api/v1/ai-reviews/" + invite + "/resume").with(REVIEWER))
+                .andExpect(status().isOk())
+                .andExpect(r -> assertThat(r.getResponse().getContentAsString()).startsWith("%PDF"));
+        mockMvc.perform(get("/api/v1/ai-reviews/reviewers").with(RECRUITER))
+                .andExpect(jsonPath("$[?(@.email == 'reviewer@codewalnut.test')].toReview").value(Matchers.hasItem(Matchers.greaterThanOrEqualTo(1))));
+
+        // Taken off the list, then the next one waiting in the opening goes on it by count.
+        json(RECRUITER, "POST", "/api/v1/ai-reviews/assign", "{\"inviteIds\":[\"" + invite + "\"]}").andExpect(jsonPath("$.assigned").value(1));
+        mockMvc.perform(get("/api/v1/ai-reviews").with(HM))
+                .andExpect(jsonPath("$.interviews[?(@.inviteId == '" + invite + "')]").isNotEmpty());
+        json(RECRUITER, "POST", "/api/v1/ai-reviews/assign",
+                "{\"reviewerEmail\":\"reviewer@codewalnut.test\",\"count\":5,\"jobId\":\"" + job + "\",\"email\":false}")
+                .andExpect(jsonPath("$.assigned").value(1))
+                .andExpect(jsonPath("$.emailResult").doesNotExist());
     }
 
     @Test

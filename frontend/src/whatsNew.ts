@@ -16,6 +16,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-15-reviewer-context',
+    date: '2026-12-15',
+    title: 'Reviewers see the JD and résumé beside every AI interview',
+    summary: 'The review page now shows the role’s must-haves and nice-to-haves and the candidate’s résumé (projects, experience, and the PDF) next to their answers. And you can split the reviews: assign interviews to named reviewers, who see only their own list and get it by email.',
+    steps: [
+      'Opening → Opening details → What reviewers judge answers against → Fill from the job description → Save.',
+      'Menu → AI interviews → Review lists → Assign the next 10 waiting to a reviewer.',
+    ],
+    link: { to: '/ai-interviews', label: 'Open AI interviews' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-15-honesty-check',
     date: '2026-12-15',
     title: 'Candidates promise to answer honestly before an AI interview',

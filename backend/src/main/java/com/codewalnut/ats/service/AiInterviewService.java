@@ -1030,7 +1030,7 @@ public class AiInterviewService {
                     videos.getOrDefault(i.getId(), 0L).intValue(), people.getOrDefault(i.getId(), List.of()),
                     reading(checks.get(i.getId()), com.codewalnut.ats.domain.InterviewAnswerCheck.Reading.LIKELY),
                     reading(checks.get(i.getId()), com.codewalnut.ats.domain.InterviewAnswerCheck.Reading.POSSIBLE),
-                    i.getReadingAlertedAt()));
+                    i.getReadingAlertedAt(), i.getAssignedReviewerEmail()));
         }
         rows.sort(Comparator.comparingInt(AiInterviewService::rank)
                 .thenComparing(r -> r.aiScore() == null ? -1 : r.aiScore(), Comparator.reverseOrder())

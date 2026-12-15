@@ -137,6 +137,13 @@ public class AssessmentInvite extends CompanyOwned {
     @Column(name = "honesty_confirmed_at")
     private Instant honestyConfirmedAt;
 
+    /** The reviewer this AI interview is assigned to (AINT-39): named, non-overlapping review lists. */
+    @Column(name = "assigned_reviewer_email", length = 254)
+    private String assignedReviewerEmail;
+
+    @Column(name = "assigned_at")
+    private Instant assignedAt;
+
     @PrePersist
     void onCreate() {
         sentAt = Instant.now();

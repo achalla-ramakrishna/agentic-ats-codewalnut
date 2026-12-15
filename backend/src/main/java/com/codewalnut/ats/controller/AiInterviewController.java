@@ -35,6 +35,7 @@ public class AiInterviewController {
     private final AiInterviewService interviews;
     private final com.codewalnut.ats.service.AiCallService calls;
     private final com.codewalnut.ats.service.AiTechInterviewService techInterviews;
+    private final com.codewalnut.ats.service.ReviewAssignmentService assignments;
     private final CurrentUserService currentUserService;
     private final CurrentCandidateService currentCandidateService;
     private final com.codewalnut.ats.service.InterviewAnswerChecks answerChecks;
@@ -119,6 +120,24 @@ public class AiInterviewController {
     public com.codewalnut.ats.dto.AiInterviewDtos.Deleted delete(
             @Valid @RequestBody com.codewalnut.ats.dto.AiInterviewDtos.DeleteInterviewsRequest request) {
         return interviews.deleteInterviews(currentUserService.require(), request.inviteIds());
+    }
+
+    /** The opening's must-haves and nice-to-haves for AI interview reviewers, and what the description gives (AINT-39). */
+    @GetMapping("/api/v1/jobs/{id}/requirements")
+    public java.util.Map<String, com.codewalnut.ats.service.JobRequirements.Split> requirements(@PathVariable UUID id) {
+        return assignments.requirements(currentUserService.require(), id);
+    }
+
+    /** Saves them, one per line; both empty: read them from the description again. */
+    @org.springframework.web.bind.annotation.PutMapping("/api/v1/jobs/{id}/requirements")
+    public com.codewalnut.ats.service.JobRequirements.Split saveRequirements(@PathVariable UUID id,
+            @org.springframework.web.bind.annotation.RequestBody java.util.Map<String, String> body) {
+        String must = body.get("mustHaves");
+        String nice = body.get("niceToHaves");
+        if ((must != null && must.length() > 8000) || (nice != null && nice.length() > 8000)) {
+            throw new IllegalArgumentException("Keep each list under 8000 characters");
+        }
+        return assignments.saveRequirements(currentUserService.require(), id, must, nice);
     }
 
     /** The opening's candidates who haven't taken any AI interview yet, to send the Coffee Chat to (AINT-34). */

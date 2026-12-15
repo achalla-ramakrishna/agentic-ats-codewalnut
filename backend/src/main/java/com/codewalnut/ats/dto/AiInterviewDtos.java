@@ -74,7 +74,7 @@ public final class AiInterviewDtos {
             AssessmentInvite.Evaluation evaluation, boolean usesAi, Integer aiScore, Integer markedPercent,
             Map<String, Integer> areas, String summary, String noticePeriod, String expectedSalary,
             Instant sentAt, Instant submittedAt, int videos, List<AiReviewDtos.VerdictBrief> verdicts,
-            int soundsRead, int maybeRead, Instant readingAlertedAt) {}
+            int soundsRead, int maybeRead, Instant readingAlertedAt, String assignedReviewer) {}
 
     /**
      * A spoken question once the candidate opens it (AINT-24): the prompt, the thinking time left before

@@ -27,6 +27,12 @@ const page = (verdicts: unknown[] = [], extra: object = {}) => ({
   verdicts,
   emailTo: 'Dev Admin (admin@codewalnut.test)',
   emailResult: null,
+  job: { title: 'Senior Java Developer', description: 'We build payments.', mustHaves: ['Java 17 and Spring Boot', 'SQL'],
+    niceToHaves: ['Kafka'], fromDescription: false },
+  resume: { fileName: 'meera.pdf', headline: 'Java developer, 6 years', currentRole: 'Senior Engineer at Acme', education: 'B.Tech',
+    skills: ['Java', 'Spring'], experience: [{ role: 'Senior Engineer', organisation: 'Acme', period: '2021–now', summary: 'Owns payments' }],
+    projects: [{ name: 'Ledger', summary: 'Double-entry ledger in Spring Boot' }] },
+  assignedTo: null,
   ...extra,
 })
 
@@ -81,6 +87,13 @@ describe('AI interview reviews (AINT-21)', () => {
     )
     expect(await screen.findByRole('heading', { name: 'Meera Sample' })).toBeInTheDocument()
     expect(screen.getByText('Strong design')).toBeInTheDocument() // the other reviewer's verdict
+    // AINT-39: the role's must-haves and the résumé beside the answers.
+    const jd = screen.getByRole('region', { name: 'Job description' })
+    expect(jd).toHaveTextContent('Java 17 and Spring Boot')
+    expect(jd).toHaveTextContent('Kafka')
+    const cv = screen.getByRole('region', { name: 'Résumé' })
+    expect(cv).toHaveTextContent('Ledger — Double-entry ledger in Spring Boot')
+    expect(screen.getByRole('link', { name: 'Open PDF' })).toHaveAttribute('href', '/api/v1/ai-reviews/i1/resume')
     expect(screen.getByText('Transcript: I own payments.')).toBeInTheDocument()
     await userEvent.click(within(screen.getByRole('group', { name: 'Your mark for question 1' })).getByRole('button', { name: '✓ Good' }))
     await userEvent.click(screen.getByRole('radio', { name: /Maybe — discuss/ }))

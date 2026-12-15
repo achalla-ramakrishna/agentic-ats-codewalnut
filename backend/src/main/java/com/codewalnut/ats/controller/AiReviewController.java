@@ -23,6 +23,7 @@ public class AiReviewController {
 
     private final AiReviewService reviews;
     private final CurrentUserService currentUserService;
+    private final com.codewalnut.ats.service.ReviewAssignmentService assignments;
 
     @GetMapping
     public Queue queue() {
@@ -35,6 +36,26 @@ public class AiReviewController {
     }
 
     /** Save (or change) my verdict. */
+    /** Everyone who reviews AI interviews, with their list sizes (AINT-39). */
+    @GetMapping("/reviewers")
+    public java.util.List<com.codewalnut.ats.dto.AiReviewDtos.Reviewer> reviewers() {
+        return assignments.reviewers(currentUserService.require());
+    }
+
+    /** Puts interviews on a reviewer's list (or takes them off), and emails them the list (AINT-39). */
+    @org.springframework.web.bind.annotation.PostMapping("/assign")
+    public com.codewalnut.ats.dto.AiReviewDtos.AssignResult assign(@Valid @RequestBody com.codewalnut.ats.dto.AiReviewDtos.AssignRequest request) {
+        return assignments.assign(currentUserService.require(), request,
+                org.springframework.web.servlet.support.ServletUriComponentsBuilder.fromCurrentContextPath().path("/").toUriString());
+    }
+
+    /** The candidate's résumé, beside their AI interview (AINT-39). */
+    @GetMapping("/{inviteId}/resume")
+    public org.springframework.http.ResponseEntity<byte[]> resume(@PathVariable UUID inviteId) {
+        var doc = reviews.resume(currentUserService.require(), inviteId);
+        return DocumentController.file(doc, true);
+    }
+
     @PutMapping("/{inviteId}")
     public ReviewPage decide(@PathVariable UUID inviteId, @Valid @RequestBody VerdictRequest request) {
         return reviews.decide(currentUserService.require(), inviteId, request);
