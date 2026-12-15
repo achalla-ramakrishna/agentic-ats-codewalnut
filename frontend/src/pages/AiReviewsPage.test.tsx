@@ -13,7 +13,7 @@ const row = (inviteId: string, candidateName: string, mine: string | null) => ({
   aiScore: 72, evaluation: 'DONE', mine, verdicts: mine ? [{ reviewerName: 'Dev AI Reviewer', decision: mine }] : [],
 })
 
-const page = (verdicts: unknown[] = []) => ({
+const page = (verdicts: unknown[] = [], extra: object = {}) => ({
   inviteId: 'i1', candidateName: 'Meera Sample', jobId: 'j1', jobTitle: 'Senior Java Developer', stage: 'SCREENING',
   detail: {
     invite: { id: 'i1', submittedAt: '2026-11-13T10:00:00Z' },
@@ -25,6 +25,9 @@ const page = (verdicts: unknown[] = []) => ({
     sections: [], activity: null, review: null,
   },
   verdicts,
+  emailTo: 'Dev Admin (admin@codewalnut.test)',
+  emailResult: null,
+  ...extra,
 })
 
 describe('AI interview reviews (AINT-21)', () => {
@@ -64,7 +67,8 @@ describe('AI interview reviews (AINT-21)', () => {
   it('marks answers and saves a verdict; not selecting needs a reason', async () => {
     const fetchMock = fakeFetch([
       { path: '/ai-reviews/i1', method: 'PUT', body: page([{ reviewerName: 'Me', reviewerEmail: 'me@x', decision: 'HOLD',
-        decisionLabel: 'Maybe — discuss', feedback: 'Thin on testing', marks: [], updatedAt: '2026-11-14T10:00:00Z', mine: true }]) },
+        decisionLabel: 'Maybe — discuss', feedback: 'Thin on testing', marks: [], updatedAt: '2026-11-14T10:00:00Z', mine: true,
+        notes: 'Check testing in the Google Meet' }], { emailResult: 'Emailed your review to admin@codewalnut.test.' }) },
       { path: '/ai-reviews/i1', body: page([{ reviewerName: 'Dhaval', reviewerEmail: 'd@x', decision: 'SELECT', decisionLabel: 'Select for next round',
         feedback: 'Strong design', marks: [], updatedAt: '2026-11-14T09:00:00Z', mine: false }]) },
     ])
@@ -84,11 +88,16 @@ describe('AI interview reviews (AINT-21)', () => {
     expect(save).toBeDisabled()
     expect(screen.getByText('(required — why?)')).toBeInTheDocument()
     await userEvent.type(screen.getByRole('textbox', { name: /Feedback/ }), 'Thin on testing')
+    // AINT-37: notes for the team, and the internal email (ticked by default).
+    await userEvent.type(screen.getByRole('textbox', { name: /Notes for the team/ }), 'Check testing in the Google Meet')
+    expect(screen.getByRole('checkbox', { name: /Email this review to Dev Admin \(admin@codewalnut.test\)/ })).toBeChecked()
     await userEvent.click(save)
     expect(await screen.findByRole('status')).toHaveTextContent('Saved.')
+    expect(screen.getByRole('status')).toHaveTextContent('Emailed your review to admin@codewalnut.test.')
     const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT')!
     expect(JSON.parse(put[1]!.body as string)).toEqual({
       decision: 'HOLD', feedback: 'Thin on testing', marks: [{ position: 1, mark: 'GOOD', note: null }],
+      notes: 'Check testing in the Google Meet', emailTeam: true,
     })
   })
 })

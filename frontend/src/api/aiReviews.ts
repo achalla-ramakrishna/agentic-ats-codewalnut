@@ -37,6 +37,8 @@ export interface VerdictView {
   marks: AnswerMark[]
   updatedAt: string
   mine: boolean
+  /** Notes for the team: what the reviewer wants next (AINT-37). */
+  notes: string | null
 }
 
 export interface QueueRow {
@@ -65,9 +67,15 @@ export interface ReviewPage {
   stage: Stage
   detail: InviteDetail
   verdicts: VerdictView[]
+  /** Who a saved verdict is emailed to (internal), or null; emailResult: after a save, what happened (AINT-37). */
+  emailTo: string | null
+  emailResult: string | null
 }
 
 export const reviewQueue = () => api<ReviewQueue>('/ai-reviews')
 export const getReview = (inviteId: string) => api<ReviewPage>(`/ai-reviews/${inviteId}`)
-export const saveVerdict = (inviteId: string, input: { decision: Decision; feedback: string; marks: AnswerMark[] }) =>
+export const saveVerdict = (
+  inviteId: string,
+  input: { decision: Decision; feedback: string; marks: AnswerMark[]; notes?: string; emailTeam?: boolean },
+) =>
   api<ReviewPage>(`/ai-reviews/${inviteId}`, { method: 'PUT', body: JSON.stringify(input) })

@@ -39,6 +39,9 @@ server:
       timeout: 8h
 
 ats:
+  # AINT-37: who reviewers' AI interview verdicts are emailed to (internal): addresses and/or ADMINS, RECRUITERS.
+  ai-review:
+    email-to: ${ATS_REVIEW_EMAIL_TO:ADMINS,RECRUITERS}
   auth:
     allowed-domains: ${ATS_ALLOWED_DOMAINS:codewalnut.com}
     bootstrap-admins: ${ATS_BOOTSTRAP_ADMINS:}

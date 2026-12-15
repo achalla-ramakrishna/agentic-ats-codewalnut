@@ -67,6 +67,10 @@ public class AiInterviewVerdict extends CompanyOwned {
     @Column(columnDefinition = "TEXT")
     private String feedback;
 
+    /** Notes for the team: what the reviewer wants next, e.g. what to check in the live interview (AINT-37). */
+    @Column(columnDefinition = "TEXT")
+    private String notes;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 

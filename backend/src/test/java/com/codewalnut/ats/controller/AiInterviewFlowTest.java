@@ -40,6 +40,12 @@ class AiInterviewFlowTest {
     private static final RequestPostProcessor RECRUITER = user("recruiter@codewalnut.test");
     private static final RequestPostProcessor HM = user("hiring.manager@codewalnut.test");
     private static final RequestPostProcessor REVIEWER = user("reviewer@codewalnut.test");
+
+    @Autowired
+    private com.codewalnut.ats.client.MailClient mailClient;
+
+    @Autowired
+    private com.codewalnut.ats.service.AiReviewService reviewService;
     /** The start of a WebM file (EBML header); enough for the type check. */
     private static final byte[] WEBM = {0x1A, 0x45, (byte) 0xDF, (byte) 0xA3, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
 
@@ -288,6 +294,36 @@ class AiInterviewFlowTest {
                 .andExpect(jsonPath("$.verdicts[0].decision").value("HOLD"))
                 .andExpect(jsonPath("$.verdicts[0].mine").value(true))
                 .andExpect(jsonPath("$.verdicts[0].marks.length()").value(1));
+        // AINT-37: the verdict, feedback, notes and marks are emailed internally (admins and recruiters), never to the candidate.
+        com.codewalnut.ats.client.FakeMailClient mail = (com.codewalnut.ats.client.FakeMailClient) mailClient;
+        int before = mail.sent().size();
+        json(REVIEWER, "PUT", "/api/v1/ai-reviews/" + invite,
+                "{\"decision\":\"HOLD\",\"feedback\":\"Good design answers, thin on testing.\",\"notes\":\"Check unit testing in the Google Meet.\","
+                        + "\"marks\":[{\"position\":1,\"mark\":\"GOOD\",\"note\":\"Clear\"}]}")
+                .andExpect(jsonPath("$.verdicts[0].notes").value("Check unit testing in the Google Meet."))
+                .andExpect(jsonPath("$.emailResult").value(Matchers.startsWith("Emailed your review to")));
+        List<com.codewalnut.ats.client.MailClient.Email> mails = mail.sent().subList(before, mail.sent().size());
+        assertThat(mails).extracting(com.codewalnut.ats.client.MailClient.Email::to)
+                .contains("admin@codewalnut.test", "recruiter@codewalnut.test")
+                .doesNotContain("reviewer@codewalnut.test", "hiring.manager@codewalnut.test");
+        assertThat(mails.get(0).subject()).endsWith("— Maybe — discuss");
+        assertThat(mails.get(0).body()).contains("Good design answers, thin on testing.", "Check unit testing in the Google Meet.",
+                "Question 1: Good — Clear", "/ai-reviews/" + invite, "not for the candidate");
+        // Unticked: saved, no email.
+        before = mail.sent().size();
+        json(REVIEWER, "PUT", "/api/v1/ai-reviews/" + invite,
+                "{\"decision\":\"HOLD\",\"feedback\":\"Same.\",\"emailTeam\":false}").andExpect(jsonPath("$.emailResult").doesNotExist());
+        assertThat(mail.sent()).hasSize(before);
+        // The setting: chosen addresses, with someone left out.
+        Object setting = org.springframework.test.util.ReflectionTestUtils.getField(reviewService, "emailTo");
+        org.springframework.test.util.ReflectionTestUtils.setField(reviewService, "emailTo", "ADMINS, -admin@codewalnut.test, boss@codewalnut.test");
+        try {
+            mockMvc.perform(get("/api/v1/ai-reviews/" + invite).with(REVIEWER))
+                    .andExpect(jsonPath("$.emailTo").value(Matchers.allOf(Matchers.containsString("boss@codewalnut.test"),
+                            Matchers.not(Matchers.containsString("admin@codewalnut.test")))));
+        } finally {
+            org.springframework.test.util.ReflectionTestUtils.setField(reviewService, "emailTo", setting);
+        }
         json(REVIEWER, "PUT", "/api/v1/ai-reviews/" + invite, "{\"decision\":\"SELECT\",\"feedback\":\"Watched again: strong.\"}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.verdicts.length()").value(1))

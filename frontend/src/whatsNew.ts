@@ -16,6 +16,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-15-review-email',
+    date: '2026-12-15',
+    title: 'AI interview reviews are emailed to the team',
+    summary: 'When a reviewer saves a verdict, the hiring team gets an email with the decision, feedback, the answers they marked and their new Notes for the team (what they want next). Internal only, never the candidate.',
+    steps: ['Reviewers: add Notes for the team on the review form and save.', 'The email lists who it went to; untick it to skip.'],
+    capability: 'REVIEW_AI_INTERVIEWS',
+  },
+  {
     id: '2026-12-15-email-task-owner',
     date: '2026-12-15',
     title: '✉️ Email a task’s owner from the packet',

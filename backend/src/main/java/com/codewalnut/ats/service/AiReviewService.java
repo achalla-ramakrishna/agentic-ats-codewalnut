@@ -52,6 +52,16 @@ public class AiReviewService {
     private final AccessPolicy accessPolicy;
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
+    private final com.codewalnut.ats.client.MailClient mailClient;
+    private final com.codewalnut.ats.security.Members members;
+
+    /**
+     * Who reviewers' verdicts are emailed to (AINT-37), internal only, never the candidate: a comma-separated list of
+     * addresses and/or ADMINS and RECRUITERS (every active person with that role); "-address" leaves someone out.
+     * Default: admins and recruiters.
+     */
+    @org.springframework.beans.factory.annotation.Value("${ats.ai-review.email-to:ADMINS,RECRUITERS}")
+    private String emailTo = "ADMINS,RECRUITERS";
 
     /** Every submitted AI interview: the ones the signed-in person hasn't decided on first, newest first. */
     @Transactional(readOnly = true)
@@ -78,14 +88,120 @@ public class AiReviewService {
     /** One interview to review: answers with videos, the AI review and the verdicts so far. */
     @Transactional
     public ReviewPage page(AppUser actor, UUID inviteId) {
+        return page(actor, inviteId, null);
+    }
+
+    private ReviewPage page(AppUser actor, UUID inviteId, String emailResult) {
         // Reviewers, and the hiring team who see candidates (a shared link, AINT-28); only reviewers give verdicts.
-        if (!accessPolicy.has(actor, Capability.REVIEW_AI_INTERVIEWS)) {
+        boolean reviewer = accessPolicy.has(actor, Capability.REVIEW_AI_INTERVIEWS);
+        if (!reviewer) {
             accessPolicy.require(actor, Capability.VIEW_CANDIDATES);
         }
         AssessmentInvite invite = submittedInterview(inviteId);
         var app = invite.getApplication();
+        List<String> to = reviewer ? recipients(actor) : List.of();
         return new ReviewPage(invite.getId(), app.getCandidate().getName(), app.getJob().getId(), app.getJob().getTitle(),
-                app.getStage(), inviteService.detailOf(invite), views(actor, verdictRepository.findByInviteIdOrderByCreatedAtAsc(inviteId)));
+                app.getStage(), inviteService.detailOf(invite), views(actor, verdictRepository.findByInviteIdOrderByCreatedAtAsc(inviteId)),
+                to.isEmpty() ? null : String.join(", ", to), emailResult);
+    }
+
+    /** The addresses a verdict is emailed to (ats.ai-review.email-to), without the reviewer's own. */
+    private List<String> recipients(AppUser actor) {
+        String setting = emailTo == null || emailTo.isBlank() ? "ADMINS,RECRUITERS" : emailTo;
+        java.util.Set<com.codewalnut.ats.domain.Role> roles = java.util.EnumSet.noneOf(com.codewalnut.ats.domain.Role.class);
+        List<String> addresses = new java.util.ArrayList<>();
+        java.util.Set<String> without = new java.util.HashSet<>();
+        for (String part : setting.split(",")) {
+            String p = part.strip();
+            if (p.startsWith("-") && p.contains("@")) {
+                without.add(p.substring(1).strip().toLowerCase(java.util.Locale.ROOT));
+            } else if (p.equalsIgnoreCase("ADMINS")) {
+                roles.add(com.codewalnut.ats.domain.Role.ADMIN);
+            } else if (p.equalsIgnoreCase("RECRUITERS")) {
+                roles.add(com.codewalnut.ats.domain.Role.RECRUITER);
+            } else if (p.contains("@")) {
+                addresses.add(p);
+            }
+        }
+        if (!roles.isEmpty()) {
+            members.activeUsers().stream()
+                    .filter(u -> u.isActive() && u.rolesView().stream().anyMatch(roles::contains))
+                    .map(AppUser::getEmail)
+                    .forEach(addresses::add);
+        }
+        return addresses.stream().map(e -> e.toLowerCase(java.util.Locale.ROOT)).distinct()
+                .filter(e -> !without.contains(e) && !e.equalsIgnoreCase(actor.getEmail())).toList();
+    }
+
+    /** Emails the verdict, feedback, notes and marked answers from the reviewer's Gmail; says what happened. */
+    private String emailVerdict(AppUser actor, AssessmentInvite invite, AiInterviewVerdict v, List<AnswerMark> marks) {
+        List<String> to = recipients(actor);
+        if (to.isEmpty()) {
+            return null;
+        }
+        var app = invite.getApplication();
+        String who = actor.getName() == null || actor.getName().isBlank() ? actor.getEmail() : actor.getName();
+        StringBuilder b = new StringBuilder("Hi,\n\n").append(who).append(" reviewed ").append(app.getCandidate().getName()).append("'s ")
+                .append(invite.getAssessment().getTitle()).append(" for ").append(app.getJob().getTitle()).append(".\n\n")
+                .append("Verdict: ").append(v.getDecision().label()).append('\n');
+        if (invite.getAiScore() != null) {
+            b.append("AI score: ").append(invite.getAiScore()).append('\n');
+        }
+        if (v.getFeedback() != null) {
+            b.append("\nFeedback:\n").append(v.getFeedback()).append('\n');
+        }
+        if (v.getNotes() != null) {
+            b.append("\nNotes for the team (what ").append(who.split("\\s+")[0]).append(" wants next):\n").append(v.getNotes()).append('\n');
+        }
+        List<AnswerMark> marked = marks.stream().filter(m -> m.mark() != null || m.note() != null).toList();
+        if (!marked.isEmpty()) {
+            b.append("\nAnswers marked:\n");
+            for (AnswerMark m : marked) {
+                b.append("  • Question ").append(m.position());
+                if (m.mark() != null) {
+                    b.append(": ").append(switch (m.mark()) {
+                        case "GOOD" -> "Good";
+                        case "OK" -> "Okay";
+                        default -> "Weak";
+                    });
+                }
+                if (m.note() != null) {
+                    b.append(" — ").append(m.note());
+                }
+                b.append('\n');
+            }
+        }
+        b.append("\nWatch the answers and the full review: ").append(baseUrl()).append("ai-reviews/").append(invite.getId())
+                .append("\n\n").append(who);
+        b.append("\n\n(Internal: for the hiring team only, not for the candidate.)");
+        String subject = "AI interview review: " + app.getCandidate().getName() + " — " + v.getDecision().label();
+        List<String> sent = new java.util.ArrayList<>();
+        List<String> failed = new java.util.ArrayList<>();
+        for (String address : to) {
+            try {
+                mailClient.send(new com.codewalnut.ats.client.MailClient.Email(address, subject, b.toString()));
+                sent.add(address);
+            } catch (com.codewalnut.ats.client.CalendarNotConnectedException e) {
+                return "Your verdict is saved, but your Google account isn't connected, so the email didn't go. "
+                        + "Connect Google, then save again.";
+            } catch (com.codewalnut.ats.client.CalendarException e) {
+                failed.add(address + " (" + e.getMessage() + ")");
+            }
+        }
+        if (!sent.isEmpty()) {
+            auditService.record(actor, AuditAction.AI_INTERVIEW_VERDICT_EMAILED, "AssessmentInvite", invite.getId(),
+                    Map.of("to", sent));
+        }
+        return (sent.isEmpty() ? "Your verdict is saved." : "Emailed your review to " + String.join(", ", sent) + ".")
+                + (failed.isEmpty() ? "" : " Not emailed: " + String.join("; ", failed) + ".");
+    }
+
+    private static String baseUrl() {
+        try {
+            return org.springframework.web.servlet.support.ServletUriComponentsBuilder.fromCurrentContextPath().path("/").toUriString();
+        } catch (IllegalStateException e) {
+            return "/";
+        }
     }
 
     /** Saves the signed-in person's verdict (saving again changes it) and tells the team. */
@@ -113,13 +229,16 @@ public class AiReviewService {
         v.setDecision(request.decision());
         v.setFeedback(feedback == null || feedback.isEmpty() ? null : feedback);
         v.setMarksJson(marks.isEmpty() ? null : write(marks));
+        String notes = request.notes() == null || request.notes().isBlank() ? null : request.notes().strip();
+        v.setNotes(notes);
         verdictRepository.save(v);
         if (before != request.decision()) {
-            teamNote(invite, actor, request.decision(), before, feedback);
+            teamNote(invite, actor, request.decision(), before, feedback, notes);
         }
+        String emailed = Boolean.FALSE.equals(request.emailTeam()) ? null : emailVerdict(actor, invite, v, marks);
         auditService.record(actor, AuditAction.AI_INTERVIEW_VERDICT, "AssessmentInvite", inviteId,
                 Map.of("decision", request.decision().name(), "changed", before != null));
-        return page(actor, inviteId);
+        return page(actor, inviteId, emailed);
     }
 
     /** Verdicts per interview, for the opening's ranking. */
@@ -158,7 +277,8 @@ public class AiReviewService {
 
     private List<VerdictView> views(AppUser actor, List<AiInterviewVerdict> vs) {
         return vs.stream().map(v -> new VerdictView(name(v), v.getReviewerEmail(), v.getDecision(), v.getDecision().label(),
-                v.getFeedback(), marks(v.getMarksJson()), v.getUpdatedAt(), v.getReviewerEmail().equalsIgnoreCase(actor.getEmail())))
+                v.getFeedback(), marks(v.getMarksJson()), v.getUpdatedAt(), v.getReviewerEmail().equalsIgnoreCase(actor.getEmail()),
+                v.getNotes()))
                 .toList();
     }
 
@@ -167,7 +287,7 @@ public class AiReviewService {
     }
 
     private void teamNote(AssessmentInvite invite, AppUser actor, AiInterviewVerdict.Decision decision,
-            AiInterviewVerdict.Decision before, String feedback) {
+            AiInterviewVerdict.Decision before, String feedback, String notes) {
         String who = actor.getName() == null || actor.getName().isBlank() ? actor.getEmail() : actor.getName();
         String icon = switch (decision) {
             case SELECT -> "✅";
@@ -181,6 +301,9 @@ public class AiReviewService {
         body.append('.');
         if (feedback != null && !feedback.isEmpty()) {
             body.append("\n\n").append(feedback);
+        }
+        if (notes != null) {
+            body.append("\n\nNotes for the team: ").append(notes);
         }
         messageRepository.save(Message.builder()
                 .application(invite.getApplication())

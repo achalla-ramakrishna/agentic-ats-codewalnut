@@ -13,6 +13,7 @@ import {
   type QueueRow,
   type ReviewPage,
 } from '../api/aiReviews'
+import { connectGoogleUrl } from '../api/interviews'
 import { useCan } from '../auth/AuthContext'
 import { ShareInterview } from '../components/ShareInterview'
 import { TestAnswers } from '../components/TestsSection'
@@ -144,6 +145,8 @@ export function AiReviewPage() {
   const [error, setError] = useState<string | null>(null)
   const [decision, setDecision] = useState<Decision | null>(null)
   const [feedback, setFeedback] = useState('')
+  const [notes, setNotes] = useState('')
+  const [emailTeam, setEmailTeam] = useState(true)
   const [marks, setMarks] = useState<Record<number, AnswerMark>>({})
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState<string | null>(null)
@@ -158,6 +161,7 @@ export function AiReviewPage() {
         const mine = p.verdicts.find((v) => v.mine)
         setDecision(mine?.decision ?? null)
         setFeedback(mine?.feedback ?? '')
+        setNotes(mine?.notes ?? '')
         setMarks(Object.fromEntries((mine?.marks ?? []).map((m) => [m.position, m])))
       })
       .catch((e: Error) => setError(e.message))
@@ -172,8 +176,13 @@ export function AiReviewPage() {
     setBusy(true)
     setError(null)
     try {
-      const p = await saveVerdict(id, { decision, feedback, marks: Object.values(marks) })
+      const p = await saveVerdict(id, { decision, feedback, marks: Object.values(marks), notes, emailTeam })
       setPage(p)
+      const emailed = p.emailResult ? ` ${p.emailResult}` : ''
+      if (p.emailResult?.includes('Connect Google')) {
+        setSaved(p.emailResult)
+        return
+      }
       if (next) {
         const q = await reviewQueue()
         const nextOne = q.interviews.find((r) => !r.mine && r.inviteId !== id)
@@ -182,9 +191,9 @@ export function AiReviewPage() {
           window.scrollTo(0, 0)
           return
         }
-        setSaved('Saved. That was the last one waiting for you.')
+        setSaved(`Saved. That was the last one waiting for you.${emailed}`)
       } else {
-        setSaved('Saved. The recruiter sees your verdict in the opening’s AI interview ranking and the candidate’s team notes.')
+        setSaved(`Saved. The recruiter sees your verdict in the opening’s AI interview ranking and the candidate’s team notes.${emailed}`)
       }
     } catch (err) {
       setError((err as Error).message)
@@ -234,6 +243,12 @@ export function AiReviewPage() {
                 </Badge>{' '}
                 <strong>{v.reviewerName}</strong> <span className="muted">· {when(v.updatedAt)}</span>
                 {v.feedback && <div style={{ whiteSpace: 'pre-wrap', fontSize: 14 }}>{v.feedback}</div>}
+                {v.notes && (
+                  <div style={{ whiteSpace: 'pre-wrap', fontSize: 14 }}>
+                    <span className="muted">Notes for the team: </span>
+                    {v.notes}
+                  </div>
+                )}
               </div>
             ))}
           </Card>
@@ -301,6 +316,25 @@ export function AiReviewPage() {
                 style={{ fontFamily: 'inherit', fontSize: 14, minHeight: 100 }}
               />
             </label>
+            <label className="stack" style={{ gap: 4 }}>
+              <span>
+                Notes for the team <span className="muted">(optional: what you want next, e.g. what to check in the Google Meet)</span>
+              </span>
+              <textarea
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                maxLength={2000}
+                style={{ fontFamily: 'inherit', fontSize: 14, minHeight: 70 }}
+              />
+            </label>
+            {page.emailTo && (
+              <label className="row" style={{ gap: 6, alignItems: 'flex-start' }}>
+                <input type="checkbox" checked={emailTeam} onChange={(e) => setEmailTeam(e.target.checked)} />
+                <span>
+                  Email this review to {page.emailTo} <span className="muted">(internal, never the candidate; from your Gmail)</span>
+                </span>
+              </label>
+            )}
             {error && (
               <div role="alert" className="alert alert-error">
                 {error}
@@ -309,6 +343,14 @@ export function AiReviewPage() {
             {saved && (
               <div role="status" className="alert alert-info">
                 {saved}
+                {saved.includes('Connect Google') && (
+                  <>
+                    {' '}
+                    <a className="btn btn-secondary btn-sm" href={connectGoogleUrl(window.location.pathname)}>
+                      Connect Google
+                    </a>
+                  </>
+                )}
               </div>
             )}
             <div className="row" style={{ gap: 8 }}>

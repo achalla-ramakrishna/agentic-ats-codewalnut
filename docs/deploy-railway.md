@@ -113,6 +113,9 @@ survives redeploys:
    volumes as root and the app runs as a non-root user, so without `RAILWAY_RUN_UID=0` it can't
    write there (Railway's volume docs, "Permissions").
 
+Reviewers' AI interview verdicts are emailed internally to `ATS_REVIEW_EMAIL_TO`: a comma-separated list of
+addresses and/or `ADMINS` and `RECRUITERS`; `-someone@codewalnut.com` leaves a person out. Default: `ADMINS,RECRUITERS`.
+
 iPhones and Safari can't play the WebM that Chrome records, so the first time an answer is played there the
 app makes an MP4 copy with ffmpeg (installed in the Docker image) and keeps it on the same volume; that copy is
 about the size of the original, and only answers watched on an iPhone or Safari get one.
