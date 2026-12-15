@@ -30,6 +30,7 @@ import { AskPage } from './pages/AskPage'
 import { WorkflowPage } from './pages/WorkflowPage'
 import { AiReviewPage, AiReviewsPage } from './pages/AiReviewsPage'
 import { HandsOnPage } from './pages/HandsOnPage'
+import { HiringBriefPage } from './pages/HiringBriefPage'
 import { InterviewRequestsPage } from './pages/InterviewRequestsPage'
 import { InterviewWindowPage } from './pages/InterviewWindowPage'
 import { HandsOnCandidatePage } from './pages/HandsOnCandidatePage'
@@ -69,7 +70,7 @@ const SCREENS: Record<string, ReactElement> = {
   'view-as': <ViewAsPage />,
   messages: <MessagesPage />,
   approvals: <ComingSoonPage title="Approvals" chunk="chunks 1 and 7" spec="requisitions.md" />,
-  reports: <ComingSoonPage title="Reports" chunk="v1" spec="reports.md" />,
+  reports: <HiringBriefPage />,
   users: <UsersPage />,
   'audit-log': <AuditLogPage />,
   'platform-companies': <PlatformCompaniesPage />,

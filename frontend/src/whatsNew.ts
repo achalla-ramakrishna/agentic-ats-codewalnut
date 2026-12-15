@@ -16,6 +16,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-15-hiring-brief',
+    date: '2026-12-15',
+    title: '📰 Daily hiring brief',
+    summary: 'A two-page brief built from Grove: headline numbers, take-up rates, the pipeline per opening, interviews in the next three days, and what needs a decision. Print it or save it as a PDF to share.',
+    steps: ['Menu → Hiring brief.', 'Click 🖨 Print / save as PDF to share it.'],
+    capability: 'VIEW_REPORTS',
+  },
+  {
     id: '2026-12-15-imagineer',
     date: '2026-12-15',
     title: '🎓 High-bar AI interview and hands-on exercise for the Imagineer (IIT MTech) internship',

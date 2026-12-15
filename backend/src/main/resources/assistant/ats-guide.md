@@ -151,6 +151,8 @@ part of Shortlisted; selected and offer accepted are part of Offer sent; withdra
   or Fill from the job description). Reviewers see them and the résumé beside every answer.
 - Split the reviews: menu → AI interviews → Review lists → Assign the next N waiting to a reviewer (or tick candidates →
   Assign ticked). Each interview is on one list only; the reviewer is emailed theirs.
+- Daily hiring brief: menu → Hiring brief. Numbers, rates, pipeline per opening, interviews in the next three days and what
+  needs a decision, from Grove's records. 🖨 Print / save as PDF to share it.
 - Personal interview with the team: opening → Candidates → tick them → 🤝 Request personal interview → tick the
   interviewers, choose who schedules it (optional), an email template and the length → Send. Each candidate gets a link to
   give 2-3 time windows; the interviewers get the profiles; the candidates move to Selected for interview. Then menu →

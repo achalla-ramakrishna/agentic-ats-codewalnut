@@ -36,7 +36,7 @@ public class NavigationService {
             new Entry("ai-reviews", "AI interview reviews", "/ai-reviews", Capability.REVIEW_AI_INTERVIEWS, HIRING),
             new Entry("tests", "Tests", "/tests", Capability.MANAGE_JOBS, HIRING),
             new Entry("approvals", "Approvals", "/approvals", Capability.VIEW_APPROVALS, HIRING),
-            new Entry("reports", "Reports", "/reports", Capability.VIEW_REPORTS, HIRING),
+            new Entry("reports", "Hiring brief", "/reports", Capability.VIEW_REPORTS, HIRING),
             new Entry("onboarding-dashboard", "Onboarding dashboard", "/onboarding/dashboard", Capability.MANAGE_ONBOARDING, ONBOARDING),
             new Entry("onboarding", "Onboarding", "/onboarding", Capability.MANAGE_ONBOARDING, ONBOARDING),
             new Entry("my-onboarding-tasks", "My onboarding tasks", "/onboarding/my-tasks", Capability.WORK_ONBOARDING_TASKS, ONBOARDING),
