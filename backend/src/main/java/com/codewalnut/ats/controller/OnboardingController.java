@@ -95,6 +95,8 @@ public class OnboardingController {
     public PacketView createPacket(@Valid @RequestBody CreatePacketRequest request) {
         var actor = currentUserService.require();
         PacketView saved = withInvite(actor, onboarding.createPacket(actor, request));
+        // ONB-39: each task owner hears what to do, with a link to their tasks (one email each).
+        emailOwnersQuietly(actor, saved.summary().id(), null);
         if (request.mentorId() != null) {
             // ONB-35: tell the mentor (the new hire hears about their mentor in the portal and the invite).
             reminders.announceMentor(actor, saved.summary().id(), false, baseUrl());
@@ -166,7 +168,21 @@ public class OnboardingController {
     @PostMapping("/packets/{id}/tasks")
     public PacketView addTask(@PathVariable UUID id, @Valid @RequestBody AddTaskRequest request) {
         var actor = currentUserService.require();
-        return withInvite(actor, onboarding.addTask(actor, id, request));
+        PacketView saved = withInvite(actor, onboarding.addTask(actor, id, request));
+        if (request.assigneeId() != null) {
+            saved.tasks().stream().max(java.util.Comparator.comparingInt(t -> t.position()))
+                    .ifPresent(t -> emailOwnersQuietly(actor, id, t.id()));
+        }
+        return saved;
+    }
+
+    /** ONB-39: emails a new owner after the change is saved; a missing Google connection never undoes it. */
+    private void emailOwnersQuietly(com.codewalnut.ats.domain.AppUser actor, UUID packetId, UUID taskId) {
+        try {
+            ownerEmails.send(actor, packetId, taskId, baseUrl());
+        } catch (RuntimeException e) {
+            org.slf4j.LoggerFactory.getLogger(OnboardingController.class).info("Owner email for packet {} not sent: {}", packetId, e.getMessage());
+        }
     }
 
     @PutMapping("/packets/{id}/tasks/{taskId}/assignee")

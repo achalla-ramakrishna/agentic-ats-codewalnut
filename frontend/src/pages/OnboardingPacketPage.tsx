@@ -161,7 +161,14 @@ function TaskCard({
             aria-label={`Assignee for ${task.title}`}
             disabled={locked}
             value={task.newHire ? NEW_HIRE : (task.assignee?.id ?? '')}
-            onChange={(e) => void run(() => assignTask(packetId, task.id, e.target.value || null))}
+            onChange={(e) => {
+              const to = e.target.value || null
+              void run(async () => {
+                await assignTask(packetId, task.id, to)
+                // ONB-39: the new owner is emailed what to do, with a link to their tasks.
+                if (to && to !== NEW_HIRE) onNotice(ownerEmailNotice(await emailOwner(packetId, task.id)))
+              })
+            }}
           >
             <option value="">Unassigned</option>
             <option value={NEW_HIRE}>The new hire (portal)</option>

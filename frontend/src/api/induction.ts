@@ -66,6 +66,40 @@ export interface Session {
   canEdit: boolean
   /** ONB-34: only for those who run the session. */
   reminders: Reminders | null
+  /** ONB-39: the times HR proposed and the trainer's answer. */
+  proposal: Proposal | null
+}
+
+/**
+ * ONB-39: HR proposes up to three times (India time, "2026-12-18T10:00:00"); the trainer picks one or says none work.
+ * waitingForInvite: accepted, but the Meet invite hasn't gone yet (HR sends it).
+ */
+export interface Proposal {
+  slots: string[]
+  proposedBy: string | null
+  proposedAt: string | null
+  accepted: string | null
+  reply: string | null
+  waitingForInvite: boolean
+  canPropose: boolean
+  canAnswer: boolean
+}
+
+export interface PlanResult {
+  session: Session
+  message: string
+}
+
+/** A proposed time ("2026-12-18T10:00:00", India time) as people read it. */
+export function slotLabel(slot: string): string {
+  const [d, t] = slot.split('T')
+  const [y, m, day] = d.split('-').map(Number)
+  const [h, min] = t.split(':').map(Number)
+  const date = new Date(Date.UTC(y, m - 1, day))
+  const weekday = date.toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' })
+  const month = date.toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' })
+  const hour = h % 12 === 0 ? 12 : h % 12
+  return `${weekday} ${day} ${month}, ${hour}:${String(min).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`
 }
 
 /**
@@ -162,6 +196,18 @@ export const removeSession = (packetId: string, sessionId: string) =>
 export const updateSession = (packetId: string, sessionId: string, update: SessionUpdate) =>
   api<Session>(`${base(packetId)}/sessions/${sessionId}`, { method: 'PATCH', body: json(update) })
 /** startsAt: local date and time, e.g. 2026-12-16T10:00 (India). */
+export const proposeTimes = (packetId: string, sessionId: string, slots: string[], durationMinutes?: number) =>
+  api<PlanResult>(`${base(packetId)}/sessions/${sessionId}/propose`, {
+    method: 'POST',
+    body: JSON.stringify({ slots: slots.map((s) => (s.length === 16 ? `${s}:00` : s)), durationMinutes }),
+  })
+export const acceptTime = (packetId: string, sessionId: string, slot: string) =>
+  api<PlanResult>(`${base(packetId)}/sessions/${sessionId}/accept`, { method: 'POST', body: JSON.stringify({ slot }) })
+export const declineTimes = (packetId: string, sessionId: string, note: string) =>
+  api<PlanResult>(`${base(packetId)}/sessions/${sessionId}/decline`, { method: 'POST', body: JSON.stringify({ note }) })
+export const sendAcceptedInvites = (packetId: string) =>
+  api<{ sent: number; message: string }>(`${base(packetId)}/send-accepted`, { method: 'POST' })
+
 export const scheduleSession = (packetId: string, sessionId: string, startsAt: string, durationMinutes?: number) =>
   api<Session>(`${base(packetId)}/sessions/${sessionId}/schedule`, {
     method: 'POST',

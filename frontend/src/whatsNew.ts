@@ -16,6 +16,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-15-onboarding-flow',
+    date: '2026-12-15',
+    title: 'Onboarding runs itself: owners emailed, sessions planned by HR',
+    summary: 'Task owners are emailed a link to their tasks as soon as they are assigned. For induction sessions, HR proposes times, the trainer picks one in Grove, and the Google Meet invite goes to the new hire, trainer and mentor.',
+    steps: [
+      'Start a packet or assign an owner: they get an email with a link to their tasks.',
+      'Packet → Induction program → a session → Plan the time → propose up to three times.',
+      'The trainer picks one; if their Google isn’t connected, click Send Meet invites for accepted times.',
+    ],
+    capability: 'MANAGE_ONBOARDING',
+  },
+  {
     id: '2026-12-15-reviewer-context',
     date: '2026-12-15',
     title: 'Reviewers see the JD and résumé beside every AI interview',

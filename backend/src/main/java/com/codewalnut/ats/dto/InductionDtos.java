@@ -39,7 +39,27 @@ public final class InductionDtos {
             List<Question> quiz, int passMark, Integer quizScore, int quizAttempts, Instant quizPassedAt,
             String exercisePrompt, String exerciseGood, String exerciseStatus, String exerciseAnswer,
             String exerciseLink, Instant exerciseSubmittedAt, Review exerciseReview, Person exerciseReviewedBy,
-            Instant exerciseReviewedAt, String exerciseComment, boolean done, boolean canEdit, Reminders reminders) {}
+            Instant exerciseReviewedAt, String exerciseComment, boolean done, boolean canEdit, Reminders reminders,
+            Proposal proposal) {}
+
+    /**
+     * ONB-39: the times HR proposed and what the trainer said. waitingForInvite: a time was accepted but the Meet
+     * invite hasn't gone yet; canPropose: the viewer is a coordinator; canAnswer: the viewer is the trainer.
+     */
+    public record Proposal(List<java.time.LocalDateTime> slots, String proposedBy, Instant proposedAt,
+            java.time.LocalDateTime accepted, String reply, boolean waitingForInvite, boolean canPropose, boolean canAnswer) {}
+
+    public record ProposeRequest(@jakarta.validation.constraints.NotEmpty @jakarta.validation.constraints.Size(max = 3)
+            List<java.time.LocalDateTime> slots, @Min(15) @Max(480) Integer durationMinutes) {}
+
+    public record AcceptRequest(@NotNull java.time.LocalDateTime slot) {}
+
+    public record DeclineRequest(@jakarta.validation.constraints.Size(max = 1000) String note) {}
+
+    /** What happened, in a sentence, with the session as it now is. */
+    public record PlanResult(SessionView session, String message) {}
+
+    public record SendAcceptedResult(int sent, String message, List<UUID> scheduled) {}
 
     /**
      * ONB-34, for those who run the session: the automatic WhatsApp reminders (a day and an hour before) and the

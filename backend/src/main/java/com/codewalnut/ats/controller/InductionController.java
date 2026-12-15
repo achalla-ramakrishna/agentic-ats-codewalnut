@@ -97,6 +97,44 @@ public class InductionController {
         return reminders.announceScheduled(actor, id, sessionId, before != null, appUrl() + "welcome");
     }
 
+    /** ONB-39: HR proposes up to three times; the trainer is emailed to pick one. */
+    @PostMapping("/packets/{id}/induction/sessions/{sessionId}/propose")
+    public com.codewalnut.ats.dto.InductionDtos.PlanResult propose(@PathVariable UUID id, @PathVariable UUID sessionId,
+            @Valid @RequestBody com.codewalnut.ats.dto.InductionDtos.ProposeRequest request) {
+        return induction.propose(currentUserService.require(), id, sessionId, request, appUrl());
+    }
+
+    /** ONB-39: the trainer picks a proposed time; the Meet invite goes from their calendar when Google is connected. */
+    @PostMapping("/packets/{id}/induction/sessions/{sessionId}/accept")
+    public com.codewalnut.ats.dto.InductionDtos.PlanResult accept(@PathVariable UUID id, @PathVariable UUID sessionId,
+            @Valid @RequestBody com.codewalnut.ats.dto.InductionDtos.AcceptRequest request) {
+        var actor = currentUserService.require();
+        var result = induction.accept(actor, id, sessionId, request.slot());
+        if (result.session().startsAt() != null && !result.session().proposal().waitingForInvite()) {
+            return new com.codewalnut.ats.dto.InductionDtos.PlanResult(
+                    reminders.announceScheduled(actor, id, sessionId, false, appUrl() + "welcome"), result.message());
+        }
+        return result;
+    }
+
+    /** ONB-39: none of the proposed times work; HR is told. */
+    @PostMapping("/packets/{id}/induction/sessions/{sessionId}/decline")
+    public com.codewalnut.ats.dto.InductionDtos.PlanResult decline(@PathVariable UUID id, @PathVariable UUID sessionId,
+            @Valid @RequestBody com.codewalnut.ats.dto.InductionDtos.DeclineRequest request) {
+        return induction.decline(currentUserService.require(), id, sessionId, request.note());
+    }
+
+    /** ONB-39: HR sends the Meet invites for every accepted time that hasn't got one, from their calendar. */
+    @PostMapping("/packets/{id}/induction/send-accepted")
+    public com.codewalnut.ats.dto.InductionDtos.SendAcceptedResult sendAccepted(@PathVariable UUID id) {
+        var actor = currentUserService.require();
+        var result = induction.sendAccepted(actor, id);
+        for (UUID sessionId : result.scheduled()) {
+            reminders.announceScheduled(actor, id, sessionId, false, appUrl() + "welcome");
+        }
+        return result;
+    }
+
     @DeleteMapping("/packets/{id}/induction/sessions/{sessionId}/schedule")
     public SessionView unschedule(@PathVariable UUID id, @PathVariable UUID sessionId) {
         return induction.unschedule(currentUserService.require(), id, sessionId);

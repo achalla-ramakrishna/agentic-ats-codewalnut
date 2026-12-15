@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
+  acceptTime,
   addMaterials,
   addSession,
+  declineTimes,
+  proposeTimes,
+  sendAcceptedInvites,
+  slotLabel,
   draftQuiz,
   getInduction,
   localInput,
@@ -17,6 +22,7 @@ import {
   unscheduleSession,
   updateSession,
   type Induction,
+  type PlanResult,
   type Question,
   type QuestionInput,
   type Session,
@@ -53,6 +59,7 @@ export function InductionPanel({
   const [error, setError] = useState<string | null>(null)
   const [newTitle, setNewTitle] = useState('')
   const [open, setOpen] = useState<string | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -78,8 +85,22 @@ export function InductionPanel({
     }
   }
 
+  /** ONB-39: propose, accept, decline: show what happened in a sentence, then refresh. */
+  async function plan(action: () => Promise<PlanResult | { message: string }>) {
+    setError(null)
+    try {
+      const r = await action()
+      setMessage(r.message)
+      await load()
+      onChanged?.()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save')
+    }
+  }
+
   if (!induction) return error ? <p className="form-error">{error}</p> : <p className="muted">Loading the induction…</p>
   const canPlan = induction.canManage && !locked
+  const toInvite = induction.sessions.filter((s) => s.proposal?.waitingForInvite).length
 
   return (
     <section className="induction stack" aria-label="Induction program">
@@ -124,6 +145,25 @@ export function InductionPanel({
           {induction.notice}
         </p>
       )}
+      {message && (
+        <p className="alert alert-info" role="status">
+          {message}
+          {message.includes('Connect Google') && (
+            <>
+              {' '}
+              <a href={connectGoogleUrl(window.location.pathname)}>Connect Google</a>
+            </>
+          )}
+        </p>
+      )}
+      {canPlan && toInvite > 0 && (
+        <div className="row" style={{ gap: 'var(--space-2)', alignItems: 'center' }}>
+          <Button size="sm" onClick={() => void plan(() => sendAcceptedInvites(packetId))}>
+            📅 Send Meet invites for accepted times ({toInvite})
+          </Button>
+          <span className="muted">From your Google calendar, to the new hire, the trainer and the mentor.</span>
+        </div>
+      )}
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -149,6 +189,7 @@ export function InductionPanel({
             open={open === s.id}
             onToggle={() => setOpen(open === s.id ? null : s.id)}
             run={run}
+            plan={plan}
           />
         ))}
       </ol>
@@ -188,6 +229,7 @@ function SessionCard({
   open,
   onToggle,
   run,
+  plan,
 }: {
   packetId: string
   session: Session
@@ -198,8 +240,21 @@ function SessionCard({
   open: boolean
   onToggle: () => void
   run: (action: () => Promise<unknown>) => Promise<void>
+  plan: (action: () => Promise<PlanResult | { message: string }>) => Promise<void>
 }) {
   const save = (update: SessionUpdate) => run(() => updateSession(packetId, s.id, update))
+  const p = s.proposal
+  const planBadge = !p
+    ? null
+    : p.waitingForInvite
+      ? 'Time accepted · invite to send'
+      : p.reply
+        ? 'Trainer asked for another time'
+        : p.slots.length > 0 && !p.accepted
+          ? p.canAnswer
+            ? 'Pick a time'
+            : 'Waiting for the trainer to pick'
+          : null
   const [description, setDescription] = useState(s.description ?? '')
   const [when, setWhen] = useState(s.startsAt ? localInput(s.startsAt) : s.plannedDate ? `${s.plannedDate}T10:00` : '')
   const [recording, setRecording] = useState(s.recordingUrl ?? '')
@@ -228,6 +283,7 @@ function SessionCard({
         </span>
         <span className="induction-badges">
           {s.exerciseStatus === 'SUBMITTED' && <Badge tone="primary">Exercise to review</Badge>}
+          {planBadge && <Badge tone={planBadge === 'Pick a time' ? 'primary' : 'neutral'}>{planBadge}</Badge>}
           <Badge tone={s.done ? 'primary' : 'neutral'}>{s.statusLabel}</Badge>
         </span>
       </button>
@@ -297,6 +353,11 @@ function SessionCard({
               onBlur={() => description !== (s.description ?? '') && void save({ description })}
             />
           </label>
+
+          {/* ONB-39: HR proposes times, the trainer picks one */}
+          {p && (p.canPropose || p.slots.length > 0) && (
+            <PlanTimes packetId={packetId} session={s} plan={plan} />
+          )}
 
           {/* Google Meet */}
           <div className="induction-block">
@@ -738,6 +799,105 @@ function SessionReminders({
             </a>
           )}
           <span className="muted">Emails the new hire, trainer and mentor from your Gmail{r.autoWhatsApp ? ' and WhatsApps the new hire' : ''}.</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * ONB-39: HR proposes up to three times; the trainer is emailed and picks one here (or says none work). The accepted
+ * time becomes the Google Meet invite: at once from the trainer's calendar, or HR sends it.
+ */
+function PlanTimes({
+  packetId,
+  session: s,
+  plan,
+}: {
+  packetId: string
+  session: Session
+  plan: (action: () => Promise<PlanResult | { message: string }>) => Promise<void>
+}) {
+  const p = s.proposal!
+  const [slots, setSlots] = useState<string[]>(['', '', ''])
+  const [note, setNote] = useState('')
+  const [declining, setDeclining] = useState(false)
+  const chosen = slots.filter(Boolean)
+  return (
+    <div className="induction-block stack" style={{ gap: 'var(--space-2)' }}>
+      <h4>Plan the time</h4>
+      {p.slots.length > 0 && (
+        <div className="stack" style={{ gap: 'var(--space-1)' }}>
+          <span className="muted">
+            {p.accepted
+              ? `Accepted: ${slotLabel(p.accepted)}${p.waitingForInvite ? ' · the Meet invite is still to send' : ' · invite sent'}`
+              : p.reply
+                ? `${s.trainer ? personLabel(s.trainer) : 'The trainer'} can’t make these times: “${p.reply}”`
+                : p.canAnswer
+                  ? `${p.proposedBy ?? 'HR'} proposed these times. Pick the one that works for you (India time); the Google Meet invite then goes out:`
+                  : `Proposed${p.proposedBy ? ` by ${p.proposedBy}` : ''}; waiting for ${s.trainer ? personLabel(s.trainer) : 'the trainer'} to pick (India time):`}
+          </span>
+          <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+            {p.slots.map((t) =>
+              p.canAnswer && !p.accepted ? (
+                <Button key={t} size="sm" onClick={() => void plan(() => acceptTime(packetId, s.id, t))}>
+                  ✓ {slotLabel(t)}
+                </Button>
+              ) : (
+                <Badge key={t} tone={p.accepted === t ? 'primary' : 'neutral'}>
+                  {slotLabel(t)}
+                </Badge>
+              ),
+            )}
+            {p.canAnswer && !p.accepted && !declining && (
+              <Button size="sm" variant="ghost" onClick={() => setDeclining(true)}>
+                None of these work
+              </Button>
+            )}
+          </div>
+          {declining && (
+            <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+              <input
+                className="input"
+                aria-label="When suits you instead"
+                placeholder="When suits you instead? e.g. mornings next week"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                style={{ flex: '1 1 260px' }}
+              />
+              <Button size="sm" onClick={() => void plan(() => declineTimes(packetId, s.id, note)).then(() => setDeclining(false))}>
+                Tell HR
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+      {p.canPropose && (
+        <div className="stack" style={{ gap: 'var(--space-1)' }}>
+          <span className="muted">
+            {p.slots.length > 0 ? 'Propose different times' : 'Propose up to three times'}; {s.trainer ? personLabel(s.trainer) : 'the trainer'} is emailed to pick one.
+          </span>
+          <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+            {slots.map((v, i) => (
+              <input
+                key={i}
+                className="input"
+                type="datetime-local"
+                aria-label={`Proposed time ${i + 1} for ${s.title}`}
+                value={v}
+                onChange={(e) => setSlots(slots.map((x, j) => (j === i ? e.target.value : x)))}
+                style={{ maxWidth: 220 }}
+              />
+            ))}
+            <Button
+              size="sm"
+              disabled={chosen.length === 0 || !s.trainer}
+              onClick={() => void plan(() => proposeTimes(packetId, s.id, chosen, s.durationMinutes)).then(() => setSlots(['', '', '']))}
+            >
+              Ask {s.trainer ? personLabel(s.trainer).split(' ')[0] : 'the trainer'} to pick
+            </Button>
+          </div>
+          {!s.trainer && <span className="muted">Choose who runs the session first.</span>}
         </div>
       )}
     </div>

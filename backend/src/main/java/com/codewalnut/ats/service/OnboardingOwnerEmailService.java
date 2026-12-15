@@ -133,8 +133,13 @@ public class OnboardingOwnerEmailService {
             }
         }
         b.append("\nOpen ").append(baseUrl).append("onboarding/my-tasks to do ")
-                .append(tasks.size() == 1 ? "it" : "them").append(" and mark ").append(tasks.size() == 1 ? "it" : "each")
-                .append(" done when finished.\n\nThanks,\n").append(name(actor));
+                .append(tasks.size() == 1 ? "it" : "them").append(": add notes, attach files or proof, and mark ")
+                .append(tasks.size() == 1 ? "it" : "each").append(" done when finished.");
+        if (tasks.stream().anyMatch(OnboardingTask::isInduction)) {
+            b.append(" For the induction program, ").append(baseUrl).append("onboarding/induction/").append(p.getId())
+                    .append(" is where sessions are planned, with materials, quizzes and exercises.");
+        }
+        b.append("\n\nThanks,\n").append(name(actor));
         return b.toString();
     }
 }

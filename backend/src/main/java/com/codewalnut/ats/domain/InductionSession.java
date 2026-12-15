@@ -169,6 +169,24 @@ public class InductionSession extends CompanyOwned {
     @Column(name = "exercise_comment", length = 1000)
     private String exerciseComment;
 
+    /** ONB-39: the times HR proposed (JSON list of local India times), who proposed them and when. */
+    @Column(name = "proposed_slots", columnDefinition = "TEXT")
+    private String proposedSlots;
+
+    @Column(name = "proposed_by", length = 254)
+    private String proposedBy;
+
+    @Column(name = "proposed_at")
+    private Instant proposedAt;
+
+    /** The proposed time the trainer accepted (India time); the Meet invite goes for it. */
+    @Column(name = "accepted_slot")
+    private java.time.LocalDateTime acceptedSlot;
+
+    /** The trainer's reply when none of the times work. */
+    @Column(name = "proposal_reply", columnDefinition = "TEXT")
+    private String proposalReply;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

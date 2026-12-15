@@ -149,6 +149,7 @@ public class InductionService {
     private final OnboardingWorkAssistant assistant;
     private final CalendarClient calendarClient;
     private final InductionReminders reminders;
+    private final com.codewalnut.ats.client.MailClient mailClient;
 
     // ------------------------------------------------------------------ creating
 
@@ -914,7 +915,186 @@ public class InductionService {
                         .map(c -> new Check(c.check(), c.passed(), c.reason())).toList(), check.verdict(), check.ai()),
                 person(people.get(s.getExerciseReviewedById())), s.getExerciseReviewedAt(), s.getExerciseComment(),
                 s.done(), canEdit(viewer, packet, s),
-                canEdit(viewer, packet, s) ? reminders.view(s, packet, people.get(s.getRemindedById())) : null);
+                canEdit(viewer, packet, s) ? reminders.view(s, packet, people.get(s.getRemindedById())) : null,
+                proposal(s, viewer));
+    }
+
+    // ------------------------------------------------------------------ ONB-39: HR proposes, the trainer picks
+
+    private static final java.time.format.DateTimeFormatter SLOT =
+            java.time.format.DateTimeFormatter.ofPattern("EEE d MMM, h:mm a", java.util.Locale.ENGLISH);
+
+    private com.codewalnut.ats.dto.InductionDtos.Proposal proposal(InductionSession s, AppUser viewer) {
+        List<java.time.LocalDateTime> slots = slots(s);
+        boolean coordinator = viewer != null && accessPolicy.has(viewer, Capability.MANAGE_ONBOARDING);
+        boolean trainer = viewer != null && viewer.getId().equals(s.getTrainerId());
+        if (slots.isEmpty() && s.getAcceptedSlot() == null && !coordinator) {
+            return null;
+        }
+        return new com.codewalnut.ats.dto.InductionDtos.Proposal(slots, s.getProposedBy(), s.getProposedAt(), s.getAcceptedSlot(),
+                s.getProposalReply(), waitingForInvite(s), coordinator, trainer || (coordinator && s.getTrainerId() == null));
+    }
+
+    private static boolean waitingForInvite(InductionSession s) {
+        return s.getAcceptedSlot() != null && (s.getCalendarEventId() == null
+                || !s.getAcceptedSlot().atZone(INDIA).toInstant().equals(s.getStartsAt()));
+    }
+
+    private List<java.time.LocalDateTime> slots(InductionSession s) {
+        if (!StringUtils.hasText(s.getProposedSlots())) {
+            return List.of();
+        }
+        List<java.time.LocalDateTime> out = new ArrayList<>();
+        for (String v : s.getProposedSlots().split(",")) {
+            if (!v.isBlank()) {
+                out.add(java.time.LocalDateTime.parse(v.strip()));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * HR proposes up to three times; the trainer is emailed (from HR's Gmail) a link to pick one. Proposing again
+     * replaces the earlier times and clears an earlier answer.
+     */
+    @Transactional
+    public com.codewalnut.ats.dto.InductionDtos.PlanResult propose(AppUser actor, UUID packetId, UUID sessionId,
+            com.codewalnut.ats.dto.InductionDtos.ProposeRequest request, String baseUrl) {
+        accessPolicy.require(actor, Capability.MANAGE_ONBOARDING);
+        OnboardingPacket packet = openPacket(packetId);
+        InductionSession s = findSession(packetId, sessionId);
+        if (s.getTrainerId() == null) {
+            throw new IllegalArgumentException("Choose who runs this session first");
+        }
+        java.time.LocalDateTime now = java.time.LocalDateTime.now(INDIA);
+        List<java.time.LocalDateTime> slots = request.slots().stream().distinct().sorted().toList();
+        if (slots.stream().anyMatch(t -> t.isBefore(now))) {
+            throw new IllegalArgumentException("slots: pick times in the future");
+        }
+        s.setProposedSlots(String.join(",", slots.stream().map(java.time.LocalDateTime::toString).toList()));
+        s.setProposedBy(actor.getEmail());
+        s.setProposedAt(Instant.now());
+        s.setAcceptedSlot(null);
+        s.setProposalReply(null);
+        if (request.durationMinutes() != null) {
+            s.setDurationMinutes(request.durationMinutes());
+        }
+        sessionRepository.saveAndFlush(s);
+        audit(actor, s, "proposed " + slots.size() + " times");
+        AppUser trainer = userRepository.findById(s.getTrainerId()).orElse(null);
+        String message;
+        if (trainer == null || trainer.getEmail().equalsIgnoreCase(actor.getEmail())) {
+            message = "Times proposed.";
+        } else {
+            StringBuilder b = new StringBuilder("Hi ").append(firstName(trainer)).append(",\n\n")
+                    .append(name(actor)).append(" would like you to run the induction session \"").append(s.getTitle())
+                    .append("\" (").append(s.getDurationMinutes()).append(" minutes) for ").append(packet.getNewHireName());
+            if (packet.getJoiningDate() != null) {
+                b.append(", who joins on ").append(packet.getJoiningDate().format(java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale.ENGLISH)));
+            }
+            b.append(". Which time works for you (India time)?\n\n");
+            slots.forEach(t -> b.append("  • ").append(SLOT.format(t)).append('\n'));
+            b.append("\nPick one, or tell us none work: ").append(baseUrl).append("onboarding/induction/").append(packetId)
+                    .append("\n\nOnce you pick, the Google Meet invite goes to you, ").append(packet.getNewHireName())
+                    .append(" and the mentor. You can also add your materials there.\n\nThanks,\n").append(name(actor));
+            message = mail(new com.codewalnut.ats.client.MailClient.Email(trainer.getEmail(), "Pick a time: " + s.getTitle() + " for " + packet.getNewHireName(),
+                    b.toString()), "Emailed " + name(trainer) + " to pick a time.");
+        }
+        return new com.codewalnut.ats.dto.InductionDtos.PlanResult(sessionView(s, people(List.of(s)), packet, actor, earlier(List.of(s), packet)), message);
+    }
+
+    /**
+     * The trainer (or HR for them) accepts one of the proposed times. With their Google account connected the Meet
+     * invite goes at once from their calendar; otherwise HR sends it with "Send Meet invites".
+     */
+    @Transactional
+    public com.codewalnut.ats.dto.InductionDtos.PlanResult accept(AppUser actor, UUID packetId, UUID sessionId, java.time.LocalDateTime slot) {
+        OnboardingPacket packet = openPacket(packetId);
+        InductionSession s = findSession(packetId, sessionId);
+        boolean coordinator = accessPolicy.has(actor, Capability.MANAGE_ONBOARDING);
+        if (!actor.getId().equals(s.getTrainerId()) && !coordinator) {
+            throw new AccessDeniedException("Only the session's trainer picks its time");
+        }
+        if (!slots(s).contains(slot)) {
+            throw new IllegalArgumentException("slot: pick one of the proposed times");
+        }
+        s.setAcceptedSlot(slot);
+        s.setProposalReply(null);
+        sessionRepository.saveAndFlush(s);
+        audit(actor, s, "accepted " + slot);
+        String message;
+        try {
+            schedule(actor, packetId, sessionId, new com.codewalnut.ats.dto.InductionDtos.ScheduleRequest(slot, null));
+            message = "Accepted " + SLOT.format(slot) + ". The Google Meet invite has gone to you, the new hire and the mentor.";
+        } catch (com.codewalnut.ats.client.CalendarNotConnectedException e) {
+            message = "Accepted " + SLOT.format(slot) + ". HR will send the Google Meet invite (connect Google to send it yourself next time).";
+        } catch (com.codewalnut.ats.client.CalendarException e) {
+            message = "Accepted " + SLOT.format(slot) + ". The Meet invite didn't go (" + e.getMessage() + "); HR will send it.";
+        }
+        return new com.codewalnut.ats.dto.InductionDtos.PlanResult(sessionView(s, people(List.of(s)), packet, actor, earlier(List.of(s), packet)), message);
+    }
+
+    /** None of the times work: the trainer says why or suggests another; HR sees it and proposes again. */
+    @Transactional
+    public com.codewalnut.ats.dto.InductionDtos.PlanResult decline(AppUser actor, UUID packetId, UUID sessionId, String note) {
+        OnboardingPacket packet = openPacket(packetId);
+        InductionSession s = findSession(packetId, sessionId);
+        if (!actor.getId().equals(s.getTrainerId()) && !accessPolicy.has(actor, Capability.MANAGE_ONBOARDING)) {
+            throw new AccessDeniedException("Only the session's trainer answers");
+        }
+        String reply = note == null || note.isBlank() ? "None of these times work." : note.strip();
+        s.setProposalReply(reply);
+        s.setAcceptedSlot(null);
+        sessionRepository.saveAndFlush(s);
+        String message = "Told HR none of the times work.";
+        if (s.getProposedBy() != null && !s.getProposedBy().equalsIgnoreCase(actor.getEmail())) {
+            message = mail(new com.codewalnut.ats.client.MailClient.Email(s.getProposedBy(), "Another time needed: " + s.getTitle() + " for " + packet.getNewHireName(),
+                    name(actor) + " can't make the proposed times for \"" + s.getTitle() + "\" (" + packet.getNewHireName() + "):\n\n"
+                            + reply + "\n\nPropose other times on the packet's Induction program.\n\n" + name(actor)),
+                    "Told HR none of the times work.");
+        }
+        return new com.codewalnut.ats.dto.InductionDtos.PlanResult(sessionView(s, people(List.of(s)), packet, actor, earlier(List.of(s), packet)), message);
+    }
+
+    /** HR sends the Meet invites for every accepted time that hasn't got one yet, from their Google calendar. */
+    @Transactional
+    public com.codewalnut.ats.dto.InductionDtos.SendAcceptedResult sendAccepted(AppUser actor, UUID packetId) {
+        accessPolicy.require(actor, Capability.MANAGE_ONBOARDING);
+        openPacket(packetId);
+        int sent = 0;
+        List<UUID> scheduled = new ArrayList<>();
+        for (InductionSession s : sessionRepository.findByPacketIdOrderByPositionAsc(packetId)) {
+            if (!waitingForInvite(s)) {
+                continue;
+            }
+            try {
+                schedule(actor, packetId, s.getId(), new com.codewalnut.ats.dto.InductionDtos.ScheduleRequest(s.getAcceptedSlot(), null));
+                sent++;
+                scheduled.add(s.getId());
+            } catch (com.codewalnut.ats.client.CalendarNotConnectedException e) {
+                return new com.codewalnut.ats.dto.InductionDtos.SendAcceptedResult(sent,
+                        "Your Google account isn't connected, so the invites didn't go. Connect Google, then try again.", scheduled);
+            }
+        }
+        return new com.codewalnut.ats.dto.InductionDtos.SendAcceptedResult(sent,
+                sent == 0 ? "No accepted times are waiting for an invite." : "Sent " + sent + " Google Meet invite" + (sent == 1 ? "" : "s") + ".",
+                scheduled);
+    }
+
+    private String mail(com.codewalnut.ats.client.MailClient.Email email, String ok) {
+        try {
+            mailClient.send(email);
+            return ok;
+        } catch (com.codewalnut.ats.client.CalendarNotConnectedException e) {
+            return ok.replace("Emailed", "Saved, but couldn't email").replace("Told HR", "Saved; HR sees it on the packet (Google isn't connected, so no email went):")
+                    + (ok.startsWith("Emailed") ? " Connect Google so the email goes." : "");
+        } catch (com.codewalnut.ats.client.CalendarException e) {
+            return "Saved, but the email didn't go: " + e.getMessage();
+        }
+    }
+
+    private static String firstName(AppUser u) {
+        return name(u).strip().split("\\s+")[0];
     }
 
     /** ONB-34: the open packet and session, after checking the actor may run it. */

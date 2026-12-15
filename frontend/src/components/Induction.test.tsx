@@ -44,6 +44,7 @@ const session = (over: Partial<Session> = {}): Session => ({
   done: false,
   canEdit: true,
   reminders: null,
+  proposal: null,
   ...over,
 })
 
@@ -98,6 +99,54 @@ describe('InductionPanel', () => {
     )
     expect(screen.getByLabelText('Mentor')).toBeInTheDocument()
     expect(screen.getByLabelText('Question 1 text')).toHaveValue('Who owns the agent’s code?')
+  })
+
+  it('lets HR propose times, the trainer pick one, and HR send the accepted invites (ONB-39)', async () => {
+    const trainer = people[0]
+    const proposal = { slots: [], proposedBy: null, proposedAt: null, accepted: null, reply: null, waitingForInvite: false, canPropose: true, canAnswer: false }
+    const fetch = fakeFetch([
+      { path: '/onboarding/packets/p1/induction/sessions/s1/propose', method: 'POST', body: { session: session(), message: `Emailed ${trainer.name} to pick a time.` } },
+      { path: '/onboarding/packets/p1/induction/send-accepted', method: 'POST', body: { sent: 1, message: 'Sent 1 Google Meet invite.' } },
+      { path: '/onboarding/packets/p1/induction', body: induction([
+        session({ trainer, proposal }),
+        session({ id: 's2', position: 2, title: 'Great PRs', trainer,
+          proposal: { ...proposal, slots: ['2030-01-14T10:00:00'], accepted: '2030-01-14T10:00:00', waitingForInvite: true } }),
+      ]) },
+    ])
+    const user = userEvent.setup()
+    render(<InductionPanel packetId="p1" people={people} mentors={people} />)
+
+    expect(await screen.findByText('Time accepted · invite to send')).toBeInTheDocument()
+    await user.click(screen.getAllByRole('button', { name: /Agentic engineering/ })[0])
+    await user.type(screen.getByLabelText('Proposed time 1 for Agentic engineering'), '2030-01-14T10:00')
+    await user.click(screen.getByRole('button', { name: /Ask .* to pick/ }))
+    expect(await screen.findByText(`Emailed ${trainer.name} to pick a time.`)).toBeInTheDocument()
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/v1/onboarding/packets/p1/induction/sessions/s1/propose',
+      expect.objectContaining({ body: JSON.stringify({ slots: ['2030-01-14T10:00:00'], durationMinutes: 60 }) }),
+    )
+    await user.click(screen.getByRole('button', { name: /Send Meet invites for accepted times \(1\)/ }))
+    expect(await screen.findByText('Sent 1 Google Meet invite.')).toBeInTheDocument()
+  })
+
+  it('shows the trainer the proposed times to pick from', async () => {
+    const fetch = fakeFetch([
+      { path: '/onboarding/packets/p1/induction/sessions/s1/accept', method: 'POST', body: { session: session(), message: 'Accepted Mon 14 Jan, 10:00 AM.' } },
+      { path: '/onboarding/packets/p1/induction', body: { ...induction([session({ trainer: people[0], proposal: {
+        slots: ['2030-01-14T10:00:00', '2030-01-15T15:30:00'], proposedBy: 'hr@x', proposedAt: null, accepted: null, reply: null,
+        waitingForInvite: false, canPropose: false, canAnswer: true } })]), canManage: false } },
+    ])
+    const user = userEvent.setup()
+    render(<InductionPanel packetId="p1" />)
+    expect(await screen.findByText('Pick a time')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Agentic engineering/ }))
+    expect(screen.getByRole('button', { name: '✓ Tue 15 Jan, 3:30 PM' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '✓ Mon 14 Jan, 10:00 AM' }))
+    expect(await screen.findByText('Accepted Mon 14 Jan, 10:00 AM.')).toBeInTheDocument()
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/v1/onboarding/packets/p1/induction/sessions/s1/accept',
+      expect.objectContaining({ body: JSON.stringify({ slot: '2030-01-14T10:00:00' }) }),
+    )
   })
 })
 
