@@ -180,6 +180,9 @@ public final class OnboardingDtos {
     public record ApprovalItem(TaskView task, UUID packetId, String packetName, String newHireName, String clientName,
             LocalDate joiningDate, int waitingDays, boolean escalated) {}
 
+    /** ✉️ Email owner (ONB-38): who was emailed, who wasn't and why; connectGoogle: Gmail isn't connected, nothing went. */
+    public record OwnerEmailResult(List<String> sent, List<String> notSent, boolean connectGoogle) {}
+
     public record ApprovalInbox(List<ApprovalItem> waiting, List<ApprovalItem> approvedByAi, boolean superAdmin) {}
 
     /** The Day-1 readiness summary and sign-off (ONB-22). */

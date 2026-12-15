@@ -499,6 +499,26 @@ export const getPacket = (id: string) => api<Packet>(`/onboarding/packets/${id}`
 export const createPacket = (input: CreatePacket) => api<Packet>('/onboarding/packets', { method: 'POST', body: json(input) })
 export const updatePacket = (id: string, input: UpdatePacket) =>
   api<Packet>(`/onboarding/packets/${id}`, { method: 'PUT', body: json(input) })
+/** ✉️ Email owner (ONB-38): who was emailed, who wasn't and why; connectGoogle: nothing went, Gmail isn't connected. */
+export interface OwnerEmailResult {
+  sent: string[]
+  notSent: string[]
+  connectGoogle: boolean
+}
+export const emailOwner = (packetId: string, taskId: string) =>
+  api<OwnerEmailResult>(`/onboarding/packets/${packetId}/tasks/${taskId}/email-owner`, { method: 'POST' })
+export const emailOwners = (packetId: string) =>
+  api<OwnerEmailResult>(`/onboarding/packets/${packetId}/email-owners`, { method: 'POST' })
+
+/** What to tell the coordinator after ✉️ Email owner. */
+export function ownerEmailNotice(r: OwnerEmailResult): string {
+  if (r.connectGoogle) return 'Your Google account isn’t connected, so no email was sent. Connect Google, then try again.'
+  if (r.sent.length === 0 && r.notSent.length === 0) return 'No open tasks with an owner to email.'
+  return (
+    (r.sent.length ? `Emailed ${r.sent.join(', ')}.` : '') + (r.notSent.length ? ` Not emailed: ${r.notSent.join('; ')}.` : '')
+  ).trim()
+}
+
 export const sendInvite = (id: string) => api<Packet>(`/onboarding/packets/${id}/invite`, { method: 'POST' })
 /** ONB-37: packet is null for a task owner who doesn't run onboarding. */
 export const setWorkEmail = (id: string, email: string) =>

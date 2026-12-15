@@ -18,6 +18,9 @@ import {
   NEW_HIRE,
   personLabel,
   sendInvite,
+  emailOwner,
+  emailOwners,
+  ownerEmailNotice,
   updatePacket,
   updateTask,
   tickSubtask,
@@ -96,6 +99,20 @@ function TaskCard({
           {task.overdue && <span className="onb-overdue">Overdue</span>}
           {task.completedBy && <span className="muted">Done by {personLabel(task.completedBy)}</span>}
         </div>
+        {task.assignee && !task.newHire && !locked && !finished && (
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={`Email the owner of ${task.title}`}
+            onClick={() =>
+              void emailOwner(packetId, task.id)
+                .then((r) => onNotice(ownerEmailNotice(r)))
+                .catch((e: Error) => onError(e.message))
+            }
+          >
+            ✉️ Email owner
+          </Button>
+        )}
       </div>
       <div className="onb-grid">
         <label className="field">
@@ -945,6 +962,17 @@ export function OnboardingPacketPage() {
         actions={
           !locked && (
             <>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  if (!window.confirm('Email every task owner their open tasks for this new hire, from your Gmail?')) return
+                  void emailOwners(id)
+                    .then((r) => setNotice(ownerEmailNotice(r)))
+                    .catch((e: Error) => setError(e.message))
+                }}
+              >
+                ✉️ Email all task owners
+              </Button>
               <Button variant="secondary" onClick={() => setEditing(!editing)}>
                 Edit details
               </Button>
@@ -963,6 +991,14 @@ export function OnboardingPacketPage() {
       {notice && (
         <div role="status" className="alert alert-info">
           {notice}
+          {notice.includes('Connect Google') && (
+            <>
+              {' '}
+              <a className="btn btn-secondary btn-sm" href={connectGoogleUrl(window.location.pathname)}>
+                Connect Google
+              </a>
+            </>
+          )}
         </div>
       )}
       <Card>

@@ -46,6 +46,7 @@ public class OnboardingController {
     private final com.codewalnut.ats.service.OnboardingFileService fileService;
     private final com.codewalnut.ats.service.InductionReminderService reminders;
     private final com.codewalnut.ats.service.NewHireWorkEmailService workEmailService;
+    private final com.codewalnut.ats.service.OnboardingOwnerEmailService ownerEmails;
 
     /** ONB-15: how much onboarding is complete, and what is stuck. */
     @GetMapping("/dashboard")
@@ -127,6 +128,18 @@ public class OnboardingController {
         }
         inviteService.sendIfWaiting(actor, saved.summary().id(), baseUrl());
         return onboarding.packet(actor, saved.summary().id());
+    }
+
+    /** ✉️ Email all task owners (ONB-38): each owner of an open task gets one email from the coordinator's Gmail. */
+    @PostMapping("/packets/{id}/email-owners")
+    public com.codewalnut.ats.dto.OnboardingDtos.OwnerEmailResult emailOwners(@PathVariable UUID id) {
+        return ownerEmails.send(currentUserService.require(), id, null, baseUrl());
+    }
+
+    /** ✉️ Email owner (ONB-38): the task's owner gets what to do and a link to My onboarding tasks. */
+    @PostMapping("/packets/{id}/tasks/{taskId}/email-owner")
+    public com.codewalnut.ats.dto.OnboardingDtos.OwnerEmailResult emailOwner(@PathVariable UUID id, @PathVariable UUID taskId) {
+        return ownerEmails.send(currentUserService.require(), id, taskId, baseUrl());
     }
 
     private static String baseUrl() {

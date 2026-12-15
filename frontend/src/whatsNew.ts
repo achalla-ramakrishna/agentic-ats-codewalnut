@@ -16,6 +16,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-15-email-task-owner',
+    date: '2026-12-15',
+    title: '✉️ Email a task’s owner from the packet',
+    summary: 'On an onboarding packet, Email owner sends a task’s owner what to do for the new hire, the due date and a link to their tasks, from your Gmail. Email all task owners sends each owner one email with all their open tasks.',
+    steps: ['Onboarding → open a packet.', 'Click ✉️ Email owner on a task, or ✉️ Email all task owners at the top.'],
+    capability: 'MANAGE_ONBOARDING',
+  },
+  {
     id: '2026-12-14-iphone-playback',
     date: '2026-12-14',
     title: 'Watch AI interview answers on your iPhone',
