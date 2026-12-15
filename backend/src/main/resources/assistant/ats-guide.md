@@ -151,6 +151,11 @@ part of Shortlisted; selected and offer accepted are part of Offer sent; withdra
   or Fill from the job description). Reviewers see them and the résumé beside every answer.
 - Split the reviews: menu → AI interviews → Review lists → Assign the next N waiting to a reviewer (or tick candidates →
   Assign ticked). Each interview is on one list only; the reviewer is emailed theirs.
+- Personal interview with the team: opening → Candidates → tick them → 🤝 Request personal interview → tick the
+  interviewers, choose who schedules it (optional), an email template and the length → Send. Each candidate gets a link to
+  give 2-3 time windows; the interviewers get the profiles; the candidates move to Selected for interview. Then menu →
+  Interview requests → when a candidate has given times, pick one inside a window → Schedule Google Meet (invites everyone).
+  Remind / Copy candidate's link / Cancel are there too.
 - Hands-on coding assignment: opening → 💻 Hands-on → Draft from the job description (edit it) → tick the interviewers →
   Email them to approve. They approve or ask for changes on the page in the email. On the call: choose the candidate →
   Create their link → share it; the candidate shares their screen, builds it with any AI tool and hands in their repo;

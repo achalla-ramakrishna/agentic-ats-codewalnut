@@ -1,9 +1,9 @@
 import { api, download } from './client'
 
 export type Stage =
-  // Only SOURCED, INTERVIEWED, SHORTLISTED, OFFER_SENT, JOINED, ON_HOLD and REJECTED are in use (PIPE-15);
-  // the others appear only in older history.
-  | 'SOURCED' | 'SCREENING' | 'INTERVIEWED' | 'SHORTLISTED' | 'SUBMITTED_TO_CLIENT' | 'CLIENT_INTERVIEW'
+  // In use: SOURCED, SELECTED_FOR_INTERVIEW (PIPE-40), INTERVIEWED, SHORTLISTED, OFFER_SENT, JOINED, ON_HOLD and
+  // REJECTED (PIPE-15); the others appear only in older history.
+  | 'SOURCED' | 'SCREENING' | 'SELECTED_FOR_INTERVIEW' | 'INTERVIEWED' | 'SHORTLISTED' | 'SUBMITTED_TO_CLIENT' | 'CLIENT_INTERVIEW'
   | 'SELECTED' | 'OFFER_SENT' | 'OFFER_ACCEPTED' | 'JOINED' | 'ON_HOLD' | 'REJECTED' | 'WITHDRAWN'
 
 export type HiringType = 'INTERNAL' | 'CLIENT_DEPLOYED' | 'DIRECT_PLACEMENT'

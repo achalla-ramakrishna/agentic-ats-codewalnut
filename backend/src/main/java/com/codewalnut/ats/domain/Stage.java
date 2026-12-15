@@ -1,7 +1,7 @@
 package com.codewalnut.ats.domain;
 
 /**
- * Pipeline stages, in order (PIPE-15, ADR-0024). Seven are in use: Applied / Sourced, Interviewed,
+ * Pipeline stages, in order (PIPE-15, ADR-0024). Eight are in use: Applied / Sourced, Selected for interview (PIPE-40), Interviewed,
  * Shortlisted, Offer sent, Joined, On hold, Rejected. The others are retired: kept only so older
  * history still reads correctly, never offered, and mapped to the stage that replaced them
  * wherever a stage comes in ({@link #current()}).
@@ -9,6 +9,8 @@ package com.codewalnut.ats.domain;
 public enum Stage {
     SOURCED("Applied / Sourced", false),
     SCREENING("Screening", false),
+    /** PIPE-40: picked for a personal interview, which is being arranged. */
+    SELECTED_FOR_INTERVIEW("Selected for interview", false),
     INTERVIEWED("Interviewed", false),
     SHORTLISTED("Shortlisted", false),
     SUBMITTED_TO_CLIENT("Submitted to client", false),

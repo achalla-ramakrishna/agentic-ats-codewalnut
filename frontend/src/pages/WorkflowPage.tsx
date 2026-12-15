@@ -45,6 +45,7 @@ const TEMPLATE_FOR: Record<WorkflowFilter, string> = {
 /** Stages in pipeline order, for the stage chips (PIPE-23). */
 const STAGES: { key: string; label: string }[] = [
   { key: 'SOURCED', label: 'Applied / Sourced' },
+  { key: 'SELECTED_FOR_INTERVIEW', label: 'Selected for interview' },
   { key: 'INTERVIEWED', label: 'Interviewed' },
   { key: 'SHORTLISTED', label: 'Shortlisted' },
   { key: 'OFFER_SENT', label: 'Offer sent' },

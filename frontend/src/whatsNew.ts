@@ -16,6 +16,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-15-personal-interview',
+    date: '2026-12-15',
+    title: '🤝 Request a personal interview, and a “Selected for interview” stage',
+    summary: 'Tick candidates and send their profiles to the interviewers with an email template. Each candidate gets a link to give their free times; the interviewers (or the scheduler) pick one and the Google Meet goes to everyone. The candidates move to the new Selected for interview stage in the grid.',
+    steps: [
+      'Opening → Candidates → tick them → 🤝 Request personal interview.',
+      'Tick the interviewers, choose who schedules it, pick a template → Send.',
+      'Menu → Interview requests → when a candidate has given times, pick one → 📅 Schedule Google Meet.',
+    ],
+    capability: 'VIEW_INTERVIEWS',
+  },
+  {
     id: '2026-12-15-hands-on',
     date: '2026-12-15',
     title: '💻 Hands-on coding assignments, done live with AI',

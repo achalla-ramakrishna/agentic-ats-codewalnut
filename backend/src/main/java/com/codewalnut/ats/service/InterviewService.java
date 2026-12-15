@@ -61,6 +61,15 @@ public class InterviewService {
     @Transactional
     public InterviewResponse schedule(AppUser actor, UUID applicationId, ScheduleInterviewRequest request) {
         accessPolicy.require(actor, Capability.MANAGE_JOBS);
+        return scheduleAllowed(actor, applicationId, request);
+    }
+
+    /**
+     * PIPE-40: schedules for someone the caller has already checked may do it (an interviewer or the scheduler on a
+     * personal interview request); the Meet goes from their Google calendar.
+     */
+    @Transactional
+    public InterviewResponse scheduleAllowed(AppUser actor, UUID applicationId, ScheduleInterviewRequest request) {
         Application application = application(applicationId);
         String candidateEmail = application.getCandidate().getEmail();
         if (!StringUtils.hasText(candidateEmail)) {

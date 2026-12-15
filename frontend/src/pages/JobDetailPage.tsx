@@ -34,6 +34,7 @@ import { StageSelect } from '../components/StageSelect'
 import { EditOpeningForm } from '../components/EditOpeningForm'
 import { Dialog } from '../components/Dialog'
 import { SendAiInterview } from '../components/SendAiInterview'
+import { RequestInterview } from '../components/RequestInterview'
 import { connectGoogleUrl, getGoogleStatus, type GoogleStatus } from '../api/interviews'
 import { Button, Card, PageHeader } from '../components/ui'
 import { useOpenFromQuery } from '../components/useOpenFromQuery'
@@ -230,6 +231,8 @@ export function JobDetailPage() {
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [hideEmailed, setHideEmailed] = useState(false)
   const [emailing, setEmailing] = useState<BulkRecipient[] | null>(null)
+  const [requesting, setRequesting] = useState(false)
+  const [requestNotice, setRequestNotice] = useState<string | null>(null)
   const [batch, setBatch] = useBatchSize()
   const toggleColumn = (k: ColumnKey) =>
     setColumns((c) => {
@@ -1052,6 +1055,9 @@ export function JobDetailPage() {
           <Button size="sm" onClick={() => setSendingInterview(true)}>
             🎥 Send AI interview ({picked.size})
           </Button>
+          <Button size="sm" onClick={() => setRequesting(true)}>
+            🤝 Request personal interview ({picked.size})
+          </Button>
           <Button size="sm" variant="secondary" onClick={() => setEmailing(pickedRows.map((r) => ({ applicationId: r.id, name: r.name, hasEmail: !!r.email })))}>
             Email selected ({picked.size})
           </Button>
@@ -1086,6 +1092,28 @@ export function JobDetailPage() {
             }}
           />
         </Dialog>
+      )}
+      {requesting && (
+        <Dialog title={`Personal interview for ${picked.size} candidate${picked.size === 1 ? '' : 's'}`} onClose={() => setRequesting(false)} wide>
+          <RequestInterview
+            applicationIds={[...picked]}
+            jobTitle={job.title}
+            onDone={(m) => {
+              setRequesting(false)
+              setRequestNotice(m)
+              setPicked(new Set())
+              load()
+            }}
+          />
+        </Dialog>
+      )}
+      {requestNotice && (
+        <div className="alert alert-info" role="status" style={{ position: 'fixed', bottom: 16, left: 16, right: 16, maxWidth: 640, margin: '0 auto', zIndex: 30 }}>
+          {requestNotice} <Link to="/interview-requests">Open interview requests</Link>{' '}
+          <Button size="sm" variant="ghost" onClick={() => setRequestNotice(null)}>
+            Close
+          </Button>
+        </div>
       )}
       {emailing && (
         <Dialog title="Email the selected candidates" onClose={() => setEmailing(null)} wide>

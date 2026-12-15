@@ -30,6 +30,8 @@ import { AskPage } from './pages/AskPage'
 import { WorkflowPage } from './pages/WorkflowPage'
 import { AiReviewPage, AiReviewsPage } from './pages/AiReviewsPage'
 import { HandsOnPage } from './pages/HandsOnPage'
+import { InterviewRequestsPage } from './pages/InterviewRequestsPage'
+import { InterviewWindowPage } from './pages/InterviewWindowPage'
 import { HandsOnCandidatePage } from './pages/HandsOnCandidatePage'
 import { AiInterviewsPage } from './pages/AiInterviewsPage'
 import { TestsPage } from './pages/TestsPage'
@@ -59,6 +61,7 @@ const SCREENS: Record<string, ReactElement> = {
   candidates: <CandidatesPage />,
   clients: <ClientsPage />,
   interviews: <InterviewsPage />,
+  'interview-requests': <InterviewRequestsPage />,
   'interview-questions': <InterviewQuestionsPage />,
   tests: <TestsPage />,
   'ai-interviews': <AiInterviewsPage />,
@@ -126,6 +129,14 @@ export function App() {
     return (
       <Routes>
         <Route path="/hands-on/do/:token" element={<HandsOnCandidatePage />} />
+      </Routes>
+    )
+  }
+  // PIPE-40: a candidate's link to give their interview time windows works without signing in.
+  if (location.pathname.startsWith('/interview-window/')) {
+    return (
+      <Routes>
+        <Route path="/interview-window/:token" element={<InterviewWindowPage />} />
       </Routes>
     )
   }

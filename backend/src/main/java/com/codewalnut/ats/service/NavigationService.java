@@ -30,6 +30,7 @@ public class NavigationService {
             new Entry("messages", "Messages", "/messages", Capability.MESSAGE_CANDIDATES, HIRING),
             new Entry("clients", "Clients", "/clients", Capability.VIEW_CLIENTS, HIRING),
             new Entry("interviews", "Interviews", "/interviews", Capability.VIEW_INTERVIEWS, HIRING),
+            new Entry("interview-requests", "Interview requests", "/interview-requests", Capability.VIEW_INTERVIEWS, HIRING),
             new Entry("interview-questions", "Interview questions", "/interview-questions", Capability.VIEW_INTERVIEWS, HIRING),
             new Entry("ai-interviews", "AI interviews", "/ai-interviews", Capability.VIEW_CANDIDATES, HIRING),
             new Entry("ai-reviews", "AI interview reviews", "/ai-reviews", Capability.REVIEW_AI_INTERVIEWS, HIRING),

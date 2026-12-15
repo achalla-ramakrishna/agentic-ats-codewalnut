@@ -9,7 +9,7 @@ class StageTest {
 
     @Test
     void sevenStagesInPipelineOrder() {
-        assertThat(Stage.inUse()).containsExactly(Stage.SOURCED, Stage.INTERVIEWED, Stage.SHORTLISTED, Stage.OFFER_SENT,
+        assertThat(Stage.inUse()).containsExactly(Stage.SOURCED, Stage.SELECTED_FOR_INTERVIEW, Stage.INTERVIEWED, Stage.SHORTLISTED, Stage.OFFER_SENT,
                 Stage.JOINED, Stage.ON_HOLD, Stage.REJECTED);
     }
 

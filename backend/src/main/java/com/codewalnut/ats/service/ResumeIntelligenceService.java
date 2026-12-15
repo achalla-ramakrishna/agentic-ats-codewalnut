@@ -69,7 +69,7 @@ public class ResumeIntelligenceService {
     static final int CONTACT_THRESHOLD = 50;
     private static final Set<Stage> EARLY = EnumSet.of(Stage.SOURCED, Stage.SCREENING);
     /** Interviewed or shortlisted: not yet offered. */
-    private static final Set<Stage> ADVANCED = EnumSet.of(Stage.INTERVIEWED, Stage.SHORTLISTED);
+    private static final Set<Stage> ADVANCED = EnumSet.of(Stage.SELECTED_FOR_INTERVIEW, Stage.INTERVIEWED, Stage.SHORTLISTED);
     private static final Duration STUCK = Duration.ofMinutes(10);
 
     private final JobOpeningRepository jobRepository;
