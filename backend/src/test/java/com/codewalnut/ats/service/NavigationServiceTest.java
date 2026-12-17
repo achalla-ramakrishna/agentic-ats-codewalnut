@@ -20,7 +20,7 @@ class NavigationServiceTest {
 
     @Test
     void interviewerNavigation() {
-        assertThat(keysFor(Role.INTERVIEWER)).containsExactly("dashboard", "ask", "interviews", "interview-requests", "interview-questions", "my-onboarding-tasks");
+        assertThat(keysFor(Role.INTERVIEWER)).containsExactly("dashboard", "ask", "interviews", "interview-requests", "coding-assignments", "interview-questions", "my-onboarding-tasks");
     }
 
     @Test
@@ -61,7 +61,7 @@ class NavigationServiceTest {
     @Test
     void adminSeesEverythingInOrder() {
         assertThat(keysFor(Role.ADMIN)).containsExactly("dashboard", "ask", "jobs", "candidates", "workflow", "messages", "clients",
-                "interviews", "interview-requests", "interview-questions", "ai-interviews", "ai-reviews", "tests", "approvals", "reports",
+                "interviews", "interview-requests", "coding-assignments", "interview-questions", "ai-interviews", "ai-reviews", "tests", "approvals", "reports",
                 "onboarding-dashboard", "onboarding", "my-onboarding-tasks", "my-new-hires", "onboarding-approvals", "onboarding-templates", "onboarding-types", "onboarding-handbook", "admin-updates", "users", "view-as", "audit-log");
     }
 

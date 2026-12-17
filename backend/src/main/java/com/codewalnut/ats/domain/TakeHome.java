@@ -1,0 +1,100 @@
+package com.codewalnut.ats.domain;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+/** ASMT-52: a take-home coding assignment sent to one candidate. */
+@Entity
+@Table(name = "take_home")
+@Getter
+@Setter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@AllArgsConstructor
+@Builder
+public class TakeHome extends CompanyOwned {
+
+    public static final String SENT = "SENT";
+    public static final String OPENED = "OPENED";
+    public static final String SUBMITTED = "SUBMITTED";
+    public static final String REVIEWED = "REVIEWED";
+    public static final String CANCELLED = "CANCELLED";
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    @Column(name = "application_id", nullable = false)
+    private UUID applicationId;
+
+    @Column(nullable = false, length = 64)
+    private String token;
+
+    @Column(nullable = false, length = 30)
+    private String template;
+
+    @Column(name = "repo_url", nullable = false, length = 500)
+    private String repoUrl;
+
+    @Column(nullable = false, length = 100)
+    private String revision;
+
+    @Column(name = "effort_hours", nullable = false)
+    private int effortHours;
+
+    @Column(name = "due_at", nullable = false)
+    private Instant dueAt;
+
+    @Column(name = "reviewer_email", length = 254)
+    private String reviewerEmail;
+
+    @Column(name = "reviewer_github", length = 200)
+    private String reviewerGithub;
+
+    @Column(nullable = false, length = 20)
+    private String status;
+
+    @Column(name = "sent_by", nullable = false, length = 254)
+    private String sentBy;
+
+    @Column(name = "sent_at", nullable = false)
+    private Instant sentAt;
+
+    @Column(name = "opened_at")
+    private Instant openedAt;
+
+    @Column(name = "submitted_at")
+    private Instant submittedAt;
+
+    @Column(name = "pr_url", length = 500)
+    private String prUrl;
+
+    @Column(name = "candidate_notes", columnDefinition = "TEXT")
+    private String candidateNotes;
+
+    @Column(name = "scores_json", columnDefinition = "TEXT")
+    private String scoresJson;
+
+    @Column(name = "review_notes", columnDefinition = "TEXT")
+    private String reviewNotes;
+
+    @Column(length = 20)
+    private String verdict;
+
+    @Column(name = "reviewed_by", length = 254)
+    private String reviewedBy;
+
+    @Column(name = "reviewed_at")
+    private Instant reviewedAt;
+}

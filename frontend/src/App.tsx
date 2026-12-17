@@ -31,6 +31,8 @@ import { WorkflowPage } from './pages/WorkflowPage'
 import { AiReviewPage, AiReviewsPage } from './pages/AiReviewsPage'
 import { HandsOnPage } from './pages/HandsOnPage'
 import { HiringBriefPage } from './pages/HiringBriefPage'
+import { CodingAssignmentsPage } from './pages/CodingAssignmentsPage'
+import { TakeHomeCandidatePage } from './pages/TakeHomeCandidatePage'
 import { InterviewRequestsPage } from './pages/InterviewRequestsPage'
 import { InterviewWindowPage } from './pages/InterviewWindowPage'
 import { HandsOnCandidatePage } from './pages/HandsOnCandidatePage'
@@ -63,6 +65,7 @@ const SCREENS: Record<string, ReactElement> = {
   clients: <ClientsPage />,
   interviews: <InterviewsPage />,
   'interview-requests': <InterviewRequestsPage />,
+  'coding-assignments': <CodingAssignmentsPage />,
   'interview-questions': <InterviewQuestionsPage />,
   tests: <TestsPage />,
   'ai-interviews': <AiInterviewsPage />,
@@ -130,6 +133,14 @@ export function App() {
     return (
       <Routes>
         <Route path="/hands-on/do/:token" element={<HandsOnCandidatePage />} />
+      </Routes>
+    )
+  }
+  // ASMT-52: a candidate's take-home coding assignment link works without signing in.
+  if (location.pathname.startsWith('/assignment/')) {
+    return (
+      <Routes>
+        <Route path="/assignment/:token" element={<TakeHomeCandidatePage />} />
       </Routes>
     )
   }

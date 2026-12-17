@@ -17,7 +17,7 @@ public final class HiringBriefDtos {
     /** seats: null when the opening has no headcount set. */
     public record Opening(String id, String title, Integer seats, int applications, int resumes, int coffeeChatsSent,
             int coffeeChatsTaken, int aiSent, int aiSubmitted, int reviewed, int selectedForInterview, int interviewed,
-            int shortlisted, int offers) {}
+            int shortlisted, int offers, int codingSent, int codingSubmitted) {}
 
     public record Slot(Instant startAt, Instant endAt, String candidate, String interviewers, String opening, String title) {}
 

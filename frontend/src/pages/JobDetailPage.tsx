@@ -35,6 +35,8 @@ import { EditOpeningForm } from '../components/EditOpeningForm'
 import { Dialog } from '../components/Dialog'
 import { SendAiInterview } from '../components/SendAiInterview'
 import { RequestInterview } from '../components/RequestInterview'
+import { SendTakeHome } from '../components/SendTakeHome'
+import { TakeHomeList } from '../components/TakeHomeList'
 import { connectGoogleUrl, getGoogleStatus, type GoogleStatus } from '../api/interviews'
 import { Button, Card, PageHeader } from '../components/ui'
 import { useOpenFromQuery } from '../components/useOpenFromQuery'
@@ -232,7 +234,8 @@ export function JobDetailPage() {
   const [hideEmailed, setHideEmailed] = useState(false)
   const [emailing, setEmailing] = useState<BulkRecipient[] | null>(null)
   const [requesting, setRequesting] = useState(false)
-  const [requestNotice, setRequestNotice] = useState<string | null>(null)
+  const [sendingCode, setSendingCode] = useState(false)
+  const [requestNotice, setRequestNotice] = useState<{ text: string; to: string; label: string } | null>(null)
   const [batch, setBatch] = useBatchSize()
   const toggleColumn = (k: ColumnKey) =>
     setColumns((c) => {
@@ -638,7 +641,15 @@ export function JobDetailPage() {
           onChanged={load}
         />
       )}
-      {tab === 'hands-on' && <HandsOnPanel jobId={job.id} />}
+      {tab === 'hands-on' && (
+        <div className="stack">
+          <HandsOnPanel jobId={job.id} />
+          <Card>
+            <h3 style={{ marginTop: 0 }}>Take-home coding assignments</h3>
+            <TakeHomeList jobId={job.id} />
+          </Card>
+        </div>
+      )}
       {tab === 'slots' && <InterviewSlots jobId={job.id} me={me.email} onChanged={load} />}
       {tab === 'candidates' && (
         <>
@@ -1058,6 +1069,9 @@ export function JobDetailPage() {
           <Button size="sm" onClick={() => setRequesting(true)}>
             🤝 Request personal interview ({picked.size})
           </Button>
+          <Button size="sm" variant="secondary" onClick={() => setSendingCode(true)}>
+            💻 Send coding assignment ({picked.size})
+          </Button>
           <Button size="sm" variant="secondary" onClick={() => setEmailing(pickedRows.map((r) => ({ applicationId: r.id, name: r.name, hasEmail: !!r.email })))}>
             Email selected ({picked.size})
           </Button>
@@ -1100,16 +1114,28 @@ export function JobDetailPage() {
             jobTitle={job.title}
             onDone={(m) => {
               setRequesting(false)
-              setRequestNotice(m)
+              setRequestNotice({ text: m, to: '/interview-requests', label: 'Open interview requests' })
               setPicked(new Set())
               load()
             }}
           />
         </Dialog>
       )}
+      {sendingCode && (
+        <Dialog title={`Coding assignment for ${picked.size} candidate${picked.size === 1 ? '' : 's'}`} onClose={() => setSendingCode(false)} wide>
+          <SendTakeHome
+            applicationIds={[...picked]}
+            onDone={(m) => {
+              setSendingCode(false)
+              setRequestNotice({ text: m, to: '/coding-assignments', label: 'Open coding assignments' })
+              setPicked(new Set())
+            }}
+          />
+        </Dialog>
+      )}
       {requestNotice && (
         <div className="alert alert-info" role="status" style={{ position: 'fixed', bottom: 16, left: 16, right: 16, maxWidth: 640, margin: '0 auto', zIndex: 30 }}>
-          {requestNotice} <Link to="/interview-requests">Open interview requests</Link>{' '}
+          {requestNotice.text} <Link to={requestNotice.to}>{requestNotice.label}</Link>{' '}
           <Button size="sm" variant="ghost" onClick={() => setRequestNotice(null)}>
             Close
           </Button>

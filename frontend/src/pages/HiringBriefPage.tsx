@@ -108,6 +108,7 @@ export function HiringBriefPage() {
                   <Row label="AI Coffee Chats sent / taken" openings={openings} value={(o) => `${o.coffeeChatsSent} / ${o.coffeeChatsTaken}`} />
                   <Row label="AI interviews sent / submitted" openings={openings} value={(o) => `${o.aiSent} / ${o.aiSubmitted}`} />
                   <Row label="Reviewed by a person" openings={openings} value={(o) => o.reviewed} />
+                  <Row label="Coding assignments sent / handed in" openings={openings} value={(o) => `${o.codingSent} / ${o.codingSubmitted}`} />
                   <Row label="Selected for interview" openings={openings} value={(o) => o.selectedForInterview} className="hl-green" />
                   <Row label="Interviewed" openings={openings} value={(o) => o.interviewed} />
                   <Row label="Shortlisted" openings={openings} value={(o) => o.shortlisted} className="hl-sand" />

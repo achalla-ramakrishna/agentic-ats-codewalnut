@@ -17,6 +17,8 @@ export interface BriefOpening {
   interviewed: number
   shortlisted: number
   offers: number
+  codingSent: number
+  codingSubmitted: number
 }
 
 export interface BriefSlot {

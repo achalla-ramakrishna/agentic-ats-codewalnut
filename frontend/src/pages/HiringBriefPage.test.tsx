@@ -11,9 +11,9 @@ const brief: HiringBrief = {
   totals: { applications: 429, coffeeChatsSent: 120, aiSubmissions: 28, selectedForInterview: 3 },
   openings: [
     { id: 'j1', title: 'Java Full Stack', seats: 3, applications: 285, resumes: 111, coffeeChatsSent: 60, coffeeChatsTaken: 30,
-      aiSent: 60, aiSubmitted: 19, reviewed: 12, selectedForInterview: 2, interviewed: 0, shortlisted: 0, offers: 0 },
+      aiSent: 60, aiSubmitted: 19, reviewed: 12, selectedForInterview: 2, interviewed: 0, shortlisted: 0, offers: 0, codingSent: 2, codingSubmitted: 1 },
     { id: 'j2', title: 'Senior Java', seats: null, applications: 144, resumes: 55, coffeeChatsSent: 60, coffeeChatsTaken: 32,
-      aiSent: 47, aiSubmitted: 9, reviewed: 8, selectedForInterview: 1, interviewed: 0, shortlisted: 0, offers: 0 },
+      aiSent: 47, aiSubmitted: 9, reviewed: 8, selectedForInterview: 1, interviewed: 0, shortlisted: 0, offers: 0, codingSent: 0, codingSubmitted: 0 },
   ],
   days: [
     { date: '2026-12-15', label: 'Today · Tue 15 Dec', interviews: [], byOpening: [] },

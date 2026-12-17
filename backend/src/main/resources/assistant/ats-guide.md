@@ -151,6 +151,10 @@ part of Shortlisted; selected and offer accepted are part of Offer sent; withdra
   or Fill from the job description). Reviewers see them and the résumé beside every answer.
 - Split the reviews: menu → AI interviews → Review lists → Assign the next N waiting to a reviewer (or tick candidates →
   Assign ticked). Each interview is on one list only; the reviewer is emailed theirs.
+- Take-home coding assignment: opening → Candidates → tick them → 💻 Send coding assignment → Greenfield (build from a
+  spec) or Repair (fix ten seeded issues), the tag to start from, effort cap, deadline, reviewer and their GitHub username →
+  Send. Candidates hand in a pull-request link from their private link. Menu → Coding assignments → ✅ Review (rubric
+  1-5, notes, Hire / Maybe / No hire), which goes into the team notes.
 - Daily hiring brief: menu → Hiring brief. Numbers, rates, pipeline per opening, interviews in the next three days and what
   needs a decision, from Grove's records. 🖨 Print / save as PDF to share it.
 - Personal interview with the team: opening → Candidates → tick them → 🤝 Request personal interview → tick the

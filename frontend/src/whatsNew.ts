@@ -16,6 +16,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-17-take-home',
+    date: '2026-12-17',
+    title: '💻 Take-home coding assignments (Greenfield and Repair)',
+    summary: 'Send candidates a starter repository to build from a spec or fix ten seeded issues, with an effort cap and a deadline. They hand in a pull-request link from their own private link; the reviewer scores it and it goes into the team notes.',
+    steps: [
+      'Opening → Candidates → tick them → 💻 Send coding assignment.',
+      'Choose Greenfield or Repair, the starting tag, the effort cap, the deadline and the reviewer → Send.',
+      'Menu → Coding assignments → ✅ Review when a pull request is handed in.',
+    ],
+    capability: 'VIEW_INTERVIEWS',
+  },
+  {
     id: '2026-12-15-hiring-brief',
     date: '2026-12-15',
     title: '📰 Daily hiring brief',

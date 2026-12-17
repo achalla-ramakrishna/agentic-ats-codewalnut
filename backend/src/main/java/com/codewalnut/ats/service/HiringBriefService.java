@@ -71,6 +71,7 @@ public class HiringBriefService {
     private final ResumeIntakeRepository intakeRepository;
     private final CandidateDocumentRepository documentRepository;
     private final Members members;
+    private final TakeHomeService takeHomes;
 
     @Transactional(readOnly = true)
     public Brief brief(AppUser actor) {
@@ -107,12 +108,17 @@ public class HiringBriefService {
             Map<UUID, List<AiInterviewVerdict>> verdicts = submitted.isEmpty() ? Map.of()
                     : verdictRepository.findByInviteIdInOrderByCreatedAtAsc(submitted.stream().map(AssessmentInvite::getId).toList())
                             .stream().collect(Collectors.groupingBy(AiInterviewVerdict::getInviteId));
+            int[] coding = takeHomes.counts(appIds);
             Map<Stage, Long> stages = apps.stream().collect(Collectors.groupingBy(a -> a.getStage().current(), Collectors.counting()));
             openings.add(new Opening(job.getId().toString(), job.getTitle(), job.getOpenings(), apps.size(), withResume.size(),
                     chats.size(), (int) chats.stream().filter(i -> i.getStatus() == AssessmentInvite.Status.SUBMITTED).count(),
                     ai.size(), (int) ai.stream().filter(i -> i.getStatus() == AssessmentInvite.Status.SUBMITTED).count(),
                     verdicts.size(), n(stages, Stage.SELECTED_FOR_INTERVIEW), n(stages, Stage.INTERVIEWED),
-                    n(stages, Stage.SHORTLISTED), n(stages, Stage.OFFER_SENT) + n(stages, Stage.JOINED)));
+                    n(stages, Stage.SHORTLISTED), n(stages, Stage.OFFER_SENT) + n(stages, Stage.JOINED), coding[0], coding[1]));
+            if (coding[2] > 0) {
+                decisions.add(new Decision("CODING_TO_REVIEW", "Coding assignments to review · " + job.getTitle(),
+                        coding[2] + " pull request" + (coding[2] == 1 ? " is" : "s are") + " handed in and waiting for a review.", "/coding-assignments"));
+            }
 
             // What needs a decision, per opening.
             String link = "/jobs/" + job.getId();
