@@ -47,6 +47,10 @@ public class InterviewVideo extends CompanyOwned {
     @Column(name = "duration_seconds", nullable = false)
     private int durationSeconds;
 
+    /** AINT-41: "google" once Google Speech-to-Text has transcribed it; null = the browser's transcript. */
+    @Column(name = "transcript_source", length = 20)
+    private String transcriptSource;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

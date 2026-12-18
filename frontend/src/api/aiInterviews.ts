@@ -103,6 +103,8 @@ export const deleteClosedVideos = (jobId: string) =>
 
 /** 1536 → "1.5 KB", 4.5e9 → "4.2 GB". */
 /** Review again with the AI every submitted interview in the opening it hasn't reviewed (failed or basic). */
+export const transcribeAllAgain = (jobId: string) =>
+  api<{ queued: number }>(`/jobs/${jobId}/ai-interviews/transcribe-again`, { method: 'POST' })
 export const reviewAllAgain = (jobId: string) => api<{ queued: number }>(`/jobs/${jobId}/ai-interviews/review-again`, { method: 'POST' })
 
 /** Deletes candidates' AI interviews for good: answers, videos, review and verdicts (the candidates stay). */

@@ -90,6 +90,12 @@ ats:
   # volume and set ATS_MEDIA_DIR to a folder on it (e.g. /data/media), or videos are lost on redeploy.
   media:
     dir: ${ATS_MEDIA_DIR:data/media}
+  # AINT-41: transcribe spoken answers on the server with Google Speech-to-Text (Indian English). Set an API key
+  # restricted to the Cloud Speech-to-Text API; unset keeps the browser's transcript.
+  speech:
+    google-api-key: ${GOOGLE_SPEECH_API_KEY:}
+    language: ${ATS_SPEECH_LANGUAGE:en-IN}
+    model: ${ATS_SPEECH_MODEL:latest_long}
   interview:
     async: true
     # Reading checks (AINT-24, ADR-0031): seconds to read a spoken question before recording starts,

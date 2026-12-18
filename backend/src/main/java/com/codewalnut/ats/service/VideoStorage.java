@@ -171,6 +171,44 @@ public class VideoStorage {
         }
     }
 
+    /**
+     * AINT-41: the recording's sound as mono Ogg Opus (48 kHz, as Opus decodes) for speech-to-text (small enough to send inline).
+     * Throws IOException when the file is missing or ffmpeg isn't installed or fails.
+     */
+    public byte[] speechAudio(String key) throws IOException {
+        Path src = resolve(key);
+        if (!Files.isRegularFile(src)) {
+            throw new IOException("recording missing");
+        }
+        Path tmp = Files.createTempFile("speech-", ".ogg");
+        try {
+            java.util.List<String> cmd = java.util.List.of("ffmpeg", "-y", "-v", "error", "-i", src.toString(), "-vn", "-ac", "1",
+                    "-ar", "48000", "-c:a", "libopus", "-b:a", "24k", "-f", "ogg", tmp.toString());
+            Process p;
+            try {
+                p = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            } catch (IOException e) {
+                throw new IOException("ffmpeg isn't installed", e);
+            }
+            try {
+                if (!p.waitFor(CONVERT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)) {
+                    p.destroyForcibly();
+                    throw new IOException("ffmpeg took too long");
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                p.destroyForcibly();
+                throw new IOException("interrupted");
+            }
+            if (p.exitValue() != 0) {
+                throw new IOException("ffmpeg failed (" + p.exitValue() + ")");
+            }
+            return Files.readAllBytes(tmp);
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
+    }
+
     /** The server couldn't write the file (disk full, folder not writable); shown as 503 with a plain message. */
     public static class StorageUnavailableException extends RuntimeException {
         public StorageUnavailableException() {

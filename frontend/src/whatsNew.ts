@@ -16,6 +16,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-18-google-speech',
+    date: '2026-12-18',
+    title: '🎙 Better transcripts with Google Speech-to-Text',
+    summary: 'Once an admin adds the Google Speech key, spoken answers are transcribed again on the server in Indian English, with technical terms from the question and the job, before the AI reviews them.',
+    steps: ['For interviews already taken: opening → 🎥 AI interview → 🎙 Transcribe again with Google.'],
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-17-take-home',
     date: '2026-12-17',
     title: '💻 Take-home coding assignments (Greenfield and Repair)',

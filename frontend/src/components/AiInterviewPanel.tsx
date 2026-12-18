@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { AREA_SHORT, bytes, createAiInterview, deleteAiInterviews, jobInterviews, reviewAllAgain, type JobInterviews, type RankedCandidate } from '../api/aiInterviews'
+import { AREA_SHORT, bytes, createAiInterview, deleteAiInterviews, jobInterviews, reviewAllAgain, transcribeAllAgain, type JobInterviews, type RankedCandidate } from '../api/aiInterviews'
 import { extendTests, remindTest } from '../api/assessments'
 import { createAiCall } from '../api/aiCalls'
 import { moveStage } from '../api/tracker'
@@ -184,6 +184,26 @@ export function AiInterviewPanel({
   }
 
   const notTaken = (data?.candidates ?? []).filter((c) => c.status === 'SENT' || c.status === 'EXPIRED')
+  const submittedCount = (data?.candidates ?? []).filter((c) => c.status === 'SUBMITTED').length
+
+  /** AINT-41: transcribe the spoken answers again with Google Speech-to-Text, then review them again. */
+  async function transcribeAgain() {
+    setBusy(true)
+    setError(null)
+    try {
+      const r = await transcribeAllAgain(jobId)
+      setMessage(
+        r.queued === 0
+          ? 'Every submitted interview here already has Google transcripts.'
+          : `${r.queued} interview${r.queued === 1 ? ' is' : 's are'} being transcribed with Google and reviewed again — a few minutes each. Refresh to see the new transcripts.`,
+      )
+      load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not transcribe again')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   /** Opens the link again for the ticked people who haven't taken it, and optionally emails each their link. */
   async function extend() {
@@ -340,6 +360,11 @@ export function AiInterviewPanel({
             {canEdit && notByAi.length > 0 && (
               <Button size="sm" variant="secondary" disabled={busy} onClick={() => void reviewAgainWithAi()}>
                 ✨ Review again with AI ({notByAi.length})
+              </Button>
+            )}
+            {canEdit && submittedCount > 0 && (
+              <Button size="sm" variant="secondary" disabled={busy} onClick={() => void transcribeAgain()}>
+                🎙 Transcribe again with Google
               </Button>
             )}
             {canEdit && (

@@ -85,6 +85,26 @@ public class IntegrationsConfig {
     }
 
     @Bean
+    @Profile({"dev", "demo"})
+    public com.codewalnut.ats.client.FakeSpeechToText fakeSpeechToText() {
+        return new com.codewalnut.ats.client.FakeSpeechToText();
+    }
+
+    /** AINT-41: Google Speech-to-Text when GOOGLE_SPEECH_API_KEY is set; otherwise the browser's transcript stays. */
+    @Bean
+    @Profile("!dev & !demo")
+    public com.codewalnut.ats.client.SpeechToText speechToText(RestClient.Builder restClientBuilder,
+            @org.springframework.beans.factory.annotation.Value("${ats.speech.google-api-key:}") String key,
+            @org.springframework.beans.factory.annotation.Value("${ats.speech.language:en-IN}") String language,
+            @org.springframework.beans.factory.annotation.Value("${ats.speech.model:latest_long}") String model) {
+        if (key == null || key.isBlank()) {
+            return com.codewalnut.ats.client.SpeechToText.NONE;
+        }
+        return new com.codewalnut.ats.client.GoogleSpeechClient(
+                restClientBuilder.clone().baseUrl(com.codewalnut.ats.client.GoogleSpeechClient.BASE_URL).build(), key.strip(), language, model);
+    }
+
+    @Bean
     @Profile("!dev & !demo")
     public MailClient gmailClient(GoogleAccess google, RestClient.Builder restClientBuilder) {
         return new GmailClient(google, restClientBuilder.clone().baseUrl(GmailClient.BASE_URL).build());

@@ -33,6 +33,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class AiInterviewController {
 
     private final AiInterviewService interviews;
+    private final com.codewalnut.ats.client.SpeechToText speech;
     private final com.codewalnut.ats.service.AiCallService calls;
     private final com.codewalnut.ats.service.AiTechInterviewService techInterviews;
     private final com.codewalnut.ats.service.ReviewAssignmentService assignments;
@@ -183,6 +184,12 @@ public class AiInterviewController {
     @PostMapping("/api/v1/jobs/{id}/ai-interviews/review-again")
     public java.util.Map<String, Integer> reviewAllAgain(@PathVariable UUID id) {
         return java.util.Map.of("queued", interviews.reviewAllAgain(currentUserService.require(), id));
+    }
+
+    /** AINT-41: transcribe the opening's submitted interviews again with Google Speech-to-Text, then review them again. */
+    @PostMapping("/api/v1/jobs/{id}/ai-interviews/transcribe-again")
+    public java.util.Map<String, Integer> transcribeAgain(@PathVariable UUID id) {
+        return java.util.Map.of("queued", interviews.transcribeAgain(currentUserService.require(), id, speech.enabled()));
     }
 
     /** Let the candidate finish: reopens a submitted interview for the given minutes, keeping saved answers. */

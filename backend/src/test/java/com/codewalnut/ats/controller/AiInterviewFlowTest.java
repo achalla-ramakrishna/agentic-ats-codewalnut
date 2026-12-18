@@ -46,6 +46,9 @@ class AiInterviewFlowTest {
 
     @Autowired
     private com.codewalnut.ats.service.AiReviewService reviewService;
+
+    @Autowired
+    private com.codewalnut.ats.service.AiInterviewService interviewService;
     /** The start of a WebM file (EBML header); enough for the type check. */
     private static final byte[] WEBM = {0x1A, 0x45, (byte) 0xDF, (byte) 0xA3, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
 
@@ -241,6 +244,15 @@ class AiInterviewFlowTest {
                 .andExpect(jsonPath("$.answers[0].given[0]").value(first))
                 .andExpect(jsonPath("$.answers[0].given[1]").value(transcript)));
         assertThat((String) JsonPath.read(detail, "$.sections[0].label")).isEqualTo("Introduction");
+
+        // AINT-41: a server transcript (Google Speech-to-Text) replaces the browser's; asking again needs it set up.
+        json(RECRUITER, "POST", "/api/v1/jobs/" + job + "/ai-interviews/transcribe-again", "").andExpect(status().isBadRequest());
+        interviewService.saveTranscript(java.util.UUID.fromString(first), "We migrated from Java 8 to Java 17 on JBoss.", "google");
+        mockMvc.perform(get("/api/v1/tests/" + invite).with(RECRUITER))
+                .andExpect(jsonPath("$.answers[0].given[1]").value("We migrated from Java 8 to Java 17 on JBoss."));
+        interviewService.saveTranscript(java.util.UUID.fromString(first), transcript, "google"); // as before, for the checks below
+        assertThat(com.codewalnut.ats.service.AiInterviewService.terms("Senior Java Developer: Spring Boot, Node.js and AWS S3"))
+                .contains("Java", "Spring", "Boot", "Node.js", "AWS", "S3");
 
         // AINT-06: staff play the video; candidates can't use the staff endpoint.
         mockMvc.perform(get("/api/v1/tests/" + invite + "/videos/" + first).with(RECRUITER))

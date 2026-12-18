@@ -126,6 +126,24 @@ to a temporary folder instead. With
 `ANTHROPIC_API_KEY` set, the interview agent drafts the questions and reviews each interview (a few
 rupees each); without it a basic review by rules is shown.
 
+### Transcribing answers with Google Speech-to-Text (recommended for AI interviews)
+
+The browser's own speech recognition often mishears Indian English and technical terms (JBoss, JSP, Facelets). With
+this set up, Grove transcribes every spoken answer again on the server before the AI review, with Indian English and
+hints from the question and the job description. About US$0.016 per minute of speech (roughly ₹25 for a 20-minute
+interview); the first 60 minutes a month are free.
+
+1. Google Cloud Console → the same project as sign-in → **APIs & Services → Library** → enable **Cloud Speech-to-Text
+   API**. Billing must be on for the project.
+2. **APIs & Services → Credentials → Create credentials → API key**. Edit it → **API restrictions → Restrict key** →
+   tick only **Cloud Speech-to-Text API** → Save.
+3. Railway → app service → **Variables**: `GOOGLE_SPEECH_API_KEY` = the key. Optional: `ATS_SPEECH_LANGUAGE`
+   (default `en-IN`), `ATS_SPEECH_MODEL` (default `latest_long`).
+4. For interviews already taken: opening → 🎥 AI interview → **🎙 Transcribe again with Google** (re-runs the AI
+   review with the new transcripts).
+
+Without the key, the browser's transcript is kept as before. Needs ffmpeg in the image (already in the Dockerfile).
+
 ### WhatsApp (optional)
 
 Works with no setup: ticking **WhatsApp** in a candidate chat opens WhatsApp

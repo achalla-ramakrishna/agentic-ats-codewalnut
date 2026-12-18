@@ -155,6 +155,8 @@ part of Shortlisted; selected and offer accepted are part of Offer sent; withdra
   spec) or Repair (fix ten seeded issues), the tag to start from, effort cap, deadline, reviewer and their GitHub username →
   Send. Candidates hand in a pull-request link from their private link. Menu → Coding assignments → ✅ Review (rubric
   1-5, notes, Hire / Maybe / No hire), which goes into the team notes.
+- Transcripts: with Google Speech-to-Text set up (GOOGLE_SPEECH_API_KEY), spoken answers are transcribed again on the
+  server before the AI review. For interviews already taken: opening → 🎥 AI interview → 🎙 Transcribe again with Google.
 - Daily hiring brief: menu → Hiring brief. Numbers, rates, pipeline per opening, interviews in the next three days and what
   needs a decision, from Grove's records. 🖨 Print / save as PDF to share it.
 - Personal interview with the team: opening → Candidates → tick them → 🤝 Request personal interview → tick the

@@ -562,6 +562,135 @@ public class AiInterviewService {
         return new VideoFile(r, v.getContentType());
     }
 
+    // ---- AINT-41: server transcription (Google Speech-to-Text) ----
+
+    /** A recording still carrying the browser's transcript, with words to bias recognition. */
+    public record ToTranscribe(UUID videoId, String storageKey, List<String> phrases) {}
+
+    private static final List<String> TECH_PHRASES = List.of("Java", "Java 8", "Java 11", "Java 17", "Java 21", "Spring", "Spring Boot",
+            "Spring MVC", "Spring Security", "Hibernate", "JPA", "JDBC", "JSP", "JSF", "Facelets", "Servlet", "Jakarta", "JBoss", "WildFly",
+            "Tomcat", "Maven", "Gradle", "Ant", "Kafka", "RabbitMQ", "Redis", "MongoDB", "MySQL", "PostgreSQL", "Oracle", "SQL", "NoSQL",
+            "Elasticsearch", "REST", "REST API", "GraphQL", "gRPC", "microservices", "monolith", "Docker", "Kubernetes", "Jenkins",
+            "CI/CD", "GitHub Actions", "Git", "AWS", "Azure", "GCP", "Lambda", "S3", "EC2", "React", "Angular", "Vue", "TypeScript",
+            "JavaScript", "Node.js", "Next.js", "Redux", "HTML", "CSS", "JUnit", "Mockito", "Selenium", "Postman", "JWT", "OAuth",
+            "SonarQube", "Jira", "Agile", "Scrum", "serialization", "deserialization", "multithreading", "concurrency", "HashMap",
+            "ConcurrentHashMap", "garbage collection", "JVM", "heap", "thread pool", "CompletableFuture", "stream API", "lambda",
+            "dependency injection", "transaction", "idempotent", "Python", "LangChain", "LangGraph", "LLM", "RAG", "embedding",
+            "Pydantic", "FastAPI", "Django", "Flask", "pandas", "NumPy", "TensorFlow", "PyTorch", "Claude", "ChatGPT", "Copilot");
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public List<ToTranscribe> toTranscribe(UUID inviteId) {
+        AssessmentInvite invite = inviteRepository.findById(inviteId).orElse(null);
+        if (invite == null || invite.getAssessment().getCategory() != Assessment.Category.INTERVIEW) {
+            return List.of();
+        }
+        JobOpening job = invite.getApplication().getJob();
+        java.util.LinkedHashSet<String> base = new java.util.LinkedHashSet<>(TECH_PHRASES);
+        base.addAll(terms(job.getTitle() + " " + job.getDescription()));
+        Map<UUID, String> questionText = new HashMap<>();
+        if (invite.getAssessment().liveCall()) {
+            callTurns.findByInviteIdOrderByPositionAsc(inviteId).forEach(t -> questionText.put(t.getId(), t.getQuestion()));
+        } else {
+            questionRepository.findByAssessmentIdOrderByPositionAsc(invite.getAssessment().getId())
+                    .forEach(q -> questionText.put(q.getId(), q.getPrompt() + " " + (q.getCode() == null ? "" : q.getCode())));
+        }
+        List<ToTranscribe> out = new ArrayList<>();
+        for (InterviewVideo v : videoRepository.findByInviteId(inviteId)) {
+            if (v.getTranscriptSource() != null) {
+                continue;
+            }
+            java.util.LinkedHashSet<String> phrases = new java.util.LinkedHashSet<>(terms(questionText.getOrDefault(v.getQuestionId(), "")));
+            phrases.addAll(base);
+            out.add(new ToTranscribe(v.getId(), v.getStorageKey(), phrases.stream().filter(p -> p.length() <= 100).limit(400).toList()));
+        }
+        return out;
+    }
+
+    /** Technical-looking words from a text: names with capitals, digits or dots (Spring, Node.js, Java 17, JBoss). */
+    public static List<String> terms(String text) {
+        if (text == null) {
+            return List.of();
+        }
+        java.util.LinkedHashSet<String> found = new java.util.LinkedHashSet<>();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b[A-Za-z][A-Za-z0-9.+#/-]*[A-Za-z0-9+#]\\b").matcher(text);
+        while (m.find() && found.size() < 150) {
+            String w = m.group();
+            boolean techy = w.length() <= 30 && (w.chars().skip(1).anyMatch(Character::isUpperCase) || w.matches(".*[0-9.+#/].*")
+                    || (Character.isUpperCase(w.charAt(0)) && w.length() >= 3));
+            if (techy) {
+                found.add(w);
+            }
+        }
+        return List.copyOf(found);
+    }
+
+    /** Replaces the browser's transcript with the server one (blank text keeps the browser's) and marks it done. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void saveTranscript(UUID videoId, String text, String source) {
+        InterviewVideo v = videoRepository.findById(videoId).orElse(null);
+        if (v == null) {
+            return;
+        }
+        v.setTranscriptSource(source);
+        videoRepository.save(v);
+        String t = text == null ? "" : text.strip();
+        if (t.isEmpty()) {
+            return;
+        }
+        if (t.length() > AssessmentInviteService.MAX_OPEN_ANSWER) {
+            t = t.substring(0, AssessmentInviteService.MAX_OPEN_ANSWER);
+        }
+        AssessmentInvite invite = inviteRepository.findById(v.getInviteId()).orElseThrow();
+        if (invite.getAssessment().liveCall()) {
+            String said = t;
+            callTurns.findById(v.getQuestionId()).ifPresent(turn -> {
+                turn.setAnswer(said);
+                callTurns.save(turn);
+            });
+            return;
+        }
+        Map<UUID, List<String>> answers = new LinkedHashMap<>(inviteService.answers(invite));
+        List<String> g = answers.get(v.getQuestionId());
+        if (g != null && !g.isEmpty() && g.get(0).equals(v.getId().toString())) {
+            answers.put(v.getQuestionId(), List.of(g.get(0), t));
+            invite.setAnswersJson(write(answers));
+            inviteRepository.save(invite);
+        }
+    }
+
+    /**
+     * Transcribes the opening's submitted AI interviews again with Google Speech-to-Text and re-runs their AI review
+     * with the better transcripts (in the background). Returns how many were queued.
+     */
+    @Transactional
+    public int transcribeAgain(AppUser actor, UUID jobId, boolean speechEnabled) {
+        accessPolicy.require(actor, Capability.MANAGE_JOBS);
+        if (!speechEnabled) {
+            throw new IllegalArgumentException("Google Speech-to-Text isn't set up (no GOOGLE_SPEECH_API_KEY), so there's nothing better to transcribe with.");
+        }
+        List<UUID> apps = applicationRepository.findByJobIdOrderByCandidateNameAsc(jobId).stream().map(Application::getId).toList();
+        if (apps.isEmpty()) {
+            return 0;
+        }
+        List<AssessmentInvite> submitted = inviteRepository.findByApplicationIdInOrderBySentAtDesc(apps).stream()
+                .filter(i -> i.getAssessment().getCategory() == Assessment.Category.INTERVIEW && i.getStatus() == AssessmentInvite.Status.SUBMITTED)
+                .toList();
+        Map<UUID, List<InterviewVideo>> videos = submitted.isEmpty() ? Map.of() : videoRepository.findByInviteIdIn(
+                submitted.stream().map(AssessmentInvite::getId).toList()).stream().collect(Collectors.groupingBy(InterviewVideo::getInviteId));
+        int queued = 0;
+        for (AssessmentInvite i : submitted) {
+            if (videos.getOrDefault(i.getId(), List.of()).stream().noneMatch(v -> v.getTranscriptSource() == null)) {
+                continue;
+            }
+            i.setEvaluation(AssessmentInvite.Evaluation.PENDING);
+            i.setEvaluationAttempts(0);
+            events.publishEvent(new InterviewReviewRequested(i.getId()));
+            queued++;
+        }
+        auditService.record(actor, AuditAction.INTERVIEW_REVIEWED_AGAIN, "JobOpening", jobId, Map.of("transcribed", queued));
+        return queued;
+    }
+
     // ---- the review (runs after submit, AiInterviewReviewer) ----
 
     public record ReviewWork(InterviewAgent.Job job, List<InterviewAgent.Answer> answers) {}
