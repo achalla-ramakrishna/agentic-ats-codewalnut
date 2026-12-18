@@ -15,6 +15,7 @@ import { AutopilotRules } from './AutopilotRules'
 import { takeHomeTemplates, type TakeHomeTemplate } from '../api/takeHome'
 import { listReviewers, type Reviewer } from '../api/aiReviews'
 import { Badge, Button, Card } from './ui'
+import { InboxPanel } from './InboxPanel'
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })
@@ -108,12 +109,13 @@ export function AutopilotPanel({ jobId }: { jobId: string }) {
             ) : (
               <span className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <span>It needs a Google account to send from while nobody is signed in (e.g. hiring@codewalnut.com).</span>
-                <Button size="sm" disabled={!view.canConnect} onClick={() => window.location.assign(autopilotConnectUrl(`/jobs/${jobId}?tab=autopilot`))}>
+                <Button size="sm" disabled={!view.canConnect} onClick={() => window.location.assign(autopilotConnectUrl(`/jobs/${jobId}?tab=autopilot`, true))}>
                   🔗 Connect the account it sends from
                 </Button>
               </span>
             )}
           </div>
+          {view.accountEmail && <InboxPanel returnTo={`/jobs/${jobId}?tab=autopilot`} />}
           {message && <div className="alert alert-info">{message}</div>}
           {error && (
             <p role="alert" className="alert alert-error">

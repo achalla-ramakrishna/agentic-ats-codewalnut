@@ -54,11 +54,13 @@ public class GoogleConnectionController {
      */
     /** PIPE-43: connect the Google account the Autopilot sends from (asks Google for offline access). */
     @GetMapping("/api/v1/autopilot/connect")
-    public RedirectView connectAutopilot(@RequestParam(defaultValue = "/") String returnTo, HttpSession session) {
-        autopilot.requireManage(currentUserService.require());
+    public RedirectView connectAutopilot(@RequestParam(defaultValue = "/") String returnTo,
+            @RequestParam(defaultValue = "false") boolean read, HttpSession session) {
+        autopilot.requireConnect(currentUserService.require());
         session.setAttribute(RETURN_TO, safeReturnTo(returnTo));
         session.setAttribute(AUTOPILOT, Boolean.TRUE);
-        return new RedirectView("/oauth2/authorization/" + GoogleAccess.REGISTRATION_ID + "?autopilot=1", true);
+        // PIPE-50: read=true also asks for gmail.readonly, so the Autopilot can read replies, recaps and résumés.
+        return new RedirectView("/oauth2/authorization/" + GoogleAccess.REGISTRATION_ID + "?autopilot=1" + (read ? "&read=1" : ""), true);
     }
 
     @GetMapping("/oauth2/callback/" + GoogleAccess.REGISTRATION_ID)

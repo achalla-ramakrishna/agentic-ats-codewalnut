@@ -77,10 +77,15 @@ function NewUserForm({ onCreated }: { onCreated: () => void }) {
           </label>
         </div>
         <RolePicker value={roles} onChange={setRoles} idPrefix="new" />
-        <div>
+        <p className="muted" style={{ margin: 0 }}>
+          Addresses outside your company (e.g. Gmail, a vendor's domain) can be an AI interview reviewer or an Onboarding task owner; they
+          sign in with Google and see only their own work.
+        </p>
+        <div className="row" style={{ gap: 8, alignItems: 'center' }}>
           <Button type="submit" disabled={saving || roles.length === 0 || !email}>
             Add user
           </Button>
+          {email && roles.length === 0 && <span className="muted">Tick at least one role to add them.</span>}
         </div>
       </form>
     </Card>

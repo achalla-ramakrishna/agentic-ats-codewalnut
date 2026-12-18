@@ -92,6 +92,13 @@ public class AutopilotService {
         accessPolicy.require(actor, Capability.MANAGE_JOBS);
     }
 
+    /** ONB-41: hiring or onboarding coordinators may connect the shared Autopilot account. */
+    public void requireConnect(AppUser actor) {
+        if (!accessPolicy.has(actor, Capability.MANAGE_ONBOARDING)) {
+            accessPolicy.require(actor, Capability.MANAGE_JOBS);
+        }
+    }
+
     // ---- rules ----
 
     @Transactional(readOnly = true)
@@ -201,7 +208,7 @@ public class AutopilotService {
     /** After Google's callback for "Connect the Autopilot's account": keep its refresh token (encrypted). */
     @Transactional
     public String saveConnection(AppUser actor, HttpServletRequest request, HttpServletResponse response) {
-        requireManage(actor);
+        requireConnect(actor);
         OAuth2AuthorizedClientRepository repo = authorizedClients.getIfAvailable();
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         OAuth2AuthorizedClient client = repo == null || auth == null ? null
@@ -220,6 +227,7 @@ public class AutopilotService {
         account.setRefreshToken(google.encrypt(client.getRefreshToken().getTokenValue()));
         account.setConnectedBy(actor.getEmail());
         account.setConnectedAt(Instant.now());
+        account.setCanRead(client.getAccessToken().getScopes().contains(GoogleAccess.GMAIL_READ_SCOPE));
         accounts.save(account);
         // Don't leave the signed-in person sending as the Autopilot's account for the rest of their session.
         repo.removeAuthorizedClient(GoogleAccess.REGISTRATION_ID, auth, request, response);

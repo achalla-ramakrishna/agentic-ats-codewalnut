@@ -143,6 +143,9 @@ public class SecurityConfig {
             java.util.Set<String> scopes = new java.util.LinkedHashSet<>(request.getScopes());
             scopes.add(GoogleAccess.FREEBUSY_SCOPE);
             scopes.add("email");
+            if ("1".equals(http.getParameter("read"))) {
+                scopes.add(GoogleAccess.GMAIL_READ_SCOPE); // PIPE-50: the Autopilot reads this inbox
+            }
             return OAuth2AuthorizationRequest.from(request)
                     .scopes(scopes)
                     .additionalParameters(params -> {

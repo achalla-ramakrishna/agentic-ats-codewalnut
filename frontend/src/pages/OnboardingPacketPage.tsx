@@ -103,14 +103,14 @@ function TaskCard({
           <Button
             size="sm"
             variant="ghost"
-            aria-label={`Email the owner of ${task.title}`}
+            aria-label={`Send a reminder to the owner of ${task.title}`}
             onClick={() =>
               void emailOwner(packetId, task.id)
                 .then((r) => onNotice(ownerEmailNotice(r)))
                 .catch((e: Error) => onError(e.message))
             }
           >
-            ✉️ Email owner
+            ✉️ Send reminder
           </Button>
         )}
       </div>
@@ -989,7 +989,7 @@ export function OnboardingPacketPage() {
                     .catch((e: Error) => setError(e.message))
                 }}
               >
-                ✉️ Email all task owners
+                ✉️ Remind all task owners
               </Button>
               <Button variant="secondary" onClick={() => setEditing(!editing)}>
                 Edit details

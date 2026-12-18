@@ -22,6 +22,7 @@ public class GoogleAccess {
     public static final String CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events";
     public static final String GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
     /** PIPE-43: the Autopilot checks interviewers' free/busy before booking. */
+    public static final String GMAIL_READ_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
     public static final String FREEBUSY_SCOPE = "https://www.googleapis.com/auth/calendar.freebusy";
 
     /** PIPE-43: while set, Gmail and Calendar act as the Autopilot's connected account instead of the signed-in user. */

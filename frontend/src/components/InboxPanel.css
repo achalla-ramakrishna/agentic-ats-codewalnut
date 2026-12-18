@@ -1,0 +1,4 @@
+/* ONB-41 / PIPE-50: Autopilot activity and inbox lists. */
+.inbox-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.inbox-list li { padding: 6px 8px; border: 1px solid var(--color-border, #e5e7eb); border-radius: 6px; overflow-wrap: anywhere; }
+.inbox-kind { font-size: 0.85em; white-space: nowrap; }

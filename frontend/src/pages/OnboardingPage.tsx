@@ -27,6 +27,7 @@ import { PlanBuilder } from '../components/PlanBuilder'
 import { ClientPicker } from '../components/ClientPicker'
 import { linesOf } from '../components/Steps'
 import { Badge, Button, Card, PageHeader } from '../components/ui'
+import { OnboardingAutopilotPanel } from '../components/OnboardingAutopilotPanel'
 import './Onboarding.css'
 
 export function Progress({ done, total }: { done: number; total: number }) {
@@ -626,6 +627,7 @@ export function OnboardingPage() {
           {error}
         </div>
       )}
+      <OnboardingAutopilotPanel />
       {starting && options && (
         <NewPacketForm
           key={starting.candidate?.applicationId ?? 'manual'}

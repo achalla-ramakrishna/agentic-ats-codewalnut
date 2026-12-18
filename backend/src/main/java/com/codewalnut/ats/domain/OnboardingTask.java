@@ -102,6 +102,10 @@ public class OnboardingTask extends CompanyOwned {
     @jakarta.persistence.Column(name = "links_json", columnDefinition = "TEXT")
     private String linksJson;
 
+    /** ONB-42: when the current owner was given the task (null: when it was created). */
+    @jakarta.persistence.Column(name = "assigned_at")
+    private Instant assignedAt;
+
     /** When it was marked done and went for approval. */
     @Column(name = "submitted_at")
     private Instant submittedAt;

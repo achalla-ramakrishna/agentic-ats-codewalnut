@@ -140,6 +140,12 @@ The Autopilot (opening → 🤖 Autopilot) needs one Google account to send emai
 3. In the app: opening → 🤖 Autopilot → **Connect the account it sends from** → sign in as that account → allow.
 4. Interviewers' calendars must share free/busy within the Google Workspace (the default) for the Autopilot to avoid
    their meetings; otherwise it books the first slot in the candidate's windows.
+5. **Inbox reading (PIPE-50, optional):** in Google Cloud, enable the **Gmail API** and add the scope
+   `.../auth/gmail.readonly` to the OAuth consent screen. It is a *restricted* scope: until Google verifies the app,
+   connecting shows an "unverified app" warning. Then connect the account again using **connect the account again
+   with inbox reading** (on the Autopilot or Onboarding Autopilot panel).
+6. **Onboarding Autopilot (ONB-41):** Onboarding → 🤖 Onboarding Autopilot → Set up → Turn on. It uses the same
+   connected account.
 
 ### Transcribing answers with Google Speech-to-Text (recommended for AI interviews)
 

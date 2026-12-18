@@ -40,8 +40,11 @@ public class UserService {
     private final CandidateRepository candidateRepository;
     private final ClientContactRepository contactRepository;
 
-    /** The only role a person outside the staff domains may have: they see AI interviews and nothing else (AINT-22). */
-    static final Set<Role> EXTERNAL_ROLES = EnumSet.of(Role.AI_INTERVIEW_REVIEWER);
+    /**
+     * The roles a person outside the staff domains (e.g. a Gmail address) may have: AI interview reviewer (AINT-22) and,
+     * for vendors and new joiners without a company email, onboarding task owner (ONB-42: they see only their own tasks).
+     */
+    static final Set<Role> EXTERNAL_ROLES = EnumSet.of(Role.AI_INTERVIEW_REVIEWER, Role.ONBOARDING_TASK_OWNER);
 
     @Transactional(readOnly = true)
     public List<UserResponse> list(AppUser actor) {
@@ -60,13 +63,13 @@ public class UserService {
         if (!authService.isStaffDomain(email)) {
             if (!EXTERNAL_ROLES.containsAll(request.roles())) {
                 throw new IllegalArgumentException(
-                        "email: an address outside your company's domains can only be an AI interview reviewer (it sees AI interviews and nothing else)");
+                        "email: an address outside your company's domains can only be an AI interview reviewer or an onboarding task owner");
             }
             if (candidateRepository.findByEmail(email).isPresent()) {
-                throw new ConflictException("This email belongs to a candidate; use another address for the reviewer");
+                throw new ConflictException("This email is a candidate's or new hire's own sign-in (it opens their portal); add them with another address, e.g. their company email");
             }
             if (contactRepository.findByEmail(email).isPresent()) {
-                throw new ConflictException("This email belongs to a client contact; use another address for the reviewer");
+                throw new ConflictException("This email belongs to a client contact; use another address");
             }
         }
         if (user == null) {
@@ -96,7 +99,7 @@ public class UserService {
                 throw new IllegalArgumentException("roles: you cannot remove your own Admin role");
             }
             if (!authService.isStaffDomain(user.getEmail()) && !EXTERNAL_ROLES.containsAll(roles)) {
-                throw new IllegalArgumentException("roles: an address outside your company's domains can only be an AI interview reviewer");
+                throw new IllegalArgumentException("roles: an address outside your company's domains can only be an AI interview reviewer or an onboarding task owner");
             }
             changes.put("roles", Map.of("from", member.rolesView(), "to", roles));
             member.getRoles().clear();

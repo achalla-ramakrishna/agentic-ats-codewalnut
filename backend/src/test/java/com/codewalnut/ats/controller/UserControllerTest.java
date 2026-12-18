@@ -109,6 +109,22 @@ class UserControllerTest {
     }
 
     @Test
+    void aVendorWithAGmailAddressCanBeAnOnboardingTaskOwnerAndSeesOnlyTheirTasks() throws Exception {
+        String email = "vendor-" + UUID.randomUUID().toString().substring(0, 8) + "@gmail.com";
+        // ONB-42: an outside address may own onboarding tasks; mixing in a hiring role is still refused.
+        mockMvc.perform(post("/api/v1/users").with(ADMIN).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"roles\":[\"ONBOARDING_TASK_OWNER\",\"RECRUITER\"]}"))
+                .andExpect(status().isBadRequest());
+        createUser(email, "[\"ONBOARDING_TASK_OWNER\"]");
+        var session = (org.springframework.mock.web.MockHttpSession) mockMvc.perform(post("/api/v1/auth/dev-login").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"" + email + "\"}"))
+                .andReturn().getRequest().getSession(false);
+        mockMvc.perform(get("/api/v1/onboarding/my-tasks").session(session)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/onboarding/packets").session(session)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/jobs").session(session)).andExpect(status().isForbidden());
+    }
+
+    @Test
     void anOutsideAddressCanBeAnAiInterviewReviewerOnlyAndSignsInAsStaff() throws Exception {
         String email = "reviewer-" + UUID.randomUUID().toString().substring(0, 8) + "@gmail.com";
         // AINT-22: any other role, or a mix, is refused for a non-CodeWalnut address.

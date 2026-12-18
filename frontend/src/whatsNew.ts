@@ -16,6 +16,22 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-18-outside-task-owners',
+    date: '2026-12-18',
+    title: '👥 Vendors and new joiners can own onboarding tasks',
+    summary: 'Add someone with a Gmail or vendor address under Users as an Onboarding task owner. They are emailed when they get a task, the Onboarding Autopilot follows up a day later if it has not started, and ✉️ Send reminder nudges them any time.',
+    steps: ['Users, then add their email and tick Onboarding task owner.', 'Assign them a task on a packet.'],
+    capability: 'MANAGE_USERS',
+  },
+  {
+    id: '2026-12-18-onboarding-autopilot',
+    date: '2026-12-18',
+    title: '🤖 Onboarding Autopilot, and the Autopilot reads its inbox',
+    summary: 'Turn on the Onboarding Autopilot and it chases task owners, new hires, approvers and trainers, escalates overdue work and emails a Day-1 check. Connect the Autopilot account with inbox reading and candidate replies, Fathom or Meet recaps and emailed CVs land in Grove by themselves.',
+    steps: ['Onboarding, then 🤖 Onboarding Autopilot, then Set up.', 'Connect the account with inbox reading, set the emails, then Turn on.'],
+    capability: 'MANAGE_ONBOARDING',
+  },
+  {
     id: '2026-12-18-onboarding-resources',
     date: '2026-12-18',
     title: '🗂️ Onboarding: one step at a time, with links and videos on tasks',

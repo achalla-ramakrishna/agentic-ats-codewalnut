@@ -420,3 +420,4 @@
 .onb-link-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .onb-link-form .input { flex: 1 1 220px; min-width: 0; }
 .onb-link-error { color: #b91c1c; font-size: 0.9em; }
+

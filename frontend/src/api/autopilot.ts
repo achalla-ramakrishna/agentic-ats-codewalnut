@@ -68,4 +68,16 @@ export const runAutopilot = (jobId: string) =>
 export const approveAllAutopilot = (jobId: string) => api<{ approved: number }>(`/jobs/${jobId}/autopilot/approve-all`, { method: 'POST' })
 export const approveAutopilot = (id: string) => api<void>(`/autopilot/actions/${id}/approve`, { method: 'POST' })
 export const dismissAutopilot = (id: string) => api<void>(`/autopilot/actions/${id}/dismiss`, { method: 'POST' })
-export const autopilotConnectUrl = (returnTo: string) => `/api/v1/autopilot/connect?returnTo=${encodeURIComponent(returnTo)}`
+export const autopilotConnectUrl = (returnTo: string, read = false) =>
+  `/api/v1/autopilot/connect?returnTo=${encodeURIComponent(returnTo)}${read ? '&read=true' : ''}`
+
+/** PIPE-50: what the Autopilot read from its connected inbox. */
+export interface InboxItem {
+  from: string | null
+  subject: string | null
+  kind: 'RESUME' | 'CANDIDATE_REPLY' | 'MEETING_RECAP' | 'NEW_HIRE_REPLY' | 'OTHER'
+  outcome: string | null
+  at: string
+}
+export const getInbox = () => api<{ canRead: boolean; items: InboxItem[] }>('/autopilot/inbox')
+export const readInboxNow = () => api<{ read: number; acted: number; message: string }>('/autopilot/inbox/read', { method: 'POST' })

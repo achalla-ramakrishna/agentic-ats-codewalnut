@@ -621,6 +621,7 @@ public class OnboardingService {
         if (!Objects.equals(task.getAssigneeId(), request.assigneeId())) {
             UUID from = task.getAssigneeId();
             task.setAssigneeId(request.assigneeId());
+            task.setAssignedAt(Instant.now());
             taskRepository.saveAndFlush(task);
             Map<String, Object> details = new LinkedHashMap<>();
             details.put("packetId", packetId.toString());

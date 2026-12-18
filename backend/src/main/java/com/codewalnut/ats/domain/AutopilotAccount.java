@@ -40,4 +40,9 @@ public class AutopilotAccount extends CompanyOwned {
 
     @Column(name = "connected_at", nullable = false)
     private Instant connectedAt;
+
+    /** PIPE-50: granted gmail.readonly, so the Autopilot may read this inbox. */
+    @Column(name = "can_read", nullable = false)
+    @lombok.Builder.Default
+    private boolean canRead = false;
 }

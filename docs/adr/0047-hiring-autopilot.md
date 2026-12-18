@@ -43,3 +43,8 @@ and the safeguards that go with it.
 - The bars matter: a badly set threshold sends tests (or proposes rejections) to the wrong people. The defaults are
   conservative and rejections are approved by a person unless turned off.
 - The OAuth app must be published (not in Testing) or Google expires the Autopilot's access after seven days.
+
+
+## Addendum: Onboarding Autopilot and inbox reading (ONB-41, PIPE-50)
+
+The same connected account drives an Onboarding Autopilot, which only sends reminders, escalations, Day-1 checks and induction Meet invites. If the account also grants `gmail.readonly`, the Autopilot reads its inbox. It only takes reversible, low-risk steps on its own: notes, importing CVs, and one 2-day extension when a candidate asks for more time. Withdrawals and reschedules are flagged for a person. Emails are treated as untrusted data. Only emails from known candidates or new hires, recaps and CVs reach the model.

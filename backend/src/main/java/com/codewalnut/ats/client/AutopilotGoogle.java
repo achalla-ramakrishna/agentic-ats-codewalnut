@@ -101,6 +101,11 @@ public class AutopilotGoogle {
     }
 
     /** The connected account's email, or null when none is connected (current company). */
+    /** PIPE-50: the connected account granted read access to its inbox. */
+    public boolean canRead() {
+        return accounts.findFirstByOrderByConnectedAtDesc().map(AutopilotAccount::isCanRead).orElse(false);
+    }
+
     public String accountEmail() {
         return accounts.findFirstByOrderByConnectedAtDesc().map(AutopilotAccount::getEmail).orElse(null);
     }

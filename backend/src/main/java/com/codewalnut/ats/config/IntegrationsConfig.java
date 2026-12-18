@@ -105,6 +105,19 @@ public class IntegrationsConfig {
     }
 
     @Bean
+    @Profile({"dev", "demo"})
+    public com.codewalnut.ats.client.FakeMailReader fakeMailReader() {
+        return new com.codewalnut.ats.client.FakeMailReader();
+    }
+
+    /** PIPE-50: reads the Autopilot account's inbox. */
+    @Bean
+    @Profile("!dev & !demo")
+    public com.codewalnut.ats.client.MailReader gmailReader(GoogleAccess google, RestClient.Builder restClientBuilder) {
+        return new com.codewalnut.ats.client.GmailReader(google, restClientBuilder.clone().baseUrl(GmailClient.BASE_URL).build());
+    }
+
+    @Bean
     @Profile("!dev & !demo")
     public MailClient gmailClient(GoogleAccess google, RestClient.Builder restClientBuilder) {
         return new GmailClient(google, restClientBuilder.clone().baseUrl(GmailClient.BASE_URL).build());
