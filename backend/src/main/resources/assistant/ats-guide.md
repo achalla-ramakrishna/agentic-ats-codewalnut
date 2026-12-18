@@ -167,6 +167,8 @@ part of Shortlisted; selected and offer accepted are part of Offer sent; withdra
   and when the interviewers recommend hiring, also to "If they recommend hiring, also send it to" (e.g. HR, final round).
 - Interviewers by skill: wherever you pick interviewers, ✏️ next to a name sets their skills (Java, React…). Matching
   interviewers come first; the Autopilot picks the matching, least busy one per candidate ("Pick by skill").
+- Opening dashboard: opening → 📊 Dashboard: the funnel (how far candidates got), who is waiting on whom, each
+  candidate's step; click a name for their journey (every step with dates and scores).
 - Daily hiring brief: menu → Hiring brief. Numbers, rates, pipeline per opening, interviews in the next three days and what
   needs a decision, from Grove's records. 🖨 Print / save as PDF to share it.
 - Personal interview with the team: opening → Candidates → tick them → 🤝 Request personal interview → tick the

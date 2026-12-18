@@ -252,5 +252,17 @@ class AutopilotFlowTest {
         before = mail.sent().size();
         ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null);
         assertThat(mail.sent().subList(before, mail.sent().size())).noneMatch(m -> m.subject().contains("Recommended to hire"));
+
+        // PIPE-49: the opening's dashboard and Meera's journey show every step.
+        String dash = ok(RECRUITER, get("/api/v1/jobs/" + job + "/dashboard"), null);
+        assertThat((Integer) JsonPath.read(dash, "$.total")).isEqualTo(1);
+        assertThat((List<Integer>) JsonPath.read(dash, "$.funnel[?(@.key=='recommend')].count")).containsExactly(1);
+        assertThat((List<Integer>) JsonPath.read(dash, "$.funnel[?(@.key=='codingHire')].count")).containsExactly(1);
+        assertThat((String) JsonPath.read(dash, "$.rows[0].interview")).isEqualTo("Recommend hire");
+        assertThat((String) JsonPath.read(dash, "$.rows[0].waitingOn")).isEqualTo("You (decide)");
+        String journey = ok(RECRUITER, get("/api/v1/applications/" + meera + "/journey"), null);
+        assertThat((List<String>) JsonPath.read(journey, "$.events[*].title")).contains("AI interview sent", "AI interview taken: AI score 82",
+                "Coding assignment sent", "Asked for personal interview times", "Personal interview booked");
+        call(get("/api/v1/jobs/" + job + "/dashboard").with(user("reviewer@codewalnut.test")), null).andExpect(status().isForbidden());
     }
 }

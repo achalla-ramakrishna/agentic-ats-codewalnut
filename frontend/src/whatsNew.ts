@@ -16,6 +16,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-18-opening-dashboard',
+    date: '2026-12-18',
+    title: '📊 Opening dashboard and candidate journeys',
+    summary: 'Each opening has a dashboard: how far candidates got at each step, who is waiting on whom, and every candidate’s current step. Click a candidate to see their whole journey with dates and scores. The Autopilot also reminds anyone who hasn’t started their Coffee Chat or AI interview.',
+    steps: ['Opening → 📊 Dashboard → click a candidate for their journey.'],
+    capability: 'VIEW_CANDIDATES',
+  },
+  {
     id: '2026-12-18-autopilot-simple',
     date: '2026-12-18',
     title: '🤖 Simpler Autopilot rules',
