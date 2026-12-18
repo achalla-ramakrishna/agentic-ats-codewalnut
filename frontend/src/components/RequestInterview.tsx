@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { handsOnInterviewers, type HandsOnPerson } from '../api/handsOn'
 import { fillTemplate, IR_TEMPLATES, requestInterviews } from '../api/interviewRequests'
-import { InterviewerPicker } from './InterviewerPicker'
+import { listInterviewers, type Interviewer } from '../api/interviewers'
+import { People } from './AutopilotRules'
 import { Button } from './ui'
 
 /**
@@ -23,6 +24,8 @@ export function RequestInterview({
   const n = applicationIds.length
   const [people, setPeople] = useState<HandsOnPerson[] | null>(null)
   const [interviewers, setInterviewers] = useState<Set<string>>(new Set())
+  const [picks, setPicks] = useState<string[]>([''])
+  const [choices, setChoices] = useState<Interviewer[]>([])
   const [scheduler, setScheduler] = useState('')
   const [template, setTemplate] = useState<string>(IR_TEMPLATES[0].key)
   const [subject, setSubject] = useState(fillTemplate(IR_TEMPLATES[0].subject, n, jobTitle))
@@ -33,7 +36,8 @@ export function RequestInterview({
 
   useEffect(() => {
     handsOnInterviewers().then(setPeople).catch(() => setPeople([]))
-  }, [])
+    listInterviewers(jobId).then(setChoices).catch(() => setChoices([]))
+  }, [jobId])
 
   function pickTemplate(key: string) {
     const t = IR_TEMPLATES.find((x) => x.key === key) ?? IR_TEMPLATES[0]
@@ -71,7 +75,24 @@ export function RequestInterview({
       </p>
       <fieldset className="stack" style={{ gap: 4, border: 0, padding: 0, margin: 0 }}>
         <legend style={{ fontWeight: 600 }}>Interviewers</legend>
-        <InterviewerPicker jobId={jobId} selected={[...interviewers]} onChange={(emails) => setInterviewers(new Set(emails))} canEditSkills />
+        <People
+          people={choices.map((p) => ({
+            email: p.email,
+            label: `${p.matches.length ? '✓ ' : ''}${p.name}${p.skills.length ? ` (${p.skills.join(', ')})` : ''}`,
+          }))}
+          value={picks}
+          onChange={(emails) => {
+            setPicks(emails)
+            setInterviewers(new Set(emails.filter(Boolean)))
+          }}
+          add="+ Add interviewer"
+          aria="Interviewer"
+        />
+        {jobId && choices.some((p) => p.matches.length > 0) && (
+          <span className="muted" style={{ fontSize: 12 }}>
+            ✓ = their skills fit this opening.
+          </span>
+        )}
       </fieldset>
       <label className="stack" style={{ gap: 4 }}>
         <span style={{ fontWeight: 600 }}>Who schedules it (optional)</span>

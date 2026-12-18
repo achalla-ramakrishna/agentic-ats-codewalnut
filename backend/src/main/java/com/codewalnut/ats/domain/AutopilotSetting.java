@@ -71,6 +71,14 @@ public class AutopilotSetting extends CompanyOwned {
     @Column(columnDefinition = "TEXT")
     private String interviewers;
 
+    /** PIPE-47: JSON list of {skill, email}: who interviews for which skill. */
+    @Column(name = "skill_map", columnDefinition = "TEXT")
+    private String skillMap;
+
+    /** PIPE-47: who interviews when no skill in the table matches. */
+    @Column(name = "fallback_interviewer", length = 254)
+    private String fallbackInterviewer;
+
     @Column(name = "scheduler_email", length = 254)
     private String schedulerEmail;
 

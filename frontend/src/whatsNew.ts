@@ -16,6 +16,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-18-autopilot-simple',
+    date: '2026-12-18',
+    title: '🤖 Simpler Autopilot rules',
+    summary: 'The Autopilot rules are now six numbered steps with dropdowns, and the personal interview is set with a Skill → Interviewer table (e.g. Java → Dhaval, React → Sharath).',
+    steps: ['Opening → 🤖 Autopilot → step 4 → + Add skill → type the skill, pick the interviewer → Save rules.'],
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-18-interviewer-skills',
     date: '2026-12-18',
     title: '🧩 Interviewers by skill',

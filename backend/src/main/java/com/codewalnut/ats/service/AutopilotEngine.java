@@ -194,10 +194,10 @@ public class AutopilotEngine {
                 yield step.detail();
             }
             case "REQUEST_INTERVIEW" -> {
-                List<String> pool = AutopilotService.split(s.getInterviewers());
-                // PIPE-44: interviewers are skill-specific: pick those whose skills match the opening and candidate.
-                List<String> panel = s.isPickBySkill()
-                        ? interviewerService.pick(pool, null, step.applicationId(), s.getInterviewersPerInterview()) : pool;
+                List<String> panel = panel(s, step.applicationId());
+                if (panel.isEmpty()) {
+                    throw new IllegalStateException("no interviewer is set for this candidate's skills (add a row or a fallback interviewer)");
+                }
                 var r = interviewRequests.create(owner, new CreateRequest(one, panel,
                         s.getSchedulerEmail(), s.getInterviewMinutes(), "Personal interview: " + step.candidate() + " for " + plan.jobTitle(),
                         "The Autopilot selected this candidate for a personal interview. They're giving their free times; Grove will book "
@@ -245,6 +245,29 @@ public class AutopilotEngine {
             }
             default -> throw new IllegalStateException("unknown step " + step.kind());
         };
+    }
+
+    /**
+     * PIPE-47: who interviews this candidate: the interviewers mapped to skills the opening and candidate need (least
+     * busy first), else the fallback; without a table, the older skill-matched pool.
+     */
+    List<String> panel(AutopilotSetting s, UUID applicationId) {
+        List<com.codewalnut.ats.dto.AutopilotDtos.SkillRoute> map = autopilot.skillMapOf(s);
+        int n = Math.max(1, s.getInterviewersPerInterview());
+        if (!map.isEmpty()) {
+            String need = interviewerService.neededText(null, applicationId);
+            List<String> matched = map.stream().filter(r -> !InterviewerService.matches(List.of(r.skill()), need).isEmpty())
+                    .map(com.codewalnut.ats.dto.AutopilotDtos.SkillRoute::email).distinct().toList();
+            if (!matched.isEmpty()) {
+                return interviewerService.leastBusy(matched, n);
+            }
+            return StringUtils.hasText(s.getFallbackInterviewer()) ? List.of(s.getFallbackInterviewer()) : List.of();
+        }
+        List<String> pool = AutopilotService.split(s.getInterviewers());
+        if (pool.isEmpty() && StringUtils.hasText(s.getFallbackInterviewer())) {
+            return List.of(s.getFallbackInterviewer());
+        }
+        return s.isPickBySkill() ? interviewerService.pick(pool, null, applicationId, n) : pool;
     }
 
     /** PIPE-45: the reviewer for this candidate: skills that match first, then the fewest reviews waiting. */

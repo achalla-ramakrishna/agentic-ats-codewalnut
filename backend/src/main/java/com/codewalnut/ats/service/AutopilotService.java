@@ -86,6 +86,7 @@ public class AutopilotService {
     private final ObjectProvider<OAuth2AuthorizedClientRepository> authorizedClients;
     private final com.codewalnut.ats.repository.InterviewRepository interviewRepository;
     private final com.codewalnut.ats.repository.InterviewFeedbackRepository feedbackRepository;
+    private final InterviewerService interviewerService;
 
     public void requireManage(AppUser actor) {
         accessPolicy.require(actor, Capability.MANAGE_JOBS);
@@ -109,14 +110,34 @@ public class AutopilotService {
     }
 
     private Rules defaults(AppUser actor) {
-        return new Rules(false, 60, 70, 70, 40, true, true, true, List.of(), "REPAIR", "main", null, List.of(), null, 45, 1, true, true, true,
+        return new Rules(false, 60, 70, 70, 40, true, true, true, List.of(), "REPAIR", "main", null, List.of(), List.of(), null, null, 45, 1,
+                true, true, true,
                 List.of(actor.getEmail()), List.of(actor.getEmail()), List.of());
+    }
+
+    static List<com.codewalnut.ats.dto.AutopilotDtos.SkillRoute> skillMap(AutopilotSetting s, ObjectMapper om) {
+        if (s.getSkillMap() == null) {
+            return List.of();
+        }
+        try {
+            return om.readValue(s.getSkillMap(), new TypeReference<List<com.codewalnut.ats.dto.AutopilotDtos.SkillRoute>>() {});
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    List<com.codewalnut.ats.dto.AutopilotDtos.SkillRoute> skillMap(AutopilotSetting s) {
+        return skillMap(s, objectMapper);
+    }
+
+    public List<com.codewalnut.ats.dto.AutopilotDtos.SkillRoute> skillMapOf(AutopilotSetting s) {
+        return skillMap(s, objectMapper);
     }
 
     private Rules rules(AutopilotSetting s) {
         return new Rules(s.isEnabled(), s.getResumeMin(), s.getChatMin(), s.getInterviewMin(), s.getRejectBelow(), s.isCoffeeChat(),
                 s.isAiInterview(), s.isNeedReviewer(), split(s.getReviewers()), s.getCodingTemplate(), s.getCodingRevision(), s.getCodingReviewer(),
-                split(s.getInterviewers()), s.getSchedulerEmail(), s.getInterviewMinutes(), Math.max(1, s.getInterviewersPerInterview()),
+                split(s.getInterviewers()), skillMap(s), s.getFallbackInterviewer(), s.getSchedulerEmail(), s.getInterviewMinutes(), Math.max(1, s.getInterviewersPerInterview()),
                 s.isPickBySkill(), s.isRejectEnabled(), s.isRejectAsk(),
                 split(s.getNotifyEmails()), split(s.getEvaluationTo()), split(s.getHireTo()));
     }
@@ -125,7 +146,9 @@ public class AutopilotService {
     public View save(AppUser actor, UUID jobId, Rules r) {
         requireManage(actor);
         jobRepository.findById(jobId).orElseThrow(() -> new NotFoundException("Opening not found"));
-        if (r.enabled() && (r.interviewers() == null || r.interviewers().isEmpty())) {
+        boolean anyInterviewer = (r.interviewers() != null && !r.interviewers().isEmpty()) || StringUtils.hasText(r.fallbackInterviewer())
+                || (r.skillMap() != null && r.skillMap().stream().anyMatch(x -> StringUtils.hasText(x.email())));
+        if (r.enabled() && !anyInterviewer) {
             throw new IllegalArgumentException("interviewers: choose who takes the personal interview before turning the Autopilot on");
         }
         if (r.codingTemplate() != null && !r.codingTemplate().isBlank()) {
@@ -146,6 +169,16 @@ public class AutopilotService {
         s.setCodingRevision(StringUtils.hasText(r.codingRevision()) ? r.codingRevision().strip() : "main");
         s.setCodingReviewer(StringUtils.hasText(r.codingReviewer()) ? r.codingReviewer().strip() : null);
         s.setInterviewers(join(r.interviewers()));
+        List<com.codewalnut.ats.dto.AutopilotDtos.SkillRoute> map = r.skillMap() == null ? List.of() : r.skillMap().stream()
+                .filter(x -> StringUtils.hasText(x.skill()) && StringUtils.hasText(x.email()))
+                .map(x -> new com.codewalnut.ats.dto.AutopilotDtos.SkillRoute(x.skill().strip(), x.email().strip())).toList();
+        try {
+            s.setSkillMap(map.isEmpty() ? null : objectMapper.writeValueAsString(map));
+        } catch (Exception e) {
+            throw new IllegalArgumentException("skillMap: couldn't be saved");
+        }
+        s.setFallbackInterviewer(StringUtils.hasText(r.fallbackInterviewer()) ? r.fallbackInterviewer().strip() : null);
+        map.forEach(x -> interviewerService.addSkill(actor, x.email(), x.skill()));
         s.setSchedulerEmail(StringUtils.hasText(r.schedulerEmail()) ? r.schedulerEmail().strip() : null);
         s.setInterviewMinutes(r.interviewMinutes());
         s.setInterviewersPerInterview(Math.max(1, r.interviewersPerInterview()));

@@ -17,6 +17,10 @@ export interface AutopilotRules {
   codingRevision: string | null
   codingReviewer: string | null
   interviewers: string[]
+  /** Who interviews for which skill (e.g. Java → Dhaval). */
+  skillMap: { skill: string; email: string }[]
+  /** Who interviews when no skill in the table matches. */
+  fallbackInterviewer: string | null
   schedulerEmail: string | null
   interviewMinutes: number
   interviewersPerInterview: number

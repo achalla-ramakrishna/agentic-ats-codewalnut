@@ -121,8 +121,37 @@ public class InterviewerService {
         return from.subList(0, Math.min(Math.max(1, count), from.size()));
     }
 
+    /** PIPE-47: adds a skill to an interviewer's list (from the Autopilot's Skill → Interviewer table). */
+    @Transactional
+    public void addSkill(AppUser actor, String email, String skill) {
+        if (!StringUtils.hasText(email) || !StringUtils.hasText(skill)) {
+            return;
+        }
+        List<String> mine = new ArrayList<>(skills().getOrDefault(email.toLowerCase(Locale.ROOT), List.of()));
+        if (mine.stream().noneMatch(x -> x.equalsIgnoreCase(skill.strip()))) {
+            mine.add(skill.strip());
+            setSkills(actor, email, mine);
+        }
+    }
+
+    /** PIPE-47: what this candidate's interview needs, as text to match skills against. */
+    @Transactional(readOnly = true)
+    public String neededText(UUID jobId, UUID applicationId) {
+        String n = needed(jobId, applicationId);
+        return n == null ? "" : n;
+    }
+
+    /** PIPE-47: the {@code count} least busy of these (fewest interviews booked ahead). */
+    @Transactional(readOnly = true)
+    public List<String> leastBusy(List<String> emails, int count) {
+        Map<String, Integer> load = upcoming();
+        return emails.stream().distinct()
+                .sorted(Comparator.comparingInt((String e) -> load.getOrDefault(e.toLowerCase(Locale.ROOT), 0)).thenComparing(e -> e))
+                .limit(Math.max(1, count)).toList();
+    }
+
     /** The skills from {@code skills} that appear in the text (whole words, case-insensitive). */
-    static List<String> matches(List<String> skills, String text) {
+    public static List<String> matches(List<String> skills, String text) {
         String t = " " + text.toLowerCase(Locale.ROOT) + " ";
         List<String> out = new ArrayList<>();
         for (String s : skills) {

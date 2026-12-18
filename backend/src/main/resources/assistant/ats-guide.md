@@ -157,7 +157,8 @@ part of Shortlisted; selected and offer accepted are part of Offer sent; withdra
   1-5, notes, Hire / Maybe / No hire), which goes into the team notes.
 - Transcripts: with Google Speech-to-Text set up (GOOGLE_SPEECH_API_KEY), spoken answers are transcribed again on the
   server before the AI review. For interviews already taken: opening → 🎥 AI interview → 🎙 Transcribe again with Google.
-- Hiring Autopilot: opening → 🤖 Autopilot. Connect the Google account it sends from, set the bars (résumé match,
+- Hiring Autopilot: opening → 🤖 Autopilot. The rules are six numbered steps with dropdowns; step 4 is a Skill →
+  Interviewer table (e.g. Java → Dhaval, React → Sharath) with a fallback interviewer. Connect the Google account it sends from, set the bars (résumé match,
   Coffee Chat, AI interview, reviewer Select), the coding assignment and the interviewers, tick "Autopilot on" → Save
   rules. Every 30 minutes it sends the next step, books the Google Meet in a free slot, reminds, and proposes soft
   rejections for approval (Send rejection / Keep them / Send all). It never moves anyone past Selected for interview.

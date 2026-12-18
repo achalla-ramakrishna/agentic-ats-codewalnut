@@ -166,7 +166,9 @@ class AutopilotFlowTest {
         ok(RECRUITER, put("/api/v1/jobs/" + job + "/autopilot"), """
                 {"enabled":true,"resumeMin":0,"chatMin":70,"interviewMin":70,"rejectBelow":40,"coffeeChat":false,"aiInterview":true,
                  "needReviewer":true,"reviewers":["hiring.manager@codewalnut.test"],"codingTemplate":"REPAIR","codingRevision":"e88c2ab",
-                 "codingReviewer":"hiring.manager@codewalnut.test","interviewers":["hiring.manager@codewalnut.test"],"schedulerEmail":null,
+                 "codingReviewer":"hiring.manager@codewalnut.test","interviewers":[],
+                 "skillMap":[{"skill":"React","email":"lead@codewalnut.test"},{"skill":"Java","email":"hiring.manager@codewalnut.test"}],
+                 "fallbackInterviewer":"lead@codewalnut.test","schedulerEmail":null,
                  "interviewMinutes":45,"interviewersPerInterview":1,"pickBySkill":true,"rejectEnabled":true,"rejectAsk":true,
                  "notifyEmails":["recruiter@codewalnut.test"],"evaluationTo":["recruiter@codewalnut.test"],
                  "hireTo":["lead@codewalnut.test","admin@codewalnut.test"]}""");
@@ -189,8 +191,9 @@ class AutopilotFlowTest {
         String coding = ok(RECRUITER, get("/api/v1/take-homes?jobId=" + job), null);
         assertThat((List<String>) JsonPath.read(coding, "$[*].template")).containsExactly("REPAIR");
         assertThat((List<Integer>) JsonPath.read(coding, "$[*].effortHours")).containsExactly(6);
-        assertThat((List<String>) JsonPath.read(ok(RECRUITER, get("/api/v1/jobs/" + job + "/autopilot"), null), "$.activity[*].kind"))
-                .contains("SEND_AI_INTERVIEW", "ASSIGN_REVIEW", "SEND_CODING");
+        String saved = ok(RECRUITER, get("/api/v1/jobs/" + job + "/autopilot"), null);
+        assertThat((List<String>) JsonPath.read(saved, "$.activity[*].kind")).contains("SEND_AI_INTERVIEW", "ASSIGN_REVIEW", "SEND_CODING");
+        assertThat((List<String>) JsonPath.read(saved, "$.rules.skillMap[*].skill")).containsExactly("React", "Java");
 
         // The coding review says Hire: interview times are asked; Meera gives hers; the Meet is booked.
         var th = takeHomeRepository.findAll().stream().filter(h -> h.getApplicationId().toString().equals(meera)).findFirst().orElseThrow();
@@ -199,7 +202,10 @@ class AutopilotFlowTest {
         th.setVerdict("HIRE");
         takeHomeRepository.save(th);
         ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null);
-        String link = JsonPath.read(ok(RECRUITER, get("/api/v1/interview-requests?jobId=" + job), null), "$[0].candidateLink");
+        String requests = ok(RECRUITER, get("/api/v1/interview-requests?jobId=" + job), null);
+        // PIPE-47: the Java row of the Skill → Interviewer table decides who interviews a Java candidate.
+        assertThat((List<String>) JsonPath.read(requests, "$[0].interviewers[*].email")).containsExactly("hiring.manager@codewalnut.test");
+        String link = JsonPath.read(requests, "$[0].candidateLink");
         String token = link.substring(link.indexOf("interview-window/") + "interview-window/".length());
         String day = LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(2).toString();
         call(post("/api/v1/public/interview-window/" + token), """
