@@ -55,6 +55,10 @@ public class AutopilotSetting extends CompanyOwned {
     @Column(name = "need_reviewer", nullable = false)
     private boolean needReviewer;
 
+    /** PIPE-45: who reviews the AI interviews (comma-separated emails); each is assigned to the least busy. */
+    @Column(columnDefinition = "TEXT")
+    private String reviewers;
+
     @Column(name = "coding_template", length = 30)
     private String codingTemplate;
 
@@ -88,6 +92,14 @@ public class AutopilotSetting extends CompanyOwned {
 
     @Column(name = "notify_emails", columnDefinition = "TEXT")
     private String notifyEmails;
+
+    /** PIPE-46: who gets each candidate's evaluation sheet after the personal interview. */
+    @Column(name = "evaluation_to", columnDefinition = "TEXT")
+    private String evaluationTo;
+
+    /** PIPE-46: who also gets it when the interviewers recommend hiring (e.g. HR and the final round). */
+    @Column(name = "hire_to", columnDefinition = "TEXT")
+    private String hireTo;
 
     @Column(name = "last_digest_at")
     private Instant lastDigestAt;

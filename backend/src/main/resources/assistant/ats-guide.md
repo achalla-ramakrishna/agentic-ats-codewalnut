@@ -161,6 +161,9 @@ part of Shortlisted; selected and offer accepted are part of Offer sent; withdra
   Coffee Chat, AI interview, reviewer Select), the coding assignment and the interviewers, tick "Autopilot on" → Save
   rules. Every 30 minutes it sends the next step, books the Google Meet in a free slot, reminds, and proposes soft
   rejections for approval (Send rejection / Keep them / Send all). It never moves anyone past Selected for interview.
+  Under "Wait for a reviewer", tick the AI interview reviewers (e.g. Kaiser, Dhaval, Atul): each submitted interview
+  is assigned to one of them automatically. After the personal interview it emails an evaluation sheet to "Send it to",
+  and when the interviewers recommend hiring, also to "If they recommend hiring, also send it to" (e.g. HR, final round).
 - Interviewers by skill: wherever you pick interviewers, ✏️ next to a name sets their skills (Java, React…). Matching
   interviewers come first; the Autopilot picks the matching, least busy one per candidate ("Pick by skill").
 - Daily hiring brief: menu → Hiring brief. Numbers, rates, pipeline per opening, interviews in the next three days and what

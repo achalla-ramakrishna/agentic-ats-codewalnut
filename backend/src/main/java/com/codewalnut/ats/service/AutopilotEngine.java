@@ -64,12 +64,14 @@ public class AutopilotEngine {
     private final InterviewRequestService interviewRequests;
     private final TrackerService trackerService;
     private final InterviewerService interviewerService;
+    private final ReviewAssignmentService reviewAssignments;
     private final String publicUrl;
 
     public AutopilotEngine(AutopilotService autopilot, AutopilotGoogle google, MailClient mailClient, AppUserRepository userRepository,
             ApplicationRepository applicationRepository, Members members, AccessPolicy accessPolicy, AiTechInterviewService techInterviews,
             AssessmentInviteService inviteService, TakeHomeService takeHomes, InterviewRequestService interviewRequests,
-            TrackerService trackerService, InterviewerService interviewerService, @Value("${ats.public-url:}") String publicUrl) {
+            TrackerService trackerService, InterviewerService interviewerService, ReviewAssignmentService reviewAssignments,
+            @Value("${ats.public-url:}") String publicUrl) {
         this.autopilot = autopilot;
         this.google = google;
         this.mailClient = mailClient;
@@ -83,6 +85,7 @@ public class AutopilotEngine {
         this.interviewRequests = interviewRequests;
         this.trackerService = trackerService;
         this.interviewerService = interviewerService;
+        this.reviewAssignments = reviewAssignments;
         this.publicUrl = publicUrl;
     }
 
@@ -212,6 +215,26 @@ public class AutopilotEngine {
                 interviewRequests.schedule(owner, step.ref(), start, base);
                 yield step.detail() + " for " + start.toLocalDate() + " " + start.toLocalTime() + " (India time)";
             }
+            case "ASSIGN_REVIEW" -> {
+                String reviewer = reviewer(owner, s, step.applicationId());
+                reviewAssignments.assign(owner, new com.codewalnut.ats.dto.AiReviewDtos.AssignRequest(reviewer, List.of(step.ref()), null, null, true),
+                        base);
+                yield "Asked " + reviewer + " to review the AI interview";
+            }
+            case "SEND_EVALUATION" -> {
+                AutopilotService.Sheet sheet = autopilot.sheet(step.applicationId(), step.ref(), base);
+                java.util.LinkedHashSet<String> to = new java.util.LinkedHashSet<>(AutopilotService.split(s.getEvaluationTo()));
+                if (to.isEmpty()) {
+                    to.add(owner.getEmail());
+                }
+                if (sheet.hire()) {
+                    to.addAll(AutopilotService.split(s.getHireTo()));
+                }
+                for (String email : to) {
+                    mailClient.send(new MailClient.Email(email, sheet.subject(), sheet.body()));
+                }
+                yield (sheet.hire() ? "Recommended to hire: evaluation sheet sent to " : "Evaluation sheet sent to ") + String.join(", ", to);
+            }
             case "REMIND" -> {
                 inviteService.remind(owner, step.ref(), new com.codewalnut.ats.dto.AssessmentDtos.RemindRequest(true, false), base);
                 yield step.detail();
@@ -222,6 +245,21 @@ public class AutopilotEngine {
             }
             default -> throw new IllegalStateException("unknown step " + step.kind());
         };
+    }
+
+    /** PIPE-45: the reviewer for this candidate: skills that match first, then the fewest reviews waiting. */
+    String reviewer(AppUser owner, AutopilotSetting s, UUID applicationId) {
+        List<String> pool = AutopilotService.split(s.getReviewers());
+        Map<String, Integer> waiting = new java.util.HashMap<>();
+        reviewAssignments.reviewers(owner).forEach(r -> waiting.put(r.email().toLowerCase(java.util.Locale.ROOT), r.toReview()));
+        List<String> able = pool.stream().filter(e -> waiting.containsKey(e.toLowerCase(java.util.Locale.ROOT))).toList();
+        if (able.isEmpty()) {
+            throw new IllegalStateException("none of the chosen reviewers can review AI interviews (they need the Hiring manager or AI interview reviewer role)");
+        }
+        Map<String, Integer> match = new java.util.HashMap<>();
+        interviewerService.list(owner, null, applicationId).forEach(i -> match.put(i.email().toLowerCase(java.util.Locale.ROOT), i.matches().size()));
+        return able.stream().min(java.util.Comparator.comparingInt((String e) -> -match.getOrDefault(e.toLowerCase(java.util.Locale.ROOT), 0))
+                .thenComparingInt(e -> waiting.getOrDefault(e.toLowerCase(java.util.Locale.ROOT), 0)).thenComparing(e -> e)).orElseThrow();
     }
 
     /** The first start inside the candidate's windows, at least 3 hours ahead, when the interviewers are free. */

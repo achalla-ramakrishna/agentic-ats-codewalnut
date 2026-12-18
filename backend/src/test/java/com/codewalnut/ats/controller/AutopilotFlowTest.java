@@ -46,6 +46,18 @@ class AutopilotFlowTest {
     @Autowired
     private com.codewalnut.ats.repository.AssessmentInviteRepository inviteRepository;
 
+    @Autowired
+    private com.codewalnut.ats.repository.AiInterviewVerdictRepository verdictRepository;
+
+    @Autowired
+    private com.codewalnut.ats.repository.TakeHomeRepository takeHomeRepository;
+
+    @Autowired
+    private com.codewalnut.ats.repository.InterviewRepository interviewRepository;
+
+    @Autowired
+    private com.codewalnut.ats.repository.InterviewFeedbackRepository feedbackRepository;
+
     private final String tag = UUID.randomUUID().toString().substring(0, 6);
 
     private ResultActions call(MockHttpServletRequestBuilder request, String body) throws Exception {
@@ -82,7 +94,7 @@ class AutopilotFlowTest {
                 "{\"name\":\"Ravi Auto\",\"email\":\"ravi.a." + tag + "@gmail.com\",\"stage\":\"SCREENING\"}"), "$.id");
         String rules = """
                 {"enabled":%s,"resumeMin":0,"chatMin":70,"interviewMin":70,"rejectBelow":40,"coffeeChat":true,"aiInterview":false,
-                 "needReviewer":false,"codingTemplate":null,"codingRevision":"main","codingReviewer":null,
+                 "needReviewer":false,"reviewers":[],"codingTemplate":null,"codingRevision":"main","codingReviewer":null,
                  "interviewers":%s,"schedulerEmail":null,"interviewMinutes":30,"interviewersPerInterview":1,"pickBySkill":true,
                  "rejectEnabled":true,"rejectAsk":true,
                  "notifyEmails":["recruiter@codewalnut.test"]}""";
@@ -143,5 +155,79 @@ class AutopilotFlowTest {
         String req = ok(RECRUITER, get("/api/v1/interview-requests?jobId=" + job), null);
         assertThat((String) JsonPath.read(req, "$[0].status")).isEqualTo("SCHEDULED");
         assertThat((String) JsonPath.read(req, "$[0].scheduledAt")).isNotNull();
+    }
+
+    @Test
+    void assignsTheAiInterviewToAReviewerThenSendsTheCodingAssignmentAfterSelect() throws Exception {
+        String job = JsonPath.read(ok(RECRUITER, post("/api/v1/jobs"),
+                "{\"title\":\"Senior Java Developer " + tag + "\",\"hiringType\":\"INTERNAL\"}"), "$.id");
+        String meera = JsonPath.read(ok(RECRUITER, post("/api/v1/jobs/" + job + "/applications"),
+                "{\"name\":\"Meera Auto\",\"email\":\"meera.a." + tag + "@gmail.com\",\"stage\":\"SCREENING\"}"), "$.id");
+        ok(RECRUITER, put("/api/v1/jobs/" + job + "/autopilot"), """
+                {"enabled":true,"resumeMin":0,"chatMin":70,"interviewMin":70,"rejectBelow":40,"coffeeChat":false,"aiInterview":true,
+                 "needReviewer":true,"reviewers":["hiring.manager@codewalnut.test"],"codingTemplate":"REPAIR","codingRevision":"e88c2ab",
+                 "codingReviewer":"hiring.manager@codewalnut.test","interviewers":["hiring.manager@codewalnut.test"],"schedulerEmail":null,
+                 "interviewMinutes":45,"interviewersPerInterview":1,"pickBySkill":true,"rejectEnabled":true,"rejectAsk":true,
+                 "notifyEmails":["recruiter@codewalnut.test"],"evaluationTo":["recruiter@codewalnut.test"],
+                 "hireTo":["lead@codewalnut.test","admin@codewalnut.test"]}""");
+
+        // The AI interview first; once it's scored, it goes to the chosen reviewer.
+        ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null);
+        scoreChat(meera, 82);
+        ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null);
+        String inviteId = JsonPath.read(ok(RECRUITER, get("/api/v1/applications/" + meera + "/tests"), null), "$[0].id");
+        var invite = inviteRepository.findById(UUID.fromString(inviteId)).orElseThrow();
+        assertThat(invite.getAssignedReviewerEmail()).isEqualTo("hiring.manager@codewalnut.test");
+        // Nothing more until the reviewer decides.
+        assertThat((Integer) JsonPath.read(ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null), "$.done")).isZero();
+
+        // The reviewer says Select: the coding assignment goes out.
+        verdictRepository.save(com.codewalnut.ats.domain.AiInterviewVerdict.builder().inviteId(invite.getId())
+                .reviewerEmail("hiring.manager@codewalnut.test").reviewerName("Hiring Manager")
+                .decision(com.codewalnut.ats.domain.AiInterviewVerdict.Decision.SELECT).build());
+        ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null);
+        String coding = ok(RECRUITER, get("/api/v1/take-homes?jobId=" + job), null);
+        assertThat((List<String>) JsonPath.read(coding, "$[*].template")).containsExactly("REPAIR");
+        assertThat((List<Integer>) JsonPath.read(coding, "$[*].effortHours")).containsExactly(6);
+        assertThat((List<String>) JsonPath.read(ok(RECRUITER, get("/api/v1/jobs/" + job + "/autopilot"), null), "$.activity[*].kind"))
+                .contains("SEND_AI_INTERVIEW", "ASSIGN_REVIEW", "SEND_CODING");
+
+        // The coding review says Hire: interview times are asked; Meera gives hers; the Meet is booked.
+        var th = takeHomeRepository.findAll().stream().filter(h -> h.getApplicationId().toString().equals(meera)).findFirst().orElseThrow();
+        th.setStatus(com.codewalnut.ats.domain.TakeHome.REVIEWED);
+        th.setSubmittedAt(java.time.Instant.now());
+        th.setVerdict("HIRE");
+        takeHomeRepository.save(th);
+        ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null);
+        String link = JsonPath.read(ok(RECRUITER, get("/api/v1/interview-requests?jobId=" + job), null), "$[0].candidateLink");
+        String token = link.substring(link.indexOf("interview-window/") + "interview-window/".length());
+        String day = LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(2).toString();
+        call(post("/api/v1/public/interview-window/" + token), """
+                {"windows":[{"date":"%s","from":"10:00","to":"12:00"}]}""".formatted(day)).andExpect(status().isOk());
+        ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null);
+
+        // After the interview the panel says yes: the evaluation sheet goes to you, and (hire) to HR and the final round.
+        var interview = interviewRepository.findByApplicationIdOrderByStartAtDesc(UUID.fromString(meera)).get(0);
+        interview.setStartAt(java.time.Instant.now().minusSeconds(7200));
+        interview.setEndAt(java.time.Instant.now().minusSeconds(3600));
+        interviewRepository.save(interview);
+        feedbackRepository.save(com.codewalnut.ats.domain.InterviewFeedback.builder().interviewId(interview.getId())
+                .authorEmail("hiring.manager@codewalnut.test").authorName("Hiring Manager")
+                .attendance(com.codewalnut.ats.domain.InterviewFeedback.Attendance.HELD)
+                .recommendation(com.codewalnut.ats.domain.InterviewFeedback.Recommendation.YES)
+                .strengths("Clear on Spring transactions").draft(false).submittedAt(java.time.Instant.now()).build());
+        FakeMailClient mail = (FakeMailClient) mailClient;
+        int before = mail.sent().size();
+        ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null);
+        List<MailClient.Email> sheets = mail.sent().subList(before, mail.sent().size()).stream()
+                .filter(m -> m.subject().contains("Recommended to hire")).toList();
+        assertThat(sheets).extracting(MailClient.Email::to)
+                .containsExactly("recruiter@codewalnut.test", "lead@codewalnut.test", "admin@codewalnut.test");
+        assertThat(sheets.get(0).body()).contains("EVALUATION SHEET", "Meera Auto", "AI interview: 82/100", "Coding assignment",
+                "Personal interview", "Clear on Spring transactions", "recommend HIRING");
+        // Sent once.
+        before = mail.sent().size();
+        ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null);
+        assertThat(mail.sent().subList(before, mail.sent().size())).noneMatch(m -> m.subject().contains("Recommended to hire"));
     }
 }

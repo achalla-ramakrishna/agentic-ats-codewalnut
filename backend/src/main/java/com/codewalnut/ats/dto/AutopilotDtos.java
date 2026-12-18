@@ -14,9 +14,10 @@ public final class AutopilotDtos {
 
     public record Rules(boolean enabled, @Min(0) @Max(100) int resumeMin, @Min(0) @Max(100) int chatMin,
             @Min(0) @Max(100) int interviewMin, @Min(0) @Max(100) int rejectBelow, boolean coffeeChat, boolean aiInterview,
-            boolean needReviewer, @Size(max = 30) String codingTemplate, @Size(max = 100) String codingRevision,
+            boolean needReviewer, @Size(max = 10) List<String> reviewers, @Size(max = 30) String codingTemplate, @Size(max = 100) String codingRevision,
             @Size(max = 254) String codingReviewer, @Size(max = 10) List<String> interviewers, @Size(max = 254) String schedulerEmail,
-            @Min(15) @Max(120) int interviewMinutes, @Min(1) @Max(3) int interviewersPerInterview, boolean pickBySkill, boolean rejectEnabled, boolean rejectAsk, @Size(max = 10) List<String> notifyEmails) {}
+            @Min(15) @Max(120) int interviewMinutes, @Min(1) @Max(3) int interviewersPerInterview, boolean pickBySkill, boolean rejectEnabled, boolean rejectAsk, @Size(max = 10) List<String> notifyEmails,
+            @Size(max = 10) List<String> evaluationTo, @Size(max = 10) List<String> hireTo) {}
 
     public record Action(UUID id, UUID applicationId, String candidateName, String kind, String label, String status, String detail,
             Instant createdAt) {}

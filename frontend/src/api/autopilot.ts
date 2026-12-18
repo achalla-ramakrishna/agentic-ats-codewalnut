@@ -11,6 +11,8 @@ export interface AutopilotRules {
   coffeeChat: boolean
   aiInterview: boolean
   needReviewer: boolean
+  /** Who reviews the AI interviews; each is assigned to the least busy. */
+  reviewers: string[]
   codingTemplate: string | null
   codingRevision: string | null
   codingReviewer: string | null
@@ -22,6 +24,10 @@ export interface AutopilotRules {
   rejectEnabled: boolean
   rejectAsk: boolean
   notifyEmails: string[]
+  /** Who gets each candidate's evaluation sheet after the personal interview. */
+  evaluationTo: string[]
+  /** Who also gets it when the interviewers recommend hiring. */
+  hireTo: string[]
 }
 
 export interface AutopilotAction {

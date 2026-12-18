@@ -19,7 +19,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     id: '2026-12-18-interviewer-skills',
     date: '2026-12-18',
     title: '🧩 Interviewers by skill',
-    summary: 'Give each interviewer the skills they interview for. When you choose interviewers, the ones who fit the opening come first, and the Autopilot picks the matching, least busy interviewer for each candidate.',
+    summary: 'The Autopilot now assigns each AI interview to one of the reviewers you choose, and after the personal interview emails an evaluation sheet (to HR and the final round too when the interviewers recommend hiring). Give each interviewer the skills they interview for. When you choose interviewers, the ones who fit the opening come first, and the Autopilot picks the matching, least busy interviewer for each candidate.',
     steps: ['Opening → 🤖 Autopilot (or 🤝 Request personal interview) → ✏️ next to an interviewer → type their skills → Save.'],
     capability: 'VIEW_INTERVIEWS',
   },

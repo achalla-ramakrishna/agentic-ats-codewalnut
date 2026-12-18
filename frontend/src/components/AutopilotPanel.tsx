@@ -12,6 +12,7 @@ import {
 } from '../api/autopilot'
 import { handsOnInterviewers, type HandsOnPerson } from '../api/handsOn'
 import { InterviewerPicker } from './InterviewerPicker'
+import { listReviewers, type Reviewer } from '../api/aiReviews'
 import { Badge, Button, Card } from './ui'
 
 const when = (iso: string) =>
@@ -26,7 +27,10 @@ export function AutopilotPanel({ jobId }: { jobId: string }) {
   const [view, setView] = useState<AutopilotView | null>(null)
   const [rules, setRules] = useState<AutopilotRules | null>(null)
   const [people, setPeople] = useState<HandsOnPerson[]>([])
+  const [reviewers, setReviewers] = useState<Reviewer[]>([])
   const [notify, setNotify] = useState('')
+  const [evalTo, setEvalTo] = useState('')
+  const [hireTo, setHireTo] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(() => {
@@ -44,12 +48,15 @@ export function AutopilotPanel({ jobId }: { jobId: string }) {
         setView(v)
         setRules(v.rules)
         setNotify(v.rules.notifyEmails.join(', '))
+        setEvalTo(v.rules.evaluationTo.join(', '))
+        setHireTo(v.rules.hireTo.join(', '))
       })
       .catch((e: Error) => setError(e.message))
   }, [jobId])
   useEffect(load, [load])
   useEffect(() => {
     handsOnInterviewers().then(setPeople).catch(() => setPeople([]))
+    listReviewers().then(setReviewers).catch(() => setReviewers([]))
   }, [])
 
   async function run(work: () => Promise<string | void>) {
@@ -177,12 +184,12 @@ export function AutopilotPanel({ jobId }: { jobId: string }) {
             {num('resumeMin', '% minimum résumé match to start (0 = don’t wait for a résumé score)')}
             <label className="row" style={{ gap: 6, alignItems: 'center' }}>
               <input type="checkbox" checked={rules.coffeeChat} onChange={(e) => set({ coffeeChat: e.target.checked })} />
-              ☕ AI Coffee Chat first
+              ☕ AI Coffee Chat first (the 15-minute introductory call)
             </label>
             {rules.coffeeChat && num('chatMin', 'Coffee Chat score to go on')}
             <label className="row" style={{ gap: 6, alignItems: 'center' }}>
               <input type="checkbox" checked={rules.aiInterview} onChange={(e) => set({ aiInterview: e.target.checked })} />
-              🧠 Then the AI Tech Interview
+              🧠 Then the AI interview (AI Tech Interview)
             </label>
             {rules.aiInterview && (
               <>
@@ -190,6 +197,37 @@ export function AutopilotPanel({ jobId }: { jobId: string }) {
                   <input type="checkbox" checked={rules.needReviewer} onChange={(e) => set({ needReviewer: e.target.checked })} />
                   Wait for a reviewer to say Select
                 </label>
+                {rules.needReviewer && (
+                  <div className="stack" style={{ gap: 4, marginLeft: 22 }}>
+                    <span className="muted" style={{ fontSize: 12 }}>
+                      Reviewers: each submitted AI interview goes to one of them (skills that fit first, then whoever has fewest waiting), who is emailed.
+                    </span>
+                    <div className="interviewer-grid">
+                      {reviewers.map((r) => (
+                        <label key={r.email} className={`interviewer-card${rules.reviewers.includes(r.email) ? ' picked' : ''}`}>
+                          <span className="row" style={{ gap: 6, alignItems: 'center' }}>
+                            <input
+                              type="checkbox"
+                              checked={rules.reviewers.includes(r.email)}
+                              onChange={() =>
+                                set({
+                                  reviewers: rules.reviewers.includes(r.email)
+                                    ? rules.reviewers.filter((x) => x !== r.email)
+                                    : [...rules.reviewers, r.email],
+                                })
+                              }
+                              aria-label={`Reviewer ${r.name}`}
+                            />
+                            <strong>{r.name}</strong>
+                          </span>
+                          <span className="muted" style={{ fontSize: 12 }}>
+                            {r.toReview} waiting · {r.reviewed} reviewed
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {!rules.needReviewer && num('interviewMin', 'AI interview score to go on')}
               </>
             )}
@@ -301,6 +339,21 @@ export function AutopilotPanel({ jobId }: { jobId: string }) {
               </>
             )}
           </fieldset>
+          <fieldset className="stack" style={{ gap: 4, border: 0, padding: 0, margin: 0 }}>
+            <legend style={{ fontWeight: 600 }}>📋 Evaluation sheet after the personal interview</legend>
+            <span className="muted" style={{ fontSize: 12 }}>
+              Once the interviewers give feedback, the sheet (résumé match, Coffee Chat, AI interview and reviewers, coding assignment, interview
+              feedback) is emailed. If they recommend hiring, it also goes to the people who take it forward.
+            </span>
+            <label className="stack" style={{ gap: 4 }}>
+              <span>Send it to</span>
+              <input value={evalTo} onChange={(e) => setEvalTo(e.target.value)} aria-label="Evaluation sheet to" placeholder="you@codewalnut.com" />
+            </label>
+            <label className="stack" style={{ gap: 4 }}>
+              <span>If they recommend hiring, also send it to</span>
+              <input value={hireTo} onChange={(e) => setHireTo(e.target.value)} aria-label="If hire, also send to" placeholder="angel@…, nattu@…" />
+            </label>
+          </fieldset>
           <label className="stack" style={{ gap: 4 }}>
             <span style={{ fontWeight: 600 }}>Email the digest to</span>
             <input value={notify} onChange={(e) => setNotify(e.target.value)} aria-label="Email the digest to" placeholder="you@codewalnut.com, angel@…" />
@@ -313,6 +366,8 @@ export function AutopilotPanel({ jobId }: { jobId: string }) {
                   await saveAutopilot(jobId, {
                     ...rules,
                     notifyEmails: notify.split(',').map((x) => x.trim()).filter(Boolean),
+                    evaluationTo: evalTo.split(',').map((x) => x.trim()).filter(Boolean),
+                    hireTo: hireTo.split(',').map((x) => x.trim()).filter(Boolean),
                   })
                   return rules.enabled ? 'Saved. The Autopilot is on and checks every 30 minutes.' : 'Saved. The Autopilot is off.'
                 })
