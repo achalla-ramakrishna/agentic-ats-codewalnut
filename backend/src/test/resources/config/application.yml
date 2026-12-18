@@ -25,6 +25,9 @@ ats:
   # Tests call the induction reminder job themselves, with their own clock.
   induction:
     reminders: false
+  # Tests run the Autopilot themselves (Run now), not on its timer.
+  autopilot:
+    schedule: false
   # Background work must say which company it acts for (ADR-0034); fail instead of guessing.
   platform:
     strict-background: true

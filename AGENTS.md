@@ -134,7 +134,9 @@ Frontend (from `frontend/`):
   scores and suggestions (ADR-0010) are advisory and explained: the score
   is computed by the app from per-requirement evidence, prompts ignore
   personal attributes, and nothing moves a candidate. Test scores
-  (ADR-0011) are a signal too: no auto-advance or auto-reject, and
+  (ADR-0011) are a signal too: no auto-advance or auto-reject (the one
+  exception is the opt-in hiring Autopilot, ADR-0047: person-set rules,
+  rejections approved by a person by default), and
   AI-drafted questions are labelled until a person checks them, and AI
   drafts for the question bank (ADR-0014) stay in REVIEW until approved.
   Question pictures are drawn by the app from the same numbers as the

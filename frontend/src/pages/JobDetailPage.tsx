@@ -36,6 +36,7 @@ import { Dialog } from '../components/Dialog'
 import { SendAiInterview } from '../components/SendAiInterview'
 import { RequestInterview } from '../components/RequestInterview'
 import { SendTakeHome } from '../components/SendTakeHome'
+import { AutopilotPanel } from '../components/AutopilotPanel'
 import { TakeHomeList } from '../components/TakeHomeList'
 import { connectGoogleUrl, getGoogleStatus, type GoogleStatus } from '../api/interviews'
 import { Button, Card, PageHeader } from '../components/ui'
@@ -213,9 +214,9 @@ export function JobDetailPage() {
   // Add/import forms open at the top of the Candidates tab; everything else has its own tab.
   const [panel, setPanel] = useState<'none' | 'add' | 'import' | 'naukri' | 'resumes'>('none')
   const [searchParams, setSearchParams] = useSearchParams()
-  const tab = (['candidates', 'interview', 'hands-on', 'slots', 'details'].includes(searchParams.get('tab') ?? '')
+  const tab = (['candidates', 'interview', 'hands-on', 'autopilot', 'slots', 'details'].includes(searchParams.get('tab') ?? '')
     ? searchParams.get('tab')
-    : 'candidates') as 'candidates' | 'interview' | 'hands-on' | 'slots' | 'details'
+    : 'candidates') as 'candidates' | 'interview' | 'hands-on' | 'autopilot' | 'slots' | 'details'
   const showTab = (t: typeof tab) =>
     setSearchParams(
       (p) => {
@@ -561,6 +562,7 @@ export function JobDetailPage() {
             ['candidates', `Candidates (${job.total})`],
             ['interview', '🎥 AI interview'],
             ['hands-on', '💻 Hands-on'],
+            ...(canEdit ? ([['autopilot', '🤖 Autopilot']] as const) : []),
             ['slots', 'Interview slots'],
             ['details', 'Opening details'],
           ] as const
@@ -650,6 +652,7 @@ export function JobDetailPage() {
           </Card>
         </div>
       )}
+      {tab === 'autopilot' && canEdit && <AutopilotPanel jobId={job.id} />}
       {tab === 'slots' && <InterviewSlots jobId={job.id} me={me.email} onChanged={load} />}
       {tab === 'candidates' && (
         <>

@@ -1,0 +1,46 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AutopilotView } from '../api/autopilot'
+import { fakeFetch } from '../test/fakeFetch'
+import { AutopilotPanel } from './AutopilotPanel'
+
+const view = (over: Partial<AutopilotView> = {}): AutopilotView => ({
+  jobId: 'j1',
+  rules: {
+    enabled: false, resumeMin: 60, chatMin: 70, interviewMin: 70, rejectBelow: 40, coffeeChat: true, aiInterview: true, needReviewer: true,
+    codingTemplate: null, codingRevision: 'main', codingReviewer: null, interviewers: [], schedulerEmail: null, interviewMinutes: 45,
+    rejectEnabled: true, rejectAsk: true, notifyEmails: ['me@x'],
+  },
+  ownerEmail: 'me@x', accountEmail: 'hiring@x', canConnect: true, lastRun: null,
+  proposals: [{ id: 'p1', applicationId: 'a1', candidateName: 'Ravi Sample', kind: 'REJECT', label: '✉️ Soft rejection', status: 'PROPOSED',
+    detail: 'Proposed: Coffee Chat score 20', createdAt: '2026-12-18T10:00:00Z' }],
+  activity: [{ id: 'x1', applicationId: 'a2', candidateName: 'Asha Sample', kind: 'SEND_COFFEE_CHAT', label: '☕ Coffee Chat sent',
+    status: 'DONE', detail: 'Sent the AI Coffee Chat', createdAt: '2026-12-18T09:00:00Z' }],
+  ...over,
+})
+
+describe('Hiring Autopilot (PIPE-43)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('turns on with interviewers, shows its log, and sends a proposed soft rejection', async () => {
+    const fetchMock = fakeFetch([
+      { path: '/hands-on/interviewers', body: [{ name: 'Dhaval', email: 'dhaval@x' }] },
+      { path: '/autopilot/actions/p1/approve', method: 'POST', status: 204 },
+      { path: '/jobs/j1/autopilot', method: 'PUT', body: view({ rules: { ...view().rules, enabled: true, interviewers: ['dhaval@x'] } }) },
+      { path: '/jobs/j1/autopilot', body: view() },
+    ])
+    render(<AutopilotPanel jobId="j1" />)
+    expect(await screen.findByText('hiring@x')).toBeInTheDocument()
+    expect(screen.getByText('Asha Sample')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('checkbox', { name: /Autopilot on for this opening/ }))
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Dhaval' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save rules' }))
+    expect(await screen.findByText(/The Autopilot is on/)).toBeInTheDocument()
+    const put = fetchMock.mock.calls.find(([, i]) => i?.method === 'PUT')
+    expect(JSON.parse(String(put?.[1]?.body))).toMatchObject({ enabled: true, interviewers: ['dhaval@x'], notifyEmails: ['me@x'] })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Send rejection' }))
+    expect(await screen.findByText('Sent Ravi Sample a soft rejection.')).toBeInTheDocument()
+  })
+})

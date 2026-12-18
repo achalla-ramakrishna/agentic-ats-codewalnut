@@ -17,11 +17,13 @@ import org.springframework.web.servlet.view.RedirectView;
 public class GoogleConnectionController {
 
     static final String RETURN_TO = "ats.google.returnTo";
+    static final String AUTOPILOT = "ats.google.autopilot";
 
     /** redirectUri: what to register in Google Cloud Console for this connection. */
     public record GoogleStatusResponse(boolean available, boolean calendarConnected, boolean mailConnected, String redirectUri) {}
 
     private final GoogleConnectionService googleConnectionService;
+    private final com.codewalnut.ats.service.AutopilotService autopilot;
     private final CurrentUserService currentUserService;
 
     @GetMapping("/api/v1/google/status")
@@ -50,10 +52,26 @@ public class GoogleConnectionController {
      * Spring Security handles Google's callback (with ?code) and then redirects here without
      * it; we send the user back to the screen they came from.
      */
+    /** PIPE-43: connect the Google account the Autopilot sends from (asks Google for offline access). */
+    @GetMapping("/api/v1/autopilot/connect")
+    public RedirectView connectAutopilot(@RequestParam(defaultValue = "/") String returnTo, HttpSession session) {
+        autopilot.requireManage(currentUserService.require());
+        session.setAttribute(RETURN_TO, safeReturnTo(returnTo));
+        session.setAttribute(AUTOPILOT, Boolean.TRUE);
+        return new RedirectView("/oauth2/authorization/" + GoogleAccess.REGISTRATION_ID + "?autopilot=1", true);
+    }
+
     @GetMapping("/oauth2/callback/" + GoogleAccess.REGISTRATION_ID)
-    public RedirectView connected(HttpSession session) {
+    public RedirectView connected(HttpSession session, jakarta.servlet.http.HttpServletRequest request,
+            jakarta.servlet.http.HttpServletResponse response) {
         Object target = session.getAttribute(RETURN_TO);
         session.removeAttribute(RETURN_TO);
+        if (Boolean.TRUE.equals(session.getAttribute(AUTOPILOT))) {
+            session.removeAttribute(AUTOPILOT);
+            String result = autopilot.saveConnection(currentUserService.require(), request, response);
+            String t = target instanceof String s ? s : "/";
+            return new RedirectView(t + (t.contains("?") ? "&" : "?") + "autopilot=" + result, true);
+        }
         return new RedirectView(target instanceof String s ? s : "/", true);
     }
 

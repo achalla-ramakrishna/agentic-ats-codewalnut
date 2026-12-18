@@ -1,0 +1,90 @@
+package com.codewalnut.ats.domain;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+/** PIPE-43: an opening's Autopilot rules. */
+@Entity
+@Table(name = "autopilot_setting")
+@Getter
+@Setter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@AllArgsConstructor
+@Builder
+public class AutopilotSetting extends CompanyOwned {
+
+    @Id
+    @Column(name = "job_id")
+    private UUID jobId;
+
+    @Column(nullable = false)
+    private boolean enabled;
+
+    /** Who the Autopilot acts as (permissions, notes); the hiring-team member who turned it on. */
+    @Column(name = "owner_email", nullable = false, length = 254)
+    private String ownerEmail;
+
+    @Column(name = "resume_min", nullable = false)
+    private int resumeMin;
+
+    @Column(name = "chat_min", nullable = false)
+    private int chatMin;
+
+    @Column(name = "interview_min", nullable = false)
+    private int interviewMin;
+
+    @Column(name = "reject_below", nullable = false)
+    private int rejectBelow;
+
+    @Column(name = "coffee_chat", nullable = false)
+    private boolean coffeeChat;
+
+    @Column(name = "ai_interview", nullable = false)
+    private boolean aiInterview;
+
+    @Column(name = "need_reviewer", nullable = false)
+    private boolean needReviewer;
+
+    @Column(name = "coding_template", length = 30)
+    private String codingTemplate;
+
+    @Column(name = "coding_revision", length = 100)
+    private String codingRevision;
+
+    @Column(name = "coding_reviewer", length = 254)
+    private String codingReviewer;
+
+    @Column(columnDefinition = "TEXT")
+    private String interviewers;
+
+    @Column(name = "scheduler_email", length = 254)
+    private String schedulerEmail;
+
+    @Column(name = "interview_minutes", nullable = false)
+    private int interviewMinutes;
+
+    @Column(name = "reject_enabled", nullable = false)
+    private boolean rejectEnabled;
+
+    @Column(name = "reject_ask", nullable = false)
+    private boolean rejectAsk;
+
+    @Column(name = "notify_emails", columnDefinition = "TEXT")
+    private String notifyEmails;
+
+    @Column(name = "last_digest_at")
+    private Instant lastDigestAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+}

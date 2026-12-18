@@ -1,0 +1,474 @@
+package com.codewalnut.ats.service;
+
+import com.codewalnut.ats.client.AutopilotGoogle;
+import com.codewalnut.ats.client.GoogleAccess;
+import com.codewalnut.ats.domain.AiInterviewVerdict;
+import com.codewalnut.ats.domain.AppUser;
+import com.codewalnut.ats.domain.Application;
+import com.codewalnut.ats.domain.Assessment;
+import com.codewalnut.ats.domain.AssessmentInvite;
+import com.codewalnut.ats.domain.AutopilotAccount;
+import com.codewalnut.ats.domain.AutopilotAction;
+import com.codewalnut.ats.domain.AutopilotSetting;
+import com.codewalnut.ats.domain.CandidateInsight;
+import com.codewalnut.ats.domain.InterviewRequest;
+import com.codewalnut.ats.domain.JobOpening;
+import com.codewalnut.ats.domain.Stage;
+import com.codewalnut.ats.domain.TakeHome;
+import com.codewalnut.ats.dto.AutopilotDtos.Action;
+import com.codewalnut.ats.dto.AutopilotDtos.Rules;
+import com.codewalnut.ats.dto.AutopilotDtos.View;
+import com.codewalnut.ats.dto.InterviewRequestDtos.Window;
+import com.codewalnut.ats.repository.AiInterviewVerdictRepository;
+import com.codewalnut.ats.repository.ApplicationRepository;
+import com.codewalnut.ats.repository.AssessmentInviteRepository;
+import com.codewalnut.ats.repository.AutopilotAccountRepository;
+import com.codewalnut.ats.repository.AutopilotActionRepository;
+import com.codewalnut.ats.repository.AutopilotSettingRepository;
+import com.codewalnut.ats.repository.CandidateInsightRepository;
+import com.codewalnut.ats.repository.InterviewRequestRepository;
+import com.codewalnut.ats.repository.JobOpeningRepository;
+import com.codewalnut.ats.repository.TakeHomeRepository;
+import com.codewalnut.ats.security.AccessPolicy;
+import com.codewalnut.ats.security.Capability;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+/**
+ * PIPE-43: the hiring Autopilot's rules, its connected Google account, the activity log and the plan of what to do
+ * next for each candidate (worked out here in one read transaction; done by {@link AutopilotEngine}).
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class AutopilotService {
+
+    static final Set<Stage> ACTIVE = EnumSet.of(Stage.SOURCED, Stage.SELECTED_FOR_INTERVIEW);
+
+    private final AutopilotSettingRepository settings;
+    private final AutopilotActionRepository actions;
+    private final AutopilotAccountRepository accounts;
+    private final AutopilotGoogle google;
+    private final JobOpeningRepository jobRepository;
+    private final ApplicationRepository applicationRepository;
+    private final AssessmentInviteRepository inviteRepository;
+    private final AiInterviewVerdictRepository verdictRepository;
+    private final CandidateInsightRepository insightRepository;
+    private final TakeHomeRepository takeHomeRepository;
+    private final InterviewRequestRepository requestRepository;
+    private final AccessPolicy accessPolicy;
+    private final AuditService auditService;
+    private final ObjectMapper objectMapper;
+    private final ObjectProvider<OAuth2AuthorizedClientRepository> authorizedClients;
+
+    public void requireManage(AppUser actor) {
+        accessPolicy.require(actor, Capability.MANAGE_JOBS);
+    }
+
+    // ---- rules ----
+
+    @Transactional(readOnly = true)
+    public View view(AppUser actor, UUID jobId) {
+        requireManage(actor);
+        jobRepository.findById(jobId).orElseThrow(() -> new NotFoundException("Opening not found"));
+        AutopilotSetting s = settings.findById(jobId).orElse(null);
+        Rules rules = s == null ? defaults(actor) : rules(s);
+        List<AutopilotAction> recent = actions.findTop200ByJobIdOrderByCreatedAtDesc(jobId);
+        Map<UUID, String> names = names(recent.stream().map(AutopilotAction::getApplicationId).collect(Collectors.toSet()));
+        List<Action> proposals = recent.stream().filter(a -> AutopilotAction.PROPOSED.equals(a.getStatus())).map(a -> action(a, names)).toList();
+        List<Action> activity = recent.stream().filter(a -> !AutopilotAction.PROPOSED.equals(a.getStatus())).limit(100).map(a -> action(a, names)).toList();
+        String lastRun = recent.isEmpty() ? null : recent.get(0).getCreatedAt().toString();
+        return new View(jobId, rules, s == null ? actor.getEmail() : s.getOwnerEmail(), google.accountEmail(), google.configured(),
+                proposals, activity, lastRun);
+    }
+
+    private Rules defaults(AppUser actor) {
+        return new Rules(false, 60, 70, 70, 40, true, true, true, null, "main", null, List.of(), null, 45, true, true,
+                List.of(actor.getEmail()));
+    }
+
+    private Rules rules(AutopilotSetting s) {
+        return new Rules(s.isEnabled(), s.getResumeMin(), s.getChatMin(), s.getInterviewMin(), s.getRejectBelow(), s.isCoffeeChat(),
+                s.isAiInterview(), s.isNeedReviewer(), s.getCodingTemplate(), s.getCodingRevision(), s.getCodingReviewer(),
+                split(s.getInterviewers()), s.getSchedulerEmail(), s.getInterviewMinutes(), s.isRejectEnabled(), s.isRejectAsk(),
+                split(s.getNotifyEmails()));
+    }
+
+    @Transactional
+    public View save(AppUser actor, UUID jobId, Rules r) {
+        requireManage(actor);
+        jobRepository.findById(jobId).orElseThrow(() -> new NotFoundException("Opening not found"));
+        if (r.enabled() && (r.interviewers() == null || r.interviewers().isEmpty())) {
+            throw new IllegalArgumentException("interviewers: choose who takes the personal interview before turning the Autopilot on");
+        }
+        if (r.codingTemplate() != null && !r.codingTemplate().isBlank()) {
+            com.codewalnut.ats.bank.TakeHomeTemplates.of(r.codingTemplate());
+        }
+        AutopilotSetting s = settings.findById(jobId).orElseGet(() -> AutopilotSetting.builder().jobId(jobId).build());
+        s.setEnabled(r.enabled());
+        s.setOwnerEmail(actor.getEmail());
+        s.setResumeMin(r.resumeMin());
+        s.setChatMin(r.chatMin());
+        s.setInterviewMin(r.interviewMin());
+        s.setRejectBelow(r.rejectBelow());
+        s.setCoffeeChat(r.coffeeChat());
+        s.setAiInterview(r.aiInterview());
+        s.setNeedReviewer(r.needReviewer());
+        s.setCodingTemplate(StringUtils.hasText(r.codingTemplate()) ? r.codingTemplate().strip().toUpperCase() : null);
+        s.setCodingRevision(StringUtils.hasText(r.codingRevision()) ? r.codingRevision().strip() : "main");
+        s.setCodingReviewer(StringUtils.hasText(r.codingReviewer()) ? r.codingReviewer().strip() : null);
+        s.setInterviewers(join(r.interviewers()));
+        s.setSchedulerEmail(StringUtils.hasText(r.schedulerEmail()) ? r.schedulerEmail().strip() : null);
+        s.setInterviewMinutes(r.interviewMinutes());
+        s.setRejectEnabled(r.rejectEnabled());
+        s.setRejectAsk(r.rejectAsk());
+        s.setNotifyEmails(join(r.notifyEmails() == null || r.notifyEmails().isEmpty() ? List.of(actor.getEmail()) : r.notifyEmails()));
+        s.setUpdatedAt(Instant.now());
+        settings.saveAndFlush(s);
+        auditService.record(actor, com.codewalnut.ats.domain.AuditAction.AUTOPILOT_CHANGED, "JobOpening", jobId,
+                Map.of("enabled", r.enabled(), "rejectAsk", r.rejectAsk()));
+        return view(actor, jobId);
+    }
+
+    // ---- the Google account it sends from ----
+
+    /** After Google's callback for "Connect the Autopilot's account": keep its refresh token (encrypted). */
+    @Transactional
+    public String saveConnection(AppUser actor, HttpServletRequest request, HttpServletResponse response) {
+        requireManage(actor);
+        OAuth2AuthorizedClientRepository repo = authorizedClients.getIfAvailable();
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        OAuth2AuthorizedClient client = repo == null || auth == null ? null
+                : repo.loadAuthorizedClient(GoogleAccess.REGISTRATION_ID, auth, request);
+        if (client == null || client.getRefreshToken() == null) {
+            return "no-refresh-token";
+        }
+        String email;
+        try {
+            email = google.emailOf(client.getAccessToken().getTokenValue());
+        } catch (RuntimeException e) {
+            email = null;
+        }
+        AutopilotAccount account = accounts.findFirstByOrderByConnectedAtDesc().orElseGet(() -> AutopilotAccount.builder().build());
+        account.setEmail(email == null ? "unknown" : email);
+        account.setRefreshToken(google.encrypt(client.getRefreshToken().getTokenValue()));
+        account.setConnectedBy(actor.getEmail());
+        account.setConnectedAt(Instant.now());
+        accounts.save(account);
+        // Don't leave the signed-in person sending as the Autopilot's account for the rest of their session.
+        repo.removeAuthorizedClient(GoogleAccess.REGISTRATION_ID, auth, request, response);
+        auditService.record(actor, com.codewalnut.ats.domain.AuditAction.AUTOPILOT_CHANGED, "AutopilotAccount", account.getId(),
+                Map.of("account", account.getEmail()));
+        return "connected";
+    }
+
+    @Transactional
+    public void disconnect(AppUser actor) {
+        requireManage(actor);
+        accounts.findFirstByOrderByConnectedAtDesc().ifPresent(accounts::delete);
+    }
+
+    // ---- the plan ----
+
+    /** One thing to do for one candidate. arg: a template, an invite id, a request id, a reason. */
+    public record Step(UUID applicationId, String candidate, String kind, String refKey, String detail, UUID ref, List<Window> windows) {}
+
+    public record Plan(AutopilotSetting setting, String jobTitle, List<Step> steps) {}
+
+    /** What to do next for each candidate in the opening (nothing is done here). */
+    @Transactional(readOnly = true)
+    public Plan plan(UUID jobId, Instant now) {
+        AutopilotSetting s = settings.findById(jobId).orElse(null);
+        JobOpening job = jobRepository.findById(jobId).orElse(null);
+        if (s == null || !s.isEnabled() || job == null || job.getStatus() != com.codewalnut.ats.domain.JobStatus.OPEN) {
+            return new Plan(s, job == null ? "" : job.getTitle(), List.of());
+        }
+        List<Application> apps = applicationRepository.findByJobIdOrderByCandidateNameAsc(jobId).stream()
+                .filter(a -> ACTIVE.contains(a.getStage().current())).toList();
+        Set<UUID> ids = apps.stream().map(Application::getId).collect(Collectors.toSet());
+        if (ids.isEmpty()) {
+            return new Plan(s, job.getTitle(), List.of());
+        }
+        Map<UUID, Integer> fit = insightRepository.findByApplicationIdIn(ids).stream().filter(i -> i.getFitPercent() != null)
+                .collect(Collectors.toMap(CandidateInsight::getApplicationId, CandidateInsight::getFitPercent, (a, b) -> a));
+        Map<UUID, List<AssessmentInvite>> invites = inviteRepository.findByApplicationIdInOrderBySentAtDesc(ids).stream()
+                .filter(i -> i.getAssessment().getCategory() == Assessment.Category.INTERVIEW && i.getStatus() != AssessmentInvite.Status.CANCELLED)
+                .collect(Collectors.groupingBy(i -> i.getApplication().getId()));
+        List<UUID> submittedIds = invites.values().stream().flatMap(List::stream)
+                .filter(i -> i.getStatus() == AssessmentInvite.Status.SUBMITTED).map(AssessmentInvite::getId).toList();
+        Map<UUID, List<AiInterviewVerdict>> verdicts = submittedIds.isEmpty() ? Map.of()
+                : verdictRepository.findByInviteIdInOrderByCreatedAtAsc(submittedIds).stream().collect(Collectors.groupingBy(AiInterviewVerdict::getInviteId));
+        Map<UUID, List<TakeHome>> coding = takeHomeRepository.findByApplicationIdIn(ids).stream()
+                .filter(h -> !TakeHome.CANCELLED.equals(h.getStatus())).collect(Collectors.groupingBy(TakeHome::getApplicationId));
+        Map<UUID, List<InterviewRequest>> requests = requestRepository.findAllByOrderByCreatedAtDesc().stream()
+                .filter(r -> ids.contains(r.getApplicationId()) && !InterviewRequest.CANCELLED.equals(r.getStatus()))
+                .collect(Collectors.groupingBy(InterviewRequest::getApplicationId));
+        List<AutopilotAction> past = actions.findByApplicationIdIn(ids);
+        Set<String> done = past.stream().filter(a -> !AutopilotAction.FAILED.equals(a.getStatus()) || a.getCreatedAt().isAfter(now.minus(Duration.ofHours(6))))
+                .map(a -> a.getApplicationId() + "|" + a.getKind() + "|" + a.getRefKey()).collect(Collectors.toSet());
+        Set<UUID> proposedReject = past.stream().filter(a -> "REJECT".equals(a.getKind()) && !AutopilotAction.DISMISSED.equals(a.getStatus()))
+                .map(AutopilotAction::getApplicationId).collect(Collectors.toSet());
+        Set<UUID> dismissedReject = past.stream().filter(a -> "REJECT".equals(a.getKind()) && AutopilotAction.DISMISSED.equals(a.getStatus()))
+                .map(AutopilotAction::getApplicationId).collect(Collectors.toSet());
+
+        List<Step> steps = new ArrayList<>();
+        for (Application app : apps) {
+            UUID id = app.getId();
+            if (proposedReject.contains(id)) {
+                continue;
+            }
+            String name = app.getCandidate().getName();
+            List<AssessmentInvite> mine = invites.getOrDefault(id, List.of());
+            AssessmentInvite chat = mine.stream().filter(i -> i.getAssessment().getFormat() == Assessment.Format.CALL).findFirst().orElse(null);
+            AssessmentInvite ai = mine.stream().filter(i -> i.getAssessment().getFormat() != Assessment.Format.CALL).findFirst().orElse(null);
+            Step step = next(s, app, name, fit.get(id), chat, ai, verdicts, coding.getOrDefault(id, List.of()),
+                    requests.getOrDefault(id, List.of()), now, !dismissedReject.contains(id));
+            if (step != null && !done.contains(id + "|" + step.kind() + "|" + step.refKey())) {
+                steps.add(step);
+            }
+        }
+        return new Plan(s, job.getTitle(), steps);
+    }
+
+    private Step next(AutopilotSetting s, Application app, String name, Integer fit, AssessmentInvite chat, AssessmentInvite ai,
+            Map<UUID, List<AiInterviewVerdict>> verdicts, List<TakeHome> coding, List<InterviewRequest> requests, Instant now,
+            boolean mayReject) {
+        UUID id = app.getId();
+        // Reminders and no-shows for whatever test is open.
+        for (AssessmentInvite open : java.util.stream.Stream.of(ai, chat).filter(java.util.Objects::nonNull).toList()) {
+            boolean taken = open.getStatus() == AssessmentInvite.Status.SUBMITTED;
+            if (!taken && open.getDueAt() != null) {
+                if (open.getDueAt().isAfter(now) && open.getDueAt().isBefore(now.plus(Duration.ofHours(24)))) {
+                    return new Step(id, name, "REMIND", open.getId().toString(), "Reminded: " + label(open) + " due within a day", open.getId(), null);
+                }
+                if (open.getDueAt().isBefore(now.minus(Duration.ofDays(2)))) {
+                    return reject(s, id, name, mayReject, "didn't take the " + label(open) + " in time");
+                }
+                return null;
+            }
+        }
+        boolean fitOk = s.getResumeMin() == 0 || (fit != null && fit >= s.getResumeMin());
+        boolean screened;
+        if (s.isCoffeeChat()) {
+            if (chat == null) {
+                if (ai == null && fitOk) {
+                    return new Step(id, name, "SEND_COFFEE_CHAT", "chat",
+                            "Sent the AI Coffee Chat" + (fit == null ? "" : " (résumé match " + fit + "%)"), null, null);
+                }
+                if (ai == null) {
+                    return null;
+                }
+                screened = true;
+            } else {
+                if (chat.getStatus() != AssessmentInvite.Status.SUBMITTED || chat.getEvaluation() != AssessmentInvite.Evaluation.DONE
+                        || chat.getAiScore() == null) {
+                    return null;
+                }
+                if (chat.getAiScore() < s.getRejectBelow()) {
+                    return reject(s, id, name, mayReject, "Coffee Chat score " + chat.getAiScore());
+                }
+                screened = chat.getAiScore() >= s.getChatMin();
+                if (!screened) {
+                    return null; // between the bars: a person decides
+                }
+            }
+        } else {
+            screened = fitOk;
+        }
+        boolean passed;
+        if (s.isAiInterview()) {
+            if (ai == null) {
+                return screened ? new Step(id, name, "SEND_AI_INTERVIEW", "ai", "Sent the AI Tech Interview", null, null) : null;
+            }
+            if (ai.getStatus() != AssessmentInvite.Status.SUBMITTED || ai.getEvaluation() != AssessmentInvite.Evaluation.DONE || ai.getAiScore() == null) {
+                return null;
+            }
+            List<AiInterviewVerdict> v = verdicts.getOrDefault(ai.getId(), List.of());
+            boolean select = v.stream().anyMatch(x -> x.getDecision() == AiInterviewVerdict.Decision.SELECT);
+            boolean rejectV = v.stream().anyMatch(x -> x.getDecision() == AiInterviewVerdict.Decision.REJECT);
+            if (rejectV && !select) {
+                return reject(s, id, name, mayReject, "reviewer said don't progress");
+            }
+            if (ai.getAiScore() < s.getRejectBelow() && !select) {
+                return reject(s, id, name, mayReject, "AI interview score " + ai.getAiScore());
+            }
+            passed = s.isNeedReviewer() ? select : ai.getAiScore() >= s.getInterviewMin() || select;
+        } else {
+            passed = screened;
+        }
+        if (!passed) {
+            return null;
+        }
+        if (s.getCodingTemplate() != null) {
+            TakeHome h = coding.stream().max(Comparator.comparing(TakeHome::getSentAt)).orElse(null);
+            if (h == null) {
+                return new Step(id, name, "SEND_CODING", "coding", "Sent the coding assignment", null, null);
+            }
+            if (!TakeHome.REVIEWED.equals(h.getStatus())) {
+                if (h.getSubmittedAt() == null && h.getDueAt().isBefore(now.minus(Duration.ofDays(2)))) {
+                    return reject(s, id, name, mayReject, "didn't hand in the coding assignment");
+                }
+                return null;
+            }
+            if ("NO_HIRE".equals(h.getVerdict())) {
+                return reject(s, id, name, mayReject, "coding assignment review: no hire");
+            }
+            if (!"HIRE".equals(h.getVerdict())) {
+                return null; // Maybe: a person decides
+            }
+        }
+        InterviewRequest r = requests.stream().max(Comparator.comparing(InterviewRequest::getCreatedAt)).orElse(null);
+        if (r == null) {
+            return new Step(id, name, "REQUEST_INTERVIEW", "interview", "Asked for interview times and sent the profile to the interviewers", null, null);
+        }
+        if (InterviewRequest.WINDOWS_GIVEN.equals(r.getStatus())) {
+            return new Step(id, name, "SCHEDULE_INTERVIEW", r.getId().toString(), "Booked the personal interview on Google Meet", r.getId(),
+                    windows(r));
+        }
+        return null;
+    }
+
+    private Step reject(AutopilotSetting s, UUID id, String name, boolean mayReject, String reason) {
+        if (!s.isRejectEnabled() || !mayReject) {
+            return null;
+        }
+        return new Step(id, name, "REJECT", "reject", reason, null, null);
+    }
+
+    private static String label(AssessmentInvite i) {
+        return i.getAssessment().getFormat() == Assessment.Format.CALL ? "AI Coffee Chat" : "AI interview";
+    }
+
+    private List<Window> windows(InterviewRequest r) {
+        if (r.getWindowsJson() == null) {
+            return List.of();
+        }
+        try {
+            return objectMapper.readValue(r.getWindowsJson(), new TypeReference<List<Window>>() {});
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    // ---- the log ----
+
+    @Transactional
+    public AutopilotAction record(UUID jobId, Step step, String status, String detail) {
+        return actions.save(AutopilotAction.builder().jobId(jobId).applicationId(step.applicationId()).kind(step.kind())
+                .refKey(step.refKey()).status(status).detail(detail).createdAt(Instant.now())
+                .doneAt(AutopilotAction.DONE.equals(status) ? Instant.now() : null).build());
+    }
+
+    @Transactional
+    public void markDigested(UUID jobId, Instant at) {
+        settings.findById(jobId).ifPresent(s -> {
+            s.setLastDigestAt(at);
+            settings.save(s);
+        });
+    }
+
+    @Transactional(readOnly = true)
+    public List<Action> since(UUID jobId, Instant after) {
+        List<AutopilotAction> rows = actions.findByJobIdAndCreatedAtAfterOrderByCreatedAtAsc(jobId, after);
+        Map<UUID, String> names = names(rows.stream().map(AutopilotAction::getApplicationId).collect(Collectors.toSet()));
+        return rows.stream().map(a -> action(a, names)).toList();
+    }
+
+    /** A proposed rejection, for approving or dismissing. */
+    @Transactional(readOnly = true)
+    public AutopilotAction proposal(AppUser actor, UUID actionId) {
+        requireManage(actor);
+        AutopilotAction a = actions.findById(actionId).orElseThrow(() -> new NotFoundException("Not found"));
+        if (!AutopilotAction.PROPOSED.equals(a.getStatus())) {
+            throw new IllegalArgumentException("This has already been decided");
+        }
+        return a;
+    }
+
+    @Transactional
+    public void close(UUID actionId, String status, String detail) {
+        actions.findById(actionId).ifPresent(a -> {
+            a.setStatus(status);
+            if (detail != null) {
+                a.setDetail(detail);
+            }
+            a.setDoneAt(Instant.now());
+            actions.save(a);
+        });
+    }
+
+    @Transactional(readOnly = true)
+    public List<UUID> proposals(UUID jobId) {
+        return actions.findByJobIdAndStatus(jobId, AutopilotAction.PROPOSED).stream().map(AutopilotAction::getId).toList();
+    }
+
+    /** The opening's enabled settings (current company). */
+    @Transactional(readOnly = true)
+    public List<UUID> enabledJobs() {
+        return settings.findByEnabledTrue().stream().map(AutopilotSetting::getJobId).toList();
+    }
+
+    private Map<UUID, String> names(Set<UUID> appIds) {
+        if (appIds.isEmpty()) {
+            return Map.of();
+        }
+        return applicationRepository.findAllById(appIds).stream()
+                .collect(Collectors.toMap(Application::getId, a -> a.getCandidate().getName(), (a, b) -> a));
+    }
+
+    private static Action action(AutopilotAction a, Map<UUID, String> names) {
+        return new Action(a.getId(), a.getApplicationId(), names.getOrDefault(a.getApplicationId(), "Candidate"), a.getKind(),
+                kindLabel(a.getKind()), a.getStatus(), a.getDetail(), a.getCreatedAt());
+    }
+
+    static String kindLabel(String kind) {
+        return switch (kind) {
+            case "SEND_COFFEE_CHAT" -> "☕ Coffee Chat sent";
+            case "SEND_AI_INTERVIEW" -> "🧠 AI interview sent";
+            case "SEND_CODING" -> "💻 Coding assignment sent";
+            case "REQUEST_INTERVIEW" -> "🤝 Interview times asked";
+            case "SCHEDULE_INTERVIEW" -> "📅 Interview booked";
+            case "REMIND" -> "⏰ Reminder";
+            case "REJECT" -> "✉️ Soft rejection";
+            default -> kind;
+        };
+    }
+
+    static List<String> split(String csv) {
+        return csv == null || csv.isBlank() ? List.of()
+                : Arrays.stream(csv.split(",")).map(String::strip).filter(x -> !x.isEmpty()).toList();
+    }
+
+    private static String join(List<String> list) {
+        if (list == null) {
+            return null;
+        }
+        List<String> clean = new ArrayList<>(new java.util.LinkedHashSet<>(list.stream().filter(StringUtils::hasText).map(String::strip).toList()));
+        return clean.isEmpty() ? null : String.join(",", clean);
+    }
+
+}

@@ -1,0 +1,57 @@
+import { api } from './client'
+
+/** PIPE-43: the hiring Autopilot on an opening. */
+
+export interface AutopilotRules {
+  enabled: boolean
+  resumeMin: number
+  chatMin: number
+  interviewMin: number
+  rejectBelow: number
+  coffeeChat: boolean
+  aiInterview: boolean
+  needReviewer: boolean
+  codingTemplate: string | null
+  codingRevision: string | null
+  codingReviewer: string | null
+  interviewers: string[]
+  schedulerEmail: string | null
+  interviewMinutes: number
+  rejectEnabled: boolean
+  rejectAsk: boolean
+  notifyEmails: string[]
+}
+
+export interface AutopilotAction {
+  id: string
+  applicationId: string
+  candidateName: string
+  kind: string
+  label: string
+  status: 'DONE' | 'PROPOSED' | 'FAILED' | 'DISMISSED'
+  detail: string | null
+  createdAt: string
+}
+
+export interface AutopilotView {
+  jobId: string
+  rules: AutopilotRules
+  ownerEmail: string
+  /** The Google account it sends from; null until one is connected. */
+  accountEmail: string | null
+  canConnect: boolean
+  proposals: AutopilotAction[]
+  activity: AutopilotAction[]
+  lastRun: string | null
+}
+
+const json = (method: string, body: unknown) => ({ method, body: JSON.stringify(body) })
+
+export const getAutopilot = (jobId: string) => api<AutopilotView>(`/jobs/${jobId}/autopilot`)
+export const saveAutopilot = (jobId: string, rules: AutopilotRules) => api<AutopilotView>(`/jobs/${jobId}/autopilot`, json('PUT', rules))
+export const runAutopilot = (jobId: string) =>
+  api<{ done: number; proposed: number; failed: number; message: string }>(`/jobs/${jobId}/autopilot/run`, { method: 'POST' })
+export const approveAllAutopilot = (jobId: string) => api<{ approved: number }>(`/jobs/${jobId}/autopilot/approve-all`, { method: 'POST' })
+export const approveAutopilot = (id: string) => api<void>(`/autopilot/actions/${id}/approve`, { method: 'POST' })
+export const dismissAutopilot = (id: string) => api<void>(`/autopilot/actions/${id}/dismiss`, { method: 'POST' })
+export const autopilotConnectUrl = (returnTo: string) => `/api/v1/autopilot/connect?returnTo=${encodeURIComponent(returnTo)}`

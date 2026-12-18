@@ -126,6 +126,21 @@ to a temporary folder instead. With
 `ANTHROPIC_API_KEY` set, the interview agent drafts the questions and reviews each interview (a few
 rupees each); without it a basic review by rules is shown.
 
+### Hiring Autopilot (sends while nobody is signed in)
+
+The Autopilot (opening → 🤖 Autopilot) needs one Google account to send emails and Meet invites from, e.g.
+`hiring@codewalnut.com`.
+
+1. Google Cloud Console → **OAuth consent screen**: add the scope `.../auth/calendar.freebusy` (to see when
+   interviewers are free) and make sure the app is **In production**. In *Testing*, Google expires the Autopilot's
+   access after 7 days.
+2. Optional: Railway → Variables → `ATS_SECRET_KEY` = a long random string, used to encrypt the stored Google token
+   (otherwise a key is derived from the Google client secret; changing either means connecting the account again).
+   `ATS_PUBLIC_URL` is only needed if the app's address isn't Railway's public domain.
+3. In the app: opening → 🤖 Autopilot → **Connect the account it sends from** → sign in as that account → allow.
+4. Interviewers' calendars must share free/busy within the Google Workspace (the default) for the Autopilot to avoid
+   their meetings; otherwise it books the first slot in the candidate's windows.
+
 ### Transcribing answers with Google Speech-to-Text (recommended for AI interviews)
 
 The browser's own speech recognition often mishears Indian English and technical terms (JBoss, JSP, Facelets). With

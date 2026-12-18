@@ -16,6 +16,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-18-autopilot',
+    date: '2026-12-18',
+    title: '🤖 Hiring Autopilot',
+    summary: 'Turn it on for an opening and it keeps candidates moving: Coffee Chat, AI interview, coding assignment, then books the Google Meet with your interviewers in a slot they are free. It reminds people, proposes kind rejections for you to approve, and emails you a digest.',
+    steps: [
+      'Opening → 🤖 Autopilot → Connect the account it sends from (e.g. hiring@codewalnut.com).',
+      'Set the bars, tick the interviewers, tick "Autopilot on" → Save rules.',
+      'Approve soft rejections when the digest asks; everything is in the activity log.',
+    ],
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-18-google-speech',
     date: '2026-12-18',
     title: '🎙 Better transcripts with Google Speech-to-Text',

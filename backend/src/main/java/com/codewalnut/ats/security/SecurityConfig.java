@@ -116,17 +116,17 @@ public class SecurityConfig {
         return new OAuth2AuthorizationRequestResolver() {
             @Override
             public OAuth2AuthorizationRequest resolve(HttpServletRequest request) {
-                return forCalendar(defaults.resolve(request));
+                return forCalendar(defaults.resolve(request), request);
             }
 
             @Override
             public OAuth2AuthorizationRequest resolve(HttpServletRequest request, String clientRegistrationId) {
-                return forCalendar(defaults.resolve(request, clientRegistrationId));
+                return forCalendar(defaults.resolve(request, clientRegistrationId), request);
             }
         };
     }
 
-    private static OAuth2AuthorizationRequest forCalendar(OAuth2AuthorizationRequest request) {
+    private static OAuth2AuthorizationRequest forCalendar(OAuth2AuthorizationRequest request, HttpServletRequest http) {
         if (request == null
                 || !GoogleAccess.REGISTRATION_ID.equals(request.getAttribute(OAuth2ParameterNames.REGISTRATION_ID))) {
             return request;
@@ -138,6 +138,19 @@ public class SecurityConfig {
             return null;
         }
         String email = auth.getName() != null && auth.getName().contains("@") ? auth.getName() : null;
+        // PIPE-43: connecting the Autopilot's account: any Google account, kept offline, with free/busy and email.
+        if ("1".equals(http.getParameter("autopilot"))) {
+            java.util.Set<String> scopes = new java.util.LinkedHashSet<>(request.getScopes());
+            scopes.add(GoogleAccess.FREEBUSY_SCOPE);
+            scopes.add("email");
+            return OAuth2AuthorizationRequest.from(request)
+                    .scopes(scopes)
+                    .additionalParameters(params -> {
+                        params.put("access_type", "offline");
+                        params.put("prompt", "consent select_account");
+                    })
+                    .build();
+        }
         return OAuth2AuthorizationRequest.from(request)
                 .additionalParameters(params -> {
                     if (email != null) {

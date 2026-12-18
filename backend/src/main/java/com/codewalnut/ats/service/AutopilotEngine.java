@@ -1,0 +1,372 @@
+package com.codewalnut.ats.service;
+
+import com.codewalnut.ats.client.AutopilotGoogle;
+import com.codewalnut.ats.client.CalendarException;
+import com.codewalnut.ats.client.CalendarNotConnectedException;
+import com.codewalnut.ats.client.GoogleAccess;
+import com.codewalnut.ats.client.MailClient;
+import com.codewalnut.ats.domain.AppUser;
+import com.codewalnut.ats.domain.Application;
+import com.codewalnut.ats.domain.AutopilotAction;
+import com.codewalnut.ats.domain.AutopilotSetting;
+import com.codewalnut.ats.domain.Stage;
+import com.codewalnut.ats.dto.AutopilotDtos.Action;
+import com.codewalnut.ats.dto.AutopilotDtos.RunResult;
+import com.codewalnut.ats.dto.InterviewRequestDtos.CreateRequest;
+import com.codewalnut.ats.dto.InterviewRequestDtos.Window;
+import com.codewalnut.ats.dto.TakeHomeDtos.SendRequest;
+import com.codewalnut.ats.repository.AppUserRepository;
+import com.codewalnut.ats.repository.ApplicationRepository;
+import com.codewalnut.ats.security.AccessPolicy;
+import com.codewalnut.ats.security.Capability;
+import com.codewalnut.ats.security.CompanyContext;
+import com.codewalnut.ats.security.Members;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Supplier;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
+/**
+ * PIPE-43: carries out the Autopilot's plan for each opening it's on: sends the Coffee Chat, the AI interview and the
+ * coding assignment, asks for interview times and books the Meet in a free slot, reminds, and sends soft rejections
+ * (or proposes them for approval), then emails a short digest. Runs every 30 minutes and on "Run now", acting as the
+ * person who turned it on, with email and calendar from the connected Autopilot account.
+ */
+@Slf4j
+@Service
+public class AutopilotEngine {
+
+    private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
+    private static final int MAX_PER_RUN = 40;
+
+    private final AutopilotService autopilot;
+    private final AutopilotGoogle google;
+    private final MailClient mailClient;
+    private final AppUserRepository userRepository;
+    private final ApplicationRepository applicationRepository;
+    private final Members members;
+    private final AccessPolicy accessPolicy;
+    private final AiTechInterviewService techInterviews;
+    private final AssessmentInviteService inviteService;
+    private final TakeHomeService takeHomes;
+    private final InterviewRequestService interviewRequests;
+    private final TrackerService trackerService;
+    private final String publicUrl;
+
+    public AutopilotEngine(AutopilotService autopilot, AutopilotGoogle google, MailClient mailClient, AppUserRepository userRepository,
+            ApplicationRepository applicationRepository, Members members, AccessPolicy accessPolicy, AiTechInterviewService techInterviews,
+            AssessmentInviteService inviteService, TakeHomeService takeHomes, InterviewRequestService interviewRequests,
+            TrackerService trackerService, @Value("${ats.public-url:}") String publicUrl) {
+        this.autopilot = autopilot;
+        this.google = google;
+        this.mailClient = mailClient;
+        this.userRepository = userRepository;
+        this.applicationRepository = applicationRepository;
+        this.members = members;
+        this.accessPolicy = accessPolicy;
+        this.techInterviews = techInterviews;
+        this.inviteService = inviteService;
+        this.takeHomes = takeHomes;
+        this.interviewRequests = interviewRequests;
+        this.trackerService = trackerService;
+        this.publicUrl = publicUrl;
+    }
+
+    /** The app's address for links in emails, when running outside a request. */
+    String baseUrl(String fromRequest) {
+        if (fromRequest != null) {
+            return fromRequest;
+        }
+        String u = publicUrl == null ? "" : publicUrl.strip();
+        if (u.isEmpty()) {
+            return "/";
+        }
+        if (!u.startsWith("http")) {
+            u = "https://" + u;
+        }
+        return u.endsWith("/") ? u : u + "/";
+    }
+
+    /** Runs work with Gmail and Calendar as the connected Autopilot account (or the dev stand-ins). */
+    <T> T asAccount(Supplier<T> work) {
+        if (!(mailClient instanceof com.codewalnut.ats.client.GmailClient)) {
+            return work.get(); // dev, demo and tests: the stand-in mailer and calendar
+        }
+        return GoogleAccess.actingAs(google.accessToken(), work);
+    }
+
+    private AppUser owner(AutopilotSetting s) {
+        AppUser u = userRepository.findByEmail(s.getOwnerEmail()).map(members::withRoles).orElse(null);
+        if (u == null || !u.isActive() || !accessPolicy.has(u, Capability.MANAGE_JOBS)) {
+            throw new IllegalStateException(s.getOwnerEmail() + " can no longer manage openings; turn the Autopilot on again as someone who can");
+        }
+        return u;
+    }
+
+    /** One opening: work out the plan and carry it out. Run as the opening's company. */
+    public RunResult run(UUID jobId, String requestBase) {
+        Instant now = Instant.now();
+        AutopilotService.Plan plan = autopilot.plan(jobId, now);
+        if (plan.setting() == null || !plan.setting().isEnabled()) {
+            return new RunResult(0, 0, 0, "The Autopilot is off for this opening.");
+        }
+        AppUser owner = owner(plan.setting());
+        String base = baseUrl(requestBase);
+        int done = 0;
+        int proposed = 0;
+        int failed = 0;
+        try {
+            List<AutopilotService.Step> steps = plan.steps().stream().limit(MAX_PER_RUN).toList();
+            for (AutopilotService.Step step : steps) {
+                String status;
+                String detail = step.detail();
+                try {
+                    if ("REJECT".equals(step.kind()) && plan.setting().isRejectAsk()) {
+                        autopilot.record(jobId, step, AutopilotAction.PROPOSED, "Proposed: " + step.detail());
+                        proposed++;
+                        continue;
+                    }
+                    detail = asAccount(() -> act(plan, owner, step, base));
+                    status = AutopilotAction.DONE;
+                    done++;
+                } catch (CalendarNotConnectedException e) {
+                    return new RunResult(done, proposed, failed + 1,
+                            "Connect the Autopilot's Google account first: it sends the emails and Meet invites.");
+                } catch (RuntimeException e) {
+                    status = AutopilotAction.FAILED;
+                    detail = step.detail() + ": couldn't, " + e.getMessage();
+                    failed++;
+                    log.warn("Autopilot step {} for {} failed: {}", step.kind(), step.applicationId(), e.getMessage());
+                }
+                autopilot.record(jobId, step, status, detail);
+            }
+        } finally {
+            digest(plan, owner, base, now);
+        }
+        String message = done + proposed + failed == 0 ? "Nothing to do right now: everyone is waiting on a candidate or a reviewer."
+                : "Done " + done + (proposed > 0 ? ", " + proposed + " rejection" + (proposed == 1 ? "" : "s") + " waiting for your approval" : "")
+                        + (failed > 0 ? ", " + failed + " couldn't be done (see the log)" : "") + ".";
+        return new RunResult(done, proposed, failed, message);
+    }
+
+    private String act(AutopilotService.Plan plan, AppUser owner, AutopilotService.Step step, String base) {
+        AutopilotSetting s = plan.setting();
+        List<UUID> one = List.of(step.applicationId());
+        return switch (step.kind()) {
+            case "SEND_COFFEE_CHAT" -> {
+                var r = techInterviews.sendCoffeeChats(owner, one, 3, true, base);
+                if (r.sent().isEmpty()) {
+                    throw new IllegalStateException(String.join("; ", r.skipped()));
+                }
+                yield step.detail();
+            }
+            case "SEND_AI_INTERVIEW" -> {
+                var r = techInterviews.send(owner, one, 3, true, base);
+                if (r.sent().isEmpty()) {
+                    throw new IllegalStateException(String.join("; ", r.skipped()));
+                }
+                yield step.detail();
+            }
+            case "SEND_CODING" -> {
+                var r = takeHomes.send(owner, new SendRequest(one, s.getCodingTemplate(), s.getCodingRevision(), 4, 5,
+                        s.getCodingReviewer(), null, true), base);
+                if (r.sent() == 0) {
+                    throw new IllegalStateException(r.message());
+                }
+                yield step.detail();
+            }
+            case "REQUEST_INTERVIEW" -> {
+                var r = interviewRequests.create(owner, new CreateRequest(one, AutopilotService.split(s.getInterviewers()),
+                        s.getSchedulerEmail(), s.getInterviewMinutes(), "Personal interview: " + step.candidate() + " for " + plan.jobTitle(),
+                        "The Autopilot selected this candidate for a personal interview. They're giving their free times; Grove will book "
+                                + "the Google Meet in a slot you're free."), base);
+                if (r.created() == 0) {
+                    throw new IllegalStateException(r.message());
+                }
+                yield step.detail();
+            }
+            case "SCHEDULE_INTERVIEW" -> {
+                LocalDateTime start = slot(s, step.windows());
+                if (start == null) {
+                    throw new IllegalStateException("no free slot in the candidate's times; pick one under Interview requests");
+                }
+                interviewRequests.schedule(owner, step.ref(), start, base);
+                yield step.detail() + " for " + start.toLocalDate() + " " + start.toLocalTime() + " (India time)";
+            }
+            case "REMIND" -> {
+                inviteService.remind(owner, step.ref(), new com.codewalnut.ats.dto.AssessmentDtos.RemindRequest(true, false), base);
+                yield step.detail();
+            }
+            case "REJECT" -> {
+                rejectNow(owner, step.applicationId(), step.detail());
+                yield "Soft rejection sent: " + step.detail();
+            }
+            default -> throw new IllegalStateException("unknown step " + step.kind());
+        };
+    }
+
+    /** The first start inside the candidate's windows, at least 3 hours ahead, when the interviewers are free. */
+    LocalDateTime slot(AutopilotSetting s, List<Window> windows) {
+        if (windows == null || windows.isEmpty()) {
+            return null;
+        }
+        Instant earliest = Instant.now().plus(Duration.ofHours(3));
+        Instant from = windows.stream().map(w -> w.date().atTime(w.from()).atZone(INDIA).toInstant()).min(Instant::compareTo).orElse(earliest);
+        Instant to = windows.stream().map(w -> w.date().atTime(w.to()).atZone(INDIA).toInstant()).max(Instant::compareTo).orElse(earliest);
+        List<String> people = new ArrayList<>(AutopilotService.split(s.getInterviewers()));
+        List<Instant[]> busy = mailClient instanceof com.codewalnut.ats.client.GmailClient && to.isAfter(earliest)
+                ? google.busy(google.accessToken(), people, from.isBefore(earliest) ? earliest : from, to) : List.of();
+        Duration length = Duration.ofMinutes(s.getInterviewMinutes());
+        for (Window w : windows.stream().sorted(java.util.Comparator.comparing(Window::date).thenComparing(Window::from)).toList()) {
+            LocalDateTime t = w.date().atTime(w.from());
+            LocalDateTime end = w.date().atTime(w.to());
+            while (!t.plus(length).isAfter(end)) {
+                Instant start = t.atZone(INDIA).toInstant();
+                Instant finish = start.plus(length);
+                boolean clash = busy.stream().anyMatch(b -> start.isBefore(b[1]) && finish.isAfter(b[0]));
+                if (!start.isBefore(earliest) && !clash) {
+                    return t;
+                }
+                t = t.plusMinutes(30);
+            }
+        }
+        return null;
+    }
+
+    /** Sends the soft rejection email and moves the candidate to Rejected with the reason. */
+    void rejectNow(AppUser owner, UUID applicationId, String reason) {
+        Application app = applicationRepository.findById(applicationId).orElseThrow();
+        if (app.getStage().isExit()) {
+            return;
+        }
+        String email = app.getCandidate().getEmail();
+        if (StringUtils.hasText(email)) {
+            mailClient.send(new MailClient.Email(email, "Your application for " + app.getJob().getTitle() + " at CodeWalnut",
+                    softRejection(app)));
+        }
+        trackerService.moveStage(owner, applicationId, new com.codewalnut.ats.dto.TrackerDtos.MoveStageRequest(Stage.REJECTED,
+                "Autopilot: " + reason + (StringUtils.hasText(email) ? ". Soft rejection emailed." : ". No email on file, so nothing was sent.")));
+    }
+
+    static String softRejection(Application app) {
+        String first = app.getCandidate().getName() == null ? "there" : app.getCandidate().getName().strip().split("\\s+")[0];
+        return "Hi " + first + ",\n\n"
+                + "Thank you for the time and effort you put into the " + app.getJob().getTitle() + " process at CodeWalnut. "
+                + "We genuinely appreciate it.\n\n"
+                + "After careful consideration, we won't be moving forward with your application for this role. This isn't a "
+                + "judgement on your potential: the bar for this particular role and the timing didn't line up this time.\n\n"
+                + "We'd be glad to see you apply again for future openings that match your skills, and we'll keep your profile "
+                + "in mind.\n\nWishing you every success,\nThe CodeWalnut hiring team";
+    }
+
+    /** Approve a proposed rejection: send the soft email and move them to Rejected. */
+    public void approve(AppUser actor, UUID actionId) {
+        AutopilotAction a = autopilot.proposal(actor, actionId);
+        try {
+            asAccount(() -> {
+                rejectNow(actor, a.getApplicationId(), a.getDetail() == null ? "approved" : a.getDetail().replaceFirst("^Proposed: ", ""));
+                return null;
+            });
+            autopilot.close(actionId, AutopilotAction.DONE, "Soft rejection sent (approved by " + actor.getEmail() + "): "
+                    + (a.getDetail() == null ? "" : a.getDetail().replaceFirst("^Proposed: ", "")));
+        } catch (CalendarNotConnectedException e) {
+            throw new IllegalArgumentException("Connect the Autopilot's Google account first: it sends the rejection emails.");
+        } catch (CalendarException e) {
+            throw new IllegalArgumentException(e.getMessage());
+        }
+    }
+
+    public void dismiss(AppUser actor, UUID actionId) {
+        AutopilotAction a = autopilot.proposal(actor, actionId);
+        autopilot.close(a.getId(), AutopilotAction.DISMISSED, "Kept in the process by " + actor.getEmail() + ": " + a.getDetail());
+    }
+
+    public int approveAll(AppUser actor, UUID jobId) {
+        autopilot.requireManage(actor);
+        int n = 0;
+        for (UUID id : autopilot.proposals(jobId)) {
+            approve(actor, id);
+            n++;
+        }
+        return n;
+    }
+
+    /** A short email to the people who want to know: what it did, what waits for approval. At most every 3 hours. */
+    private void digest(AutopilotService.Plan plan, AppUser owner, String base, Instant runStart) {
+        AutopilotSetting s = plan.setting();
+        Instant since = s.getLastDigestAt() == null ? runStart.minus(Duration.ofDays(1)) : s.getLastDigestAt();
+        if (s.getLastDigestAt() != null && s.getLastDigestAt().isAfter(runStart.minus(Duration.ofHours(3)))) {
+            return;
+        }
+        List<Action> news = autopilot.since(s.getJobId(), since);
+        if (news.isEmpty()) {
+            return;
+        }
+        StringBuilder b = new StringBuilder("Hi,\n\nThe hiring Autopilot for ").append(plan.jobTitle()).append(" since the last update:\n\n");
+        Map<String, Long> counts = news.stream().collect(java.util.stream.Collectors.groupingBy(Action::label, java.util.LinkedHashMap::new,
+                java.util.stream.Collectors.counting()));
+        counts.forEach((k, v) -> b.append("• ").append(k).append(": ").append(v).append('\n'));
+        long waiting = news.stream().filter(a -> AutopilotAction.PROPOSED.equals(a.status())).count();
+        if (waiting > 0) {
+            b.append("\n").append(waiting).append(" soft rejection").append(waiting == 1 ? " is" : "s are").append(" waiting for your approval:\n");
+            news.stream().filter(a -> AutopilotAction.PROPOSED.equals(a.status()))
+                    .forEach(a -> b.append("  – ").append(a.candidateName()).append(" (").append(a.detail().replaceFirst("^Proposed: ", "")).append(")\n"));
+        }
+        news.stream().filter(a -> "SCHEDULE_INTERVIEW".equals(a.kind()) && AutopilotAction.DONE.equals(a.status()))
+                .forEach(a -> b.append("\n📅 ").append(a.candidateName()).append(": ").append(a.detail()));
+        news.stream().filter(a -> AutopilotAction.FAILED.equals(a.status()))
+                .forEach(a -> b.append("\n⚠ ").append(a.candidateName()).append(": ").append(a.detail()));
+        b.append("\n\nOpen the Autopilot: ").append(base).append("jobs/").append(s.getJobId()).append("?tab=autopilot\n");
+        try {
+            asAccount(() -> {
+                for (String to : AutopilotService.split(s.getNotifyEmails())) {
+                    mailClient.send(new MailClient.Email(to, "Hiring Autopilot: " + plan.jobTitle(), b.toString()));
+                }
+                return null;
+            });
+            autopilot.markDigested(s.getJobId(), Instant.now());
+        } catch (RuntimeException e) {
+            log.warn("Autopilot digest for {} not sent: {}", s.getJobId(), e.getMessage());
+        }
+    }
+
+    /** Every 30 minutes, every opening that has the Autopilot on, in each company. */
+    @org.springframework.stereotype.Component
+    @EnableScheduling
+    @ConditionalOnProperty(name = "ats.autopilot.schedule", havingValue = "true", matchIfMissing = true)
+    @lombok.RequiredArgsConstructor
+    static class Timer {
+        private final AutopilotEngine engine;
+        private final AutopilotService autopilot;
+        private final com.codewalnut.ats.repository.AutopilotSettingRepository settings;
+
+        @Scheduled(fixedDelayString = "${ats.autopilot.interval-ms:1800000}", initialDelayString = "${ats.autopilot.initial-ms:300000}")
+        public void tick() {
+            List<AutopilotSetting> on = CompanyContext.runAs(CompanyContext.ROOT, settings::findByEnabledTrue);
+            for (AutopilotSetting s : on) {
+                try {
+                    CompanyContext.runAs(s.getCompanyId(), () -> {
+                        RunResult r = engine.run(s.getJobId(), null);
+                        if (r.done() + r.proposed() + r.failed() > 0) {
+                            log.info("Autopilot {}: {}", s.getJobId(), r.message());
+                        }
+                    });
+                } catch (RuntimeException e) {
+                    log.warn("Autopilot for {} stopped: {}", s.getJobId(), e.getMessage());
+                }
+            }
+        }
+    }
+}
