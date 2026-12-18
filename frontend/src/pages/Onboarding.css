@@ -397,3 +397,26 @@
   gap: var(--space-2);
   margin: 0;
 }
+
+/* ONB-40: compact step view — one row per task, open one at a time. */
+.onb-step-head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2) 0; border-bottom: 1px solid var(--color-border, #e5e7eb); }
+.onb-task-row-wrap { border: 1px solid var(--color-border, #e5e7eb); border-radius: 8px; overflow: hidden; }
+.onb-task-row-wrap.open { border-color: var(--color-primary, #2563eb); }
+.onb-task-row { display: grid; grid-template-columns: 1fr auto auto; gap: var(--space-2); align-items: center; width: 100%; padding: 10px 12px; background: transparent; border: 0; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.onb-task-row:hover { background: var(--color-surface-muted, rgba(0, 0, 0, 0.03)); }
+.onb-task-row-title { font-weight: 600; overflow-wrap: anywhere; }
+.onb-task-row-meta { color: var(--color-text-muted, #6b7280); font-size: 0.9em; }
+.onb-task-row-status { font-size: 0.85em; padding: 2px 8px; border-radius: 999px; background: var(--color-surface-muted, #f3f4f6); white-space: nowrap; }
+.onb-task-row-status.overdue { color: #b91c1c; }
+.onb-task-row-wrap > .onb-packet-task { border: 0; border-top: 1px solid var(--color-border, #e5e7eb); border-radius: 0; }
+@media (max-width: 640px) {
+  .onb-task-row { grid-template-columns: 1fr; }
+}
+.onb-links { display: flex; flex-direction: column; gap: 6px; }
+.onb-link-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.onb-link-list li { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: 1px solid var(--color-border, #e5e7eb); border-radius: 999px; max-width: 100%; }
+.onb-link-list a { overflow-wrap: anywhere; }
+.onb-link-remove { background: none; border: 0; cursor: pointer; color: inherit; opacity: 0.6; }
+.onb-link-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.onb-link-form .input { flex: 1 1 220px; min-width: 0; }
+.onb-link-error { color: #b91c1c; font-size: 0.9em; }

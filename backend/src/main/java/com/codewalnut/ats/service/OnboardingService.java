@@ -654,6 +654,9 @@ public class OnboardingService {
         if (request.note() != null) {
             task.setNote(trimToNull(request.note()));
         }
+        if (request.links() != null) {
+            task.setLinksJson(OnboardingLinks.write(request.links(), actor.getEmail(), task.getLinksJson()));
+        }
         if (request.title() != null) {
             if (!StringUtils.hasText(request.title())) {
                 throw new IllegalArgumentException("title: a task needs a title");
@@ -1232,7 +1235,7 @@ public class OnboardingService {
                 person(people.get(t.getCompletedById())), t.getCompletedAt(), t.getDoneBy() == OnboardingDoer.NEW_HIRE,
                 OnboardingAsks.views(OnboardingAsks.parse(t.getAsksJson())),
                 docs == null ? null : answerViews(t, docs), work, OnboardingSteps.stepOf(t.getStep(), t.getCategory()),
-                subtaskViews(t), t.isInduction(), t.isWorkEmail());
+                subtaskViews(t), t.isInduction(), t.isWorkEmail(), OnboardingLinks.views(t.getLinksJson()));
     }
 
     public static List<com.codewalnut.ats.dto.OnboardingDtos.SubtaskView> subtaskViews(OnboardingTask t) {

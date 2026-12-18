@@ -324,6 +324,16 @@ export interface Task {
   induction?: boolean
   /** ONB-37: recording the company email finishes this task. */
   workEmail?: boolean
+  /** ONB-40: links and videos (docs, Loom/YouTube/Fathom recordings, pages). */
+  links?: TaskLink[]
+}
+
+export interface TaskLink {
+  label: string
+  url: string
+  video: boolean
+  addedBy: string | null
+  addedAt: string | null
 }
 
 export interface Subtask {
@@ -443,6 +453,8 @@ export interface UpdateTask {
   doneMeans?: string
   step?: string
   subtasks?: string[]
+  /** ONB-40: replaces the task's links. */
+  links?: { label: string; url: string }[]
 }
 
 export interface MyTask {

@@ -98,6 +98,10 @@ public class OnboardingTask extends CompanyOwned {
     @Column(name = "files_json", columnDefinition = "TEXT")
     private String filesJson;
 
+    /** ONB-40: links and videos for doing the task, JSON [{label, url, addedBy, addedAt}]. */
+    @jakarta.persistence.Column(name = "links_json", columnDefinition = "TEXT")
+    private String linksJson;
+
     /** When it was marked done and went for approval. */
     @Column(name = "submitted_at")
     private Instant submittedAt;

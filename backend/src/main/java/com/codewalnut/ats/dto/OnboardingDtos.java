@@ -299,7 +299,12 @@ public final class OnboardingDtos {
             String categoryLabel, Person assignee, LocalDate dueDate, boolean overdue, String status,
             String statusLabel, String note, Person completedBy, Instant completedAt, boolean newHire,
             List<AskView> asks, List<AnswerView> answers, TaskWork work, String step, List<SubtaskView> subtasks,
-            boolean induction, boolean workEmail) {}
+            boolean induction, boolean workEmail, List<LinkView> links) {}
+
+    /** ONB-40: a link or video for doing the task. video: YouTube, Loom, Vimeo, Drive or a video file. */
+    public record LinkView(String label, String url, boolean video, String addedBy, Instant addedAt) {}
+
+    public record LinkInput(@Size(max = 200) String label, @NotBlank @Size(max = 2000) String url) {}
 
     /** One item of a task's checklist (ONB-27). */
     public record SubtaskView(UUID id, String title, boolean done, String doneBy, Instant doneAt) {}
@@ -372,16 +377,22 @@ public final class OnboardingDtos {
             UUID typeId,
             @Size(max = 2000) String doneMeans,
             @Size(max = 60) String step,
-            @Size(max = 20) List<@Size(max = 300) String> subtasks) {
+            @Size(max = 20) List<@Size(max = 300) String> subtasks,
+            @Size(max = 20) List<@jakarta.validation.Valid LinkInput> links) {
 
         public UpdateTaskRequest(OnboardingTaskStatus status, String note, String title, String description,
                 LocalDate dueDate, Boolean clearDueDate) {
-            this(status, note, title, description, dueDate, clearDueDate, null, null, null, null);
+            this(status, note, title, description, dueDate, clearDueDate, null, null, null, null, null);
+        }
+
+        public UpdateTaskRequest(OnboardingTaskStatus status, String note, String title, String description,
+                LocalDate dueDate, Boolean clearDueDate, UUID typeId, String doneMeans, String step, List<String> subtasks) {
+            this(status, note, title, description, dueDate, clearDueDate, typeId, doneMeans, step, subtasks, null);
         }
 
         public UpdateTaskRequest(OnboardingTaskStatus status, String note, String title, String description,
                 LocalDate dueDate, Boolean clearDueDate, UUID typeId, String doneMeans) {
-            this(status, note, title, description, dueDate, clearDueDate, typeId, doneMeans, null, null);
+            this(status, note, title, description, dueDate, clearDueDate, typeId, doneMeans, null, null, null);
         }
     }
 

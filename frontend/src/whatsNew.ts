@@ -16,6 +16,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-18-onboarding-resources',
+    date: '2026-12-18',
+    title: '🗂️ Onboarding: one step at a time, with links and videos on tasks',
+    summary: 'A step tab now shows only that step as short rows. Click a task to open it. Each task can carry links and videos (Google Docs, Loom, YouTube, Fathom) as well as documents.',
+    steps: ['Onboarding, then open a packet and pick a step.', 'Click a task, then + Add a link or video under Resources.'],
+    capability: 'MANAGE_ONBOARDING',
+  },
+  {
     id: '2026-12-18-opening-dashboard',
     date: '2026-12-18',
     title: '📊 Opening dashboard and candidate journeys',

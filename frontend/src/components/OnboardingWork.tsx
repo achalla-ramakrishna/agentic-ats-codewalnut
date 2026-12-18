@@ -8,6 +8,7 @@ import {
   uploadFile,
   type Task,
   type TaskFile,
+  type TaskLink,
 } from '../api/onboarding'
 import { Badge, Button } from './ui'
 
@@ -200,6 +201,101 @@ export function ApprovalActions({
           <Button size="sm" variant="secondary" disabled={busy || !reason.trim()} onClick={() => void run(() => sendBackTask(packetId, task.id, reason))}>
             Send back
           </Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** ONB-40: links and videos on a task — open in a new tab; add or remove when allowed. */
+export function TaskLinks({
+  links,
+  editable,
+  title,
+  onSave,
+}: {
+  links: TaskLink[]
+  editable: boolean
+  title: string
+  onSave: (links: { label: string; url: string }[]) => Promise<unknown>
+}) {
+  const [adding, setAdding] = useState(false)
+  const [label, setLabel] = useState('')
+  const [url, setUrl] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const plain = links.map((l) => ({ label: l.label, url: l.url }))
+
+  async function add() {
+    const u = url.trim()
+    if (!/^https?:\/\/\S+$/i.test(u)) {
+      setError('Paste a full link starting with https://')
+      return
+    }
+    setError(null)
+    try {
+      await onSave([...plain, { label: label.trim(), url: u }])
+      setLabel('')
+      setUrl('')
+      setAdding(false)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not add the link')
+    }
+  }
+
+  if (links.length === 0 && !editable) return null
+  return (
+    <div className="onb-links">
+      {links.length > 0 && (
+        <ul className="onb-link-list">
+          {links.map((l) => (
+            <li key={l.url}>
+              <a href={l.url} target="_blank" rel="noreferrer noopener">
+                {l.video ? '🎬' : '🔗'} {l.label}
+              </a>
+              {editable && (
+                <button
+                  type="button"
+                  className="onb-link-remove"
+                  aria-label={`Remove ${l.label} from ${title}`}
+                  onClick={() => void onSave(plain.filter((x) => x.url !== l.url))}
+                >
+                  ✕
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {editable && !adding && (
+        <div>
+          <Button size="sm" variant="ghost" onClick={() => setAdding(true)}>
+            + Add a link or video
+          </Button>
+        </div>
+      )}
+      {editable && adding && (
+        <div className="onb-link-form">
+          <input
+            className="input"
+            aria-label={`Link for ${title}`}
+            placeholder="https://… (Google Doc, Loom, YouTube, Fathom, page)"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+          />
+          <input
+            className="input"
+            aria-label={`Link name for ${title}`}
+            placeholder="Name (optional), e.g. Laptop setup video"
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+          />
+          <Button size="sm" onClick={() => void add()}>
+            Add
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>
+            Cancel
+          </Button>
+          {error && <span className="onb-link-error" role="alert">{error}</span>}
         </div>
       )}
     </div>

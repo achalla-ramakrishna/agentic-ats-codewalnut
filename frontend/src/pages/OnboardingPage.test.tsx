@@ -324,6 +324,7 @@ describe('Onboarding', () => {
     ])
     renderAt('/onboarding/packets/p1')
 
+    await userEvent.click(await screen.findByRole('button', { name: /^\+ Add tasks to/ }))
     await userEvent.type(await screen.findByLabelText('Describe the tasks'), 'Add Sabre VPN and the Sabre security course')
     await userEvent.click(screen.getByRole('button', { name: 'Draft tasks' }))
     expect(await screen.findByText('Sabre VPN')).toBeInTheDocument()
@@ -356,5 +357,45 @@ describe('Onboarding', () => {
     await userEvent.click(within(card).getByRole('button', { name: 'Sign off Day 1' }))
     expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/sign-off') && init?.method === 'POST')).toBe(true)
     expect(await within(card).findByText(/Signed off for Day 1 by Dev Admin/)).toBeInTheDocument()
+  })
+
+  it('shows a step as compact rows and adds a video link to a task (ONB-40)', async () => {
+    const laptop = {
+      id: 't1', position: 0, title: 'Order the laptop', description: null, category: 'IT_EQUIPMENT', categoryLabel: 'IT equipment',
+      assignee: { id: 'it-id', name: 'Priya IT', email: 'it@codewalnut.test' }, dueDate: '2027-01-08', overdue: false,
+      status: 'TODO', statusLabel: 'To do', note: null, completedBy: null, completedAt: null, newHire: false, asks: [], answers: null,
+      step: 'Before joining', subtasks: [], links: [],
+      work: {
+        typeId: null, typeName: 'General', doneMeans: null, approvalOverride: null, approverOverrideId: null, files: [],
+        approval: {
+          level: 'NONE', levelLabel: 'No approval', approver: null, backupApprover: null, adminsApprove: false, submittedAt: null,
+          verdict: null, checkedByAi: false, checks: [], approvedBy: null, approvedByAi: false, approvedAt: null, undoUntil: null,
+          sentBackReason: null,
+        },
+      },
+    } as unknown as Packet['tasks'][number]
+    const withTask: Packet = { ...packet, tasks: [laptop] }
+    const fetchMock = fakeFetch([
+      { path: '/auth/session', body: { type: 'STAFF' } },
+      { path: '/me', body: coordinator },
+      { path: '/onboarding/options', body: options },
+      { path: '/onboarding/packets/p1/suggestions', body: [] },
+      { method: 'PATCH', path: `/onboarding/packets/p1/tasks/${withTask.tasks[0].id}`, body: withTask.tasks[0] },
+      { path: '/onboarding/packets/p1', body: withTask },
+    ])
+    renderAt('/onboarding/packets/p1')
+
+    const first = withTask.tasks[0]
+    const row = await screen.findByRole('button', { name: new RegExp(first.title) })
+    expect(row).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByLabelText(`Link for ${first.title}`)).not.toBeInTheDocument()
+    await userEvent.click(row)
+    await userEvent.click(await screen.findByRole('button', { name: '+ Add a link or video' }))
+    await userEvent.type(screen.getByLabelText(`Link for ${first.title}`), 'https://www.loom.com/share/abc')
+    await userEvent.type(screen.getByLabelText(`Link name for ${first.title}`), 'Laptop setup')
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }))
+
+    const patches = fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')
+    expect(JSON.parse(patches.at(-1)![1]!.body as string)).toEqual({ links: [{ label: 'Laptop setup', url: 'https://www.loom.com/share/abc' }] })
   })
 })

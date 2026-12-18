@@ -156,6 +156,16 @@ class OnboardingFlowTest {
         call(IT, patch("/api/v1/onboarding/packets/" + packetId + "/tasks/" + laptop), "{\"dueDate\":\"2027-02-01\"}")
                 .andExpect(status().isForbidden());
 
+        // ONB-40: the owner adds a video and a doc link; bad links are refused; videos are recognised.
+        String linked = ok(IT, patch("/api/v1/onboarding/packets/" + packetId + "/tasks/" + laptop),
+                "{\"links\":[{\"label\":\"Setup video\",\"url\":\"https://www.loom.com/share/abc\"},"
+                        + "{\"label\":\"\",\"url\":\"https://docs.google.com/document/d/x\"}]}");
+        assertThat((List<String>) JsonPath.read(linked, "$.links[*].label")).containsExactly("Setup video", "docs.google.com/document/d/x");
+        assertThat((List<Boolean>) JsonPath.read(linked, "$.links[*].video")).containsExactly(true, false);
+        assertThat((String) JsonPath.read(linked, "$.links[0].addedBy")).isEqualTo("it@codewalnut.test");
+        call(IT, patch("/api/v1/onboarding/packets/" + packetId + "/tasks/" + laptop), "{\"links\":[{\"url\":\"javascript:alert(1)\"}]}")
+                .andExpect(status().isBadRequest());
+
         // ONB-09: the packet completes when every task is finished, and reopens if one is reopened.
         ok(IT, patch("/api/v1/onboarding/packets/" + packetId + "/tasks/" + laptop), "{\"status\":\"DONE\"}");
         ok(FINANCE, patch("/api/v1/onboarding/packets/" + packetId + "/tasks/" + form), "{\"status\":\"NOT_NEEDED\"}");

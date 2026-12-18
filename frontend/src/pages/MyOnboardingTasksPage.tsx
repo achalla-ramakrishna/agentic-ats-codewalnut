@@ -16,7 +16,7 @@ import {
   type MyTask,
   type TaskStatus,
 } from '../api/onboarding'
-import { ApprovalActions, ApprovalBadge, ChecksList, FileChips, UploadButton } from '../components/OnboardingWork'
+import { ApprovalActions, ApprovalBadge, ChecksList, FileChips, TaskLinks, UploadButton } from '../components/OnboardingWork'
 import { Badge, Button, Card, PageHeader } from '../components/ui'
 import { WorkEmailForm } from '../components/WorkEmailForm'
 import { myInduction, sessionTime, type MyInduction } from '../api/induction'
@@ -136,6 +136,15 @@ function MyTaskCard({ item, onChanged, onError }: { item: MyTask; onChanged: () 
           ))}
         </select>
       </div>
+      <TaskLinks
+        links={task.links ?? []}
+        editable={!isFinished(task.status)}
+        title={task.title}
+        onSave={async (links) => {
+          await updateTask(item.packetId, task.id, { links })
+          onChanged()
+        }}
+      />
       <FileChips
         files={task.work.files}
         urlFor={(f) => taskFileUrl(item.packetId, task.id, f.id)}

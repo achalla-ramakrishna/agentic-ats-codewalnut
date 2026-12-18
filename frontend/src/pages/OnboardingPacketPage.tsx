@@ -34,7 +34,7 @@ import {
   type TaskStatus,
 } from '../api/onboarding'
 import { connectGoogleUrl } from '../api/interviews'
-import { ApprovalActions, ApprovalBadge, ChecksList, FileChips, UploadButton } from '../components/OnboardingWork'
+import { ApprovalActions, ApprovalBadge, ChecksList, FileChips, TaskLinks, UploadButton } from '../components/OnboardingWork'
 import { WorkEmailForm } from '../components/WorkEmailForm'
 import { Badge, Button, Card, PageHeader } from '../components/ui'
 import { Checklist, linesOf, StepTabs } from '../components/Steps'
@@ -305,7 +305,16 @@ function TaskCard({
       </div>
 
       <div className="stack" style={{ gap: 'var(--space-2)' }}>
-        <span className="muted">Files</span>
+        <span className="muted">Resources: links, videos and documents</span>
+        <TaskLinks
+          links={task.links ?? []}
+          editable={!locked}
+          title={task.title}
+          onSave={async (links) => {
+            await updateTask(packetId, task.id, { links })
+            onChanged()
+          }}
+        />
         <FileChips
           files={task.work.files}
           urlFor={(f) => taskFileUrl(packetId, task.id, f.id)}
@@ -315,7 +324,7 @@ function TaskCard({
         {!locked && !finished && (
           <div>
             <UploadButton
-              label="+ Attach a file"
+              label="+ Attach a document"
               onError={onError}
               onUploaded={(files) => run(() => attachFiles(packetId, task.id, files.map((f) => f.id)))}
             />
@@ -916,6 +925,8 @@ export function OnboardingPacketPage() {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [activeStep, setActiveStep] = useState<string | null>(null)
+  const [openTask, setOpenTask] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
 
   const load = useCallback(() => {
     Promise.all([getPacket(id), getOptions()])
@@ -1081,21 +1092,50 @@ export function OnboardingPacketPage() {
           active={step}
           onChange={setActiveStep}
         >
+          <div className="onb-step-head">
+            <strong>{step}</strong>
+            <span className="muted">
+              {shown.filter((t) => isFinished(t.status)).length} of {shown.length} done · click a task to open it
+            </span>
+          </div>
+          {shown.length === 0 && <p className="muted">No tasks in this step yet.</p>}
           {shown.map((task, i) => (
-            <TaskCard
-              key={[task.id, task.status, task.title, task.step, task.description, task.note, task.work.doneMeans,
-                (task.subtasks ?? []).map((x) => x.title).join('|')].join('~')}
-              packetId={s.id}
-              task={task}
-              index={i}
-              options={options}
-              locked={locked}
-              newHireName={s.newHireName}
-              workEmail={packet.workEmail?.email ?? null}
-              onChanged={load}
-              onError={setError}
-              onNotice={setNotice}
-            />
+            <div key={task.id} className={`onb-task-row-wrap${openTask === task.id ? ' open' : ''}`}>
+              <button
+                type="button"
+                className="onb-task-row"
+                aria-expanded={openTask === task.id}
+                onClick={() => setOpenTask(openTask === task.id ? null : task.id)}
+              >
+                <span className="onb-task-row-title">
+                  {isFinished(task.status) ? '✅' : task.overdue ? '⏰' : '⬜'} {i + 1}. {task.title}
+                </span>
+                <span className="onb-task-row-meta">
+                  {task.newHire ? 'New hire' : task.assignee ? personLabel(task.assignee) : 'No owner'}
+                  {task.dueDate ? ` · due ${new Date(task.dueDate).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : ''}
+                  {(task.links?.length ?? 0) + task.work.files.length > 0
+                    ? ` · 📎 ${(task.links?.length ?? 0) + task.work.files.length}`
+                    : ''}
+                </span>
+                <span className={`onb-task-row-status${task.overdue ? ' overdue' : ''}`}>{task.statusLabel}</span>
+              </button>
+              {openTask === task.id && (
+                <TaskCard
+                  key={[task.id, task.status, task.title, task.step, task.description, task.note, task.work.doneMeans,
+                    (task.subtasks ?? []).map((x) => x.title).join('|')].join('~')}
+                  packetId={s.id}
+                  task={task}
+                  index={i}
+                  options={options}
+                  locked={locked}
+                  newHireName={s.newHireName}
+                  workEmail={packet.workEmail?.email ?? null}
+                  onChanged={load}
+                  onError={setError}
+                  onNotice={setNotice}
+                />
+              )}
+            </div>
           ))}
           <datalist id={`packet-steps-${s.id}`}>
             {groups.map((g) => (
@@ -1103,9 +1143,23 @@ export function OnboardingPacketPage() {
             ))}
           </datalist>
         </StepTabs>
-        {!locked && <Suggestions packet={packet} onAdded={load} />}
-        {!locked && <DescribeTasks packetId={s.id} options={options} onAdded={load} />}
-        {!locked && (
+        {!locked && !adding && (
+          <div>
+            <Button variant="secondary" onClick={() => setAdding(true)}>
+              + Add tasks to {step}
+            </Button>
+          </div>
+        )}
+        {!locked && adding && (
+          <div className="row" style={{ justifyContent: 'flex-end' }}>
+            <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>
+              Close adding tasks
+            </Button>
+          </div>
+        )}
+        {!locked && adding && <Suggestions packet={packet} onAdded={load} />}
+        {!locked && adding && <DescribeTasks packetId={s.id} options={options} onAdded={load} />}
+        {!locked && adding && (
           <AddTaskForm
             key={step}
             packetId={s.id}
