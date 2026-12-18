@@ -9,8 +9,8 @@ import { SendTakeHome } from './SendTakeHome'
 import { TakeHomeList } from './TakeHomeList'
 
 const templates = [
-  { key: 'GREENFIELD', title: 'Greenfield: build from a spec', repoUrl: 'https://github.com/CW-Codewalnut/codewalnut-catalog-greenfield', summary: 'Build it.', rubric: ['A'] },
-  { key: 'REPAIR', title: 'Repair: fix an existing app', repoUrl: 'https://github.com/CW-Codewalnut/codewalnut-catalog-repair', summary: 'Fix it.', rubric: ['B'] },
+  { key: 'GREENFIELD', title: 'Greenfield: build from a spec', repoUrl: 'https://github.com/CW-Codewalnut/codewalnut-catalog-greenfield', summary: 'Build it.', rubric: ['A'], stack: 'Java', timebox: '4–8 hours', handIn: ['PR'], defaultHours: 6 },
+  { key: 'REPAIR', title: 'Repair: fix an existing app', repoUrl: 'https://github.com/CW-Codewalnut/codewalnut-catalog-repair', summary: 'Fix it.', rubric: ['B'], stack: 'Java', timebox: '4–8 hours', handIn: ['PR'], defaultHours: 6 },
 ]
 
 const row = (over: Partial<TakeHome> = {}): TakeHome => ({

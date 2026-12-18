@@ -17,7 +17,7 @@ public final class AutopilotDtos {
             boolean needReviewer, @Size(max = 10) List<String> reviewers, @Size(max = 30) String codingTemplate, @Size(max = 100) String codingRevision,
             @Size(max = 254) String codingReviewer, @Size(max = 10) List<String> interviewers, @Size(max = 30) List<SkillRoute> skillMap,
             @Size(max = 254) String fallbackInterviewer, @Size(max = 254) String schedulerEmail,
-            @Min(15) @Max(120) int interviewMinutes, @Min(1) @Max(3) int interviewersPerInterview, boolean pickBySkill, boolean rejectEnabled, boolean rejectAsk, @Size(max = 10) List<String> notifyEmails,
+            @Min(15) @Max(120) int interviewMinutes, @Min(1) @Max(3) int interviewersPerInterview, boolean pickBySkill, @Min(0) @Max(14) int remindAfterDays, boolean rejectEnabled, boolean rejectAsk, @Size(max = 10) List<String> notifyEmails,
             @Size(max = 10) List<String> evaluationTo, @Size(max = 10) List<String> hireTo) {}
 
     /** PIPE-47: one row of the personal-interview table: this skill → this interviewer. */

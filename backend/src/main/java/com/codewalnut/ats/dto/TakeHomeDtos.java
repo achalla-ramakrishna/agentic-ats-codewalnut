@@ -15,7 +15,8 @@ public final class TakeHomeDtos {
 
     private TakeHomeDtos() {}
 
-    public record TemplateView(String key, String title, String repoUrl, String summary, List<String> rubric) {}
+    public record TemplateView(String key, String title, String repoUrl, String summary, List<String> rubric, String stack, String timebox,
+            List<String> handIn, int defaultHours) {}
 
     /** revision: the branch, tag or commit candidates start from (pin a tag or commit so everyone gets the same code). */
     public record SendRequest(@NotEmpty @Size(max = 50) List<UUID> applicationIds, @NotBlank String template,

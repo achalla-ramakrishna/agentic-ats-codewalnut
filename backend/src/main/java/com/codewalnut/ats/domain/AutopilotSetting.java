@@ -92,6 +92,10 @@ public class AutopilotSetting extends CompanyOwned {
     @Column(name = "pick_by_skill", nullable = false)
     private boolean pickBySkill;
 
+    /** PIPE-48: remind candidates who haven't started this many days after it was sent (0 = only the day before it's due). */
+    @Column(name = "remind_after_days", nullable = false)
+    private int remindAfterDays;
+
     @Column(name = "reject_enabled", nullable = false)
     private boolean rejectEnabled;
 

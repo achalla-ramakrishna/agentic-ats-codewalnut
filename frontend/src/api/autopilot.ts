@@ -25,6 +25,8 @@ export interface AutopilotRules {
   interviewMinutes: number
   interviewersPerInterview: number
   pickBySkill: boolean
+  /** Remind candidates who haven't started this many days after it was sent (0 = only the day before it's due). */
+  remindAfterDays: number
   rejectEnabled: boolean
   rejectAsk: boolean
   notifyEmails: string[]

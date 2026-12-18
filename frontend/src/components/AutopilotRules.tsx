@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { AutopilotRules as Rules } from '../api/autopilot'
 import type { Reviewer } from '../api/aiReviews'
 import type { Interviewer } from '../api/interviewers'
+import type { TakeHomeTemplate } from '../api/takeHome'
 import { Button } from './ui'
 import './AutopilotRules.css'
 
@@ -14,6 +15,7 @@ export function AutopilotRules({
   set,
   interviewers,
   reviewers,
+  templates,
   emails,
   setEmails,
 }: {
@@ -21,6 +23,7 @@ export function AutopilotRules({
   set: (patch: Partial<Rules>) => void
   interviewers: Interviewer[]
   reviewers: Reviewer[]
+  templates: TakeHomeTemplate[]
   emails: { digest: string; evaluation: string; hire: string }
   setEmails: (patch: Partial<{ digest: string; evaluation: string; hire: string }>) => void
 }) {
@@ -106,6 +109,33 @@ export function AutopilotRules({
             ))}
           </select>
         </Line>
+        {templates
+          .filter((t) => t.key === (rules.codingTemplate ?? 'REPAIR'))
+          .map((t) => (
+            <div key={t.key} className="ap-repo">
+              <div>
+                📦{' '}
+                <a href={t.repoUrl} target="_blank" rel="noreferrer">
+                  {t.repoUrl.replace('https://github.com/', '')}
+                </a>{' '}
+                ·{' '}
+                <a href={`${t.repoUrl}/commits`} target="_blank" rel="noreferrer">
+                  latest commits
+                </a>{' '}
+                <span className="muted">(copy one into “from” so every candidate gets the same code)</span>
+              </div>
+              <div>{t.summary}</div>
+              <div className="muted">
+                <strong>Stack:</strong> {t.stack}
+              </div>
+              <div className="muted">
+                <strong>Time:</strong> {t.timebox} · cap set to {t.defaultHours} hours, due in 5 days
+              </div>
+              <div className="muted">
+                <strong>They hand in:</strong> {t.handIn.join(' · ')}
+              </div>
+            </div>
+          ))}
         <Line>Go on when the review says Hire</Line>
       </Step>
 

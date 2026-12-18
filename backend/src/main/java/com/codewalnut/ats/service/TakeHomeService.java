@@ -73,7 +73,8 @@ public class TakeHomeService {
 
     public List<TemplateView> templates(AppUser actor) {
         accessPolicy.require(actor, Capability.VIEW_INTERVIEWS);
-        return TakeHomeTemplates.ALL.stream().map(t -> new TemplateView(t.key(), t.title(), t.repoUrl(), t.summary(), t.rubric())).toList();
+        return TakeHomeTemplates.ALL.stream().map(t -> new TemplateView(t.key(), t.title(), t.repoUrl(), t.summary(), t.rubric(), t.stack(), t.timebox(),
+                t.handIn(), t.defaultHours())).toList();
     }
 
     @Transactional

@@ -8,6 +8,10 @@ export interface TakeHomeTemplate {
   repoUrl: string
   summary: string
   rubric: string[]
+  stack: string
+  timebox: string
+  handIn: string[]
+  defaultHours: number
 }
 
 export interface TakeHome {

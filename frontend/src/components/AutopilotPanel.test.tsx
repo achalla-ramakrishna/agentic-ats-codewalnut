@@ -9,7 +9,7 @@ const view = (over: Partial<AutopilotView> = {}): AutopilotView => ({
   jobId: 'j1',
   rules: {
     enabled: false, resumeMin: 60, chatMin: 70, interviewMin: 70, rejectBelow: 40, coffeeChat: true, aiInterview: true, needReviewer: true, reviewers: [],
-    codingTemplate: null, codingRevision: 'main', codingReviewer: null, interviewers: [], skillMap: [], fallbackInterviewer: null, schedulerEmail: null, interviewMinutes: 45, interviewersPerInterview: 1, pickBySkill: true,
+    codingTemplate: null, codingRevision: 'main', codingReviewer: null, interviewers: [], skillMap: [], fallbackInterviewer: null, schedulerEmail: null, interviewMinutes: 45, interviewersPerInterview: 1, pickBySkill: true, remindAfterDays: 2,
     rejectEnabled: true, rejectAsk: true, notifyEmails: ['me@x'], evaluationTo: ['me@x'], hireTo: [],
   },
   ownerEmail: 'me@x', accountEmail: 'hiring@x', canConnect: true, lastRun: null,

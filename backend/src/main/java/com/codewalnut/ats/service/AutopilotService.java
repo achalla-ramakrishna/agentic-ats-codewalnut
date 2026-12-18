@@ -111,7 +111,7 @@ public class AutopilotService {
 
     private Rules defaults(AppUser actor) {
         return new Rules(false, 60, 70, 70, 40, true, true, true, List.of(), "REPAIR", "main", null, List.of(), List.of(), null, null, 45, 1,
-                true, true, true,
+                true, 2, true, true,
                 List.of(actor.getEmail()), List.of(actor.getEmail()), List.of());
     }
 
@@ -138,7 +138,7 @@ public class AutopilotService {
         return new Rules(s.isEnabled(), s.getResumeMin(), s.getChatMin(), s.getInterviewMin(), s.getRejectBelow(), s.isCoffeeChat(),
                 s.isAiInterview(), s.isNeedReviewer(), split(s.getReviewers()), s.getCodingTemplate(), s.getCodingRevision(), s.getCodingReviewer(),
                 split(s.getInterviewers()), skillMap(s), s.getFallbackInterviewer(), s.getSchedulerEmail(), s.getInterviewMinutes(), Math.max(1, s.getInterviewersPerInterview()),
-                s.isPickBySkill(), s.isRejectEnabled(), s.isRejectAsk(),
+                s.isPickBySkill(), s.getRemindAfterDays(), s.isRejectEnabled(), s.isRejectAsk(),
                 split(s.getNotifyEmails()), split(s.getEvaluationTo()), split(s.getHireTo()));
     }
 
@@ -183,6 +183,7 @@ public class AutopilotService {
         s.setInterviewMinutes(r.interviewMinutes());
         s.setInterviewersPerInterview(Math.max(1, r.interviewersPerInterview()));
         s.setPickBySkill(r.pickBySkill());
+        s.setRemindAfterDays(r.remindAfterDays());
         s.setRejectEnabled(r.rejectEnabled());
         s.setRejectAsk(r.rejectAsk());
         s.setNotifyEmails(join(r.notifyEmails() == null || r.notifyEmails().isEmpty() ? List.of(actor.getEmail()) : r.notifyEmails()));
@@ -313,7 +314,12 @@ public class AutopilotService {
             boolean taken = open.getStatus() == AssessmentInvite.Status.SUBMITTED;
             if (!taken && open.getDueAt() != null) {
                 if (open.getDueAt().isAfter(now) && open.getDueAt().isBefore(now.plus(Duration.ofHours(24)))) {
-                    return new Step(id, name, "REMIND", open.getId().toString(), "Reminded: " + label(open) + " due within a day", open.getId(), null);
+                    return new Step(id, name, "REMIND", open.getId() + ":due", "Reminded: " + label(open) + " due within a day", open.getId(), null);
+                }
+                // PIPE-48: not even started a few days after it was sent: a friendly nudge.
+                if (s.getRemindAfterDays() > 0 && open.getStatus() == AssessmentInvite.Status.SENT && open.getSentAt() != null
+                        && open.getSentAt().isBefore(now.minus(Duration.ofDays(s.getRemindAfterDays()))) && open.getDueAt().isAfter(now)) {
+                    return new Step(id, name, "REMIND", open.getId() + ":early", "Reminded: " + label(open) + " not started yet", open.getId(), null);
                 }
                 if (open.getDueAt().isBefore(now.minus(Duration.ofDays(2)))) {
                     return reject(s, id, name, mayReject, "didn't take the " + label(open) + " in time");

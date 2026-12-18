@@ -53,6 +53,9 @@ class AutopilotFlowTest {
     private com.codewalnut.ats.repository.TakeHomeRepository takeHomeRepository;
 
     @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Autowired
     private com.codewalnut.ats.repository.InterviewRepository interviewRepository;
 
     @Autowired
@@ -95,7 +98,7 @@ class AutopilotFlowTest {
         String rules = """
                 {"enabled":%s,"resumeMin":0,"chatMin":70,"interviewMin":70,"rejectBelow":40,"coffeeChat":true,"aiInterview":false,
                  "needReviewer":false,"reviewers":[],"codingTemplate":null,"codingRevision":"main","codingReviewer":null,
-                 "interviewers":%s,"schedulerEmail":null,"interviewMinutes":30,"interviewersPerInterview":1,"pickBySkill":true,
+                 "interviewers":%s,"schedulerEmail":null,"interviewMinutes":30,"interviewersPerInterview":1,"pickBySkill":true,"remindAfterDays":2,
                  "rejectEnabled":true,"rejectAsk":true,
                  "notifyEmails":["recruiter@codewalnut.test"]}""";
 
@@ -119,6 +122,20 @@ class AutopilotFlowTest {
         assertThat((Integer) JsonPath.read(ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null), "$.done")).isEqualTo(2);
         assertThat(mail.sent().subList(before, mail.sent().size())).extracting(MailClient.Email::to)
                 .contains("asha.a." + tag + "@gmail.com", "ravi.a." + tag + "@gmail.com", "recruiter@codewalnut.test");
+        assertThat((Integer) JsonPath.read(ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null), "$.done")).isZero();
+
+        // PIPE-48: Ravi hasn't started three days later: one friendly reminder (and not twice).
+        String raviInvite = JsonPath.read(ok(RECRUITER, get("/api/v1/applications/" + ravi + "/tests"), null), "$[0].id");
+        var late = inviteRepository.findById(UUID.fromString(raviInvite)).orElseThrow();
+        late.setDueAt(java.time.Instant.now().plusSeconds(3 * 86400));
+        inviteRepository.save(late);
+        java.nio.ByteBuffer idBytes = java.nio.ByteBuffer.allocate(16);
+        idBytes.putLong(late.getId().getMostSignificantBits()).putLong(late.getId().getLeastSignificantBits());
+        jdbc.update("UPDATE assessment_invite SET sent_at = ? WHERE id = ?",
+                java.sql.Timestamp.from(java.time.Instant.now().minusSeconds(3 * 86400)), idBytes.array());
+        int sentBefore = mail.sent().size();
+        assertThat((Integer) JsonPath.read(ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null), "$.done")).isEqualTo(1);
+        assertThat(mail.sent().subList(sentBefore, mail.sent().size())).extracting(MailClient.Email::to).contains("ravi.a." + tag + "@gmail.com");
         assertThat((Integer) JsonPath.read(ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null), "$.done")).isZero();
 
         // Asha scores 85: asked for interview times. Ravi scores 20: a soft rejection is proposed, not sent.

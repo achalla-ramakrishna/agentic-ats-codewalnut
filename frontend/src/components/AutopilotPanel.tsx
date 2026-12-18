@@ -12,6 +12,7 @@ import {
 } from '../api/autopilot'
 import { listInterviewers, type Interviewer } from '../api/interviewers'
 import { AutopilotRules } from './AutopilotRules'
+import { takeHomeTemplates, type TakeHomeTemplate } from '../api/takeHome'
 import { listReviewers, type Reviewer } from '../api/aiReviews'
 import { Badge, Button, Card } from './ui'
 
@@ -28,6 +29,7 @@ export function AutopilotPanel({ jobId }: { jobId: string }) {
   const [rules, setRules] = useState<Rules | null>(null)
   const [interviewers, setInterviewers] = useState<Interviewer[]>([])
   const [reviewers, setReviewers] = useState<Reviewer[]>([])
+  const [templates, setTemplates] = useState<TakeHomeTemplate[]>([])
   const [notify, setNotify] = useState('')
   const [evalTo, setEvalTo] = useState('')
   const [hireTo, setHireTo] = useState('')
@@ -57,6 +59,7 @@ export function AutopilotPanel({ jobId }: { jobId: string }) {
   useEffect(() => {
     listInterviewers(jobId).then(setInterviewers).catch(() => setInterviewers([]))
     listReviewers().then(setReviewers).catch(() => setReviewers([]))
+    takeHomeTemplates().then(setTemplates).catch(() => setTemplates([]))
   }, [jobId])
 
   async function run(work: () => Promise<string | void>) {
@@ -175,6 +178,7 @@ export function AutopilotPanel({ jobId }: { jobId: string }) {
             set={set}
             interviewers={interviewers}
             reviewers={reviewers}
+            templates={templates}
             emails={{ digest: notify, evaluation: evalTo, hire: hireTo }}
             setEmails={(e: Partial<{ digest: string; evaluation: string; hire: string }>) => {
               if (e.digest !== undefined) setNotify(e.digest)

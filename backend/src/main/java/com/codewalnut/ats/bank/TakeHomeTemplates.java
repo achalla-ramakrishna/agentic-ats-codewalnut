@@ -16,6 +16,24 @@ public final class TakeHomeTemplates {
         public int defaultHours() {
             return 6;
         }
+
+        public String stack() {
+            return "Java 21, Spring Boot 3.5 (auth and catalog services), React 19 + Vite + Bootstrap 5, MongoDB 7 with 50,007 "
+                    + "products, Docker Compose; JUnit 5, Mockito, Playwright";
+        }
+
+        public String timebox() {
+            return "4–8 hours (the README suggests a 6-hour plan); stop at the timebox and mark what's done";
+        }
+
+        /** What the candidate hands in, from the repository's README. */
+        public List<String> handIn() {
+            return List.of("A pull request from candidate/solution with small commits",
+                    "README with exact run and test commands",
+                    "docs/DECISIONS.md, docs/AGENTIC_WORK_LOG.md (3+ verified examples), docs/PERFORMANCE.md (real benchmark)",
+                    "GREENFIELD".equals(key) ? "Acceptance coverage map: requirement → test or evidence"
+                            : "Issue map: ticket → reproduction → fix → regression test → commit");
+        }
     }
 
     public static final List<Template> ALL = List.of(
