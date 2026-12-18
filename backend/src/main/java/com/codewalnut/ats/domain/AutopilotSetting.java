@@ -73,6 +73,13 @@ public class AutopilotSetting extends CompanyOwned {
     @Column(name = "interview_minutes", nullable = false)
     private int interviewMinutes;
 
+    /** PIPE-44: how many interviewers per interview, picked from the pool by skill (least busy first). */
+    @Column(name = "interviewers_per_interview", nullable = false)
+    private int interviewersPerInterview;
+
+    @Column(name = "pick_by_skill", nullable = false)
+    private boolean pickBySkill;
+
     @Column(name = "reject_enabled", nullable = false)
     private boolean rejectEnabled;
 

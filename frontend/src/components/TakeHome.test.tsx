@@ -42,7 +42,7 @@ describe('Take-home coding assignments (ASMT-52)', () => {
     expect(onDone).toHaveBeenCalledWith('Sent to 2 candidates.')
     const call = fetchMock.mock.calls.find(([u, i]) => String(u).endsWith('/take-homes') && i?.method === 'POST')
     expect(JSON.parse(String(call?.[1]?.body))).toEqual({
-      applicationIds: ['a1', 'a2'], template: 'REPAIR', revision: 'v1.0', effortHours: 4, dueDays: 5,
+      applicationIds: ['a1', 'a2'], template: 'REPAIR', revision: 'v1.0', effortHours: 6, dueDays: 5,
       reviewerEmail: 'dhaval@x', reviewerGithub: 'dhaval-cw', email: true,
     })
   })

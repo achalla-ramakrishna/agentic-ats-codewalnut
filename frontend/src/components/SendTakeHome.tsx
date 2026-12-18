@@ -9,7 +9,7 @@ export function SendTakeHome({ applicationIds, onDone }: { applicationIds: strin
   const [people, setPeople] = useState<HandsOnPerson[]>([])
   const [template, setTemplate] = useState('REPAIR')
   const [revision, setRevision] = useState('main')
-  const [hours, setHours] = useState(4)
+  const [hours, setHours] = useState(6)
   const [days, setDays] = useState(5)
   const [reviewer, setReviewer] = useState('')
   const [github, setGithub] = useState('')
@@ -67,7 +67,8 @@ export function SendTakeHome({ applicationIds, onDone }: { applicationIds: strin
           <a href={chosen.repoUrl} target="_blank" rel="noreferrer">
             {chosen.repoUrl.replace('https://github.com/', '')}
           </a>
-          . Candidates must be able to open it, so keep it public (or a template repository).
+          . The repository says 4–8 hours with a 6-hour plan. Pin a commit (e.g. the latest one shown on GitHub) so every candidate gets the
+          same code.
         </p>
       )}
       <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>

@@ -83,15 +83,24 @@ class AutopilotFlowTest {
         String rules = """
                 {"enabled":%s,"resumeMin":0,"chatMin":70,"interviewMin":70,"rejectBelow":40,"coffeeChat":true,"aiInterview":false,
                  "needReviewer":false,"codingTemplate":null,"codingRevision":"main","codingReviewer":null,
-                 "interviewers":%s,"schedulerEmail":null,"interviewMinutes":30,"rejectEnabled":true,"rejectAsk":true,
+                 "interviewers":%s,"schedulerEmail":null,"interviewMinutes":30,"interviewersPerInterview":1,"pickBySkill":true,
+                 "rejectEnabled":true,"rejectAsk":true,
                  "notifyEmails":["recruiter@codewalnut.test"]}""";
 
         // Only the hiring team; it needs interviewers before it can go on.
         call(put("/api/v1/jobs/" + job + "/autopilot").with(HM), rules.formatted("true", "[\"hiring.manager@codewalnut.test\"]"))
                 .andExpect(status().isForbidden());
         call(put("/api/v1/jobs/" + job + "/autopilot").with(RECRUITER), rules.formatted("true", "[]")).andExpect(status().isBadRequest());
+        // PIPE-44: interviewers are skill-specific; the pool has a Java and a React interviewer.
+        ok(RECRUITER, put("/api/v1/interviewers/skills"), "{\"email\":\"hiring.manager@codewalnut.test\",\"skills\":[\"Java\",\"Spring Boot\"]}");
+        ok(RECRUITER, put("/api/v1/interviewers/skills"), "{\"email\":\"lead@codewalnut.test\",\"skills\":[\"React\",\"Angular\"]}");
+        call(put("/api/v1/interviewers/skills").with(user("interviewer@codewalnut.test")),
+                "{\"email\":\"lead@codewalnut.test\",\"skills\":[\"Go\"]}").andExpect(status().isForbidden());
+        String listed = ok(RECRUITER, get("/api/v1/interviewers?jobId=" + job), null);
+        assertThat((String) JsonPath.read(listed, "$[0].email")).isEqualTo("hiring.manager@codewalnut.test");
+        assertThat((List<String>) JsonPath.read(listed, "$[0].matches")).containsExactly("Java");
         assertThat((Boolean) JsonPath.read(ok(RECRUITER, put("/api/v1/jobs/" + job + "/autopilot"),
-                rules.formatted("true", "[\"hiring.manager@codewalnut.test\"]")), "$.rules.enabled")).isTrue();
+                rules.formatted("true", "[\"lead@codewalnut.test\",\"hiring.manager@codewalnut.test\"]")), "$.rules.enabled")).isTrue();
 
         // Run 1: both get the Coffee Chat; you get a digest. Running again does nothing new.
         int before = mail.sent().size();
@@ -109,6 +118,9 @@ class AutopilotFlowTest {
         String view = ok(RECRUITER, get("/api/v1/jobs/" + job + "/autopilot"), null);
         assertThat((List<String>) JsonPath.read(view, "$.proposals[*].candidateName")).containsExactly("Ravi Auto");
         assertThat((List<String>) JsonPath.read(view, "$.activity[*].kind")).contains("SEND_COFFEE_CHAT", "REQUEST_INTERVIEW");
+        // Only the Java interviewer is asked for this Java opening.
+        assertThat((List<String>) JsonPath.read(ok(RECRUITER, get("/api/v1/interview-requests?jobId=" + job), null), "$[0].interviewers[*].email"))
+                .containsExactly("hiring.manager@codewalnut.test");
 
         // Approving sends the soft rejection and moves Ravi to Rejected.
         String proposal = JsonPath.<List<String>>read(view, "$.proposals[*].id").get(0);

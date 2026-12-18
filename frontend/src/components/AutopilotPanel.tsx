@@ -11,6 +11,7 @@ import {
   type AutopilotView,
 } from '../api/autopilot'
 import { handsOnInterviewers, type HandsOnPerson } from '../api/handsOn'
+import { InterviewerPicker } from './InterviewerPicker'
 import { Badge, Button, Card } from './ui'
 
 const when = (iso: string) =>
@@ -88,8 +89,6 @@ export function AutopilotPanel({ jobId }: { jobId: string }) {
       {label}
     </label>
   )
-  const toggleInterviewer = (email: string) =>
-    set({ interviewers: rules.interviewers.includes(email) ? rules.interviewers.filter((x) => x !== email) : [...rules.interviewers, email] })
 
   return (
     <div className="stack">
@@ -229,13 +228,31 @@ export function AutopilotPanel({ jobId }: { jobId: string }) {
           </fieldset>
           <fieldset className="stack" style={{ gap: 4, border: 0, padding: 0, margin: 0 }}>
             <legend style={{ fontWeight: 600 }}>🤝 Personal interview on Google Meet</legend>
-            <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
-              {people.map((p) => (
-                <label key={p.email} className="row" style={{ gap: 6, alignItems: 'center' }}>
-                  <input type="checkbox" checked={rules.interviewers.includes(p.email)} onChange={() => toggleInterviewer(p.email)} />
-                  {p.name}
-                </label>
-              ))}
+            <span className="muted" style={{ fontSize: 12 }}>
+              Tick everyone who may take this opening's interviews. For each candidate the Autopilot picks those whose skills match the opening and
+              the candidate's résumé, least busy first.
+            </span>
+            <InterviewerPicker jobId={jobId} selected={rules.interviewers} onChange={(interviewers) => set({ interviewers })} canEditSkills />
+            <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+              <label className="row" style={{ gap: 6, alignItems: 'center' }}>
+                <input type="checkbox" checked={rules.pickBySkill} onChange={(e) => set({ pickBySkill: e.target.checked })} />
+                Pick by skill
+              </label>
+              <label className="row" style={{ gap: 6, alignItems: 'center' }}>
+                Interviewers per interview
+                <select
+                  value={rules.interviewersPerInterview}
+                  onChange={(e) => set({ interviewersPerInterview: Number(e.target.value) })}
+                  aria-label="Interviewers per interview"
+                  disabled={!rules.pickBySkill}
+                >
+                  {[1, 2, 3].map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
             <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
               <label className="row" style={{ gap: 6, alignItems: 'center' }}>

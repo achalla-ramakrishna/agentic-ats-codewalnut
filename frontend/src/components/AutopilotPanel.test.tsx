@@ -9,7 +9,7 @@ const view = (over: Partial<AutopilotView> = {}): AutopilotView => ({
   jobId: 'j1',
   rules: {
     enabled: false, resumeMin: 60, chatMin: 70, interviewMin: 70, rejectBelow: 40, coffeeChat: true, aiInterview: true, needReviewer: true,
-    codingTemplate: null, codingRevision: 'main', codingReviewer: null, interviewers: [], schedulerEmail: null, interviewMinutes: 45,
+    codingTemplate: null, codingRevision: 'main', codingReviewer: null, interviewers: [], schedulerEmail: null, interviewMinutes: 45, interviewersPerInterview: 1, pickBySkill: true,
     rejectEnabled: true, rejectAsk: true, notifyEmails: ['me@x'],
   },
   ownerEmail: 'me@x', accountEmail: 'hiring@x', canConnect: true, lastRun: null,
@@ -26,6 +26,7 @@ describe('Hiring Autopilot (PIPE-43)', () => {
   it('turns on with interviewers, shows its log, and sends a proposed soft rejection', async () => {
     const fetchMock = fakeFetch([
       { path: '/hands-on/interviewers', body: [{ name: 'Dhaval', email: 'dhaval@x' }] },
+      { path: '/interviewers', body: [{ name: 'Dhaval', email: 'dhaval@x', skills: ['Java', 'Spring Boot'], matches: ['Java'], upcoming: 1 }] },
       { path: '/autopilot/actions/p1/approve', method: 'POST', status: 204 },
       { path: '/jobs/j1/autopilot', method: 'PUT', body: view({ rules: { ...view().rules, enabled: true, interviewers: ['dhaval@x'] } }) },
       { path: '/jobs/j1/autopilot', body: view() },

@@ -1114,6 +1114,7 @@ export function JobDetailPage() {
         <Dialog title={`Personal interview for ${picked.size} candidate${picked.size === 1 ? '' : 's'}`} onClose={() => setRequesting(false)} wide>
           <RequestInterview
             applicationIds={[...picked]}
+            jobId={job.id}
             jobTitle={job.title}
             onDone={(m) => {
               setRequesting(false)

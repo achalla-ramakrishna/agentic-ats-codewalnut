@@ -107,14 +107,15 @@ public class AutopilotService {
     }
 
     private Rules defaults(AppUser actor) {
-        return new Rules(false, 60, 70, 70, 40, true, true, true, null, "main", null, List.of(), null, 45, true, true,
+        return new Rules(false, 60, 70, 70, 40, true, true, true, null, "main", null, List.of(), null, 45, 1, true, true, true,
                 List.of(actor.getEmail()));
     }
 
     private Rules rules(AutopilotSetting s) {
         return new Rules(s.isEnabled(), s.getResumeMin(), s.getChatMin(), s.getInterviewMin(), s.getRejectBelow(), s.isCoffeeChat(),
                 s.isAiInterview(), s.isNeedReviewer(), s.getCodingTemplate(), s.getCodingRevision(), s.getCodingReviewer(),
-                split(s.getInterviewers()), s.getSchedulerEmail(), s.getInterviewMinutes(), s.isRejectEnabled(), s.isRejectAsk(),
+                split(s.getInterviewers()), s.getSchedulerEmail(), s.getInterviewMinutes(), Math.max(1, s.getInterviewersPerInterview()),
+                s.isPickBySkill(), s.isRejectEnabled(), s.isRejectAsk(),
                 split(s.getNotifyEmails()));
     }
 
@@ -144,6 +145,8 @@ public class AutopilotService {
         s.setInterviewers(join(r.interviewers()));
         s.setSchedulerEmail(StringUtils.hasText(r.schedulerEmail()) ? r.schedulerEmail().strip() : null);
         s.setInterviewMinutes(r.interviewMinutes());
+        s.setInterviewersPerInterview(Math.max(1, r.interviewersPerInterview()));
+        s.setPickBySkill(r.pickBySkill());
         s.setRejectEnabled(r.rejectEnabled());
         s.setRejectAsk(r.rejectAsk());
         s.setNotifyEmails(join(r.notifyEmails() == null || r.notifyEmails().isEmpty() ? List.of(actor.getEmail()) : r.notifyEmails()));

@@ -16,6 +16,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-18-interviewer-skills',
+    date: '2026-12-18',
+    title: '🧩 Interviewers by skill',
+    summary: 'Give each interviewer the skills they interview for. When you choose interviewers, the ones who fit the opening come first, and the Autopilot picks the matching, least busy interviewer for each candidate.',
+    steps: ['Opening → 🤖 Autopilot (or 🤝 Request personal interview) → ✏️ next to an interviewer → type their skills → Save.'],
+    capability: 'VIEW_INTERVIEWS',
+  },
+  {
     id: '2026-12-18-autopilot',
     date: '2026-12-18',
     title: '🤖 Hiring Autopilot',

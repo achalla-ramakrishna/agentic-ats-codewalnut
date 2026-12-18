@@ -23,6 +23,7 @@ describe('Personal interview requests (PIPE-40)', () => {
   it('sends the ticked candidates to the chosen interviewers with a template and a scheduler', async () => {
     const fetchMock = fakeFetch([
       { path: '/hands-on/interviewers', body: [{ name: 'Angel', email: 'angel@x' }, { name: 'Kaiser', email: 'kaiser@x' }] },
+      { path: '/interviewers', body: [{ name: 'Kaiser', email: 'kaiser@x', skills: ['Java'], matches: [], upcoming: 0 }] },
       { path: '/interview-requests', method: 'POST', body: { created: 2, skipped: [], message: 'Asked 2 candidates for their time windows.' } },
     ])
     const onDone = vi.fn()

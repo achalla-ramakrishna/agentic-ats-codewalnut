@@ -17,6 +17,8 @@ export interface AutopilotRules {
   interviewers: string[]
   schedulerEmail: string | null
   interviewMinutes: number
+  interviewersPerInterview: number
+  pickBySkill: boolean
   rejectEnabled: boolean
   rejectAsk: boolean
   notifyEmails: string[]

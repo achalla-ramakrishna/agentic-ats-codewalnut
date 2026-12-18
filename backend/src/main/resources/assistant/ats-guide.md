@@ -161,6 +161,8 @@ part of Shortlisted; selected and offer accepted are part of Offer sent; withdra
   Coffee Chat, AI interview, reviewer Select), the coding assignment and the interviewers, tick "Autopilot on" → Save
   rules. Every 30 minutes it sends the next step, books the Google Meet in a free slot, reminds, and proposes soft
   rejections for approval (Send rejection / Keep them / Send all). It never moves anyone past Selected for interview.
+- Interviewers by skill: wherever you pick interviewers, ✏️ next to a name sets their skills (Java, React…). Matching
+  interviewers come first; the Autopilot picks the matching, least busy one per candidate ("Pick by skill").
 - Daily hiring brief: menu → Hiring brief. Numbers, rates, pipeline per opening, interviews in the next three days and what
   needs a decision, from Grove's records. 🖨 Print / save as PDF to share it.
 - Personal interview with the team: opening → Candidates → tick them → 🤝 Request personal interview → tick the

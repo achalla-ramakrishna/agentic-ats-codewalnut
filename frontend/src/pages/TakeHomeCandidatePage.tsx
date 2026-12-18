@@ -74,18 +74,20 @@ export function TakeHomeCandidatePage() {
                   at <code>{data.revision}</code> and read its README: it's the full brief.
                 </li>
                 <li>
-                  Copy it into a <strong>private</strong> repository of your own on GitHub (for example, download the code at{' '}
-                  <code>{data.revision}</code> and push it to a new private repository). Please don't fork it publicly.
+                  Clone it, check out <code>{data.revision}</code>, then create your branch: <code>git switch -c candidate/solution</code>.
+                </li>
+                <li>
+                  Push it to a <strong>private</strong> repository of your own on GitHub. Please don't fork it publicly or share your solution.
                 </li>
                 {data.reviewerGithub && (
                   <li>
                     Add <strong>{data.reviewerGithub}</strong> as a collaborator on your repository, so we can open your pull request.
                   </li>
                 )}
-                <li>Work on a branch with small commits. Use Claude or any AI tool you like.</li>
+                <li>Follow the README: start it with Docker Compose, use Claude or any AI tool, and commit in small steps.</li>
                 <li>
-                  Open a pull request into your main branch. In its description, cover your approach, what you tested and how, trade-offs,
-                  and how you used AI.
+                  Open a pull request from <code>candidate/solution</code> into <code>main</code>, with the docs the README asks for (decisions,
+                  agentic work log, performance, and the issue or acceptance map).
                 </li>
                 <li>Paste the pull request link below.</li>
               </ol>

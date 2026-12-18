@@ -11,35 +11,44 @@ public final class TakeHomeTemplates {
 
     private TakeHomeTemplates() {}
 
-    public record Template(String key, String title, String repoUrl, String summary, String brief, List<String> rubric) {}
+    /** defaultHours: the effort cap Grove suggests (the repositories say 4–8 hours, with a 6-hour plan). */
+    public record Template(String key, String title, String repoUrl, String summary, String brief, List<String> rubric) {
+        public int defaultHours() {
+            return 6;
+        }
+    }
 
     public static final List<Template> ALL = List.of(
             new Template("GREENFIELD", "Greenfield: build from a spec",
                     "https://github.com/CW-Codewalnut/codewalnut-catalog-greenfield",
                     "Build a product-search feature from a scaffold: turning requirements into working, verified software.",
-                    "Build the product-search feature described in the repository's README, on top of the scaffold. Treat the "
-                            + "README as the client's spec: state any assumptions, build it end to end, and show how you verified "
-                            + "that it works (tests and evidence). You may use Claude or any AI tool; we review how well you "
-                            + "deliver with it, so include how you used AI.",
-                    List.of("Requirements: understood the spec; assumptions stated; sensible scope",
-                            "Working feature end to end (API, UI, data) that runs with Docker Compose",
-                            "Verification: meaningful tests and evidence that it works",
-                            "Code quality: readable, well-structured, consistent with the scaffold",
-                            "Owns the AI's output: reviewed and understood; can explain any line",
-                            "Communication: a clear PR description and README notes")),
+                    "Build the secure, fast product search described in docs/SPEC.md on top of the scaffold (login and search "
+                            + "start unimplemented). Work in priority order: correct auth, indexed search, a clean UI, then extras. "
+                            + "Fill in docs/DECISIONS.md, docs/AGENTIC_WORK_LOG.md (at least three verified examples), "
+                            + "docs/PERFORMANCE.md (real benchmark results) and an acceptance coverage map (requirement → test or "
+                            + "evidence). Stop at the timebox and mark what is done, partial and outstanding. Use Claude or any AI "
+                            + "tool; we review how well you deliver with it.",
+                    List.of("Requirements: spec understood, priorities right (auth, indexed search, UI), honest about what's left",
+                            "Working end to end (auth service, catalog search, React UI) with Docker Compose",
+                            "Verification: Java unit and API tests, Playwright cases, an acceptance coverage map",
+                            "Performance: indexes and pagination, real benchmark results explained in PERFORMANCE.md",
+                            "Owns the AI's output: a credible agentic work log; can explain any line",
+                            "Communication: README, DECISIONS.md and a clear PR with small commits")),
             new Template("REPAIR", "Repair: fix an existing app",
                     "https://github.com/CW-Codewalnut/codewalnut-catalog-repair",
                     "Diagnose ten seeded issues in an existing app, make targeted fixes and show regression-test evidence.",
-                    "The application in this repository has ten seeded issues. Diagnose as many as you can, make targeted fixes "
-                            + "(change only what each issue needs), and add a regression test for each fix. In your pull request, "
-                            + "list each issue: symptom, root cause, fix and the test that proves it. You may use Claude or any AI "
-                            + "tool; we review how well you deliver with it, so include how you used AI.",
+                    "Take ownership of an inherited catalog app with ten tickets in docs/ISSUES.md (faulty behaviour, thin tests, "
+                            + "slow search). Reproduce, prioritise security and data correctness, make targeted fixes with a "
+                            + "regression test each, and don't rewrite what works. Fill in docs/DECISIONS.md, "
+                            + "docs/AGENTIC_WORK_LOG.md (at least three verified examples), docs/PERFORMANCE.md (real benchmark "
+                            + "results) and an issue map (ticket → reproduction → fix → test → commit). Stop at the timebox and mark "
+                            + "what is done, partial and outstanding. Use Claude or any AI tool; we review how well you deliver with it.",
                     List.of("Diagnosis: real root causes, not just symptoms",
-                            "Targeted fixes: minimal changes, no collateral damage",
-                            "Regression tests: one per fix, and they fail without it",
-                            "Coverage: how many of the ten issues were found and fixed",
-                            "Owns the AI's output: reviewed and understood; can explain any line",
-                            "Communication: a clear PR with symptom, cause, fix and test per issue")));
+                            "Targeted fixes: minimal changes, security and data correctness first",
+                            "Regression tests: one per fix (unit, API, Playwright), and they fail without it",
+                            "Coverage and performance: tickets fixed, search measured with real benchmark results",
+                            "Owns the AI's output: a credible agentic work log; can explain any line",
+                            "Communication: issue map, DECISIONS.md and a clear PR with small commits")));
 
     public static Template of(String key) {
         return ALL.stream().filter(t -> t.key().equalsIgnoreCase(key)).findFirst()

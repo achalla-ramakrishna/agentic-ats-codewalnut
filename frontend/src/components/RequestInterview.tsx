@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { handsOnInterviewers, type HandsOnPerson } from '../api/handsOn'
 import { fillTemplate, IR_TEMPLATES, requestInterviews } from '../api/interviewRequests'
+import { InterviewerPicker } from './InterviewerPicker'
 import { Button } from './ui'
 
 /**
@@ -10,10 +11,12 @@ import { Button } from './ui'
  */
 export function RequestInterview({
   applicationIds,
+  jobId,
   jobTitle,
   onDone,
 }: {
   applicationIds: string[]
+  jobId?: string
   jobTitle: string
   onDone: (message: string) => void
 }) {
@@ -37,15 +40,6 @@ export function RequestInterview({
     setTemplate(t.key)
     setSubject(fillTemplate(t.subject, n, jobTitle))
     setMessage(t.message)
-  }
-
-  function toggle(email: string) {
-    setInterviewers((prev) => {
-      const next = new Set(prev)
-      if (next.has(email)) next.delete(email)
-      else next.add(email)
-      return next
-    })
   }
 
   async function send() {
@@ -77,18 +71,7 @@ export function RequestInterview({
       </p>
       <fieldset className="stack" style={{ gap: 4, border: 0, padding: 0, margin: 0 }}>
         <legend style={{ fontWeight: 600 }}>Interviewers</legend>
-        {people === null ? (
-          <span className="muted">Loading…</span>
-        ) : people.length === 0 ? (
-          <span className="muted">No one with interviewing access yet. Add them under Users.</span>
-        ) : (
-          people.map((p) => (
-            <label key={p.email} className="row" style={{ gap: 6, alignItems: 'center' }}>
-              <input type="checkbox" checked={interviewers.has(p.email)} onChange={() => toggle(p.email)} />
-              {p.name} <span className="muted">{p.email}</span>
-            </label>
-          ))
-        )}
+        <InterviewerPicker jobId={jobId} selected={[...interviewers]} onChange={(emails) => setInterviewers(new Set(emails))} canEditSkills />
       </fieldset>
       <label className="stack" style={{ gap: 4 }}>
         <span style={{ fontWeight: 600 }}>Who schedules it (optional)</span>

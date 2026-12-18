@@ -63,12 +63,13 @@ public class AutopilotEngine {
     private final TakeHomeService takeHomes;
     private final InterviewRequestService interviewRequests;
     private final TrackerService trackerService;
+    private final InterviewerService interviewerService;
     private final String publicUrl;
 
     public AutopilotEngine(AutopilotService autopilot, AutopilotGoogle google, MailClient mailClient, AppUserRepository userRepository,
             ApplicationRepository applicationRepository, Members members, AccessPolicy accessPolicy, AiTechInterviewService techInterviews,
             AssessmentInviteService inviteService, TakeHomeService takeHomes, InterviewRequestService interviewRequests,
-            TrackerService trackerService, @Value("${ats.public-url:}") String publicUrl) {
+            TrackerService trackerService, InterviewerService interviewerService, @Value("${ats.public-url:}") String publicUrl) {
         this.autopilot = autopilot;
         this.google = google;
         this.mailClient = mailClient;
@@ -81,6 +82,7 @@ public class AutopilotEngine {
         this.takeHomes = takeHomes;
         this.interviewRequests = interviewRequests;
         this.trackerService = trackerService;
+        this.interviewerService = interviewerService;
         this.publicUrl = publicUrl;
     }
 
@@ -180,7 +182,8 @@ public class AutopilotEngine {
                 yield step.detail();
             }
             case "SEND_CODING" -> {
-                var r = takeHomes.send(owner, new SendRequest(one, s.getCodingTemplate(), s.getCodingRevision(), 4, 5,
+                var r = takeHomes.send(owner, new SendRequest(one, s.getCodingTemplate(), s.getCodingRevision(),
+                        com.codewalnut.ats.bank.TakeHomeTemplates.of(s.getCodingTemplate()).defaultHours(), 5,
                         s.getCodingReviewer(), null, true), base);
                 if (r.sent() == 0) {
                     throw new IllegalStateException(r.message());
@@ -188,14 +191,18 @@ public class AutopilotEngine {
                 yield step.detail();
             }
             case "REQUEST_INTERVIEW" -> {
-                var r = interviewRequests.create(owner, new CreateRequest(one, AutopilotService.split(s.getInterviewers()),
+                List<String> pool = AutopilotService.split(s.getInterviewers());
+                // PIPE-44: interviewers are skill-specific: pick those whose skills match the opening and candidate.
+                List<String> panel = s.isPickBySkill()
+                        ? interviewerService.pick(pool, null, step.applicationId(), s.getInterviewersPerInterview()) : pool;
+                var r = interviewRequests.create(owner, new CreateRequest(one, panel,
                         s.getSchedulerEmail(), s.getInterviewMinutes(), "Personal interview: " + step.candidate() + " for " + plan.jobTitle(),
                         "The Autopilot selected this candidate for a personal interview. They're giving their free times; Grove will book "
                                 + "the Google Meet in a slot you're free."), base);
                 if (r.created() == 0) {
                     throw new IllegalStateException(r.message());
                 }
-                yield step.detail();
+                yield step.detail() + " (" + String.join(", ", panel) + ")";
             }
             case "SCHEDULE_INTERVIEW" -> {
                 LocalDateTime start = slot(s, step.windows());
