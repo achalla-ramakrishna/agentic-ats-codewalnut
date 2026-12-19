@@ -256,6 +256,40 @@ public class AssessmentInviteService {
         return new SendResult(view(invite), message);
     }
 
+    /**
+     * PIPE-51: one real second chance after a missed deadline. The same link is open again for two days (end of day,
+     * India time), and the candidate may instead reply for a short live exercise if the format or access was the
+     * problem. Missing a deadline means the step wasn't completed, not that they failed.
+     */
+    @Transactional
+    public SendResult secondChance(AppUser actor, UUID inviteId, String baseUrl) {
+        accessPolicy.require(actor, Capability.MANAGE_JOBS);
+        accessPolicy.require(actor, Capability.MESSAGE_CANDIDATES);
+        AssessmentInvite invite = invite(inviteId);
+        AssessmentInvite.Status status = finalise(invite);
+        if (status != AssessmentInvite.Status.SENT && status != AssessmentInvite.Status.EXPIRED) {
+            throw new IllegalArgumentException("Only a test that wasn't started can get a second chance");
+        }
+        java.time.ZoneId india = java.time.ZoneId.of("Asia/Kolkata");
+        invite.setStatus(AssessmentInvite.Status.SENT);
+        invite.setDueAt(java.time.LocalDate.now(india).plusDays(2).atTime(23, 59).atZone(india).toInstant());
+        invite.setReminderCount(invite.getReminderCount() + 1);
+        invite.setLastRemindedAt(Instant.now());
+        Application application = invite.getApplication();
+        boolean call = invite.getAssessment().getFormat() == Assessment.Format.CALL;
+        String body = "Hi " + firstName(application.getCandidate().getName()) + ", we noticed you weren't able to complete your "
+                + invite.getAssessment().getTitle() + " for " + application.getJob().getTitle() + " in time. That's okay — it isn't "
+                + "counted against you. Your link is open again until " + DUE.format(invite.getDueAt()) + ": " + link(baseUrl, invite)
+                + " (sign in with Google using " + application.getCandidate().getEmail() + ")."
+                + (call ? "" : " If the AI format or access to the link was the problem, just reply to this email and we'll set up a "
+                        + "short live exercise with one of our engineers instead. You only need to do one of the two.");
+        MessageResponse message = messageService.post(actor, application.getId(), new PostMessageRequest(MessageChannel.CANDIDATE,
+                body, "One more chance: your " + invite.getAssessment().getTitle(), true, false, "test_second_chance"), baseUrl);
+        auditService.record(actor, AuditAction.ASSESSMENT_EXTENDED, "AssessmentInvite", inviteId,
+                Map.of("days", 2, "was", status.name(), "secondChance", true));
+        return new SendResult(view(invite), message);
+    }
+
     @Transactional
     public InviteView cancel(AppUser actor, UUID inviteId) {
         accessPolicy.require(actor, Capability.MANAGE_JOBS);

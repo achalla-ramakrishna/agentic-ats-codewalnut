@@ -174,6 +174,76 @@ class AutopilotFlowTest {
         assertThat((String) JsonPath.read(req, "$[0].scheduledAt")).isNotNull();
     }
 
+    private com.codewalnut.ats.domain.AssessmentInvite firstInvite(String app) throws Exception {
+        String id = JsonPath.read(ok(RECRUITER, get("/api/v1/applications/" + app + "/tests"), null), "$[0].id");
+        return inviteRepository.findById(UUID.fromString(id)).orElseThrow();
+    }
+
+    private void due(com.codewalnut.ats.domain.AssessmentInvite invite, long secondsFromNow) {
+        invite.setDueAt(java.time.Instant.now().plusSeconds(secondsFromNow));
+        inviteRepository.save(invite);
+    }
+
+    private String autopilotJob(String title, boolean coffeeChat) throws Exception {
+        String job = JsonPath.read(ok(RECRUITER, post("/api/v1/jobs"), "{\"title\":\"" + title + " " + tag + "\",\"hiringType\":\"INTERNAL\"}"), "$.id");
+        ok(RECRUITER, put("/api/v1/jobs/" + job + "/autopilot"), """
+                {"enabled":true,"resumeMin":0,"chatMin":70,"interviewMin":70,"rejectBelow":40,"coffeeChat":%s,"aiInterview":%s,
+                 "needReviewer":false,"reviewers":[],"codingTemplate":null,"codingRevision":"main","codingReviewer":null,
+                 "interviewers":["hiring.manager@codewalnut.test"],"schedulerEmail":null,"interviewMinutes":30,"interviewersPerInterview":1,
+                 "pickBySkill":true,"remindAfterDays":2,"rejectEnabled":true,"rejectAsk":true,"notifyEmails":["recruiter@codewalnut.test"]}"""
+                .formatted(coffeeChat, !coffeeChat));
+        return job;
+    }
+
+    @Test
+    void givesOneReminderAndOneSecondChanceThenClosesAsNotCompletedButNeverRejectsForAMissedCoffeeChat() throws Exception {
+        FakeMailClient mail = (FakeMailClient) mailClient;
+        // PIPE-51, AI interview: one reminder per link — a person's reminder yesterday counts, so none from the Autopilot.
+        String job = autopilotJob("Second Chance Java", false);
+        String kiran = JsonPath.read(ok(RECRUITER, post("/api/v1/jobs/" + job + "/applications"),
+                "{\"name\":\"Kiran Late\",\"email\":\"kiran.l." + tag + "@gmail.com\",\"stage\":\"SCREENING\"}"), "$.id");
+        ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null);
+        var ai = firstInvite(kiran);
+        ai.setReminderCount(1);
+        due(ai, 10 * 3600);
+        assertThat((Integer) JsonPath.read(ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null), "$.done")).isZero();
+
+        // Missed the deadline: one second chance — the same link open 2 more days, or a short live exercise on reply.
+        due(firstInvite(kiran), -3600);
+        int before = mail.sent().size();
+        assertThat((Integer) JsonPath.read(ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null), "$.done")).isEqualTo(1);
+        MailClient.Email chance = mail.sent().subList(before, mail.sent().size()).stream()
+                .filter(e -> e.to().equals("kiran.l." + tag + "@gmail.com")).findFirst().orElseThrow();
+        assertThat(chance.body()).contains("isn't counted against you", "short live exercise", "only need to do one");
+        assertThat(firstInvite(kiran).getDueAt()).isAfter(java.time.Instant.now().plusSeconds(86400));
+        assertThat((Integer) JsonPath.read(ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null), "$.done")).isZero();
+
+        // Missed again: closing as "assessment not completed" is proposed (not "failed"), and only sent once approved.
+        due(firstInvite(kiran), -2 * 86400);
+        String run = ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null);
+        assertThat((Integer) JsonPath.read(run, "$.proposed")).isEqualTo(1);
+        String view = ok(RECRUITER, get("/api/v1/jobs/" + job + "/autopilot"), null);
+        assertThat(JsonPath.<List<String>>read(view, "$.proposals[*].detail").get(0)).contains("Assessment not completed");
+        before = mail.sent().size();
+        call(post("/api/v1/autopilot/actions/" + JsonPath.<List<String>>read(view, "$.proposals[*].id").get(0) + "/approve").with(RECRUITER), null)
+                .andExpect(status().isNoContent());
+        MailClient.Email closing = mail.sent().get(before);
+        assertThat(closing.body()).contains("assessment not completed", "not a judgement of your technical ability").doesNotContain("won't be moving forward");
+
+        // Coffee Chat: a second chance too, but a timeout alone never leads to a rejection — it's flagged for a person.
+        String chatJob = autopilotJob("Second Chance Chat", true);
+        String nila = JsonPath.read(ok(RECRUITER, post("/api/v1/jobs/" + chatJob + "/applications"),
+                "{\"name\":\"Nila Late\",\"email\":\"nila.l." + tag + "@gmail.com\",\"stage\":\"SCREENING\"}"), "$.id");
+        ok(RECRUITER, post("/api/v1/jobs/" + chatJob + "/autopilot/run"), null);
+        due(firstInvite(nila), -3600);
+        ok(RECRUITER, post("/api/v1/jobs/" + chatJob + "/autopilot/run"), null);
+        due(firstInvite(nila), -2 * 86400);
+        String chatRun = ok(RECRUITER, post("/api/v1/jobs/" + chatJob + "/autopilot/run"), null);
+        assertThat((Integer) JsonPath.read(chatRun, "$.proposed")).isZero();
+        String chatView = ok(RECRUITER, get("/api/v1/jobs/" + chatJob + "/autopilot"), null);
+        assertThat((List<String>) JsonPath.read(chatView, "$.activity[*].kind")).contains("SECOND_CHANCE", "FLAG").doesNotContain("REJECT");
+    }
+
     @Test
     void assignsTheAiInterviewToAReviewerThenSendsTheCodingAssignmentAfterSelect() throws Exception {
         String job = JsonPath.read(ok(RECRUITER, post("/api/v1/jobs"),

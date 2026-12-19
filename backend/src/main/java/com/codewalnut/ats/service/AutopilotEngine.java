@@ -243,6 +243,11 @@ public class AutopilotEngine {
                 rejectNow(owner, step.applicationId(), step.detail());
                 yield "Soft rejection sent: " + step.detail();
             }
+            case "SECOND_CHANCE" -> {
+                inviteService.secondChance(owner, step.ref(), base);
+                yield step.detail();
+            }
+            case "FLAG" -> step.detail();
             default -> throw new IllegalStateException("unknown step " + step.kind());
         };
     }
@@ -322,10 +327,21 @@ public class AutopilotEngine {
         String email = app.getCandidate().getEmail();
         if (StringUtils.hasText(email)) {
             mailClient.send(new MailClient.Email(email, "Your application for " + app.getJob().getTitle() + " at CodeWalnut",
-                    softRejection(app)));
+                    reason.startsWith(AutopilotService.NOT_COMPLETED) ? notCompleted(app) : softRejection(app)));
         }
         trackerService.moveStage(owner, applicationId, new com.codewalnut.ats.dto.TrackerDtos.MoveStageRequest(Stage.REJECTED,
                 "Autopilot: " + reason + (StringUtils.hasText(email) ? ". Soft rejection emailed." : ". No email on file, so nothing was sent.")));
+    }
+
+    /** PIPE-51: closing the loop when someone didn't complete a step, even after a second chance. Not a technical judgement. */
+    static String notCompleted(Application app) {
+        String first = app.getCandidate().getName() == null ? "there" : app.getCandidate().getName().strip().split("\\s+")[0];
+        return "Hi " + first + ",\n\n"
+                + "Thank you for your interest in the " + app.getJob().getTitle() + " role at CodeWalnut.\n\n"
+                + "We haven't received your completed assessment, even after the extra time, so we're closing your application "
+                + "for now as \"assessment not completed\". This is not a judgement of your technical ability.\n\n"
+                + "If your situation changes, you're welcome to apply again for this or a future opening.\n\n"
+                + "Best wishes,\nThe CodeWalnut hiring team";
     }
 
     static String softRejection(Application app) {

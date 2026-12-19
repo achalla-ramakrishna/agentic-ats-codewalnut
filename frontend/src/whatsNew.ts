@@ -16,6 +16,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-19-second-chance',
+    date: '2026-12-19',
+    title: '🔁 Autopilot: one reminder, one second chance, then close the loop',
+    summary: 'The Autopilot now sends at most one reminder per link and never at the weekend. After a missed deadline it gives one second chance: two more days, or a short live exercise on reply. Only after that does it propose closing as assessment not completed, never as failed. A missed Coffee Chat is flagged for you, not rejected.',
+    steps: ['Opening, then 🤖 Autopilot.', 'See 🔁 Second chance and 👀 Needs a person in the activity.'],
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-18-outside-task-owners',
     date: '2026-12-18',
     title: '👥 Vendors and new joiners can own onboarding tasks',

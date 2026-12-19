@@ -99,6 +99,7 @@ ats:
   secret-key: ${ATS_SECRET_KEY:}
   autopilot:
     schedule: ${ATS_AUTOPILOT_SCHEDULE:true}
+    quiet-weekends: ${ATS_AUTOPILOT_QUIET_WEEKENDS:true}
   speech:
     google-api-key: ${GOOGLE_SPEECH_API_KEY:}
     language: ${ATS_SPEECH_LANGUAGE:en-IN}

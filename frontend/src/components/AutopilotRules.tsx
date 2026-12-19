@@ -255,8 +255,13 @@ export function AutopilotRules({
 
       <Step n={6} title="✉️ Saying no kindly" on={rules.rejectEnabled} toggle={(v) => set({ rejectEnabled: v })}>
         <Line>
-          Propose a kind rejection when a reviewer says Don't progress, the coding review says No hire, the interviewers say no, a test is 2 days
-          late, or an AI score is below {number('rejectBelow', 'AI score below which they don’t make it')}
+          Propose a kind rejection when a reviewer says Don't progress, the coding review says No hire, the interviewers say no, or an AI
+          score is below {number('rejectBelow', 'AI score below which they don’t make it')}
+        </Line>
+        <Line>
+          Missed deadlines: one reminder per link (never at the weekend), then one second chance — the link open 2 more days, or a short live
+          exercise on reply. Only if that is missed too is closing as “assessment not completed” proposed. A missed Coffee Chat is never a
+          reason to reject; it’s flagged for you.
         </Line>
         <Line>
           <label className="ap-inline">

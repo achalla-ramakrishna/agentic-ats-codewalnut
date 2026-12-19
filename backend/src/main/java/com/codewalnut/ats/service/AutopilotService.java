@@ -296,7 +296,7 @@ public class AutopilotService {
             AssessmentInvite chat = mine.stream().filter(i -> i.getAssessment().getFormat() == Assessment.Format.CALL).findFirst().orElse(null);
             AssessmentInvite ai = mine.stream().filter(i -> i.getAssessment().getFormat() != Assessment.Format.CALL).findFirst().orElse(null);
             Step step = next(s, app, name, fit.get(id), chat, ai, verdicts, coding.getOrDefault(id, List.of()),
-                    requests.getOrDefault(id, List.of()), now, !dismissedReject.contains(id));
+                    requests.getOrDefault(id, List.of()), now, !dismissedReject.contains(id), done);
             if (step != null && !done.contains(id + "|" + step.kind() + "|" + step.refKey())) {
                 steps.add(step);
             }
@@ -306,7 +306,7 @@ public class AutopilotService {
 
     private Step next(AutopilotSetting s, Application app, String name, Integer fit, AssessmentInvite chat, AssessmentInvite ai,
             Map<UUID, List<AiInterviewVerdict>> verdicts, List<TakeHome> coding, List<InterviewRequest> requests, Instant now,
-            boolean mayReject) {
+            boolean mayReject, Set<String> done) {
         UUID id = app.getId();
         // PIPE-46: after the personal interview: the evaluation sheet (and a soft rejection proposal if they all said no).
         InterviewRequest booked = requests.stream().filter(x -> InterviewRequest.SCHEDULED.equals(x.getStatus()) && x.getInterviewId() != null)
@@ -317,23 +317,51 @@ public class AutopilotService {
         if (app.getStage().current() == Stage.INTERVIEWED) {
             return null;
         }
-        // Reminders and no-shows for whatever test is open.
+        // PIPE-51: one reminder while the link is open, one real second chance after a missed deadline, then close the loop.
         for (AssessmentInvite open : java.util.stream.Stream.of(ai, chat).filter(java.util.Objects::nonNull).toList()) {
             boolean taken = open.getStatus() == AssessmentInvite.Status.SUBMITTED;
-            if (!taken && open.getDueAt() != null) {
-                if (open.getDueAt().isAfter(now) && open.getDueAt().isBefore(now.plus(Duration.ofHours(24)))) {
-                    return new Step(id, name, "REMIND", open.getId() + ":due", "Reminded: " + label(open) + " due within a day", open.getId(), null);
-                }
-                // PIPE-48: not even started a few days after it was sent: a friendly nudge.
-                if (s.getRemindAfterDays() > 0 && open.getStatus() == AssessmentInvite.Status.SENT && open.getSentAt() != null
-                        && open.getSentAt().isBefore(now.minus(Duration.ofDays(s.getRemindAfterDays()))) && open.getDueAt().isAfter(now)) {
-                    return new Step(id, name, "REMIND", open.getId() + ":early", "Reminded: " + label(open) + " not started yet", open.getId(), null);
-                }
-                if (open.getDueAt().isBefore(now.minus(Duration.ofDays(2)))) {
-                    return reject(s, id, name, mayReject, "didn't take the " + label(open) + " in time");
+            if (taken || open.getDueAt() == null) {
+                continue;
+            }
+            boolean isChat = open.getAssessment().getFormat() == Assessment.Format.CALL;
+            boolean secondChanceGiven = done.contains(id + "|SECOND_CHANCE|" + open.getId());
+            if (open.getDueAt().isAfter(now)) {
+                // Link still active: at most one reminder per link (a person's reminder counts), never at the weekend.
+                boolean reminded = open.getReminderCount() > 0 || done.contains(id + "|REMIND|" + open.getId() + ":due")
+                        || done.contains(id + "|REMIND|" + open.getId() + ":early");
+                boolean dueSoon = open.getDueAt().isBefore(now.plus(Duration.ofHours(24)));
+                boolean quiet = s.getRemindAfterDays() > 0 && open.getStatus() == AssessmentInvite.Status.SENT && open.getSentAt() != null
+                        && open.getSentAt().isBefore(now.minus(Duration.ofDays(s.getRemindAfterDays())));
+                if (!reminded && !weekend(now) && (dueSoon || quiet)) {
+                    return new Step(id, name, "REMIND", open.getId() + ":due",
+                            "Reminded: " + label(open) + (dueSoon ? " due within a day" : " not started yet"), open.getId(), null);
                 }
                 return null;
             }
+            if (open.getStatus() == AssessmentInvite.Status.STARTED) {
+                // Started but not finished: likely access or format trouble. A person offers the live alternative.
+                return flag(id, name, open, "started the " + label(open) + " but didn't finish — offer a fresh link or a short live exercise");
+            }
+            boolean fitOk = s.getResumeMin() == 0 || (fit != null && fit >= s.getResumeMin());
+            if (!secondChanceGiven) {
+                if (!fitOk) {
+                    return flag(id, name, open, "missed the " + label(open) + "; below the résumé bar, so no automatic second chance");
+                }
+                if (weekend(now)) {
+                    return null;
+                }
+                return new Step(id, name, "SECOND_CHANCE", open.getId().toString(),
+                        "Second chance: " + label(open) + " link open for 2 more days" + (isChat ? "" : ", or a short live exercise on reply"),
+                        open.getId(), null);
+            }
+            if (open.getDueAt().isBefore(now.minus(Duration.ofDays(1)))) {
+                if (isChat) {
+                    // A Coffee Chat timeout alone is never a reason to reject.
+                    return flag(id, name, open, "didn't take the Coffee Chat after a second chance — a person decides the next step");
+                }
+                return reject(s, id, name, mayReject, NOT_COMPLETED + " (" + label(open) + ", after a second chance)");
+            }
+            return null;
         }
         boolean fitOk = s.getResumeMin() == 0 || (fit != null && fit >= s.getResumeMin());
         boolean screened;
@@ -551,6 +579,27 @@ public class AutopilotService {
         }
     }
 
+    /** PIPE-51: the reason (and closing email) for someone who didn't complete a step: not a technical failure. */
+    static final String NOT_COMPLETED = "Assessment not completed";
+
+    /** PIPE-51: no candidate reminders or second chances at the weekend (ATS_AUTOPILOT_QUIET_WEEKENDS, default on). */
+    @org.springframework.beans.factory.annotation.Value("${ats.autopilot.quiet-weekends:true}")
+    private boolean quietWeekends = true;
+
+    /** Saturday or Sunday in India, when quiet weekends are on. */
+    boolean weekend(Instant now) {
+        if (!quietWeekends) {
+            return false;
+        }
+        java.time.DayOfWeek d = now.atZone(java.time.ZoneId.of("Asia/Kolkata")).getDayOfWeek();
+        return d == java.time.DayOfWeek.SATURDAY || d == java.time.DayOfWeek.SUNDAY;
+    }
+
+    /** Logged once for a person to look at; the Autopilot does nothing else for this candidate on its own. */
+    private static Step flag(UUID id, String name, AssessmentInvite open, String why) {
+        return new Step(id, name, "FLAG", open.getId() + ":flag", "Needs a person: " + why, open.getId(), null);
+    }
+
     private Step reject(AutopilotSetting s, UUID id, String name, boolean mayReject, String reason) {
         if (!s.isRejectEnabled() || !mayReject) {
             return null;
@@ -652,6 +701,8 @@ public class AutopilotService {
             case "REQUEST_INTERVIEW" -> "🤝 Interview times asked";
             case "SCHEDULE_INTERVIEW" -> "📅 Interview booked";
             case "REMIND" -> "⏰ Reminder";
+            case "SECOND_CHANCE" -> "🔁 Second chance";
+            case "FLAG" -> "👀 Needs a person";
             case "ASSIGN_REVIEW" -> "👀 Review assigned";
             case "SEND_EVALUATION" -> "📋 Evaluation sheet sent";
             case "REJECT" -> "✉️ Soft rejection";
