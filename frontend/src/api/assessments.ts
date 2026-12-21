@@ -324,6 +324,17 @@ export interface AnswerReview {
   explanation?: string | null
   /** How a spoken AI interview answer was given (AINT-24); advisory signals for people. */
   signals?: AnswerSignals | null
+  /** AINT-42: where the transcript came from and how sure the recogniser was. */
+  transcript?: TranscriptInfo | null
+}
+
+export interface TranscriptInfo {
+  /** 'google', 'browser', or null while it hasn't been processed yet. */
+  source: string | null
+  /** Google's confidence, 0..1. */
+  confidence: number | null
+  /** The transcript as recognised, when the AI corrected misheard technical terms. */
+  original: string | null
 }
 
 export type Reading = 'PENDING' | 'LIKELY' | 'POSSIBLE' | 'UNLIKELY' | 'SKIPPED' | 'FAILED'

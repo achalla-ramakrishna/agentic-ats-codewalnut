@@ -39,6 +39,11 @@ public class GoogleSpeechClient implements SpeechToText {
 
     @Override
     public String transcribe(byte[] oggOpus, List<String> phrases) {
+        return transcribeWithConfidence(oggOpus, phrases).text();
+    }
+
+    @Override
+    public Result transcribeWithConfidence(byte[] oggOpus, List<String> phrases) {
         try {
             return run(oggOpus, phrases);
         } catch (RestClientResponseException e) {
@@ -56,7 +61,7 @@ public class GoogleSpeechClient implements SpeechToText {
     }
 
     @SuppressWarnings("unchecked")
-    private String run(byte[] audio, List<String> phrases) {
+    private Result run(byte[] audio, List<String> phrases) {
         Map<String, Object> config = new LinkedHashMap<>();
         config.put("encoding", "OGG_OPUS");
         config.put("sampleRateHertz", 48000); // Ogg Opus always decodes at 48 kHz
@@ -97,16 +102,24 @@ public class GoogleSpeechClient implements SpeechToText {
         }
         Map<String, Object> response = (Map<String, Object>) op.getOrDefault("response", Map.of());
         List<String> parts = new ArrayList<>();
+        double weighted = 0;
+        int weight = 0;
         for (Object r : (List<Object>) response.getOrDefault("results", List.of())) {
             List<Object> alts = (List<Object>) ((Map<String, Object>) r).getOrDefault("alternatives", List.of());
             if (!alts.isEmpty()) {
-                Object t = ((Map<String, Object>) alts.get(0)).get("transcript");
+                Map<String, Object> best = (Map<String, Object>) alts.get(0);
+                Object t = best.get("transcript");
                 if (t instanceof String s && !s.isBlank()) {
                     parts.add(s.strip());
+                    if (best.get("confidence") instanceof Number c) {
+                        weighted += c.doubleValue() * s.length();
+                        weight += s.length();
+                    }
                 }
             }
         }
-        return String.join(" ", parts);
+        // AINT-42: confidence weighted by how much each piece says.
+        return new Result(String.join(" ", parts), weight == 0 ? null : weighted / weight);
     }
 
     private static CalendarException failure(RestClientResponseException e) {

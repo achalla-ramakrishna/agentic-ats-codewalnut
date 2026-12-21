@@ -179,7 +179,22 @@ public final class AssessmentDtos {
             int position, AssessmentQuestion.Kind kind, String prompt, String code, List<String> options,
             List<String> given, List<Integer> correct, List<String> acceptedAnswers, int points, int earned,
             String figure, List<String> optionFigures, String section, CodeResult codeResult, String explanation,
-            AnswerSignals signals) {}
+            AnswerSignals signals, TranscriptInfo transcript) {
+
+        public AnswerReview(int position, AssessmentQuestion.Kind kind, String prompt, String code, List<String> options,
+                List<String> given, List<Integer> correct, List<String> acceptedAnswers, int points, int earned,
+                String figure, List<String> optionFigures, String section, CodeResult codeResult, String explanation,
+                AnswerSignals signals) {
+            this(position, kind, prompt, code, options, given, correct, acceptedAnswers, points, earned, figure, optionFigures, section,
+                    codeResult, explanation, signals, null);
+        }
+    }
+
+    /**
+     * AINT-42: where a spoken answer's transcript came from ("google", "browser", or null while not processed), how sure
+     * Google was (0..1), and the transcript as recognised when the AI corrected misheard terms (null otherwise).
+     */
+    public record TranscriptInfo(String source, Double confidence, String original) {}
 
     /**
      * How a spoken answer of an AI interview was given (AINT-24), for people: seconds between seeing the question

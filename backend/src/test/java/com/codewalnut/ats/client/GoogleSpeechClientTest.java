@@ -56,4 +56,16 @@ class GoogleSpeechClientTest {
         assertThatThrownBy(() -> client.transcribe(new byte[] {1}, List.of()))
                 .isInstanceOf(CalendarException.class).hasMessageContaining("API key");
     }
+
+    @Test
+    void reportsHowSureGoogleWasWeightedByLength() {
+        google.expect(requestTo(GoogleSpeechClient.BASE_URL + "/speech:longrunningrecognize?key=key-1"))
+                .andRespond(withSuccess("{\"name\":\"op-2\",\"done\":true,\"response\":{\"results\":["
+                        + "{\"alternatives\":[{\"transcript\":\"aaaaaaaaaa\",\"confidence\":0.9}]},"
+                        + "{\"alternatives\":[{\"transcript\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"confidence\":0.5}]}]}}", MediaType.APPLICATION_JSON));
+        var r = client.transcribeWithConfidence(new byte[] {1}, List.of());
+        // AINT-42: (0.9 * 10 + 0.5 * 30) / 40 = 0.6
+        assertThat(r.confidence()).isCloseTo(0.6, org.assertj.core.data.Offset.offset(0.001));
+        assertThat(r.text()).isEqualTo("aaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+    }
 }

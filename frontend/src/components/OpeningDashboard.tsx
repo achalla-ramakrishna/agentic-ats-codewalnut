@@ -1,3 +1,4 @@
+import { EvaluationSheetButton } from './EvaluationSheetButton'
 import { useEffect, useMemo, useState } from 'react'
 import { getJourney, getOpeningDashboard, type Journey, type OpeningDashboard as Data } from '../api/openingDashboard'
 import { Dialog } from './Dialog'
@@ -183,6 +184,7 @@ export function JourneyView({ applicationId }: { applicationId: string }) {
           <strong>Stage:</strong> {j.stage}
         </span>
       </div>
+      <EvaluationSheetButton applicationId={applicationId} />
       <ol className="od-timeline">
         {j.events.map((e, i) => (
           <li key={i}>

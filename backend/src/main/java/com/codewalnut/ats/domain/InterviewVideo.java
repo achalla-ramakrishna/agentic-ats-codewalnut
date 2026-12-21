@@ -51,6 +51,14 @@ public class InterviewVideo extends CompanyOwned {
     @Column(name = "transcript_source", length = 20)
     private String transcriptSource;
 
+    /** AINT-42: Google's confidence for the transcript (0..1); null when unknown (browser transcript). */
+    @Column(name = "transcript_confidence")
+    private Double transcriptConfidence;
+
+    /** AINT-42: the transcript as recognised, before the AI corrected misheard technical terms; null = not corrected. */
+    @Column(name = "transcript_original", columnDefinition = "TEXT")
+    private String transcriptOriginal;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

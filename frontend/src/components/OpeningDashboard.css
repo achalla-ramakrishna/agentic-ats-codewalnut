@@ -27,3 +27,6 @@
   .od-funnel-row { grid-template-columns: 1fr 40px; }
   .od-funnel-row .od-bar, .od-funnel-row .od-pct { display: none; }
 }
+
+/* PIPE-52: the evaluation sheet preview. */
+.eval-sheet { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 360px; overflow: auto; font-size: 12px; background: var(--color-surface-muted, #f6f6f4); padding: 10px; border-radius: 6px; margin: 0; }

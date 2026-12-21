@@ -87,6 +87,7 @@ public class AutopilotService {
     private final com.codewalnut.ats.repository.InterviewRepository interviewRepository;
     private final com.codewalnut.ats.repository.InterviewFeedbackRepository feedbackRepository;
     private final InterviewerService interviewerService;
+    private final com.codewalnut.ats.repository.ApplicationEventRepository eventRepository;
 
     public void requireManage(AppUser actor) {
         accessPolicy.require(actor, Capability.MANAGE_JOBS);
@@ -534,7 +535,7 @@ public class AutopilotService {
                     }
                     b.append("\n");
                 });
-        com.codewalnut.ats.domain.Interview interview = interviewRepository.findById(interviewId).orElse(null);
+        com.codewalnut.ats.domain.Interview interview = interviewId == null ? null : interviewRepository.findById(interviewId).orElse(null);
         List<com.codewalnut.ats.domain.InterviewFeedback> given = interview == null ? List.of()
                 : feedbackRepository.findByInterviewIdOrderBySubmittedAtAsc(interviewId).stream()
                         .filter(f -> !f.isDraft() && f.getRecommendation() != null).toList();
@@ -560,11 +561,53 @@ public class AutopilotService {
             }
             b.append("\n");
         }
-        b.append("\nOutcome: ").append(hire ? "the interviewers recommend HIRING. Please take it forward (final conversation and offer)."
+        if (given.isEmpty()) {
+            b.append("   No interview feedback in Grove yet.\n");
+        }
+        // PIPE-52: team notes carry feedback that arrived outside Grove (emails, Meet / Fathom recaps).
+        List<com.codewalnut.ats.domain.ApplicationEvent> notes = eventRepository.findByApplicationIdOrderByCreatedAtDesc(applicationId).stream()
+                .filter(e -> e.getType() == com.codewalnut.ats.domain.ApplicationEventType.NOTE && StringUtils.hasText(e.getNote()))
+                .limit(8).toList();
+        if (!notes.isEmpty()) {
+            b.append("\n6. Team notes (newest first):\n");
+            notes.forEach(n -> b.append("   ").append(n.getCreatedAt().atZone(java.time.ZoneId.of("Asia/Kolkata")).toLocalDate())
+                    .append(" · ").append(n.getActorEmail() == null ? "" : n.getActorEmail()).append(": ")
+                    .append(n.getNote().strip().replace("\n", "\n     ")).append("\n"));
+        }
+        b.append("\nOutcome: ").append(given.isEmpty() ? "no interview recommendation recorded in Grove yet."
+                : hire ? "the interviewers recommend HIRING. Please take it forward (final conversation and offer)."
                 : "the interviewers did not recommend hiring.");
         b.append("\n\nCandidate in Grove: ").append(base).append("jobs/").append(job.getId()).append("\n");
         String subject = (hire ? "✅ Recommended to hire: " : "Evaluation: ") + app.getCandidate().getName() + " — " + job.getTitle();
         return new Sheet(subject, b.toString(), hire);
+    }
+
+    /** PIPE-52: the sheet for one candidate on demand (e.g. at Shortlisted), using their latest personal interview. */
+    @Transactional(readOnly = true)
+    public Sheet sheetFor(AppUser actor, UUID applicationId, String base) {
+        accessPolicy.require(actor, Capability.MANAGE_JOBS);
+        applicationRepository.findById(applicationId).orElseThrow(() -> new NotFoundException("Candidate not found"));
+        UUID interviewId = interviewRepository.findByApplicationIdOrderByStartAtDesc(applicationId).stream()
+                .filter(i -> !feedbackRepository.findByInterviewIdOrderBySubmittedAtAsc(i.getId()).isEmpty())
+                .map(com.codewalnut.ats.domain.Interview::getId).findFirst()
+                .orElse(interviewRepository.findByApplicationIdOrderByStartAtDesc(applicationId).stream()
+                        .map(com.codewalnut.ats.domain.Interview::getId).findFirst().orElse(null));
+        return sheet(applicationId, interviewId, base);
+    }
+
+    /** Who the sheet usually goes to for this opening: the Autopilot's evaluation and hire lists, else you. */
+    @Transactional(readOnly = true)
+    public List<String> sheetRecipients(AppUser actor, UUID applicationId) {
+        Application app = applicationRepository.findById(applicationId).orElseThrow(() -> new NotFoundException("Candidate not found"));
+        java.util.LinkedHashSet<String> to = new java.util.LinkedHashSet<>();
+        settings.findById(app.getJob().getId()).ifPresent(s -> {
+            to.addAll(split(s.getEvaluationTo()));
+            to.addAll(split(s.getHireTo()));
+        });
+        if (to.isEmpty()) {
+            to.add(actor.getEmail());
+        }
+        return List.copyOf(to);
     }
 
     private String summary(String evaluationJson) {

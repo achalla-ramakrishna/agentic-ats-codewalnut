@@ -172,6 +172,8 @@ export const reopenInterview = (inviteId: string, minutes: number) =>
   api<void>(`/tests/${inviteId}/reopen?minutes=${minutes}`, { method: 'POST' })
 
 export const reviewAgain = (inviteId: string) => api<void>(`/tests/${inviteId}/review-again`, { method: 'POST' })
+/** AINT-42: transcribe one interview's answers again, then review it again. */
+export const transcribeOneAgain = (inviteId: string) => api<void>(`/tests/${inviteId}/transcribe-again`, { method: 'POST' })
 
 /** Where staff play a recorded answer (the browser streams it, so seeking works). */
 export const videoUrl = (inviteId: string, videoId: string) => `/api/v1/tests/${inviteId}/videos/${videoId}`

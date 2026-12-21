@@ -167,6 +167,21 @@ public interface InterviewAgent {
         return CallScript.next(job, history, tech);
     }
 
+    // ---- transcript clean-up (AINT-42) ----
+
+    record CleanTranscript(
+            @JsonPropertyDescription("The transcript with only misheard words fixed: technical terms, product names and words "
+                    + "that make no sense where they are. Same words, order and length otherwise; no grammar fixes, no additions") String text,
+            @JsonPropertyDescription("Each fix as 'heard → meant', e.g. 'JPOSS → JBoss'; empty when nothing needed fixing") List<String> fixes) {}
+
+    /**
+     * Fixes words speech recognition clearly misheard (mostly technical terms) in a spoken answer, given the question
+     * and terms likely to be said. Null when there's no model or nothing to fix; the caller keeps the original too.
+     */
+    default CleanTranscript cleanTranscript(String question, String transcript, List<String> terms) {
+        return null;
+    }
+
     // ---- the Autopilot reading its inbox (PIPE-50) ----
 
     record MailRead(

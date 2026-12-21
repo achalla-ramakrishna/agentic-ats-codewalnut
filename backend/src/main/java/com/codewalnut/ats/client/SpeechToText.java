@@ -13,6 +13,13 @@ public interface SpeechToText {
      */
     String transcribe(byte[] oggOpus, List<String> phrases);
 
+    /** AINT-42: the text and how sure the service was (0..1, null when it doesn't say). */
+    record Result(String text, Double confidence) {}
+
+    default Result transcribeWithConfidence(byte[] oggOpus, List<String> phrases) {
+        return new Result(transcribe(oggOpus, phrases), null);
+    }
+
     /** No transcription configured: the browser's transcript is kept. */
     SpeechToText NONE = new SpeechToText() {
         @Override

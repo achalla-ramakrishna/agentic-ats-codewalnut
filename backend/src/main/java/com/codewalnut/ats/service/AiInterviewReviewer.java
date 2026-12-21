@@ -71,19 +71,54 @@ public class AiInterviewReviewer {
      * AI and the reviewers read what was really said. A recording that fails keeps the browser's transcript.
      */
     void transcribe(UUID inviteId) {
-        if (!speech.enabled()) {
-            return;
-        }
+        boolean google = speech.enabled();
         for (AiInterviewService.ToTranscribe t : interviews.toTranscribe(inviteId)) {
-            try {
-                byte[] audio = storage.speechAudio(t.storageKey());
-                interviews.saveTranscript(t.videoId(), speech.transcribe(audio, t.phrases()), "google");
-            } catch (java.io.IOException | CalendarException e) {
-                log.warn("Transcribing recording {} of {} failed: {}", t.videoId(), inviteId, e.getMessage());
-                if (e instanceof CalendarException) {
-                    return; // the service is down or refusing: don't hammer it; the browser transcripts stay
+            String raw = null;
+            Double confidence = null;
+            String source = "browser";
+            if (google) {
+                try {
+                    com.codewalnut.ats.client.SpeechToText.Result r = speech.transcribeWithConfidence(storage.speechAudio(t.storageKey()), t.phrases());
+                    if (r != null && r.text() != null && !r.text().isBlank()) {
+                        raw = r.text().strip();
+                        confidence = r.confidence();
+                        source = "google";
+                    }
+                } catch (java.io.IOException | CalendarException e) {
+                    log.warn("Transcribing recording {} of {} failed: {}", t.videoId(), inviteId, e.getMessage());
+                    if (e instanceof CalendarException) {
+                        return; // the service is down or refusing: don't hammer it; try again on the next review
+                    }
                 }
             }
+            if (raw == null) {
+                raw = t.browserText() == null ? "" : t.browserText().strip();
+            }
+            // AINT-42: the AI fixes clearly misheard technical terms; the transcript as recognised is kept alongside.
+            String cleaned = clean(t, raw);
+            interviews.saveTranscript(t.videoId(), cleaned != null ? cleaned : raw, source, confidence, cleaned != null ? raw : null);
+        }
+    }
+
+    /** The corrected transcript, or null when nothing was fixed or the correction looks like a rewrite. */
+    String clean(AiInterviewService.ToTranscribe t, String raw) {
+        if (raw.isBlank()) {
+            return null;
+        }
+        try {
+            InterviewAgent.CleanTranscript c = agent.cleanTranscript(t.question(), raw, t.phrases());
+            if (c == null || c.text() == null || c.text().isBlank() || c.fixes() == null || c.fixes().isEmpty()) {
+                return null;
+            }
+            String text = c.text().strip();
+            double ratio = (double) text.length() / raw.length();
+            if (text.equals(raw) || ratio < 0.85 || ratio > 1.2) {
+                return null; // not a word-level fix: keep what was recognised
+            }
+            return text;
+        } catch (RuntimeException e) {
+            log.warn("Cleaning transcript {} failed: {}", t.videoId(), e.getMessage());
+            return null;
         }
     }
 

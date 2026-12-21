@@ -174,6 +174,13 @@ public class AiInterviewController {
         return interviews.ranking(currentUserService.require(), id);
     }
 
+    /** AINT-42: transcribe the answers again (e.g. once Google Speech-to-Text is set up), then review again. */
+    @PostMapping("/api/v1/tests/{id}/transcribe-again")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void transcribeOneAgain(@PathVariable UUID id) {
+        interviews.transcribeAgain(currentUserService.require(), id);
+    }
+
     @PostMapping("/api/v1/tests/{id}/review-again")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void reviewAgain(@PathVariable UUID id) {

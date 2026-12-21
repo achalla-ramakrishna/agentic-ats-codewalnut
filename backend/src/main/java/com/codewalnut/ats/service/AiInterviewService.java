@@ -565,7 +565,7 @@ public class AiInterviewService {
     // ---- AINT-41: server transcription (Google Speech-to-Text) ----
 
     /** A recording still carrying the browser's transcript, with words to bias recognition. */
-    public record ToTranscribe(UUID videoId, String storageKey, List<String> phrases) {}
+    public record ToTranscribe(UUID videoId, String storageKey, List<String> phrases, String question, String browserText) {}
 
     private static final List<String> TECH_PHRASES = List.of("Java", "Java 8", "Java 11", "Java 17", "Java 21", "Spring", "Spring Boot",
             "Spring MVC", "Spring Security", "Hibernate", "JPA", "JDBC", "JSP", "JSF", "Facelets", "Servlet", "Jakarta", "JBoss", "WildFly",
@@ -594,6 +594,12 @@ public class AiInterviewService {
             questionRepository.findByAssessmentIdOrderByPositionAsc(invite.getAssessment().getId())
                     .forEach(q -> questionText.put(q.getId(), q.getPrompt() + " " + (q.getCode() == null ? "" : q.getCode())));
         }
+        Map<UUID, String> said = new HashMap<>();
+        if (invite.getAssessment().liveCall()) {
+            callTurns.findByInviteIdOrderByPositionAsc(inviteId).forEach(t -> said.put(t.getId(), t.getAnswer() == null ? "" : t.getAnswer()));
+        } else {
+            inviteService.answers(invite).forEach((q, g) -> said.put(q, g != null && g.size() > 1 ? g.get(1) : ""));
+        }
         List<ToTranscribe> out = new ArrayList<>();
         for (InterviewVideo v : videoRepository.findByInviteId(inviteId)) {
             if (v.getTranscriptSource() != null) {
@@ -601,7 +607,8 @@ public class AiInterviewService {
             }
             java.util.LinkedHashSet<String> phrases = new java.util.LinkedHashSet<>(terms(questionText.getOrDefault(v.getQuestionId(), "")));
             phrases.addAll(base);
-            out.add(new ToTranscribe(v.getId(), v.getStorageKey(), phrases.stream().filter(p -> p.length() <= 100).limit(400).toList()));
+            out.add(new ToTranscribe(v.getId(), v.getStorageKey(), phrases.stream().filter(p -> p.length() <= 100).limit(400).toList(),
+                    questionText.getOrDefault(v.getQuestionId(), ""), said.getOrDefault(v.getQuestionId(), "")));
         }
         return out;
     }
@@ -627,11 +634,23 @@ public class AiInterviewService {
     /** Replaces the browser's transcript with the server one (blank text keeps the browser's) and marks it done. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void saveTranscript(UUID videoId, String text, String source) {
+        saveTranscript(videoId, text, source, null, null);
+    }
+
+    /**
+     * AINT-42: as above, plus Google's confidence and, when the AI corrected misheard terms, the transcript as
+     * recognised (kept so reviewers can compare).
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void saveTranscript(UUID videoId, String text, String source, Double confidence, String original) {
         InterviewVideo v = videoRepository.findById(videoId).orElse(null);
         if (v == null) {
             return;
         }
         v.setTranscriptSource(source);
+        v.setTranscriptConfidence(confidence);
+        v.setTranscriptOriginal(original == null ? null : original.length() > AssessmentInviteService.MAX_OPEN_ANSWER
+                ? original.substring(0, AssessmentInviteService.MAX_OPEN_ANSWER) : original);
         videoRepository.save(v);
         String t = text == null ? "" : text.strip();
         if (t.isEmpty()) {
@@ -679,9 +698,16 @@ public class AiInterviewService {
                 submitted.stream().map(AssessmentInvite::getId).toList()).stream().collect(Collectors.groupingBy(InterviewVideo::getInviteId));
         int queued = 0;
         for (AssessmentInvite i : submitted) {
-            if (videos.getOrDefault(i.getId(), List.of()).stream().noneMatch(v -> v.getTranscriptSource() == null)) {
+            // AINT-42: answers left with the browser's transcript (Google wasn't set up then) are done again too.
+            List<InterviewVideo> todo = videos.getOrDefault(i.getId(), List.of()).stream()
+                    .filter(v -> v.getTranscriptSource() == null || "browser".equals(v.getTranscriptSource())).toList();
+            if (todo.isEmpty()) {
                 continue;
             }
+            todo.forEach(v -> {
+                v.setTranscriptSource(null);
+                videoRepository.save(v);
+            });
             i.setEvaluation(AssessmentInvite.Evaluation.PENDING);
             i.setEvaluationAttempts(0);
             events.publishEvent(new InterviewReviewRequested(i.getId()));
@@ -834,6 +860,25 @@ public class AiInterviewService {
     }
 
     /** Staff: run the review again (after the AI was down, or for a fresh look). */
+    /**
+     * AINT-42: transcribe a submitted AI interview again (e.g. after Google Speech-to-Text was set up), then review it
+     * again so the scores use the new transcripts.
+     */
+    @Transactional
+    public void transcribeAgain(AppUser actor, UUID inviteId) {
+        accessPolicy.require(actor, Capability.MANAGE_JOBS);
+        AssessmentInvite invite = inviteRepository.findById(inviteId).orElseThrow(() -> new NotFoundException("Interview not found"));
+        if (invite.getAssessment().getCategory() != Assessment.Category.INTERVIEW || invite.getStatus() != AssessmentInvite.Status.SUBMITTED) {
+            throw new IllegalArgumentException("Only a submitted AI interview can be transcribed again");
+        }
+        for (InterviewVideo v : videoRepository.findByInviteId(inviteId)) {
+            v.setTranscriptSource(null);
+            v.setTranscriptConfidence(null);
+            videoRepository.save(v);
+        }
+        reviewAgain(actor, inviteId);
+    }
+
     @Transactional
     public void reviewAgain(AppUser actor, UUID inviteId) {
         accessPolicy.require(actor, Capability.MANAGE_JOBS);

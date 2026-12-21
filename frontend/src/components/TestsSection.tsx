@@ -20,7 +20,8 @@ import {
   type InviteView,
   type SendResult,
 } from '../api/assessments'
-import { endInterview, reopenInterview, reviewAgain, videoUrl } from '../api/aiInterviews'
+import { endInterview, reopenInterview, reviewAgain, transcribeOneAgain, videoUrl } from '../api/aiInterviews'
+import { TranscriptLine } from './TranscriptLine'
 import { sectionTitle } from '../api/questionBank'
 import { InterviewReviewCard } from './InterviewReviewCard'
 import { RecordedVideo } from './VideoAnswer'
@@ -179,7 +180,7 @@ export function TestAnswers({
                   <>
                     <AnswerSignalsNote signals={a.signals} />
                     <RecordedVideo src={videoUrl(inviteId, a.given[0])} mp4={`${videoUrl(inviteId, a.given[0])}?as=mp4`} label={`Answer to question ${a.position}`} />
-                    <span className="muted">{a.given[1] ? `Transcript: ${a.given[1]}` : 'No transcript (recorded in a browser without speech-to-text).'}</span>
+                    <TranscriptLine text={a.given[1]} info={a.transcript} />
                   </>
                 ) : a.given[1] ? (
                   <span className="muted">Video deleted to free space. Transcript: {a.given[1]}</span>
@@ -395,10 +396,10 @@ export function TestsSection({
     }
   }
 
-  async function onReviewAgain(invite: InviteView) {
+  async function onReviewAgain(invite: InviteView, transcribe = false) {
     setError(null)
     try {
-      await reviewAgain(invite.id)
+      await (transcribe ? transcribeOneAgain(invite.id) : reviewAgain(invite.id))
       setReview((all) => {
         const rest = { ...all }
         delete rest[invite.id]
@@ -528,6 +529,11 @@ export function TestsSection({
                   {canSend && i.category === 'INTERVIEW' && i.status === 'SUBMITTED' && i.evaluation !== 'PENDING' && (
                     <Button size="sm" variant={i.evaluation === 'FAILED' ? 'secondary' : 'ghost'} onClick={() => void onReviewAgain(i)}>
                       Review again
+                    </Button>
+                  )}
+                  {canSend && i.category === 'INTERVIEW' && i.status === 'SUBMITTED' && i.evaluation !== 'PENDING' && (
+                    <Button size="sm" variant="ghost" onClick={() => void onReviewAgain(i, true)} title="Transcribe the answers again, then review again">
+                      Transcribe again
                     </Button>
                   )}
                   {(i.status === 'SUBMITTED' || (i.category === 'INTERVIEW' && i.status === 'STARTED')) && (

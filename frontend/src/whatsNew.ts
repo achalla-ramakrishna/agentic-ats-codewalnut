@@ -16,6 +16,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-21-transcripts-and-sheet',
+    date: '2026-12-21',
+    title: '🗣 Clearer AI interview transcripts, and an evaluation sheet on demand',
+    summary: 'Each spoken answer now says what transcribed it and how sure it was, and warns you to listen when unsure. The AI corrects misheard technical terms (JPOSS → JBoss) and keeps the original. Transcribe again redoes an interview. On a candidate journey, 📋 Evaluation sheet gathers everything and emails it.',
+    steps: ['Open an AI interview to see the transcript labels; use Transcribe again if needed.', 'Opening, then 📊 Dashboard, then a candidate, then 📋 Evaluation sheet.'],
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-19-second-chance',
     date: '2026-12-19',
     title: '🔁 Autopilot: one reminder, one second chance, then close the loop',

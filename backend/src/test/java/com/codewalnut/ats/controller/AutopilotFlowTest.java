@@ -245,6 +245,28 @@ class AutopilotFlowTest {
     }
 
     @Test
+    void anEvaluationSheetOnDemandCarriesTeamNotesAndGoesToTheChosenPeople() throws Exception {
+        FakeMailClient mail = (FakeMailClient) mailClient;
+        String job = JsonPath.read(ok(RECRUITER, post("/api/v1/jobs"), "{\"title\":\"Sheet Java " + tag + "\",\"hiringType\":\"INTERNAL\"}"), "$.id");
+        String tahir = JsonPath.read(ok(RECRUITER, post("/api/v1/jobs/" + job + "/applications"),
+                "{\"name\":\"Tahir Sample\",\"email\":\"tahir.s." + tag + "@gmail.com\",\"stage\":\"SHORTLISTED\"}"), "$.id");
+        ok(RECRUITER, post("/api/v1/applications/" + tahir + "/notes"), "{\"text\":\"Meet feedback from Kaiser: strong on Spring, good system design.\"}");
+
+        // PIPE-52: hiring team only; the preview shows everything so far, including feedback that arrived as a note.
+        call(get("/api/v1/applications/" + tahir + "/evaluation-sheet").with(user("reviewer@codewalnut.test")), null).andExpect(status().isForbidden());
+        String preview = ok(RECRUITER, get("/api/v1/applications/" + tahir + "/evaluation-sheet"), null);
+        assertThat((String) JsonPath.read(preview, "$.body")).contains("Tahir Sample", "Team notes", "strong on Spring",
+                "no interview recommendation recorded in Grove yet");
+        assertThat((List<String>) JsonPath.read(preview, "$.to")).containsExactly("recruiter@codewalnut.test");
+
+        int before = mail.sent().size();
+        ok(RECRUITER, post("/api/v1/applications/" + tahir + "/evaluation-sheet"), "{\"to\":[\"admin@codewalnut.test\",\"lead@codewalnut.test\"]}");
+        assertThat(mail.sent().subList(before, mail.sent().size())).extracting(MailClient.Email::to)
+                .containsExactly("admin@codewalnut.test", "lead@codewalnut.test");
+        call(post("/api/v1/applications/" + tahir + "/evaluation-sheet").with(RECRUITER), "{\"to\":[]}").andExpect(status().isBadRequest());
+    }
+
+    @Test
     void assignsTheAiInterviewToAReviewerThenSendsTheCodingAssignmentAfterSelect() throws Exception {
         String job = JsonPath.read(ok(RECRUITER, post("/api/v1/jobs"),
                 "{\"title\":\"Senior Java Developer " + tag + "\",\"hiringType\":\"INTERNAL\"}"), "$.id");

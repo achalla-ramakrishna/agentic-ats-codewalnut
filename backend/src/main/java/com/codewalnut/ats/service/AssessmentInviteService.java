@@ -351,14 +351,15 @@ public class AssessmentInviteService {
                         com.codewalnut.ats.domain.InterviewAnswerCheck::getQuestionId, c -> c, (a, b) -> a))
                 : Map.of();
         boolean call = invite.getAssessment().liveCall();
-        List<AnswerReview> review = show && call ? callAnswers(invite)
+        Map<UUID, com.codewalnut.ats.dto.AssessmentDtos.TranscriptInfo> transcripts = interview ? transcripts(invite) : Map.of();
+        List<AnswerReview> review = show && call ? callAnswers(invite, transcripts)
                 : show ? questionRepository.findByAssessmentIdOrderByPositionAsc(invite.getAssessment().getId()).stream()
                         .map(q -> new AnswerReview(q.getPosition(), q.getKind(), q.getPrompt(), q.getCode(),
                                 assessmentService.options(q), answers.getOrDefault(q.getId(), List.of()),
                                 assessmentService.correct(q), assessmentService.accepted(q), q.getPoints(),
                                 earned(q, answers, code), q.getFigure(),
                                 assessmentService.optionFigures(q), q.getSection(), staffCode(q, answers, code), q.getExplanation(),
-                                signals(checks.get(q.getId()))))
+                                signals(checks.get(q.getId())), transcripts.get(q.getId())))
                         .toList()
                 : List.of();
         return new InviteDetail(view(invite), review, sectionScores(review), activity(invite),
@@ -366,14 +367,24 @@ public class AssessmentInviteService {
     }
 
     /** A live AI call's questions and answers (AINT-29), shown like spoken answers: [video id or "", transcript]. */
-    private List<AnswerReview> callAnswers(AssessmentInvite invite) {
+    /** AINT-42: each spoken answer's transcript source and confidence, by question. */
+    private Map<UUID, com.codewalnut.ats.dto.AssessmentDtos.TranscriptInfo> transcripts(AssessmentInvite invite) {
+        Map<UUID, com.codewalnut.ats.dto.AssessmentDtos.TranscriptInfo> out = new java.util.HashMap<>();
+        for (com.codewalnut.ats.domain.InterviewVideo v : interviewVideos.findByInviteId(invite.getId())) {
+            out.put(v.getQuestionId(), new com.codewalnut.ats.dto.AssessmentDtos.TranscriptInfo(v.getTranscriptSource(),
+                    v.getTranscriptConfidence(), v.getTranscriptOriginal()));
+        }
+        return out;
+    }
+
+    private List<AnswerReview> callAnswers(AssessmentInvite invite, Map<UUID, com.codewalnut.ats.dto.AssessmentDtos.TranscriptInfo> transcripts) {
         Map<UUID, UUID> videos = interviewVideos.findByInviteId(invite.getId()).stream()
                 .collect(java.util.stream.Collectors.toMap(com.codewalnut.ats.domain.InterviewVideo::getQuestionId,
                         com.codewalnut.ats.domain.InterviewVideo::getId, (a, b) -> a));
         return callTurns.findByInviteIdOrderByPositionAsc(invite.getId()).stream()
                 .map(t -> new AnswerReview(t.getPosition(), AssessmentQuestion.Kind.VIDEO, t.getQuestion(), null, List.of(),
                         List.of(videos.containsKey(t.getId()) ? videos.get(t.getId()).toString() : "", t.getAnswer() == null ? "" : t.getAnswer()),
-                        List.of(), List.of(), 0, 0, null, null, t.getPhase(), null, null, null))
+                        List.of(), List.of(), 0, 0, null, null, t.getPhase(), null, null, null, transcripts.get(t.getId())))
                 .toList();
     }
 
