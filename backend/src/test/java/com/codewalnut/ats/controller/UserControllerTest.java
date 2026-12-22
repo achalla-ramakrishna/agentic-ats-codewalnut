@@ -122,6 +122,18 @@ class UserControllerTest {
         mockMvc.perform(get("/api/v1/onboarding/my-tasks").session(session)).andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/onboarding/packets").session(session)).andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/jobs").session(session)).andExpect(status().isForbidden());
+
+        // ONB-43: an outside coordinator (e.g. partner HR) and mentor too; still never a hiring role.
+        String hr = "partner-hr-" + UUID.randomUUID().toString().substring(0, 8) + "@gmail.com";
+        createUser(hr, "[\"ONBOARDING_COORDINATOR\",\"ONBOARDING_MENTOR\"]");
+        var hrSession = (org.springframework.mock.web.MockHttpSession) mockMvc.perform(post("/api/v1/auth/dev-login").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"" + hr + "\"}"))
+                .andReturn().getRequest().getSession(false);
+        mockMvc.perform(get("/api/v1/onboarding/packets").session(hrSession)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/jobs").session(hrSession)).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/users").with(ADMIN).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"other-" + hr + "\",\"roles\":[\"ONBOARDING_COORDINATOR\",\"HIRING_MANAGER\"]}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

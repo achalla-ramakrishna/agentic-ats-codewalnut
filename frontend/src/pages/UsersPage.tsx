@@ -78,8 +78,9 @@ function NewUserForm({ onCreated }: { onCreated: () => void }) {
         </div>
         <RolePicker value={roles} onChange={setRoles} idPrefix="new" />
         <p className="muted" style={{ margin: 0 }}>
-          Addresses outside your company (e.g. Gmail, a vendor's domain) can be an AI interview reviewer or an Onboarding task owner; they
-          sign in with Google and see only their own work.
+          Addresses outside your company (e.g. Gmail, a vendor's domain) can be an AI interview reviewer or have the onboarding roles (task
+          owner, coordinator, mentor); they sign in with Google. An outside Onboarding coordinator sees every new hire's details, including
+          ID documents and bank details.
         </p>
         <div className="row" style={{ gap: 8, alignItems: 'center' }}>
           <Button type="submit" disabled={saving || roles.length === 0 || !email}>

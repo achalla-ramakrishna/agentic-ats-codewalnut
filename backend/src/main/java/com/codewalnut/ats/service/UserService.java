@@ -41,10 +41,12 @@ public class UserService {
     private final ClientContactRepository contactRepository;
 
     /**
-     * The roles a person outside the staff domains (e.g. a Gmail address) may have: AI interview reviewer (AINT-22) and,
-     * for vendors and new joiners without a company email, onboarding task owner (ONB-42: they see only their own tasks).
+     * The roles a person outside the staff domains (e.g. a Gmail address) may have: AI interview reviewer (AINT-22) and
+     * the onboarding roles — task owner (ONB-42), coordinator and mentor (ONB-43) — for vendors, partner HR and new
+     * joiners without a company email. Never hiring or admin roles.
      */
-    static final Set<Role> EXTERNAL_ROLES = EnumSet.of(Role.AI_INTERVIEW_REVIEWER, Role.ONBOARDING_TASK_OWNER);
+    static final Set<Role> EXTERNAL_ROLES = EnumSet.of(Role.AI_INTERVIEW_REVIEWER, Role.ONBOARDING_TASK_OWNER,
+            Role.ONBOARDING_COORDINATOR, Role.ONBOARDING_MENTOR);
 
     @Transactional(readOnly = true)
     public List<UserResponse> list(AppUser actor) {
@@ -63,7 +65,7 @@ public class UserService {
         if (!authService.isStaffDomain(email)) {
             if (!EXTERNAL_ROLES.containsAll(request.roles())) {
                 throw new IllegalArgumentException(
-                        "email: an address outside your company's domains can only be an AI interview reviewer or an onboarding task owner");
+                        "email: an address outside your company's domains can only have the AI interview reviewer or onboarding roles");
             }
             if (candidateRepository.findByEmail(email).isPresent()) {
                 throw new ConflictException("This email is a candidate's or new hire's own sign-in (it opens their portal); add them with another address, e.g. their company email");
@@ -99,7 +101,7 @@ public class UserService {
                 throw new IllegalArgumentException("roles: you cannot remove your own Admin role");
             }
             if (!authService.isStaffDomain(user.getEmail()) && !EXTERNAL_ROLES.containsAll(roles)) {
-                throw new IllegalArgumentException("roles: an address outside your company's domains can only be an AI interview reviewer or an onboarding task owner");
+                throw new IllegalArgumentException("roles: an address outside your company's domains can only have the AI interview reviewer or onboarding roles");
             }
             changes.put("roles", Map.of("from", member.rolesView(), "to", roles));
             member.getRoles().clear();

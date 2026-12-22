@@ -16,6 +16,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-22-outside-onboarding-roles',
+    date: '2026-12-22',
+    title: '👥 Outside onboarding coordinators and mentors',
+    summary: 'People with a Gmail or another company address can now be Onboarding coordinators and mentors as well as task owners. They sign in with Google and see only onboarding. An outside coordinator sees new hires’ ID and bank details, so add only people you trust with them.',
+    steps: ['Users, then add their email.', 'Tick Onboarding coordinator, task owner or mentor.'],
+    capability: 'MANAGE_USERS',
+  },
+  {
     id: '2026-12-21-transcripts-and-sheet',
     date: '2026-12-21',
     title: '🗣 Clearer AI interview transcripts, and an evaluation sheet on demand',
