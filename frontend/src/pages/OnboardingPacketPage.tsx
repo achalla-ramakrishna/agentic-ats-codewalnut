@@ -40,6 +40,7 @@ import { Badge, Button, Card, PageHeader } from '../components/ui'
 import { Checklist, linesOf, StepTabs } from '../components/Steps'
 import { ClientPicker } from '../components/ClientPicker'
 import { InductionPanel } from '../components/InductionPanel'
+import { PacketDashboard } from '../components/PacketDashboard'
 import { addInduction } from '../api/induction'
 import { Progress } from './OnboardingPage'
 import './Onboarding.css'
@@ -1052,6 +1053,7 @@ export function OnboardingPacketPage() {
           )}
         </div>
       </Card>
+      <PacketDashboard packet={packet} />
       {!locked && <Readiness packet={packet} onChange={setPacket} />}
       {!locked && <Invite packet={packet} onChange={setPacket} />}
       <Card>

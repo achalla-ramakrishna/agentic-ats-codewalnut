@@ -16,6 +16,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-22-packet-dashboard',
+    date: '2026-12-22',
+    title: '📊 A progress dashboard on every onboarding packet',
+    summary: 'Open a packet to see how far along it is: % done, days to joining, progress by step and by owner, what needs attention (overdue, waiting for approval, not started), the new hire’s portal, induction sessions and what the Autopilot did.',
+    steps: ['Onboarding, then open a packet. 📊 Progress is at the top.'],
+    capability: 'MANAGE_ONBOARDING',
+  },
+  {
     id: '2026-12-22-users-search',
     date: '2026-12-22',
     title: '🔎 Search and pages on the Users page',
