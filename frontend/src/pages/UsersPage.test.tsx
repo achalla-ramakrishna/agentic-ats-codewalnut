@@ -103,4 +103,40 @@ describe('UsersPage role groups (ADR-0033)', () => {
     expect(within(groups[0]).getByLabelText('Onboarding coordinator')).toBeInTheDocument()
     expect(within(screen.getAllByRole('group', { name: 'Hiring' })[0]).getByLabelText('Recruiter')).toBeInTheDocument()
   })
+
+  it('searches, filters by role and pages through many users', async () => {
+    const many: User[] = Array.from({ length: 45 }, (_, i) => ({
+      id: `u${i}`,
+      email: `person${String(i).padStart(2, '0')}@codewalnut.test`,
+      name: `Person ${String(i).padStart(2, '0')}`,
+      roles: i % 9 === 0 ? ['ONBOARDING_MENTOR'] : ['INTERVIEWER'],
+      active: i !== 44,
+      lastLoginAt: null,
+      createdAt: '2026-09-25T00:00:00Z',
+    }))
+    fakeFetch([
+      { path: '/auth/session', body: { type: 'STAFF' } },
+      { path: '/me', body: admin },
+      { path: '/users', body: [users[0], ...many] },
+    ])
+    renderUsers()
+
+    expect(await screen.findByText('Showing 1–20 of 46')).toBeInTheDocument()
+    expect(screen.getByText('Page 1 of 3')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Next →' }))
+    expect(screen.getByText('Showing 21–40 of 46')).toBeInTheDocument()
+
+    await userEvent.type(screen.getByLabelText('Search users'), 'person 07')
+    expect(screen.getByText('Showing 1–1 of 1 (of 46 users)')).toBeInTheDocument()
+    expect(screen.getByText('person07@codewalnut.test', { selector: 'div' })).toBeInTheDocument()
+
+    await userEvent.clear(screen.getByLabelText('Search users'))
+    await userEvent.selectOptions(screen.getByLabelText('Filter by role'), 'ONBOARDING_MENTOR')
+    expect(screen.getByText('Showing 1–5 of 5 (of 46 users)')).toBeInTheDocument()
+    await userEvent.selectOptions(screen.getByLabelText('Filter by role'), '')
+    await userEvent.selectOptions(screen.getByLabelText('Filter by status'), 'inactive')
+    expect(screen.getByText('Showing 1–1 of 1 (of 46 users)')).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Search users'), 'nobody-here')
+    expect(screen.getByText('No users match.')).toBeInTheDocument()
+  })
 })

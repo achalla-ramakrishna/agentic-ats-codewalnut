@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { createUser, listUsers, updateUser } from '../api/users'
 import { ROLE_GROUPS, ROLE_LABELS, type Role, type User } from '../api/types'
 import { useMe } from '../auth/AuthContext'
@@ -162,10 +162,41 @@ function UserRow({ user, isSelf, onChanged }: { user: User; isSelf: boolean; onC
   )
 }
 
+/** How many users one page shows. */
+export const USERS_PER_PAGE = 20
+
+/** A user matches when every word of the search is in their name, email or a role's name. */
+export function matchesUser(user: User, query: string): boolean {
+  const hay = [user.name ?? '', user.email, ...user.roles.map((r) => ROLE_LABELS[r])].join(' ').toLowerCase()
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((word) => hay.includes(word))
+}
+
 export function UsersPage() {
   const me = useMe()
   const [users, setUsers] = useState<User[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const [role, setRole] = useState<Role | ''>('')
+  const [status, setStatus] = useState<'all' | 'active' | 'inactive'>('all')
+  const [page, setPage] = useState(0)
+
+  const filtered = useMemo(
+    () =>
+      (users ?? []).filter(
+        (u) =>
+          matchesUser(u, query) &&
+          (!role || u.roles.includes(role)) &&
+          (status === 'all' || (status === 'active') === u.active),
+      ),
+    [users, query, role, status],
+  )
+  const pages = Math.max(1, Math.ceil(filtered.length / USERS_PER_PAGE))
+  const current = Math.min(page, pages - 1)
+  const shown = filtered.slice(current * USERS_PER_PAGE, (current + 1) * USERS_PER_PAGE)
 
   const load = useCallback(() => {
     listUsers()
@@ -187,6 +218,60 @@ export function UsersPage() {
         )}
         {!users && !error && <p className="muted">Loading…</p>}
         {users && (
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 8 }}>
+            <label className="field" style={{ flex: '1 1 220px', minWidth: 0 }}>
+              Search
+              <input
+                className="input"
+                type="search"
+                aria-label="Search users"
+                placeholder="Name, email or role"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value)
+                  setPage(0)
+                }}
+              />
+            </label>
+            <label className="field">
+              Role
+              <select
+                className="input"
+                aria-label="Filter by role"
+                value={role}
+                onChange={(e) => {
+                  setRole(e.target.value as Role | '')
+                  setPage(0)
+                }}
+              >
+                <option value="">Any role</option>
+                {(Object.keys(ROLE_LABELS) as Role[]).map((r) => (
+                  <option key={r} value={r}>
+                    {ROLE_LABELS[r]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              Status
+              <select
+                className="input"
+                aria-label="Filter by status"
+                value={status}
+                onChange={(e) => {
+                  setStatus(e.target.value as 'all' | 'active' | 'inactive')
+                  setPage(0)
+                }}
+              >
+                <option value="all">Everyone</option>
+                <option value="active">Active</option>
+                <option value="inactive">Deactivated</option>
+              </select>
+            </label>
+          </div>
+        )}
+        {users && filtered.length === 0 && <p className="muted">No users match.</p>}
+        {users && filtered.length > 0 && (
           <div className="table-wrap">
             <table className="table">
               <thead>
@@ -201,12 +286,33 @@ export function UsersPage() {
                 </tr>
               </thead>
               <tbody>
-                {users.map((user) => (
+                {shown.map((user) => (
                   <UserRow key={user.id} user={user} isSelf={user.id === me.id} onChanged={load} />
                 ))}
               </tbody>
             </table>
           </div>
+        )}
+        {users && filtered.length > 0 && (
+          <nav className="row" aria-label="Pages of users" style={{ gap: 8, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginTop: 8 }}>
+            <span className="muted">
+              Showing {current * USERS_PER_PAGE + 1}–{current * USERS_PER_PAGE + shown.length} of {filtered.length}
+              {filtered.length !== users.length ? ` (of ${users.length} users)` : ''}
+            </span>
+            {pages > 1 && (
+              <span className="row" style={{ gap: 6, alignItems: 'center' }}>
+                <Button size="sm" variant="ghost" disabled={current === 0} onClick={() => setPage(current - 1)}>
+                  ← Previous
+                </Button>
+                <span>
+                  Page {current + 1} of {pages}
+                </span>
+                <Button size="sm" variant="ghost" disabled={current >= pages - 1} onClick={() => setPage(current + 1)}>
+                  Next →
+                </Button>
+              </span>
+            )}
+          </nav>
         )}
       </Card>
     </div>

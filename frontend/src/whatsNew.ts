@@ -16,6 +16,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-22-users-search',
+    date: '2026-12-22',
+    title: '🔎 Search and pages on the Users page',
+    summary: 'Find people by name, email or role, filter by role or by active and deactivated, and page through 20 at a time.',
+    steps: ['Users, then type in Search or pick a role.'],
+    capability: 'MANAGE_USERS',
+  },
+  {
     id: '2026-12-22-outside-onboarding-roles',
     date: '2026-12-22',
     title: '👥 Outside onboarding coordinators and mentors',
