@@ -50,6 +50,33 @@ describe('App', () => {
     expect(screen.queryByText('Continue with Google')).not.toBeInTheDocument()
   })
 
+  it('returns a task owner to the task in their email after signing in (ONB-46)', async () => {
+    window.sessionStorage.clear()
+    fakeFetch([
+      { path: '/auth/session', body: { type: null } },
+      { path: '/auth/config', body: { googleEnabled: true, googleRedirectUri: null, devLoginEnabled: false, accessCodeRequired: false, devUsers: [] } },
+    ])
+    const { unmount } = renderAt('/onboarding/my-tasks?task=t1')
+    expect(await screen.findByText('Continue with Google')).toBeInTheDocument()
+    unmount()
+
+    // Google sends everyone back to the home page; the app then opens the task.
+    const owner: Me = {
+      ...interviewer,
+      roles: ['ONBOARDING_TASK_OWNER'],
+      capabilities: ['WORK_ONBOARDING_TASKS'],
+      navigation: [{ key: 'my-onboarding-tasks', label: 'My onboarding tasks', path: '/onboarding/my-tasks' }],
+    }
+    fakeFetch([
+      STAFF_SESSION,
+      { path: '/me', body: owner },
+      { path: '/onboarding/my-tasks', body: [] },
+      { path: '/onboarding/approvals', body: { waiting: [], approvedByAi: [], superAdmin: false } },
+    ])
+    renderAt('/')
+    expect(await screen.findByText(/The task in your email isn’t on your list/)).toBeInTheDocument()
+  })
+
   it('renders only the navigation the server returns (AUTH-07)', async () => {
     fakeFetch([STAFF_SESSION, { path: '/me', body: interviewer }])
 

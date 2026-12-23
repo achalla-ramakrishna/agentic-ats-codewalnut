@@ -88,7 +88,7 @@ const SCREENS: Record<string, ReactElement> = {
   'onboarding-handbook': <OnboardingHandbookPage />,
 }
 
-/** After signing in from a job link, go back to that job page. */
+/** After signing in from a job link or a task owner's email (ONB-46), go back to that page. */
 function useReturnAfterSignIn(ready: boolean) {
   const navigate = useNavigate()
   useEffect(() => {
@@ -100,21 +100,28 @@ function useReturnAfterSignIn(ready: boolean) {
     } catch {
       target = null
     }
-    if (target && (target === '/welcome' || target.startsWith('/apply/') || target.startsWith('/tests/') || target.startsWith('/coding/')))
+    if (
+      target &&
+      (target === '/welcome' ||
+        target.startsWith('/apply/') ||
+        target.startsWith('/tests/') ||
+        target.startsWith('/coding/') ||
+        target.startsWith('/onboarding/my-tasks'))
+    )
       navigate(target, { replace: true })
   }, [ready, navigate])
 }
 
-/** A test link (or a new hire's invite) opened while signed out: sign in, then come back to it. */
+/** A test link (or a new hire's invite, or a task owner's email) opened while signed out: sign in, then come back to it. */
 function LoginForTest({ welcome = false }: { welcome?: boolean }) {
   const location = useLocation()
   useEffect(() => {
     try {
-      sessionStorage.setItem(RETURN_TO_KEY, location.pathname)
+      sessionStorage.setItem(RETURN_TO_KEY, location.pathname + location.search)
     } catch {
       // Storage blocked: after sign-in the candidate finds the test on their home page.
     }
-  }, [location.pathname])
+  }, [location.pathname, location.search])
   return <LoginPage welcome={welcome} />
 }
 
@@ -196,6 +203,7 @@ function AppRoutes() {
         <Route path="/tests/:id" element={<LoginForTest />} />
         <Route path="/coding/:token" element={<LoginForTest />} />
         <Route path="/welcome" element={<LoginForTest welcome />} />
+        <Route path="/onboarding/my-tasks" element={<LoginForTest />} />
         <Route path="*" element={<LoginPage />} />
       </Routes>
     )

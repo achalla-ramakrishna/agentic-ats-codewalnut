@@ -158,4 +158,58 @@ class InductionProposalFlowTest {
         assertThat((String) JsonPath.read(moved, "$.message")).contains("Google Meet invite has gone");
         assertThat((Boolean) JsonPath.read(moved, "$.session.proposal.waitingForInvite")).isFalse();
     }
+
+    /** ONB-45: a Meet invite always reaches the new hire and whoever runs the session, or it doesn't go. */
+    @Test
+    void invitesWaitForTheNewHiresEmailAndSomeoneToRunTheSession() throws Exception {
+        FakeCalendarClient fake = (FakeCalendarClient) calendar;
+        String finance = userId("finance@codewalnut.test");
+        String template = ok(HR, post("/api/v1/onboarding/templates"), """
+                {"name":"No email %s","tasks":[
+                  {"title":"Induction program","category":"TRAINING","step":"Induction program","induction":true,
+                   "subtasks":["Agentic engineering","Great pull requests"]}]}""".formatted(tag));
+        String packet = ok(HR, post("/api/v1/onboarding/packets"), """
+                {"templateId":"%s","newHireName":"Noor Test","joiningDate":"%s"}"""
+                .formatted(JsonPath.read(template, "$.id"), today.plusDays(14)));
+        String packetId = JsonPath.read(packet, "$.summary.id");
+        String base = "/api/v1/onboarding/packets/" + packetId + "/induction";
+        String view = ok(HR, get(base), null);
+        assertThat((String) JsonPath.read(view, "$.newHireEmail")).isNull();
+        String first = base + "/sessions/" + JsonPath.read(view, "$.sessions[0].id");
+        String second = base + "/sessions/" + JsonPath.read(view, "$.sessions[1].id");
+        LocalDateTime slot = today.plusDays(3).atTime(10, 0);
+        String when = "{\"startsAt\":\"" + slot + "\"}";
+        ok(HR, patch(first), "{\"trainerId\":\"" + finance + "\"}");
+
+        // No email for the new hire: nothing goes, and the message says what to add.
+        int invites = fake.created().size();
+        String refused = call(post(first + "/schedule").with(HR), when).andExpect(status().isBadRequest()).andReturn()
+                .getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(refused).contains("Add Noor Test's email to the packet first");
+
+        // The trainer can still pick a time; it is kept for HR, who is told the same thing.
+        ok(HR, post(first + "/propose"), "{\"slots\":[\"" + slot + "\"]}");
+        String accepted = ok(FINANCE, post(first + "/accept"), "{\"slot\":\"" + slot + "\"}");
+        assertThat((String) JsonPath.read(accepted, "$.message")).contains("HR will send", "Noor Test's email");
+        assertThat((Boolean) JsonPath.read(accepted, "$.session.proposal.waitingForInvite")).isTrue();
+        String none = ok(HR, post(base + "/send-accepted"), null);
+        assertThat((Integer) JsonPath.read(none, "$.sent")).isZero();
+        assertThat((String) JsonPath.read(none, "$.message")).contains("No invites sent", "Noor Test's email");
+        assertThat(fake.created()).hasSize(invites);
+
+        // Email added: the accepted time goes to the new hire and the trainer, and nobody else.
+        String email = "noor." + tag + "@gmail.com";
+        ok(HR, put("/api/v1/onboarding/packets/" + packetId), """
+                {"newHireName":"Noor Test","newHireEmail":"%s","joiningDate":"%s"}""".formatted(email, today.plusDays(14)));
+        assertThat((String) JsonPath.read(ok(HR, get(base), null), "$.newHireEmail")).isEqualTo(email);
+        assertThat((Integer) JsonPath.read(ok(HR, post(base + "/send-accepted"), null), "$.sent")).isEqualTo(1);
+        assertThat(fake.created()).hasSize(invites + 1);
+        assertThat(fake.created().get(invites).attendees()).containsExactly(email, "finance@codewalnut.test");
+
+        // Nobody runs the second session yet (no trainer, no mentor): that is asked for too.
+        refused = call(post(second + "/schedule").with(HR), when).andExpect(status().isBadRequest()).andReturn()
+                .getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(refused).contains("Choose who runs");
+        assertThat(fake.created()).hasSize(invites + 1);
+    }
 }

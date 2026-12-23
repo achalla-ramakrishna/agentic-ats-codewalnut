@@ -16,6 +16,26 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-23-task-save-and-invites',
+    date: '2026-12-23',
+    title: '💾 Save a task and its owner is emailed; Meet invites check who they go to',
+    summary: 'On an onboarding packet, fill in a task, choose who does it and click Save. That person is emailed a link that opens the task after they sign in. Tasks no longer save while you type. Induction Meet invites now need the new hire’s email and a trainer or mentor, and show who they go to.',
+    steps: [
+      'Onboarding, open a packet, then click a task.',
+      'Fill it in, choose Done by, then click Save.',
+      'For an induction session, choose the trainer and a time, then Send Meet invite.',
+    ],
+    capability: 'MANAGE_ONBOARDING',
+  },
+  {
+    id: '2026-12-23-emailed-task-link',
+    date: '2026-12-23',
+    title: '🔗 Emails about a task open that task',
+    summary: 'When you’re given an onboarding task, the link in the email opens it on My onboarding tasks once you sign in, so you can add notes or proof and mark it done.',
+    steps: ['Click the link in the email.', 'Sign in with Google using the address the email names.', 'Do the task, then click Mark done.'],
+    capability: 'WORK_ONBOARDING_TASKS',
+  },
+  {
     id: '2026-12-22-packet-dashboard',
     date: '2026-12-22',
     title: '📊 A progress dashboard on every onboarding packet',

@@ -83,13 +83,14 @@ describe('InductionPanel', () => {
     const fetch = fakeFetch([
       { path: '/onboarding/packets/p1/induction/sessions/s1/schedule', method: 'POST', body: scheduled },
       { path: '/onboarding/packets/p1/induction/sessions/s1/exercise/review', method: 'POST', body: scheduled },
-      { path: '/onboarding/packets/p1/induction', body: induction([session()]) },
+      { path: '/onboarding/packets/p1/induction', body: induction([session({ trainer: people[0] })]) },
     ])
     const user = userEvent.setup()
     render(<InductionPanel packetId="p1" people={people} mentors={people} />)
 
     await user.click(await screen.findByRole('button', { name: /Agentic engineering/ }))
     expect(screen.getByLabelText('Time for Agentic engineering')).toHaveValue('2030-01-14T10:00')
+    expect(screen.getByText(/goes from your Google calendar\s+to Ravi Test and Priya Trainer\./)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Send Meet invite' }))
     await waitFor(() =>
       expect(fetch).toHaveBeenCalledWith(
@@ -99,6 +100,26 @@ describe('InductionPanel', () => {
     )
     expect(screen.getByLabelText('Mentor')).toBeInTheDocument()
     expect(screen.getByLabelText('Question 1 text')).toHaveValue('Who owns the agent’s code?')
+  })
+
+  it('holds the Meet invite until the new hire’s email and a trainer are there (ONB-45)', async () => {
+    const accepted = { slots: ['2030-01-14T10:00:00'], proposedBy: null, proposedAt: null, accepted: '2030-01-14T10:00:00', reply: null, waitingForInvite: true, canPropose: true, canAnswer: false }
+    const noEmail = { ...induction([session({ trainer: people[0], proposal: accepted })]), newHireEmail: null }
+    fakeFetch([{ path: '/onboarding/packets/p1/induction', body: noEmail }])
+    const user = userEvent.setup()
+    const { unmount } = render(<InductionPanel packetId="p1" people={people} mentors={people} />)
+
+    await user.click(await screen.findByRole('button', { name: /Agentic engineering/ }))
+    expect(screen.getAllByText(/Add Ravi Test’s email first/)).toHaveLength(2)
+    expect(screen.getByRole('button', { name: 'Send Meet invite' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Send Meet invites for accepted times/ })).toBeDisabled()
+    unmount()
+
+    fakeFetch([{ path: '/onboarding/packets/p1/induction', body: induction([session()]) }])
+    render(<InductionPanel packetId="p1" people={people} mentors={people} />)
+    await user.click(await screen.findByRole('button', { name: /Agentic engineering/ }))
+    expect(screen.getByText(/Choose the trainer first/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Send Meet invite' })).toBeDisabled()
   })
 
   it('lets HR propose times, the trainer pick one, and HR send the accepted invites (ONB-39)', async () => {
