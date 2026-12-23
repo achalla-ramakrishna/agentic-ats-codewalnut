@@ -36,6 +36,24 @@ import './InductionPanel.css'
 
 const personLabel = (p: Person) => p.name ?? p.email
 
+/** ONB-45: why a session's Meet invite can't go yet (the server refuses it too); null when it can. */
+function inviteProblem(induction: Induction, trainer: Person | null): string | null {
+  const { newHireName, newHireEmail, mentor, canSetMentor } = induction
+  if (!newHireEmail)
+    return canSetMentor
+      ? `Add ${newHireName}’s email first (Edit details at the top of the packet): the Meet invite goes to them.`
+      : `${newHireName}’s email isn’t on the packet yet. Ask HR to add it: the Meet invite goes to them.`
+  if (!trainer && !mentor) return 'Choose the trainer first: the Meet invite goes to them too.'
+  return null
+}
+
+/** Who a session's Meet invite goes to: the new hire, the trainer and the mentor, each once. */
+function inviteGoesTo(induction: Induction, trainer: Person | null): string {
+  const staff = [trainer, induction.mentor].filter((p) => p !== null).map(personLabel)
+  const names = [induction.newHireName, ...new Set(staff)]
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]
+}
+
 /**
  * The Induction Program of one packet (ONB-29..33): the mentor, and each session with its trainer, Meet invite,
  * materials, recording, quiz and exercise. Coordinators, the mentor and each session's trainer work here.
@@ -101,6 +119,7 @@ export function InductionPanel({
   if (!induction) return error ? <p className="form-error">{error}</p> : <p className="muted">Loading the induction…</p>
   const canPlan = induction.canManage && !locked
   const toInvite = induction.sessions.filter((s) => s.proposal?.waitingForInvite).length
+  const noEmail = induction.newHireEmail ? null : inviteProblem(induction, null)
 
   return (
     <section className="induction stack" aria-label="Induction program">
@@ -158,10 +177,14 @@ export function InductionPanel({
       )}
       {canPlan && toInvite > 0 && (
         <div className="row" style={{ gap: 'var(--space-2)', alignItems: 'center' }}>
-          <Button size="sm" onClick={() => void plan(() => sendAcceptedInvites(packetId))}>
+          <Button size="sm" disabled={noEmail !== null} onClick={() => void plan(() => sendAcceptedInvites(packetId))}>
             📅 Send Meet invites for accepted times ({toInvite})
           </Button>
-          <span className="muted">From your Google calendar, to the new hire, the trainer and the mentor.</span>
+          {noEmail ? (
+            <span className="alert alert-error">{noEmail}</span>
+          ) : (
+            <span className="muted">From your Google calendar, to the new hire, the trainer and the mentor.</span>
+          )}
         </div>
       )}
       {error && (
@@ -182,6 +205,8 @@ export function InductionPanel({
             key={`${s.id}-${s.status}-${s.exerciseStatus}-${s.title}`}
             packetId={packetId}
             session={s}
+            inviteProblem={inviteProblem(induction, s.trainer)}
+            inviteGoesTo={inviteGoesTo(induction, s.trainer)}
             people={people}
             locked={locked || !s.canEdit}
             canRemove={canPlan}
@@ -222,6 +247,8 @@ export function InductionPanel({
 function SessionCard({
   packetId,
   session: s,
+  inviteProblem,
+  inviteGoesTo,
   people,
   locked,
   canRemove,
@@ -233,6 +260,9 @@ function SessionCard({
 }: {
   packetId: string
   session: Session
+  /** ONB-45: what is missing before the Meet invite can go; null when it can. */
+  inviteProblem: string | null
+  inviteGoesTo: string
   people?: Person[]
   locked: boolean
   canRemove: boolean
@@ -373,8 +403,12 @@ function SessionCard({
                 </span>
               </p>
             ) : (
-              <p className="muted">No invite yet. Pick a time; the invite goes from your Google calendar.</p>
+              <p className="muted">
+                No invite yet. Pick a time; the invite goes from your Google calendar
+                {inviteProblem ? '' : ` to ${inviteGoesTo}`}.
+              </p>
             )}
+            {!locked && inviteProblem && <p className="alert alert-error">{inviteProblem}</p>}
             {!locked && (
               <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
                 <input
@@ -387,7 +421,7 @@ function SessionCard({
                 />
                 <Button
                   size="sm"
-                  disabled={!when}
+                  disabled={!when || inviteProblem !== null}
                   onClick={() => void run(() => scheduleSession(packetId, s.id, when, s.durationMinutes))}
                 >
                   {s.meetLink ? 'Move the invite' : 'Send Meet invite'}

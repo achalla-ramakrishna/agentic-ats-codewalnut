@@ -553,12 +553,30 @@ public class InductionService {
         return sessionView(s, people(List.of(s)), packet, actor, earlier(List.of(s), packet));
     }
 
+    /**
+     * ONB-45: an invite always reaches the new hire and whoever runs the session (the trainer, or the mentor when
+     * there is no trainer). Says what is missing, or null when it can go.
+     */
+    private static String inviteProblem(OnboardingPacket packet, InductionSession s) {
+        if (!StringUtils.hasText(packet.portalEmail())) {
+            return "Add " + packet.getNewHireName() + "'s email to the packet first: the Meet invite goes to them";
+        }
+        if (s.getTrainerId() == null && packet.getMentorId() == null) {
+            return "Choose who runs \"" + s.getTitle() + "\" first: the Meet invite goes to them too";
+        }
+        return null;
+    }
+
     /** Sends (or moves) the Google Meet invite from the scheduler's Google account (ONB-30). */
     @Transactional
     public SessionView schedule(AppUser actor, UUID packetId, UUID sessionId, ScheduleRequest request) {
         OnboardingPacket packet = openPacket(packetId);
         InductionSession s = findSession(packetId, sessionId);
         requireEdit(actor, packet, s);
+        String problem = inviteProblem(packet, s);
+        if (problem != null) {
+            throw new IllegalArgumentException(problem);
+        }
         int minutes = request.durationMinutes() != null ? request.durationMinutes() : s.getDurationMinutes();
         Instant start = request.startsAt().atZone(INDIA).toInstant();
         Instant end = start.plus(Duration.ofMinutes(minutes));
@@ -893,7 +911,8 @@ public class InductionService {
         Map<UUID, List<EarlierRecording>> earlier = earlier(sessions, packet);
         int done = (int) sessions.stream().filter(InductionSession::done).count();
         boolean manager = accessPolicy.has(actor, Capability.MANAGE_ONBOARDING);
-        return new InductionView(packet.getId(), task.getId(), packet.getNewHireName(), packet.getNewHireEmail(),
+        // The address the invite goes to: the company email once there is one (ONB-37, ONB-45).
+        return new InductionView(packet.getId(), task.getId(), packet.getNewHireName(), packet.portalEmail(),
                 packet.getClientName(), packet.getJoiningDate(), person(people.get(packet.getMentorId())),
                 sessions.stream().map(s -> sessionView(s, people, packet, actor, earlier)).toList(), done,
                 sessions.size(), sessions.isEmpty() ? 0 : Math.round(100f * done / sessions.size()),
@@ -1023,9 +1042,15 @@ public class InductionService {
         sessionRepository.saveAndFlush(s);
         audit(actor, s, "accepted " + slot);
         String message;
+        String problem = inviteProblem(packet, s);
         try {
-            schedule(actor, packetId, sessionId, new com.codewalnut.ats.dto.InductionDtos.ScheduleRequest(slot, null));
-            message = "Accepted " + SLOT.format(slot) + ". The Google Meet invite has gone to you, the new hire and the mentor.";
+            if (problem == null) {
+                schedule(actor, packetId, sessionId, new com.codewalnut.ats.dto.InductionDtos.ScheduleRequest(slot, null));
+                message = "Accepted " + SLOT.format(slot) + ". The Google Meet invite has gone to you, the new hire and the mentor.";
+            } else {
+                // ONB-45: the time is kept; HR sends the invite once the packet has what it needs.
+                message = "Accepted " + SLOT.format(slot) + ". HR will send the Meet invite once this is done: " + problem + ".";
+            }
         } catch (com.codewalnut.ats.client.CalendarNotConnectedException e) {
             message = "Accepted " + SLOT.format(slot) + ". HR will send the Google Meet invite (connect Google to send it yourself next time).";
         } catch (com.codewalnut.ats.client.CalendarException e) {
@@ -1060,11 +1085,17 @@ public class InductionService {
     @Transactional
     public com.codewalnut.ats.dto.InductionDtos.SendAcceptedResult sendAccepted(AppUser actor, UUID packetId) {
         accessPolicy.require(actor, Capability.MANAGE_ONBOARDING);
-        openPacket(packetId);
+        OnboardingPacket packet = openPacket(packetId);
         int sent = 0;
         List<UUID> scheduled = new ArrayList<>();
+        Set<String> problems = new LinkedHashSet<>();
         for (InductionSession s : sessionRepository.findByPacketIdOrderByPositionAsc(packetId)) {
             if (!waitingForInvite(s)) {
+                continue;
+            }
+            String problem = inviteProblem(packet, s);
+            if (problem != null) {
+                problems.add(problem);
                 continue;
             }
             try {
@@ -1076,9 +1107,12 @@ public class InductionService {
                         "Your Google account isn't connected, so the invites didn't go. Connect Google, then try again.", scheduled);
             }
         }
-        return new com.codewalnut.ats.dto.InductionDtos.SendAcceptedResult(sent,
-                sent == 0 ? "No accepted times are waiting for an invite." : "Sent " + sent + " Google Meet invite" + (sent == 1 ? "" : "s") + ".",
-                scheduled);
+        String message = sent > 0 ? "Sent " + sent + " Google Meet invite" + (sent == 1 ? "" : "s") + "."
+                : problems.isEmpty() ? "No accepted times are waiting for an invite." : "No invites sent.";
+        if (!problems.isEmpty()) {
+            message += " Still to send: " + String.join(". ", problems) + ".";
+        }
+        return new com.codewalnut.ats.dto.InductionDtos.SendAcceptedResult(sent, message, scheduled);
     }
 
     private String mail(com.codewalnut.ats.client.MailClient.Email email, String ok) {
