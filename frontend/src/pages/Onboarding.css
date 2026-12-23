@@ -421,3 +421,6 @@
 .onb-link-form .input { flex: 1 1 220px; min-width: 0; }
 .onb-link-error { color: #b91c1c; font-size: 0.9em; }
 
+
+/* ONB-46: the task a link in the owner's email points to. */
+.onb-from-email { border-color: var(--color-primary, #2563eb); box-shadow: 0 0 0 1px var(--color-primary, #2563eb); }

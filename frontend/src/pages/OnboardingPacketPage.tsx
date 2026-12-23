@@ -38,6 +38,7 @@ import { ApprovalActions, ApprovalBadge, ChecksList, FileChips, TaskLinks, Uploa
 import { WorkEmailForm } from '../components/WorkEmailForm'
 import { Badge, Button, Card, PageHeader } from '../components/ui'
 import { Checklist, linesOf, StepTabs } from '../components/Steps'
+import { savedFields, taskChanges, type TaskDraft } from '../components/taskDraft'
 import { ClientPicker } from '../components/ClientPicker'
 import { InductionPanel } from '../components/InductionPanel'
 import { PacketDashboard } from '../components/PacketDashboard'
@@ -47,8 +48,8 @@ import './Onboarding.css'
 
 /**
  * One task of a packet, laid out like a template task (ONB-26): what it is, its step, type, who does it, when it's
- * due, its status, what to do, its checklist, what "done" means, files and a note. Coordinators edit it in place;
- * each change saves on its own.
+ * due, its status, what to do, its checklist, what "done" means, files and a note. Coordinators fill it in and click
+ * Save once (ONB-46), which emails whoever does the task; ticks, links, files and approvals save on their own.
  */
 function TaskCard({
   packetId,
@@ -57,7 +58,10 @@ function TaskCard({
   options,
   locked,
   newHireName,
+  newHireEmail,
   workEmail,
+  draft,
+  onDraft,
   onChanged,
   onError,
   onNotice,
@@ -68,29 +72,71 @@ function TaskCard({
   options: OnboardingOptions
   locked: boolean
   newHireName: string
+  newHireEmail: string | null
   workEmail: string | null
-  onChanged: () => void
+  /** What was typed and not saved yet; the page keeps it, so closing the task doesn't lose it. */
+  draft: TaskDraft
+  onDraft: (draft: TaskDraft) => void
+  onChanged: () => Promise<void>
   onError: (message: string) => void
   onNotice: (message: string | null) => void
 }) {
-  const [title, setTitle] = useState(task.title)
-  const [step, setStep] = useState(task.step ?? '')
-  const [description, setDescription] = useState(task.description ?? '')
-  const [doneMeans, setDoneMeans] = useState(task.work.doneMeans ?? '')
-  const [note, setNote] = useState(task.note ?? '')
-  const [checklist, setChecklist] = useState((task.subtasks ?? []).map((s) => s.title).join('\n'))
   const [editingList, setEditingList] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
   const finished = isFinished(task.status)
+  const fields = { ...savedFields(task), ...draft }
+  const changes = taskChanges(task, draft)
+  const frozen = locked || saving
+  const doer = task.assignee?.id === fields.assignee ? task.assignee : options.assignees.find((p) => p.id === fields.assignee)
+
+  function edit(change: TaskDraft) {
+    setResult(null)
+    onDraft({ ...draft, ...change })
+  }
 
   async function run(action: () => Promise<unknown>) {
     try {
       await action()
-      onChanged()
+      await onChanged()
     } catch (e) {
       onError(e instanceof Error ? e.message : 'Could not save the task')
     }
   }
-  const save = (input: Parameters<typeof updateTask>[2]) => void run(() => updateTask(packetId, task.id, input))
+
+  /** ONB-46: emails the task's owner what is now saved; a problem with the email never undoes the save. */
+  async function emailAfterSave(): Promise<string> {
+    try {
+      const sent = await emailOwner(packetId, task.id)
+      return sent.connectGoogle
+        ? 'Saved, but no email went: your Google account isn’t connected. Connect Google, then click Send reminder.'
+        : `Saved. ${ownerEmailNotice(sent)}`
+    } catch (e) {
+      return `Saved, but the email didn’t go: ${e instanceof Error ? e.message : 'try Send reminder'}`
+    }
+  }
+
+  async function save() {
+    const { update, assignTo, emailsOwner } = changes
+    setSaving(true)
+    setResult(null)
+    try {
+      if (Object.keys(update).length > 0) await updateTask(packetId, task.id, update)
+      if (assignTo !== undefined) await assignTask(packetId, task.id, assignTo)
+      const text = emailsOwner ? await emailAfterSave() : 'Saved.'
+      await onChanged()
+      onDraft({})
+      setEditingList(false)
+      // A task moved to another step leaves this list, so say it at the top of the page instead.
+      if (update.step) onNotice(text)
+      else setResult({ ok: true, text })
+    } catch (e) {
+      setResult({ ok: false, text: e instanceof Error ? e.message : 'Could not save the task' })
+      await onChanged()
+    } finally {
+      setSaving(false)
+    }
+  }
 
   return (
     <div className={`onb-template-task onb-packet-task stack${finished ? ' onb-finished' : ''}`} aria-label={task.title}>
@@ -118,33 +164,21 @@ function TaskCard({
       <div className="onb-grid">
         <label className="field">
           Task {index + 1}
-          <input
-            className="input"
-            value={title}
-            disabled={locked}
-            onChange={(e) => setTitle(e.target.value)}
-            onBlur={() => title.trim() && title !== task.title && save({ title })}
-          />
+          <input className="input" value={fields.title} disabled={frozen} onChange={(e) => edit({ title: e.target.value })} />
         </label>
         <label className="field">
           Step
           <input
             className="input"
             list={`packet-steps-${packetId}`}
-            value={step}
-            disabled={locked}
-            onChange={(e) => setStep(e.target.value)}
-            onBlur={() => step.trim() && step !== (task.step ?? '') && save({ step })}
+            value={fields.step}
+            disabled={frozen}
+            onChange={(e) => edit({ step: e.target.value })}
           />
         </label>
         <label className="field">
           Type
-          <select
-            className="input"
-            value={task.work.typeId ?? ''}
-            disabled={locked}
-            onChange={(e) => e.target.value && save({ typeId: e.target.value })}
-          >
+          <select className="input" value={fields.typeId} disabled={frozen} onChange={(e) => edit({ typeId: e.target.value })}>
             {!task.work.typeId && <option value="">{task.categoryLabel}</option>}
             {options.types
               .filter((t) => t.active || t.id === task.work.typeId)
@@ -160,16 +194,9 @@ function TaskCard({
           <select
             className="input"
             aria-label={`Assignee for ${task.title}`}
-            disabled={locked}
-            value={task.newHire ? NEW_HIRE : (task.assignee?.id ?? '')}
-            onChange={(e) => {
-              const to = e.target.value || null
-              void run(async () => {
-                await assignTask(packetId, task.id, to)
-                // ONB-39: the new owner is emailed what to do, with a link to their tasks.
-                if (to && to !== NEW_HIRE) onNotice(ownerEmailNotice(await emailOwner(packetId, task.id)))
-              })
-            }}
+            disabled={frozen}
+            value={fields.assignee}
+            onChange={(e) => edit({ assignee: e.target.value })}
           >
             <option value="">Unassigned</option>
             <option value={NEW_HIRE}>The new hire (portal)</option>
@@ -190,9 +217,9 @@ function TaskCard({
             className="input"
             type="date"
             aria-label={`Due date for ${task.title}`}
-            disabled={locked}
-            value={task.dueDate ?? ''}
-            onChange={(e) => save(e.target.value ? { dueDate: e.target.value } : { clearDueDate: true })}
+            disabled={frozen}
+            value={fields.dueDate}
+            onChange={(e) => edit({ dueDate: e.target.value })}
           />
         </label>
         <label className="field">
@@ -200,9 +227,9 @@ function TaskCard({
           <select
             className="input"
             aria-label={`Status of ${task.title}`}
-            disabled={locked}
-            value={task.status}
-            onChange={(e) => save({ status: e.target.value as TaskStatus })}
+            disabled={frozen}
+            value={fields.status}
+            onChange={(e) => edit({ status: e.target.value as TaskStatus })}
           >
             {options.statuses
               .filter((s) => s.id !== 'WAITING_APPROVAL' || task.status === 'WAITING_APPROVAL')
@@ -218,10 +245,9 @@ function TaskCard({
         What to do
         <input
           className="input"
-          value={description}
-          disabled={locked}
-          onChange={(e) => setDescription(e.target.value)}
-          onBlur={() => description !== (task.description ?? '') && save({ description })}
+          value={fields.description}
+          disabled={frozen}
+          onChange={(e) => edit({ description: e.target.value })}
         />
       </label>
 
@@ -233,13 +259,21 @@ function TaskCard({
           disabled={locked}
           onSaved={(notice) => {
             onNotice(notice)
-            onChanged()
+            void onChanged()
           }}
           onError={onError}
         />
       )}
       {task.induction ? (
-        <InductionPanel packetId={packetId} people={options.assignees} mentors={options.mentors} locked={locked} onChanged={onChanged} />
+        <InductionPanel
+          // Read again once the new hire's email is added, so the Meet invite can go (ONB-45).
+          key={workEmail ?? newHireEmail ?? ''}
+          packetId={packetId}
+          people={options.assignees}
+          mentors={options.mentors}
+          locked={locked}
+          onChanged={() => void onChanged()}
+        />
       ) : (
       <div className="stack" style={{ gap: 'var(--space-1)' }}>
         <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -254,20 +288,19 @@ function TaskCard({
           <textarea
             className="input"
             aria-label={`Checklist for ${task.title}, one item per line`}
-            rows={Math.min(8, Math.max(3, checklist.split('\n').length + 1))}
-            value={checklist}
-            onChange={(e) => setChecklist(e.target.value)}
-            onBlur={() => {
-              const items = linesOf(checklist)
-              if (items.join('\n') !== (task.subtasks ?? []).map((x) => x.title).join('\n')) save({ subtasks: items })
-            }}
+            rows={Math.min(8, Math.max(3, fields.checklist.split('\n').length + 1))}
+            value={fields.checklist}
+            disabled={frozen}
+            onChange={(e) => edit({ checklist: e.target.value })}
             placeholder={'One item per line, e.g.\nInstall Claude Code\nRaise a practice PR'}
           />
+        ) : changes.update.subtasks ? (
+          <span className="muted">Checklist changed. Click Save below to keep it.</span>
         ) : (task.subtasks ?? []).length > 0 ? (
           <Checklist
             items={task.subtasks ?? []}
             label={`Checklist for ${task.title}`}
-            disabled={locked || finished}
+            disabled={frozen || finished}
             onToggle={(item, done) => void run(() => tickSubtask(packetId, task.id, item.id, done))}
           />
         ) : (
@@ -284,10 +317,9 @@ function TaskCard({
           <textarea
             className="input"
             rows={2}
-            value={doneMeans}
-            disabled={locked}
-            onChange={(e) => setDoneMeans(e.target.value)}
-            onBlur={() => doneMeans !== (task.work.doneMeans ?? '') && save({ doneMeans })}
+            value={fields.doneMeans}
+            disabled={frozen}
+            onChange={(e) => edit({ doneMeans: e.target.value })}
             placeholder={'One check per line, e.g.\nVPN login works'}
           />
         </label>
@@ -296,14 +328,39 @@ function TaskCard({
           <input
             className="input"
             aria-label={`Note for ${task.title}`}
-            disabled={locked}
-            value={note}
+            disabled={frozen}
+            value={fields.note}
             placeholder="Add a note"
-            onChange={(e) => setNote(e.target.value)}
-            onBlur={() => note !== (task.note ?? '') && save({ note })}
+            onChange={(e) => edit({ note: e.target.value })}
           />
         </label>
       </div>
+
+      {!locked && (
+        <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap', alignItems: 'center' }}>
+          <Button disabled={!changes.dirty || saving} onClick={() => void save()}>
+            {saving ? 'Saving…' : changes.emailsOwner ? `Save and email ${personLabel(doer ?? null).split(' ')[0]}` : 'Save'}
+          </Button>
+          {changes.dirty && !saving && (
+            <span className="muted">
+              {changes.emailsOwner
+                ? 'Not saved yet. They get the details and a link to sign in and complete it.'
+                : 'Not saved yet.'}
+            </span>
+          )}
+          {result && (
+            <span role={result.ok ? 'status' : 'alert'} className={`alert ${result.ok ? 'alert-info' : 'alert-error'}`}>
+              {result.text}
+              {result.text.includes('Connect Google') && (
+                <>
+                  {' '}
+                  <a href={connectGoogleUrl(window.location.pathname)}>Connect Google</a>
+                </>
+              )}
+            </span>
+          )}
+        </div>
+      )}
 
       <div className="stack" style={{ gap: 'var(--space-2)' }}>
         <span className="muted">Resources: links, videos and documents</span>
@@ -313,7 +370,7 @@ function TaskCard({
           title={task.title}
           onSave={async (links) => {
             await updateTask(packetId, task.id, { links })
-            onChanged()
+            await onChanged()
           }}
         />
         <FileChips
@@ -929,16 +986,31 @@ export function OnboardingPacketPage() {
   const [openTask, setOpenTask] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
 
-  const load = useCallback(() => {
-    Promise.all([getPacket(id), getOptions()])
-      .then(([p, o]) => {
-        setPacket(p)
-        setOptions(o)
-      })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not load the packet'))
-  }, [id])
+  // ONB-46: what is typed on each task and not saved yet, by task id; kept while other tasks are open.
+  const [drafts, setDrafts] = useState<Record<string, TaskDraft>>({})
 
-  useEffect(load, [load])
+  const load = useCallback(
+    () =>
+      Promise.all([getPacket(id), getOptions()])
+        .then(([p, o]) => {
+          setPacket(p)
+          setOptions(o)
+        })
+        .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not load the packet')),
+    [id],
+  )
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const unsaved = (packet?.tasks ?? []).some((t) => taskChanges(t, drafts[t.id] ?? {}).dirty)
+  useEffect(() => {
+    if (!unsaved) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [unsaved])
 
   if (!packet || !options) {
     return (
@@ -1107,12 +1179,17 @@ export function OnboardingPacketPage() {
                 type="button"
                 className="onb-task-row"
                 aria-expanded={openTask === task.id}
-                onClick={() => setOpenTask(openTask === task.id ? null : task.id)}
+                onClick={() => {
+                  setOpenTask(openTask === task.id ? null : task.id)
+                  // Stay on this step, so finishing its last task doesn't jump away before you see it saved.
+                  setActiveStep(step)
+                }}
               >
                 <span className="onb-task-row-title">
                   {isFinished(task.status) ? '✅' : task.overdue ? '⏰' : '⬜'} {i + 1}. {task.title}
                 </span>
                 <span className="onb-task-row-meta">
+                  {taskChanges(task, drafts[task.id] ?? {}).dirty ? 'Not saved · ' : ''}
                   {task.newHire ? 'New hire' : task.assignee ? personLabel(task.assignee) : 'No owner'}
                   {task.dueDate ? ` · due ${new Date(task.dueDate).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : ''}
                   {(task.links?.length ?? 0) + task.work.files.length > 0
@@ -1123,15 +1200,17 @@ export function OnboardingPacketPage() {
               </button>
               {openTask === task.id && (
                 <TaskCard
-                  key={[task.id, task.status, task.title, task.step, task.description, task.note, task.work.doneMeans,
-                    (task.subtasks ?? []).map((x) => x.title).join('|')].join('~')}
+                  key={task.id}
                   packetId={s.id}
                   task={task}
                   index={i}
                   options={options}
                   locked={locked}
                   newHireName={s.newHireName}
+                  newHireEmail={packet.newHireEmail}
                   workEmail={packet.workEmail?.email ?? null}
+                  draft={drafts[task.id] ?? {}}
+                  onDraft={(draft) => setDrafts((all) => ({ ...all, [task.id]: draft }))}
                   onChanged={load}
                   onError={setError}
                   onNotice={setNotice}

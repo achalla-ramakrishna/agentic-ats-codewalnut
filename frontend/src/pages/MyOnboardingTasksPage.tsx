@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   attachFiles,
   documentUrl,
@@ -26,7 +26,21 @@ import '../components/InductionPanel.css'
 
 const STATUSES: TaskStatus[] = ['TODO', 'IN_PROGRESS', 'DONE', 'NOT_NEEDED']
 
-function MyTaskCard({ item, onChanged, onError }: { item: MyTask; onChanged: () => void; onError: (m: string) => void }) {
+/** The card's element id, so the link in an owner's email can bring its task into view (ONB-46). */
+const cardId = (taskId: string) => `my-task-${taskId}`
+
+function MyTaskCard({
+  item,
+  fromEmail,
+  onChanged,
+  onError,
+}: {
+  item: MyTask
+  /** Opened from the link in the owner's email: stands out in the list. */
+  fromEmail: boolean
+  onChanged: () => void
+  onError: (m: string) => void
+}) {
   const { task } = item
   const [note, setNote] = useState(task.note ?? '')
   const statuses = task.status === 'WAITING_APPROVAL' ? (['WAITING_APPROVAL', ...STATUSES] as TaskStatus[]) : STATUSES
@@ -54,7 +68,11 @@ function MyTaskCard({ item, onChanged, onError }: { item: MyTask; onChanged: () 
   }
 
   return (
-    <div className={`onb-template-task stack${isFinished(task.status) ? ' onb-finished' : ''}`}>
+    <div
+      id={cardId(task.id)}
+      aria-current={fromEmail ? 'true' : undefined}
+      className={`onb-template-task stack${isFinished(task.status) ? ' onb-finished' : ''}${fromEmail ? ' onb-from-email' : ''}`}
+    >
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <div>
           <div className="onb-task-title">{task.title}</div>
@@ -207,6 +225,16 @@ export function MyOnboardingTasksPage() {
 
   useEffect(load, [load])
 
+  // ONB-46: the email about one task links here with ?task=, to bring that task into view once.
+  const wanted = useSearchParams()[0].get('task')
+  const shownFor = useRef<string | null>(null)
+  useEffect(() => {
+    if (!wanted || !items || shownFor.current === wanted) return
+    shownFor.current = wanted
+    document.getElementById(cardId(wanted))?.scrollIntoView?.({ block: 'center' })
+  }, [wanted, items])
+  const wantedGone = wanted !== null && items !== null && !items.some((i) => i.task.id === wanted)
+
   const open = (items ?? []).filter((i) => !isFinished(i.task.status))
   const done = (items ?? []).filter((i) => isFinished(i.task.status))
 
@@ -216,6 +244,12 @@ export function MyOnboardingTasksPage() {
       {error && (
         <div role="alert" className="alert alert-error">
           {error}
+        </div>
+      )}
+      {wantedGone && (
+        <div role="status" className="alert alert-info">
+          The task in your email isn’t on your list. It may have been given to someone else, or you may be signed in with
+          a different email address.
         </div>
       )}
       {inductions.length > 0 && (
@@ -286,7 +320,7 @@ export function MyOnboardingTasksPage() {
         {items && open.length === 0 && <p className="muted">Nothing waiting on you.</p>}
         <div className="stack">
           {open.map((item) => (
-            <MyTaskCard key={`${item.task.id}-${item.task.status}-${item.task.note ?? ''}-${item.task.work.files.length}`} item={item} onChanged={load} onError={setError} />
+            <MyTaskCard key={`${item.task.id}-${item.task.status}-${item.task.note ?? ''}-${item.task.work.files.length}`} item={item} fromEmail={item.task.id === wanted} onChanged={load} onError={setError} />
           ))}
         </div>
       </Card>
@@ -295,7 +329,7 @@ export function MyOnboardingTasksPage() {
           <h2>Finished ({done.length})</h2>
           <div className="stack">
             {done.map((item) => (
-              <MyTaskCard key={`${item.task.id}-${item.task.status}-${item.task.note ?? ''}-${item.task.work.files.length}`} item={item} onChanged={load} onError={setError} />
+              <MyTaskCard key={`${item.task.id}-${item.task.status}-${item.task.note ?? ''}-${item.task.work.files.length}`} item={item} fromEmail={item.task.id === wanted} onChanged={load} onError={setError} />
             ))}
           </div>
         </Card>

@@ -88,7 +88,7 @@ class OnboardingOwnerEmailFlowTest {
         assertThat(sent.to()).isEqualTo("it@codewalnut.test");
         assertThat(sent.subject()).isEqualTo("Onboarding task for Asha Test: Order the laptop");
         assertThat(sent.body()).contains("Asha Test (Java Developer)", "Order the laptop (due ", "MacBook Pro, 16 GB",
-                "onboarding/my-tasks");
+                "onboarding/my-tasks?task=" + ids.get(0) + " to do it", "Sign in with Google as it@codewalnut.test."); // ONB-46
 
         // A task with no owner, or the new hire's own step, can't be emailed.
         call(post(base + "/tasks/" + ids.get(2) + "/email-owner").with(HR), null).andExpect(status().isBadRequest());
@@ -101,7 +101,8 @@ class OnboardingOwnerEmailFlowTest {
         assertThat(mail.sent()).hasSize(before + 1);
         sent = mail.sent().get(mail.sent().size() - 1);
         assertThat(sent.subject()).isEqualTo("2 onboarding tasks for Asha Test");
-        assertThat(sent.body()).contains("Order the laptop", "Create accounts").doesNotContain("Share your PAN", "Nobody yet");
+        assertThat(sent.body()).contains("Order the laptop", "Create accounts", "onboarding/my-tasks to do them")
+                .doesNotContain("Share your PAN", "Nobody yet", "?task=");
 
         // Gmail not connected: nothing goes and the coordinator is told to connect Google.
         mail.setConnected(false);

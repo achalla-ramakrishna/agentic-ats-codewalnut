@@ -132,9 +132,12 @@ public class OnboardingOwnerEmailService {
                 b.append("    ").append(t.getDescription().strip()).append('\n');
             }
         }
-        b.append("\nOpen ").append(baseUrl).append("onboarding/my-tasks to do ")
+        // ONB-46: one task opens straight on that task; several open the list.
+        b.append("\nOpen ").append(baseUrl).append("onboarding/my-tasks")
+                .append(tasks.size() == 1 ? "?task=" + tasks.get(0).getId() : "").append(" to do ")
                 .append(tasks.size() == 1 ? "it" : "them").append(": add notes, attach files or proof, and mark ")
-                .append(tasks.size() == 1 ? "it" : "each").append(" done when finished.");
+                .append(tasks.size() == 1 ? "it" : "each").append(" done when finished. Sign in with Google as ")
+                .append(owner.getEmail()).append('.');
         if (tasks.stream().anyMatch(OnboardingTask::isInduction)) {
             b.append(" For the induction program, ").append(baseUrl).append("onboarding/induction/").append(p.getId())
                     .append(" is where sessions are planned, with materials, quizzes and exercises.");

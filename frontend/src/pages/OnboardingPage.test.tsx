@@ -113,6 +113,13 @@ const packet: Packet = {
   readiness,
 }
 
+const laptopTask: Task = {
+  id: 't1', position: 1, title: 'Laptop and accessories', description: null, category: 'IT_EQUIPMENT',
+  categoryLabel: 'Laptop and equipment', assignee: null, dueDate: '2027-01-08', overdue: false, status: 'TODO',
+  statusLabel: 'To do', note: null, completedBy: null, completedAt: null, newHire: false, asks: [], answers: null,
+  step: 'Before joining', subtasks: [], links: [], work: work({ typeId: 'type-infra', typeName: 'Infra' }),
+}
+
 function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -225,6 +232,72 @@ describe('Onboarding', () => {
     const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')!
     expect(String(patch[0])).toBe('/api/v1/onboarding/packets/p1/tasks/t1')
     expect(JSON.parse(patch[1]!.body as string)).toEqual({ status: 'DONE' })
+  })
+
+  it('brings the task from the owner’s email into view, or says it is not theirs (ONB-46)', async () => {
+    const mine = (id: string, title: string): MyTask => ({
+      task: { ...laptopTask, id, title, assignee: finance },
+      packetId: 'p1',
+      newHireName: 'Asha Rao',
+      jobTitle: null,
+      clientName: null,
+      joiningDate: '2027-01-11',
+      fromNewHire: [],
+    })
+    fakeFetch([
+      { path: '/auth/session', body: { type: 'STAFF' } },
+      { path: '/me', body: financeOwner },
+      { path: '/onboarding/my-tasks', body: [mine('t1', 'Payroll information'), mine('t2', 'Laptop and accessories')] },
+      { path: '/onboarding/approvals', body: { waiting: [], approvedByAi: [], superAdmin: false } },
+    ])
+    const { unmount } = renderAt('/onboarding/my-tasks?task=t2')
+    await screen.findByText('Laptop and accessories')
+    expect(document.getElementById('my-task-t2')).toHaveAttribute('aria-current', 'true')
+    expect(document.getElementById('my-task-t1')).not.toHaveAttribute('aria-current')
+    expect(screen.queryByText(/isn’t on your list/)).not.toBeInTheDocument()
+    unmount()
+
+    renderAt('/onboarding/my-tasks?task=gone')
+    expect(await screen.findByText(/The task in your email isn’t on your list/)).toBeInTheDocument()
+  })
+
+  it('saves a task once, then emails its new owner (ONB-46)', async () => {
+    const fetchMock = fakeFetch([
+      { path: '/auth/session', body: { type: 'STAFF' } },
+      { path: '/me', body: coordinator },
+      { path: '/onboarding/options', body: options },
+      { path: '/onboarding/packets/p1/suggestions', body: [] },
+      { method: 'PATCH', path: '/onboarding/packets/p1/tasks/t1', body: laptopTask },
+      { method: 'PUT', path: '/onboarding/packets/p1/tasks/t1/assignee', body: { ...packet, tasks: [laptopTask] } },
+      { method: 'POST', path: '/onboarding/packets/p1/tasks/t1/email-owner', body: { sent: ['Dev IT Owner'], notSent: [], connectGoogle: false } },
+      { path: '/onboarding/packets/p1', body: { ...packet, tasks: [laptopTask] } },
+    ])
+    const changes = () =>
+      fetchMock.mock.calls.filter(([, init]) => init?.method && init.method !== 'GET').map(([url, init]) => [init!.method, String(url).split('/p1/')[1]])
+    renderAt('/onboarding/packets/p1')
+
+    const row = await screen.findByRole('button', { name: /Laptop and accessories/ })
+    await userEvent.click(row)
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+
+    await userEvent.type(screen.getByLabelText('What to do'), 'MacBook Pro, 16 GB')
+    await userEvent.selectOptions(screen.getByLabelText('Assignee for Laptop and accessories'), 'it-id')
+    // Nothing is sent while filling it in, and closing the task keeps what was typed.
+    expect(changes()).toEqual([])
+    await userEvent.click(row)
+    expect(row).toHaveTextContent('Not saved')
+    await userEvent.click(row)
+    expect(screen.getByLabelText('What to do')).toHaveValue('MacBook Pro, 16 GB')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save and email Dev' }))
+    expect(await screen.findByText('Saved. Emailed Dev IT Owner.')).toBeInTheDocument()
+    expect(changes()).toEqual([
+      ['PATCH', 'tasks/t1'],
+      ['PUT', 'tasks/t1/assignee'],
+      ['POST', 'tasks/t1/email-owner'],
+    ])
+    const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')!
+    expect(JSON.parse(patch[1]!.body as string)).toEqual({ description: 'MacBook Pro, 16 GB' })
   })
 
   it('shows the invite that was not sent and sends it again (ONB-17)', async () => {
