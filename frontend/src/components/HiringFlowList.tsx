@@ -116,7 +116,7 @@ export function HiringFlowList({ onStarted }: { onStarted: () => void }) {
           placeholder="Or find anyone by name, email or phone"
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
-          style={{ minWidth: 280 }}
+          style={{ minWidth: 340, maxWidth: '100%' }}
         />
         <select
           className="select"
