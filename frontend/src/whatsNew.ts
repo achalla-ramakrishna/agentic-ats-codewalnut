@@ -16,6 +16,19 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-24-start-from-interviews',
+    date: '2026-12-24',
+    title: '▶️ Start every step from Interviews',
+    summary: 'The Interviews page now shows who is ready for the 15 min call, AI interview, coding assignment, in person interview and HR round, with a button to start it. Home and the candidates list also open much faster.',
+    steps: [
+      'Open Interviews and choose a step to see who is ready for it.',
+      'Click the button next to a candidate, check the form, then send it. Nothing goes out before that.',
+      'Looking for someone? Type their name, email or phone. All steps shows their whole flow.',
+    ],
+    link: { to: '/interviews', label: 'Open Interviews' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-24-hiring-flow',
     date: '2026-12-24',
     title: '🧭 One page per candidate, and a much shorter menu',

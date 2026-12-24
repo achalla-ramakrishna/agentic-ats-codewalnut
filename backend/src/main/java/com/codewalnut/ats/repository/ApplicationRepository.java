@@ -37,6 +37,17 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID> 
             """)
     List<Application> search(String q, Stage stage);
 
+    /** INT-54: the candidates in openings with this status, in one opening or all, by name, email or phone. */
+    @Query("""
+            select a from Application a
+            where a.job.status = :status and (:jobId is null or a.job.id = :jobId)
+              and (:q is null
+                   or lower(a.candidate.name) like lower(concat('%', :q, '%'))
+                   or lower(a.candidate.email) like lower(concat('%', :q, '%'))
+                   or a.candidate.phone like concat('%', :q, '%'))
+            """)
+    List<Application> inOpenings(com.codewalnut.ats.domain.JobStatus status, UUID jobId, String q);
+
     /** Everyone in openings that aren't closed, most recently active first (the workflow view's default). */
     List<Application> findByJobStatusNotOrderByUpdatedAtDesc(com.codewalnut.ats.domain.JobStatus status,
             org.springframework.data.domain.Pageable page);

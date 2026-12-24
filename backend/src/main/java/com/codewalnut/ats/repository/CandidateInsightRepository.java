@@ -14,6 +14,10 @@ public interface CandidateInsightRepository extends JpaRepository<CandidateInsig
 
     List<CandidateInsight> findByApplicationIdIn(Collection<UUID> applicationIds);
 
+    /** [application, fit percent]: only the number, for lists of many candidates. */
+    @Query("select i.applicationId, i.fitPercent from CandidateInsight i where i.applicationId in :ids and i.fitPercent is not null")
+    List<Object[]> fits(@org.springframework.data.repository.query.Param("ids") Collection<UUID> ids);
+
     @Query("select i.applicationId from CandidateInsight i where i.status = com.codewalnut.ats.domain.CandidateInsight.Status.PENDING")
     List<UUID> findPendingApplicationIds();
 

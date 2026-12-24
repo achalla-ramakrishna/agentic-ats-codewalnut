@@ -110,6 +110,7 @@ view, and every move is recorded for reporting.
 
 | Date | Change |
 | --- | --- |
+| 2026-12-24 | PIPE-55, PIPE-56: Home, the candidates list and messages load candidates in groups instead of one query each |
 | 2026-12-24 | One page per candidate, the list of everyone, Home with what needs you, three tabs on an opening (PIPE-54 to PIPE-57, ADR-0050); PIPE-49 and PIPE-52 are now on the Progress tab and the candidate's page |
 | 2026-12-24 | PIPE-40, PIPE-46, PIPE-49, PIPE-50: in person interview and HR round, the interviewers' link, no interview without a résumé, recordings (INT-40 to INT-48) |
 | 2026-11-14 | PIPE-26: export an opening's candidate contacts as vCard (iPhone/Android) or CSV |

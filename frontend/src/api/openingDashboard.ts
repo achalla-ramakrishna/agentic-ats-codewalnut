@@ -103,6 +103,42 @@ export const listCandidates = (q: string, stage: string, page: number) => {
   if (stage) params.set('stage', stage)
   return api<CandidateList>(`/candidates?${params.toString()}`)
 }
+
+/** INT-54: the steps the hiring team starts from the Interviews page. */
+export type StartKey = 'CALL' | 'AI_INTERVIEW' | 'CODING' | 'IN_PERSON' | 'HR'
+
+export interface FlowRow {
+  applicationId: string
+  name: string
+  jobId: string
+  jobTitle: string
+  fit: number | null
+  step: string
+  waitingOn: string
+  /** The step you can start now; null while someone else has to act or a decision is needed first. */
+  next: StartKey | null
+  lastActivity: string | null
+}
+
+export interface HiringFlow {
+  counts: Record<StartKey, number>
+  /** The step the rows are ready for; null when searching. */
+  need: StartKey | null
+  rows: FlowRow[]
+  total: number
+  page: number
+  pages: number
+}
+
+export const getHiringFlow = (ask: { need?: StartKey | null; jobId?: string; q?: string; page?: number }) => {
+  const params = new URLSearchParams()
+  if (ask.need) params.set('need', ask.need)
+  if (ask.jobId) params.set('jobId', ask.jobId)
+  if (ask.q) params.set('q', ask.q)
+  if (ask.page) params.set('page', String(ask.page))
+  return api<HiringFlow>(`/hiring-flow?${params.toString()}`)
+}
+
 export const getOpeningDashboard = (jobId: string) => api<OpeningDashboard>(`/jobs/${jobId}/dashboard`)
 export const getJourney = (applicationId: string) => api<Journey>(`/applications/${applicationId}/journey`)
 
