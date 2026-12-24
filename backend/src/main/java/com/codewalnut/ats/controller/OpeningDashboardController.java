@@ -3,6 +3,7 @@ package com.codewalnut.ats.controller;
 import com.codewalnut.ats.domain.Stage;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.CandidateList;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Dashboard;
+import com.codewalnut.ats.dto.OpeningDashboardDtos.Flow;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Journey;
 import com.codewalnut.ats.security.CurrentUserService;
 import com.codewalnut.ats.service.OpeningDashboardService;
@@ -31,6 +32,13 @@ public class OpeningDashboardController {
     public CandidateList candidates(@RequestParam(required = false) String q, @RequestParam(required = false) Stage stage,
             @RequestParam(defaultValue = "0") int page) {
         return dashboards.candidates(currentUserService.require(), q, stage, page);
+    }
+
+    /** INT-54: who is ready for each step. need: a step of the flow (default: the furthest one someone is ready for); q finds anyone. */
+    @GetMapping("/api/v1/hiring-flow")
+    public Flow flow(@RequestParam(required = false) String need, @RequestParam(required = false) UUID jobId,
+            @RequestParam(required = false) String q, @RequestParam(defaultValue = "0") int page) {
+        return dashboards.flow(currentUserService.require(), need, jobId, q, page);
     }
 
     @GetMapping("/api/v1/applications/{id}/journey")

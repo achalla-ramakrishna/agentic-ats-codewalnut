@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { sendCoffeeChats } from '../api/aiInterviews'
 import { formatWhen, type InterviewRound } from '../api/interviews'
-import type { JourneyStep, StepKey } from '../api/openingDashboard'
+import type { JourneyStep, StartKey, StepKey } from '../api/openingDashboard'
 import type { ApplicationRow } from '../api/tracker'
 import { Dialog } from './Dialog'
 import { ScheduleForm } from './InterviewsPanel'
@@ -13,16 +13,18 @@ import { Badge, Button } from './ui'
 
 const STATE: Record<JourneyStep['state'], string> = { DONE: 'Done', NOW: 'In progress', NEXT: 'Not started', SKIPPED: 'Skipped' }
 
-const ROUND: Partial<Record<StepKey, InterviewRound>> = { CALL: 'SCREENING', IN_PERSON: 'IN_PERSON', HR: 'HR' }
+const ROUND: Partial<Record<StartKey, InterviewRound>> = { CALL: 'SCREENING', IN_PERSON: 'IN_PERSON', HR: 'HR' }
 
 /** What the hiring team can start from here; HR makes the offer and starts the onboarding. */
-const START: Partial<Record<StepKey, { button: string; title: string }>> = {
+export const START: Record<StartKey, { button: string; title: string }> = {
   CALL: { button: 'Arrange the call', title: '15 min call' },
   AI_INTERVIEW: { button: 'Send AI interview', title: 'Send the AI interview' },
   CODING: { button: 'Send assignment', title: 'Send the coding assignment' },
   IN_PERSON: { button: 'Book interview', title: 'In person interview' },
   HR: { button: 'Book HR round', title: 'HR round' },
 }
+
+const startOf = (key: StepKey): StartKey | null => (key in START ? (key as StartKey) : null)
 
 const day = (iso: string) =>
   new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
@@ -39,7 +41,7 @@ export function CandidateSteps({
   canEdit: boolean
   onChanged: () => void
 }) {
-  const [open, setOpen] = useState<StepKey | null>(null)
+  const [open, setOpen] = useState<StartKey | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   // The next step stands out only when nothing is under way.
   const next = steps.some((s) => s.state === 'NOW') ? undefined : steps.find((s) => s.state === 'NEXT')?.key
@@ -86,27 +88,46 @@ export function CandidateSteps({
                   </Link>
                 ),
               )}
-              {startable && START[s.key] && (s.state === 'NEXT' || (s.state === 'SKIPPED' && beforeOffer)) && (
-                <Button size="sm" variant={s.key === next ? 'primary' : 'secondary'} onClick={() => setOpen(s.key)}>
-                  {START[s.key]!.button}
+              {startable && startOf(s.key) && (s.state === 'NEXT' || (s.state === 'SKIPPED' && beforeOffer)) && (
+                <Button size="sm" variant={s.key === next ? 'primary' : 'secondary'} onClick={() => setOpen(startOf(s.key))}>
+                  {START[startOf(s.key)!].button}
                 </Button>
               )}
             </div>
           </li>
         ))}
       </ol>
-      {open && (
-        <Dialog title={`${START[open]!.title}: ${row.name}`} onClose={() => setOpen(null)} wide>
-          {ROUND[open] ? (
-            <BookRound row={row} round={ROUND[open]!} onDone={done} onClose={() => setOpen(null)} />
-          ) : open === 'AI_INTERVIEW' ? (
-            <SendAiInterview jobId={row.jobId} recipients={[row]} allRows={[row]} onSent={onChanged} />
-          ) : (
-            <SendTakeHome applicationIds={[row.id]} onDone={done} />
-          )}
-        </Dialog>
-      )}
+      {open && <StartStep row={row} step={open} onDone={done} onSent={onChanged} onClose={() => setOpen(null)} />}
     </div>
+  )
+}
+
+/** Starts one step for one candidate, from their page or the Interviews page (INT-54). Nothing is sent until its button is clicked. */
+export function StartStep({
+  row,
+  step,
+  onDone,
+  onSent,
+  onClose,
+}: {
+  row: ApplicationRow
+  step: StartKey
+  onDone: (message: string) => void
+  /** The AI interview's form stays open to show who it went to. */
+  onSent: () => void
+  onClose: () => void
+}) {
+  const round = ROUND[step]
+  return (
+    <Dialog title={`${START[step].title}: ${row.name}`} onClose={onClose} wide>
+      {round ? (
+        <BookRound row={row} round={round} onDone={onDone} onClose={onClose} />
+      ) : step === 'AI_INTERVIEW' ? (
+        <SendAiInterview jobId={row.jobId} recipients={[row]} allRows={[row]} onSent={onSent} />
+      ) : (
+        <SendTakeHome applicationIds={[row.id]} onDone={onDone} />
+      )}
+    </Dialog>
   )
 }
 

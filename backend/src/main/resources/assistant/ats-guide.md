@@ -91,6 +91,8 @@ part of Shortlisted; selected and offer accepted are part of Offer sent; withdra
   PDF → Save PDF to documents, then Share with the client.
 
 ## Interviews
+- Start any step: Interviews → Start the next step → choose the step (15 min call, AI interview, coding assignment, in person
+  interview, HR round) → the button next to the candidate. Search finds anyone; All steps shows the whole flow.
 - 15 min call: open the candidate → Arrange the call → AI Coffee Chat, or A person → pick a time, or ask for their times.
 - Schedule (Google Calendar + Meet invite): open the candidate → In person interview → Book interview.
   Connect Google the first time. The candidate gets the Meet invite only; each interviewer is emailed a link to the

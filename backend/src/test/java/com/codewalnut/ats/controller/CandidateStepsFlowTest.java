@@ -157,4 +157,50 @@ class CandidateStepsFlowTest {
             }
         }
     }
+
+    /** The step this candidate is ready for on the Interviews page; "waiting" when nobody on the team can start one. */
+    private String readyFor() throws Exception {
+        List<String> next = JsonPath.read(ok(RECRUITER, get("/api/v1/hiring-flow").param("jobId", job).param("q", "Asha Steps " + tag), null), "$.rows[*].next");
+        assertThat(next).hasSize(1);
+        return next.get(0) == null ? "waiting" : next.get(0);
+    }
+
+    @Test
+    void theInterviewsPageStartsEachStepInTurn() throws Exception { // INT-54
+        assertThat(readyFor()).isEqualTo("CALL");
+        String flow = ok(RECRUITER, get("/api/v1/hiring-flow").param("jobId", job), null);
+        assertThat((String) JsonPath.read(flow, "$.need")).isEqualTo("CALL");
+        assertThat((Integer) JsonPath.read(flow, "$.counts.CALL")).isEqualTo(1);
+        assertThat(flow).doesNotContain("asha.s."); // no contact details in the list
+
+        String talk = held("SCREENING");
+        assertThat(readyFor()).isEqualTo("waiting"); // the interviewer's feedback comes first
+        answer(talk, "YES");
+        assertThat(readyFor()).isEqualTo("AI_INTERVIEW");
+
+        String inPerson = held("IN_PERSON");
+        assertThat(readyFor()).isEqualTo("waiting");
+        answer(inPerson, "YES");
+        assertThat(readyFor()).isEqualTo("HR");
+        flow = ok(RECRUITER, get("/api/v1/hiring-flow").param("jobId", job), null);
+        assertThat((String) JsonPath.read(flow, "$.need")).isEqualTo("HR"); // closest to an offer first
+        answer(inPerson, "NO");
+        assertThat(readyFor()).isEqualTo("waiting"); // someone decides
+
+        // People who can't see candidates can't see this list either; an unknown step is refused.
+        for (RequestPostProcessor other : List.of(INTERVIEWER, HR, FINANCE)) {
+            refused(other, get("/api/v1/hiring-flow"), null, 403);
+        }
+        refused(RECRUITER, get("/api/v1/hiring-flow").param("need", "LUNCH"), null, 400);
+    }
+
+    @Test
+    void someonePickedForAnInterviewIsReadyToBook() throws Exception { // INT-54
+        ok(RECRUITER, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/v1/applications/" + app + "/stage"),
+                "{\"stage\":\"SELECTED_FOR_INTERVIEW\"}");
+        assertThat(readyFor()).isEqualTo("IN_PERSON");
+        ok(RECRUITER, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/v1/applications/" + app + "/stage"),
+                "{\"stage\":\"REJECTED\",\"note\":\"Not a fit\"}");
+        assertThat(readyFor()).isEqualTo("waiting");
+    }
 }

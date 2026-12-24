@@ -13,6 +13,7 @@ import {
   type RecentInterview,
 } from '../api/interviews'
 import { useMe } from '../auth/AuthContext'
+import { HiringFlowList } from '../components/HiringFlowList'
 import { HrRoundToBookRow } from '../components/HrRoundsToBook'
 import { AskFeedbackButton } from '../components/InterviewEmailButton'
 import { InterviewRequestCard } from '../components/InterviewRequestCard'
@@ -20,21 +21,23 @@ import { Badge, Card, PageHeader } from '../components/ui'
 import '../components/tracker.css'
 
 const ABOUT: Record<string, string> = {
-  Interviews: 'Book interviews, see what is coming up, and chase missing feedback.',
+  Interviews: 'Start each candidate’s next step, see what is coming up, and chase missing feedback.',
   'HR interviews': 'Candidates the interviewers accepted: book the HR round and record how it went.',
   'My interviews': 'Your interviews. Details and feedback opens the candidate’s details, the Google Meet link and the feedback form.',
 }
 
 /**
- * Interviews in the order they need someone (INT-53): feedback you owe, who to book, what is coming up, whose feedback is
- * missing, then what is done. Interviewers see only the ones they are on; the API decides.
+ * Interviews in the order they need someone (INT-53): feedback you owe, who to book (INT-51, INT-54), what is coming up,
+ * whose feedback is missing, then what is done. Interviewers see only the ones they are on; the API decides.
  */
 export function InterviewsPage() {
   const me = useMe()
   const title = me.navigation.find((n) => n.key === 'interviews')?.label ?? 'Interviews'
   const team = me.capabilities.includes('VIEW_CANDIDATES')
   const canAsk = me.capabilities.includes('MANAGE_JOBS')
-  const booksHr = canAsk || me.capabilities.includes('RUN_HR_ROUNDS')
+  /** The hiring team starts every step here, the HR round too (INT-54); HR only has its own round. */
+  const startsSteps = canAsk && team
+  const booksHr = !startsSteps && (canAsk || me.capabilities.includes('RUN_HR_ROUNDS'))
   const [upcoming, setUpcoming] = useState<Interview[] | null>(null)
   const [due, setDue] = useState<Interview[]>([])
   const [recent, setRecent] = useState<RecentInterview[]>([])
@@ -117,6 +120,8 @@ export function InterviewsPage() {
           ))}
         </Section>
       )}
+
+      {startsSteps && <HiringFlowList onStarted={load} />}
 
       {gaveTimes.length > 0 && (
         <section className="stack" aria-label="The candidate gave times: pick one">

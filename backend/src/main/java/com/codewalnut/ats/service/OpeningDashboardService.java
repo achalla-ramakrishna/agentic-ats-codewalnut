@@ -7,7 +7,6 @@ import com.codewalnut.ats.domain.ApplicationEvent;
 import com.codewalnut.ats.domain.Assessment;
 import com.codewalnut.ats.domain.AssessmentInvite;
 import com.codewalnut.ats.domain.AutopilotAction;
-import com.codewalnut.ats.domain.CandidateInsight;
 import com.codewalnut.ats.domain.Interview;
 import com.codewalnut.ats.domain.InterviewFeedback;
 import com.codewalnut.ats.domain.InterviewRequest;
@@ -18,6 +17,8 @@ import com.codewalnut.ats.domain.TakeHome;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.CandidateList;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Dashboard;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Event;
+import com.codewalnut.ats.dto.OpeningDashboardDtos.Flow;
+import com.codewalnut.ats.dto.OpeningDashboardDtos.FlowRow;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.FunnelStep;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Journey;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Listed;
@@ -88,8 +89,8 @@ public class OpeningDashboardService {
             Map<UUID, List<InterviewFeedback>> feedback, Map<UUID, com.codewalnut.ats.domain.Offer> offers) {}
 
     private Data load(Set<UUID> ids) {
-        Map<UUID, Integer> fit = insightRepository.findByApplicationIdIn(ids).stream().filter(i -> i.getFitPercent() != null)
-                .collect(Collectors.toMap(CandidateInsight::getApplicationId, CandidateInsight::getFitPercent, (a, b) -> a));
+        Map<UUID, Integer> fit = insightRepository.fits(ids).stream()
+                .collect(Collectors.toMap(f -> (UUID) f[0], f -> (Integer) f[1], (a, b) -> a));
         Map<UUID, List<AssessmentInvite>> invites = inviteRepository.findByApplicationIdInOrderBySentAtDesc(ids).stream()
                 .filter(i -> i.getAssessment().getCategory() == Assessment.Category.INTERVIEW && i.getStatus() != AssessmentInvite.Status.CANCELLED)
                 .collect(Collectors.groupingBy(i -> i.getApplication().getId()));
@@ -343,6 +344,90 @@ public class OpeningDashboardService {
                     a.getJob().getTitle(), a.getJob().getClient() == null ? null : a.getJob().getClient().getName(), r.stage(), r.step(),
                     r.waitingOn(), r.lastActivity());
         }).toList(), all.size(), at, pages);
+    }
+
+    // ---- INT-54: the Interviews page starts every step ----
+
+    /** The steps the hiring team starts, in order. */
+    private static final List<String> STARTED_HERE = List.of("CALL", "AI_INTERVIEW", "CODING", "IN_PERSON", "HR");
+    static final int FLOW_PAGE = 20;
+
+    /**
+     * The step the hiring team can start for this candidate now. Null while someone else has to act (the candidate, a reviewer, an
+     * interviewer), after a result that needs a decision first, and once there is an offer.
+     */
+    private static String nextStep(Application a, Data d) {
+        Stage stage = a.getStage().current();
+        if (a.getStage().isExit() || stage == Stage.OFFER_SENT || stage == Stage.JOINED || d.offers().containsKey(a.getId())
+                || started(d, a, InterviewRound.HR)) {
+            return null;
+        }
+        if (started(d, a, InterviewRound.IN_PERSON)) {
+            return AutopilotService.hire(feedback(d, a, InterviewRound.IN_PERSON)) ? "HR" : null;
+        }
+        TakeHome h = coding(d, a);
+        if (h != null) {
+            return TakeHome.REVIEWED.equals(h.getStatus()) && ("HIRE".equals(h.getVerdict()) || "MAYBE".equals(h.getVerdict())) ? "IN_PERSON" : null;
+        }
+        if (stage == Stage.SELECTED_FOR_INTERVIEW) {
+            return "IN_PERSON"; // someone already picked them for it
+        }
+        if (stage != Stage.SOURCED) {
+            return null; // interviewed or shortlisted outside these rounds: a person decides what is next
+        }
+        AssessmentInvite ai = ai(d, a);
+        if (ai != null) {
+            return selected(d, a) ? "CODING" : null;
+        }
+        if (started(d, a, InterviewRound.SCREENING)) {
+            return AutopilotService.hire(feedback(d, a, InterviewRound.SCREENING)) ? "AI_INTERVIEW" : null;
+        }
+        AssessmentInvite chat = chat(d, a);
+        if (chat != null) {
+            return taken(chat) && chat.getEvaluation() == AssessmentInvite.Evaluation.DONE ? "AI_INTERVIEW" : null;
+        }
+        return "CALL";
+    }
+
+    private static boolean started(Data d, Application a, InterviewRound round) {
+        return request(d, a, round) != null || interview(d, a, round) != null;
+    }
+
+    /** Who is ready for each step of the interviews, across the open openings; with q, anyone in them, ready or not. */
+    @Transactional(readOnly = true)
+    public Flow flow(AppUser actor, String need, UUID jobId, String q, int page) {
+        accessPolicy.require(actor, Capability.VIEW_CANDIDATES);
+        if (need != null && !STARTED_HERE.contains(need)) {
+            throw new IllegalArgumentException("Unknown step");
+        }
+        List<Application> all = applicationRepository.inOpenings(com.codewalnut.ats.domain.JobStatus.OPEN, jobId, q == null || q.isBlank() ? null : q.strip());
+        Data d = load(all.stream().map(Application::getId).collect(Collectors.toSet()));
+        Map<UUID, String> next = new java.util.HashMap<>();
+        Map<String, Integer> counts = new java.util.LinkedHashMap<>();
+        STARTED_HERE.forEach(s -> counts.put(s, 0));
+        for (Application a : all) {
+            String step = nextStep(a, d);
+            if (step != null) {
+                next.put(a.getId(), step);
+                counts.merge(step, 1, Integer::sum);
+            }
+        }
+        boolean searching = q != null && !q.isBlank();
+        // The furthest step someone is ready for comes first: they are closest to an offer.
+        String chosen = searching ? null : need != null ? need
+                : STARTED_HERE.reversed().stream().filter(s -> counts.get(s) > 0).findFirst().orElse("CALL");
+        Comparator<Application> order = "CALL".equals(chosen)
+                ? Comparator.comparing((Application a) -> d.fit().get(a.getId()), Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(Application::getCreatedAt)
+                : searching ? Comparator.comparing(Application::getUpdatedAt).reversed() : Comparator.comparing(Application::getUpdatedAt);
+        List<Application> found = all.stream().filter(a -> searching || chosen.equals(next.get(a.getId()))).sorted(order).toList();
+        int pages = Math.max(1, (found.size() + FLOW_PAGE - 1) / FLOW_PAGE);
+        int at = Math.clamp(page, 0, pages - 1);
+        return new Flow(counts, chosen, found.subList(at * FLOW_PAGE, Math.min(found.size(), (at + 1) * FLOW_PAGE)).stream().map(a -> {
+            Row r = row(a, d);
+            return new FlowRow(a.getId(), r.name(), a.getJob().getId(), a.getJob().getTitle(), r.fit(), r.step(), r.waitingOn(), next.get(a.getId()),
+                    r.lastActivity());
+        }).toList(), found.size(), at, pages);
     }
 
     // ---- PIPE-54: the candidate's steps ----

@@ -25,6 +25,13 @@ public final class OpeningDashboardDtos {
 
     public record CandidateList(List<Listed> rows, int total, int page, int pages) {}
 
+    /** INT-54: a candidate on the Interviews page. next: the step the hiring team can start now; null while someone else has to act. */
+    public record FlowRow(UUID applicationId, String name, UUID jobId, String jobTitle, Integer fit, String step, String waitingOn, String next,
+            Instant lastActivity) {}
+
+    /** counts: how many candidates are ready for each step (in the chosen opening; with a search, of those found), in the order of the flow. */
+    public record Flow(java.util.Map<String, Integer> counts, String need, List<FlowRow> rows, int total, int page, int pages) {}
+
     /** One thing that happened to the candidate (newest last). */
     public record Event(Instant at, String icon, String title, String detail) {}
 
