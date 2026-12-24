@@ -99,6 +99,7 @@ public class AiInterviewService {
     private final com.codewalnut.ats.repository.AiInterviewVerdictRepository verdictRepository;
     private final InterviewAnswerChecks answerChecks;
     private final com.codewalnut.ats.repository.InterviewCallTurnRepository callTurns;
+    private final AiReviewAccess access;
 
     // ---- building an interview for an opening ----
 
@@ -519,9 +520,7 @@ public class AiInterviewService {
     /** Staff: a recorded answer's details (who may see it is checked here), before the player fetches the file. */
     @Transactional(readOnly = true)
     public InterviewVideo videoRecord(AppUser actor, UUID inviteId, UUID videoId) {
-        if (!accessPolicy.has(actor, Capability.REVIEW_AI_INTERVIEWS)) {
-            accessPolicy.require(actor, Capability.VIEW_CANDIDATES);
-        }
+        requireMayWatch(actor, inviteId, videoId);
         return videoRepository.findById(videoId).filter(x -> x.getInviteId().equals(inviteId))
                 .orElseThrow(() -> new NotFoundException("Video not found"));
     }
@@ -547,12 +546,23 @@ public class AiInterviewService {
         return new VideoFile(copy, audio ? "audio/mp4" : "video/mp4");
     }
 
+    /** Reviewers and hiring staff; the candidate's interviewer only for answers they are shown, so never the salary one (INT-49). */
+    private void requireMayWatch(AppUser actor, UUID inviteId, UUID videoId) {
+        if (accessPolicy.has(actor, Capability.REVIEW_AI_INTERVIEWS) || accessPolicy.has(actor, Capability.VIEW_CANDIDATES)) {
+            return;
+        }
+        accessPolicy.require(actor, Capability.VIEW_INTERVIEWS);
+        AssessmentInvite invite = inviteService.invite(inviteId);
+        if (access.of(actor, invite) == AiReviewAccess.Level.NONE || SalaryMentions.strip(inviteService.detailOf(invite)).answers().stream()
+                .noneMatch(a -> a.given().contains(videoId.toString()))) {
+            throw new NotFoundException("Video not found");
+        }
+    }
+
     /** Staff: a recorded answer, for the player. */
     @Transactional(readOnly = true)
     public VideoFile video(AppUser actor, UUID inviteId, UUID videoId) {
-        if (!accessPolicy.has(actor, Capability.REVIEW_AI_INTERVIEWS)) {
-            accessPolicy.require(actor, Capability.VIEW_CANDIDATES);
-        }
+        requireMayWatch(actor, inviteId, videoId);
         InterviewVideo v = videoRepository.findById(videoId).filter(x -> x.getInviteId().equals(inviteId))
                 .orElseThrow(() -> new NotFoundException("Video not found"));
         Resource r = storage.load(v.getStorageKey());

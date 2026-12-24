@@ -74,6 +74,8 @@ export interface Job {
   createdAt: string
   stageCounts: Partial<Record<Stage, number>>
   total: number
+  /** Who reviews its coding assignments (ASMT-54). */
+  codeReviewerEmail?: string | null
 }
 
 export interface ApplicationRow {
@@ -169,6 +171,15 @@ const json = (body: unknown) => JSON.stringify(body)
 
 export const getStages = () => api<StageOption[]>('/stages')
 export const getDashboard = () => api<Dashboard>('/dashboard')
+/** PIPE-56: the work waiting for this person, most urgent first. */
+export interface HomeGroup {
+  kind: string
+  title: string
+  total: number
+  items: { title: string; detail: string; link: string; action: string }[]
+  more: string
+}
+export const getHome = () => api<{ groups: HomeGroup[] }>('/home')
 export const listClients = () => api<Client[]>('/clients')
 /** How an opening is hired for, in menu order. */
 export const HIRING_TYPES: { key: HiringType; label: string }[] = [
@@ -201,6 +212,8 @@ export interface JobPatch {
   /** Moving to another client is refused while candidates are still shared with the current one. */
   clientId?: string
   hiringType?: HiringType
+  /** ASMT-54: blank for nobody. */
+  codeReviewerEmail?: string
 }
 
 export const updateJob = (id: string, patch: JobPatch) =>
@@ -218,6 +231,7 @@ export const searchApplications = (q: string, stage?: Stage) => {
   if (stage) params.set('stage', stage)
   return api<ApplicationRow[]>(`/applications?${params.toString()}`)
 }
+export const getApplication = (applicationId: string) => api<ApplicationRow>(`/applications/${applicationId}`)
 export const moveStage = (applicationId: string, stage: Stage, note?: string) =>
   api<ApplicationRow>(`/applications/${applicationId}/stage`, { method: 'PATCH', body: json({ stage, note }) })
 export const addNote = (applicationId: string, text: string) =>

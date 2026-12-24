@@ -10,6 +10,8 @@ import com.codewalnut.ats.domain.ClientShare;
 import com.codewalnut.ats.domain.DocumentRequest;
 import com.codewalnut.ats.domain.Interview;
 import com.codewalnut.ats.domain.InterviewFeedback;
+import com.codewalnut.ats.domain.InterviewRequest;
+import com.codewalnut.ats.domain.InterviewRound;
 import com.codewalnut.ats.domain.JobOpening;
 import com.codewalnut.ats.domain.JobStatus;
 import com.codewalnut.ats.domain.Message;
@@ -107,6 +109,9 @@ public class WorkflowService {
     private final JobOpeningRepository jobRepository;
     private final com.codewalnut.ats.repository.InterviewSlotRepository slotRepository;
     private final com.codewalnut.ats.repository.CandidateDocumentRepository documentRepository;
+    private final com.codewalnut.ats.repository.InterviewRequestRepository requestRepository;
+    private final OfferService offers;
+    private final InterviewPanels panels;
     private final AccessPolicy accessPolicy;
     private final AuditService auditService;
 
@@ -143,10 +148,17 @@ public class WorkflowService {
                 .collect(Collectors.groupingBy(i -> i.getApplication().getId()));
         List<Interview> allInterviews = interviewRepository.findByApplicationIdIn(ids);
         Map<UUID, List<Interview>> interviews = allInterviews.stream().collect(Collectors.groupingBy(i -> i.getApplication().getId()));
-        Map<UUID, Long> submitted = allInterviews.isEmpty() ? Map.of()
+        Map<UUID, List<InterviewFeedback>> submitted = allInterviews.isEmpty() ? Map.of()
                 : feedbackRepository.findByInterviewIdIn(allInterviews.stream().map(Interview::getId).toList()).stream()
                         .filter(f -> !f.isDraft())
-                        .collect(Collectors.groupingBy(InterviewFeedback::getInterviewId, Collectors.counting()));
+                        .collect(Collectors.groupingBy(InterviewFeedback::getInterviewId));
+        Map<UUID, Set<String>> reviewers = panels.reviewers(allInterviews);
+        // INT-42: HR rounds being arranged (the candidate was asked for times).
+        Set<UUID> hrArranging = requestRepository.findByApplicationIdIn(ids).stream()
+                .filter(r -> r.getRound() == InterviewRound.HR && (InterviewRequest.WAITING.equals(r.getStatus())
+                        || InterviewRequest.WINDOWS_GIVEN.equals(r.getStatus())))
+                .map(InterviewRequest::getApplicationId).collect(Collectors.toSet());
+        Map<UUID, com.codewalnut.ats.domain.Offer> offered = offers.current(ids);
         Map<UUID, ClientShare> shares = shareRepository.findByApplicationIdIn(ids).stream()
                 .filter(s -> s.getRevokedAt() == null)
                 .collect(Collectors.toMap(s -> s.getApplication().getId(), s -> s, (a, b) -> a));
@@ -166,8 +178,8 @@ public class WorkflowService {
         List<WorkflowRow> rows = new ArrayList<>();
         for (Application a : applications) {
             rows.add(row(a, events.getOrDefault(a.getId(), List.of()), messages.getOrDefault(a.getId(), List.of()),
-                    invites.getOrDefault(a.getId(), List.of()), interviews.getOrDefault(a.getId(), List.of()), submitted,
-                    shares.get(a.getId()), pendingDocs.getOrDefault(a.getCandidate().getId(), List.of()), slots.get(a.getId()),
+                    invites.getOrDefault(a.getId(), List.of()), interviews.getOrDefault(a.getId(), List.of()), submitted, reviewers,
+                    hrArranging.contains(a.getId()), offered.get(a.getId()), shares.get(a.getId()), pendingDocs.getOrDefault(a.getCandidate().getId(), List.of()), slots.get(a.getId()),
                     withResume.contains(a.getCandidate().getId()), now));
         }
         // Most pressing first: someone waiting on us, then urgent steps, then longest since contact.
@@ -180,7 +192,8 @@ public class WorkflowService {
     }
 
     private WorkflowRow row(Application a, List<ApplicationEvent> events, List<Message> messages, List<AssessmentInvite> invites,
-            List<Interview> interviews, Map<UUID, Long> submitted, ClientShare share, List<DocumentRequest> pendingDocs,
+            List<Interview> interviews, Map<UUID, List<InterviewFeedback>> submitted, Map<UUID, Set<String>> reviewers,
+            boolean hrArranging, com.codewalnut.ats.domain.Offer offer, ClientShare share, List<DocumentRequest> pendingDocs,
             com.codewalnut.ats.domain.InterviewSlot slot, boolean hasResume, Instant now) {
         // Contacts: every way we reached the candidate.
         List<Contact> contacts = new ArrayList<>();
@@ -229,8 +242,8 @@ public class WorkflowService {
         InterviewStatus interviewStatus = interview == null ? null : new InterviewStatus(interview.getId(),
                 interview.getStatus() == com.codewalnut.ats.domain.InterviewStatus.CANCELLED ? "CANCELLED"
                         : interview.getStartAt().isAfter(now) ? "UPCOMING" : "DONE",
-                interview.getStartAt(), submitted.getOrDefault(interview.getId(), 0L).intValue(),
-                InterviewFeedbackService.panel(interview).size());
+                interview.getStartAt(), submitted.getOrDefault(interview.getId(), List.of()).size(),
+                reviewers.get(interview.getId()).size());
 
         JobOpening job = a.getJob();
         ClientStatus client = share == null ? null
@@ -243,6 +256,11 @@ public class WorkflowService {
         boolean closed = CLOSED.contains(stage);
         NextStep next = closed ? null : nextStep(stage, job.getClient() != null, last, awaitingReply, invite, interviewStatus,
                 interview, client, pendingDocs, inStageSince, a.getCreatedAt(), now);
+        if (!closed) {
+            next = hrRound(next, stage, latest(interviews, InterviewRound.IN_PERSON), latest(interviews, InterviewRound.HR), hrArranging,
+                    submitted, reviewers, now);
+            next = offerStep(next, offer == null ? null : offer.getStatus());
+        }
         // PIPE-24: they picked a slot; the invite still has to go out (a reply to them still comes first).
         Booking booking = slot == null ? null : new Booking(slot.getStartAt(), slot.getTimeZone(), slot.getInterviewId() != null);
         com.codewalnut.ats.dto.WorkflowDtos.Communication comm = communication(stage, CLOSED.contains(stage),
@@ -369,12 +387,15 @@ public class WorkflowService {
                 }
                 yield new NextStep("DECIDE", "Decide the next stage", stale);
             }
+            // Being arranged there is nothing to decide; once the interview is over and answered, there is.
+            case SELECTED_FOR_INTERVIEW -> interview != null && "DONE".equals(interview.status())
+                    ? new NextStep("DECIDE", "Decide: shortlist or reject", stale) : null;
             case INTERVIEWED -> new NextStep("DECIDE", "Decide: shortlist or reject", stale);
             case SHORTLISTED -> clientOpening && client == null
                     ? new NextStep("SHARE", "Share with the client", stale)
                     : clientOpening
                             ? new NextStep("CLIENT_FOLLOW_UP", "Get the client's feedback or decision", stale)
-                            : new NextStep("DECIDE", "Decide: send an offer or reject", stale);
+                            : new NextStep("DECIDE", "Decide: go ahead to the offer or reject", stale);
             case OFFER_SENT -> new NextStep("OFFER_FOLLOW_UP", "Follow up on the offer and confirm the joining date", stale);
             case ON_HOLD -> new NextStep("ON_HOLD", "On hold: check back with them",
                     last == null || last.at().isBefore(now.minus(Duration.ofDays(14))));
@@ -508,6 +529,59 @@ public class WorkflowService {
     }
 
     /** The next upcoming interview, else the latest held one, else the latest cancelled one. */
+    /** The newest interview of a round that wasn't cancelled. */
+    private static Interview latest(List<Interview> interviews, InterviewRound round) {
+        return interviews.stream().filter(i -> i.getRound() == round
+                        && i.getStatus() != com.codewalnut.ats.domain.InterviewStatus.CANCELLED)
+                .max(Comparator.comparing(Interview::getStartAt)).orElse(null);
+    }
+
+    /** Steps the HR round comes before: there is nothing more pressing to do for this candidate. */
+    private static final Set<String> BEFORE_DECIDING = Set.of("DECIDE", "TEST_OR_INTERVIEW", "SCHEDULE");
+
+    /**
+     * INT-42: once every in-person-round interviewer has answered and none said no, the next step is the HR round,
+     * until one is booked. Anything more pressing (a reply, a test to review, documents) still comes first.
+     */
+    static NextStep hrRound(NextStep usual, Stage stage, Interview inPerson, Interview hr, boolean hrArranging,
+            Map<UUID, List<InterviewFeedback>> submitted, Map<UUID, Set<String>> reviewers, Instant now) {
+        if (hr != null && usual != null && "DECIDE".equals(usual.code()) && allYes(hr, submitted, reviewers)) {
+            return new NextStep("DECIDE", "HR round accepted: HR makes the offer", usual.urgent());
+        }
+        if (inPerson == null || hr != null || stage.isExit() || stage.current().ordinal() > Stage.SHORTLISTED.ordinal()
+                || (usual != null && !BEFORE_DECIDING.contains(usual.code()))) {
+            return usual;
+        }
+        if (!allYes(inPerson, submitted, reviewers)) {
+            return usual;
+        }
+        if (hrArranging) {
+            return new NextStep("HR_ROUND_ARRANGING", "HR round: waiting for a time", false);
+        }
+        Instant answered = submitted.get(inPerson.getId()).stream().map(InterviewFeedback::getSubmittedAt).filter(Objects::nonNull)
+                .max(Comparator.naturalOrder()).orElse(now);
+        return new NextStep("HR_ROUND", "Interviewers said yes: set up the HR round", answered.isBefore(now.minus(Duration.ofDays(1))));
+    }
+
+    /** OFR-10: while an offer is being made there is nothing for the recruiter to decide; more pressing steps still come first. */
+    static NextStep offerStep(NextStep usual, com.codewalnut.ats.domain.OfferStatus offer) {
+        if (offer == null || (usual != null && !BEFORE_DECIDING.contains(usual.code()) && !usual.code().startsWith("HR_ROUND"))) {
+            return usual;
+        }
+        return switch (offer) {
+            case DRAFT, SENT_BACK -> new NextStep("OFFER_ON_ITS_WAY", "HR is preparing the offer", false);
+            case WITH_FINANCE -> new NextStep("OFFER_ON_ITS_WAY", "Finance is approving the offer", false);
+            case APPROVED -> new NextStep("OFFER_ON_ITS_WAY", "Offer approved: HR sends it", false);
+            default -> usual;
+        };
+    }
+
+    /** Everyone who owes feedback on it recommended hiring (a no-show has no recommendation). */
+    static boolean allYes(Interview i, Map<UUID, List<InterviewFeedback>> submitted, Map<UUID, Set<String>> reviewers) {
+        List<InterviewFeedback> given = submitted.getOrDefault(i.getId(), List.of()).stream().filter(f -> f.getRecommendation() != null).toList();
+        return given.size() >= reviewers.get(i.getId()).size() && AutopilotService.hire(given);
+    }
+
     private static Interview pickInterview(List<Interview> interviews, Instant now) {
         List<Interview> live = interviews.stream()
                 .filter(i -> i.getStatus() != com.codewalnut.ats.domain.InterviewStatus.CANCELLED).toList();

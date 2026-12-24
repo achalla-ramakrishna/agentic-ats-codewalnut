@@ -62,11 +62,12 @@ review what CodeWalnut submits to them, via secure links (ADR-0002).
 | Hiring Manager | Delivery / engineering lead | Raise internal requisitions, review shortlists, decide |
 | Account Manager | Owner of a client relationship | Client records, client requisitions, approve submissions, relay decisions |
 | Interviewer | Engineers on panels | Assigned interviews, scorecards |
-| Approver | Finance / leadership | Approve requisitions and offers above thresholds |
+| HR | HR team | HR rounds with candidates the interviewers accepted, offers, onboarding (INT-51, OFR-10) |
+| Finance (`APPROVER`) | Finance / leadership | Approve every offer or send it back (OFR-11); requisitions later |
 | Onboarding coordinator | HR | Onboarding templates, packets and handbook; assigns onboarding tasks; sees ID documents new hires upload (ONB) |
 | Onboarding task owner | Finance, insurance, IT, admin | Works the onboarding tasks assigned to them (ONB-08). Hiring staff roles can also be assigned tasks (ADR-0033). |
 | Onboarding mentor | Senior engineers who guide new joinees | Can be named a new hire's mentor; runs that hire's induction: schedules sessions, uploads materials, reviews quizzes and exercises; sees them under My new hires (ONB-35, ADR-0044). |
-| AI interview reviewer | Senior engineers / architects | Watch completed AI interviews and say who goes to the next round (AINT-21); sees nothing else |
+| Reviewer (`AI_INTERVIEW_REVIEWER`) | Senior engineers / architects | Review completed AI interviews and coding pull requests (AINT-21, ASMT-54); sees nothing else |
 | Client Reviewer | External, client side | Review submissions via link, feedback, interview slots |
 | Client Contact | External, client side (e.g. Blend's hiring manager) | Sign in with Google; see only candidates and details CodeWalnut shared; message CodeWalnut (ADR-0007) |
 | Candidate | External | Apply, book slots, take assessments, respond to offers |

@@ -1,0 +1,208 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { sendCoffeeChats } from '../api/aiInterviews'
+import { formatWhen, type InterviewRound } from '../api/interviews'
+import type { JourneyStep, StepKey } from '../api/openingDashboard'
+import type { ApplicationRow } from '../api/tracker'
+import { Dialog } from './Dialog'
+import { ScheduleForm } from './InterviewsPanel'
+import { RequestInterview } from './RequestInterview'
+import { SendAiInterview } from './SendAiInterview'
+import { SendTakeHome } from './SendTakeHome'
+import { Badge, Button } from './ui'
+
+const STATE: Record<JourneyStep['state'], string> = { DONE: 'Done', NOW: 'In progress', NEXT: 'Not started', SKIPPED: 'Skipped' }
+
+const ROUND: Partial<Record<StepKey, InterviewRound>> = { CALL: 'SCREENING', IN_PERSON: 'IN_PERSON', HR: 'HR' }
+
+/** What the hiring team can start from here; HR makes the offer and starts the onboarding. */
+const START: Partial<Record<StepKey, { button: string; title: string }>> = {
+  CALL: { button: 'Arrange the call', title: '15 min call' },
+  AI_INTERVIEW: { button: 'Send AI interview', title: 'Send the AI interview' },
+  CODING: { button: 'Send assignment', title: 'Send the coding assignment' },
+  IN_PERSON: { button: 'Book interview', title: 'In person interview' },
+  HR: { button: 'Book HR round', title: 'HR round' },
+}
+
+const day = (iso: string) =>
+  new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+
+/** PIPE-54: the hiring flow for one candidate: what each step gave, who did it, and the button that starts the next one. */
+export function CandidateSteps({
+  row,
+  steps,
+  canEdit,
+  onChanged,
+}: {
+  row: ApplicationRow
+  steps: JourneyStep[]
+  canEdit: boolean
+  onChanged: () => void
+}) {
+  const [open, setOpen] = useState<StepKey | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  // The next step stands out only when nothing is under way.
+  const next = steps.some((s) => s.state === 'NOW') ? undefined : steps.find((s) => s.state === 'NEXT')?.key
+  const beforeOffer = steps.find((s) => s.key === 'OFFER')?.state === 'NEXT'
+  const startable = canEdit && row.stage !== 'REJECTED' && row.stage !== 'JOINED'
+
+  function done(message: string) {
+    setOpen(null)
+    setNotice(message)
+    onChanged()
+  }
+
+  return (
+    <div className="stack" style={{ gap: 12 }}>
+      {notice && (
+        <div className="alert alert-info" role="status">
+          {notice}
+        </div>
+      )}
+      <ol className="hiring-steps" aria-label="Hiring steps">
+        {steps.map((s, i) => (
+          <li key={s.key} className={`hiring-step is-${s.state.toLowerCase()}`}>
+            <span className="hiring-step-no" aria-hidden="true">
+              {s.state === 'DONE' ? '✓' : i + 1}
+            </span>
+            <div className="hiring-step-body">
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                <strong>{s.label}</strong>
+                <Badge tone={s.state === 'NOW' ? 'primary' : 'neutral'}>{STATE[s.state]}</Badge>
+              </div>
+              {s.result && <div>{s.result}</div>}
+              {(s.who || s.at) && <div className="muted">{[s.who, s.at && day(s.at)].filter(Boolean).join(' · ')}</div>}
+              {s.key === 'OFFER' && s.state === 'NEXT' && <div className="muted">HR makes it once the HR round is accepted; Finance approves it.</div>}
+            </div>
+            <div className="row hiring-step-links">
+              {s.links.map((l) =>
+                l.external ? (
+                  <a key={l.href} href={l.href} target="_blank" rel="noreferrer">
+                    {l.label}
+                  </a>
+                ) : (
+                  <Link key={l.href} to={l.href}>
+                    {l.label}
+                  </Link>
+                ),
+              )}
+              {startable && START[s.key] && (s.state === 'NEXT' || (s.state === 'SKIPPED' && beforeOffer)) && (
+                <Button size="sm" variant={s.key === next ? 'primary' : 'secondary'} onClick={() => setOpen(s.key)}>
+                  {START[s.key]!.button}
+                </Button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+      {open && (
+        <Dialog title={`${START[open]!.title}: ${row.name}`} onClose={() => setOpen(null)} wide>
+          {ROUND[open] ? (
+            <BookRound row={row} round={ROUND[open]!} onDone={done} onClose={() => setOpen(null)} />
+          ) : open === 'AI_INTERVIEW' ? (
+            <SendAiInterview jobId={row.jobId} recipients={[row]} allRows={[row]} onSent={onChanged} />
+          ) : (
+            <SendTakeHome applicationIds={[row.id]} onDone={done} />
+          )}
+        </Dialog>
+      )}
+    </div>
+  )
+}
+
+type Way = 'AI' | 'BOOK' | 'ASK'
+
+/** The 15 min call can be the AI Coffee Chat or a person (INT-52); a person's round is booked now or after asking for times. */
+function BookRound({
+  row,
+  round,
+  onDone,
+  onClose,
+}: {
+  row: ApplicationRow
+  round: InterviewRound
+  onDone: (message: string) => void
+  onClose: () => void
+}) {
+  const [way, setWay] = useState<Way>(round === 'SCREENING' ? 'AI' : 'BOOK')
+  const ways: [Way, string][] = [
+    ...(round === 'SCREENING' ? ([['AI', 'AI Coffee Chat']] as [Way, string][]) : []),
+    ['BOOK', round === 'SCREENING' ? 'A person: pick a time' : 'Pick a time'],
+    ['ASK', round === 'SCREENING' ? 'A person: ask the candidate for times' : 'Ask the candidate for times'],
+  ]
+  return (
+    <div className="stack">
+      <fieldset className="plain-fieldset row" style={{ flexWrap: 'wrap' }}>
+        <legend>{round === 'SCREENING' ? 'Who makes the call?' : 'How do you want to book it?'}</legend>
+        {ways.map(([key, label]) => (
+          <label key={key} className="row" style={{ gap: 6 }}>
+            <input type="radio" name="way" checked={way === key} onChange={() => setWay(key)} /> {label}
+          </label>
+        ))}
+      </fieldset>
+      {way === 'AI' && <SendOneCoffeeChat row={row} onDone={onDone} />}
+      {way === 'BOOK' && (
+        <ScheduleForm
+          applicationId={row.id}
+          candidateName={row.name}
+          candidateEmail={row.email}
+          jobTitle={row.jobTitle}
+          suggestedRound={round}
+          onCancel={onClose}
+          onScheduled={(i) => onDone(`Booked for ${formatWhen(i)}. Google has emailed the invitation.${i.notice ? ` ${i.notice}` : ''}`)}
+        />
+      )}
+      {way === 'ASK' && (
+        <RequestInterview applicationIds={[row.id]} jobId={row.jobId} jobTitle={row.jobTitle} initialRound={round} onDone={onDone} />
+      )}
+    </div>
+  )
+}
+
+function SendOneCoffeeChat({ row, onDone }: { row: ApplicationRow; onDone: (message: string) => void }) {
+  const [days, setDays] = useState(2)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  if (!row.email) return <div className="alert alert-info">Add the candidate&apos;s email address first. The link is sent there.</div>
+
+  async function send() {
+    setBusy(true)
+    setError(null)
+    try {
+      const r = await sendCoffeeChats([row.id], days, true)
+      if (r.sent.length > 0) onDone(`Sent the AI Coffee Chat to ${row.name}. They have ${days} day${days === 1 ? '' : 's'} to take it.`)
+      else setError(`Not sent: ${r.skipped.join('; ')}`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not send')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="stack" style={{ gap: 10 }}>
+      <p style={{ margin: 0 }}>
+        {row.name} gets an email from your Gmail with a link to a 15 minute conversation with the AI, taken whenever it suits them.
+      </p>
+      <label className="field" style={{ maxWidth: 180 }}>
+        Days to take it
+        <select className="select" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+          {[1, 2, 3, 5, 7].map((d) => (
+            <option key={d}>{d}</option>
+          ))}
+        </select>
+      </label>
+      {error && (
+        <div role="alert" className="alert alert-error">
+          {error}
+        </div>
+      )}
+      <div>
+        <Button disabled={busy} onClick={() => void send()}>
+          {busy ? 'Sending…' : 'Send the Coffee Chat'}
+        </Button>
+      </div>
+    </div>
+  )
+}

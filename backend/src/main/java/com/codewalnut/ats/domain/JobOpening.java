@@ -61,6 +61,10 @@ public class JobOpening extends CompanyOwned {
     @Column(name = "nice_to_haves", columnDefinition = "TEXT")
     private String niceToHaves;
 
+    /** ASMT-54: who reviews this opening's coding assignments; null until someone is chosen. */
+    @Column(name = "code_reviewer_email", length = 254)
+    private String codeReviewerEmail;
+
     @Column(length = 200)
     private String location;
 

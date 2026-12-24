@@ -65,13 +65,14 @@ public class AutopilotEngine {
     private final TrackerService trackerService;
     private final InterviewerService interviewerService;
     private final ReviewAssignmentService reviewAssignments;
+    private final FeedbackAskService feedbackAsks;
     private final String publicUrl;
 
     public AutopilotEngine(AutopilotService autopilot, AutopilotGoogle google, MailClient mailClient, AppUserRepository userRepository,
             ApplicationRepository applicationRepository, Members members, AccessPolicy accessPolicy, AiTechInterviewService techInterviews,
             AssessmentInviteService inviteService, TakeHomeService takeHomes, InterviewRequestService interviewRequests,
             TrackerService trackerService, InterviewerService interviewerService, ReviewAssignmentService reviewAssignments,
-            @Value("${ats.public-url:}") String publicUrl) {
+            FeedbackAskService feedbackAsks, @Value("${ats.public-url:}") String publicUrl) {
         this.autopilot = autopilot;
         this.google = google;
         this.mailClient = mailClient;
@@ -86,6 +87,7 @@ public class AutopilotEngine {
         this.trackerService = trackerService;
         this.interviewerService = interviewerService;
         this.reviewAssignments = reviewAssignments;
+        this.feedbackAsks = feedbackAsks;
         this.publicUrl = publicUrl;
     }
 
@@ -201,7 +203,7 @@ public class AutopilotEngine {
                 var r = interviewRequests.create(owner, new CreateRequest(one, panel,
                         s.getSchedulerEmail(), s.getInterviewMinutes(), "Personal interview: " + step.candidate() + " for " + plan.jobTitle(),
                         "The Autopilot selected this candidate for a personal interview. They're giving their free times; Grove will book "
-                                + "the Google Meet in a slot you're free."), base);
+                                + "the Google Meet in a slot you're free.", com.codewalnut.ats.domain.InterviewRound.IN_PERSON), base);
                 if (r.created() == 0) {
                     throw new IllegalStateException(r.message());
                 }
@@ -210,16 +212,24 @@ public class AutopilotEngine {
             case "SCHEDULE_INTERVIEW" -> {
                 LocalDateTime start = slot(s, step.windows());
                 if (start == null) {
-                    throw new IllegalStateException("no free slot in the candidate's times; pick one under Interview requests");
+                    throw new IllegalStateException("no free slot in the candidate's times; pick one under Interviews");
                 }
-                interviewRequests.schedule(owner, step.ref(), start, base);
-                yield step.detail() + " for " + start.toLocalDate() + " " + start.toLocalTime() + " (India time)";
+                String notice = interviewRequests.schedule(owner, step.ref(), start, base).notice();
+                yield step.detail() + " for " + start.toLocalDate() + " " + start.toLocalTime() + " (India time)"
+                        + (notice == null ? "" : ". " + notice);
             }
             case "ASSIGN_REVIEW" -> {
                 String reviewer = reviewer(owner, s, step.applicationId());
                 reviewAssignments.assign(owner, new com.codewalnut.ats.dto.AiReviewDtos.AssignRequest(reviewer, List.of(step.ref()), null, null, true),
                         base);
                 yield "Asked " + reviewer + " to review the AI interview";
+            }
+            case "ASK_FEEDBACK" -> {
+                var r = feedbackAsks.ask(owner, step.ref(), base);
+                if (r.asked().isEmpty()) {
+                    throw new IllegalStateException(r.message());
+                }
+                yield r.message();
             }
             case "SEND_EVALUATION" -> {
                 AutopilotService.Sheet sheet = autopilot.sheet(step.applicationId(), step.ref(), base);

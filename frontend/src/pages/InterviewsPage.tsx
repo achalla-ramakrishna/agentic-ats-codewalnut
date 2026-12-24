@@ -1,170 +1,205 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { formatWhen, listFeedbackDue, listRecentInterviews, listUpcomingInterviews, type Interview, type RecentInterview } from '../api/interviews'
+import { listInterviewRequests, type InterviewRequest } from '../api/interviewRequests'
+import {
+  formatWhen,
+  listFeedbackDue,
+  listHrRoundsToBook,
+  listRecentInterviews,
+  listUpcomingInterviews,
+  ROUND_LABEL,
+  type HrRoundToBook,
+  type Interview,
+  type RecentInterview,
+} from '../api/interviews'
 import { useMe } from '../auth/AuthContext'
+import { HrRoundToBookRow } from '../components/HrRoundsToBook'
+import { AskFeedbackButton } from '../components/InterviewEmailButton'
+import { InterviewRequestCard } from '../components/InterviewRequestCard'
 import { Badge, Card, PageHeader } from '../components/ui'
 import '../components/tracker.css'
 
-/** Upcoming interviews. Interviewers see only the ones they are on (the API decides). */
+const ABOUT: Record<string, string> = {
+  Interviews: 'Book interviews, see what is coming up, and chase missing feedback.',
+  'HR interviews': 'Candidates the interviewers accepted: book the HR round and record how it went.',
+  'My interviews': 'Your interviews. Details and feedback opens the candidate’s details, the Google Meet link and the feedback form.',
+}
+
+/**
+ * Interviews in the order they need someone (INT-53): feedback you owe, who to book, what is coming up, whose feedback is
+ * missing, then what is done. Interviewers see only the ones they are on; the API decides.
+ */
 export function InterviewsPage() {
   const me = useMe()
-  const canOpenJobs = me.navigation.some((n) => n.key === 'jobs')
-  const [interviews, setInterviews] = useState<Interview[] | null>(null)
+  const title = me.navigation.find((n) => n.key === 'interviews')?.label ?? 'Interviews'
+  const team = me.capabilities.includes('VIEW_CANDIDATES')
+  const canAsk = me.capabilities.includes('MANAGE_JOBS')
+  const booksHr = canAsk || me.capabilities.includes('RUN_HR_ROUNDS')
+  const [upcoming, setUpcoming] = useState<Interview[] | null>(null)
   const [due, setDue] = useState<Interview[]>([])
-  const [recent, setRecent] = useState<RecentInterview[] | null>(null)
+  const [recent, setRecent] = useState<RecentInterview[]>([])
+  const [toBook, setToBook] = useState<HrRoundToBook[]>([])
+  const [requests, setRequests] = useState<InterviewRequest[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
 
-  useEffect(() => {
-    listFeedbackDue()
-      .then(setDue)
+  const load = useCallback(() => {
+    listFeedbackDue().then(setDue).catch(() => undefined)
+    listRecentInterviews().then(setRecent).catch(() => undefined)
+    listInterviewRequests()
+      .then((all) => setRequests(all.filter((r) => r.status === 'WAITING' || r.status === 'WINDOWS_GIVEN')))
       .catch(() => undefined)
-    listRecentInterviews()
-      .then(setRecent)
-      .catch(() => setRecent([]))
+    if (booksHr) listHrRoundsToBook().then(setToBook).catch(() => undefined)
     listUpcomingInterviews()
-      .then(setInterviews)
+      .then(setUpcoming)
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not load interviews'))
-  }, [])
+  }, [booksHr])
+  useEffect(load, [load])
+
+  const gaveTimes = requests.filter((r) => r.status === 'WINDOWS_GIVEN')
+  const waiting = requests.filter((r) => r.status === 'WAITING')
+  const missing = recent.filter((r) => r.submitted < r.panelSize && !(r.onPanel && !r.mineSubmitted))
+  const done = recent.filter((r) => r.submitted >= r.panelSize)
+  const changed = (message: string) => {
+    setNotice(message)
+    load()
+  }
+
+  function who(i: Interview) {
+    return (
+      <div>
+        {team ? (
+          <Link className="list-name" to={`/candidates/${i.applicationId}`}>
+            {i.candidateName}
+          </Link>
+        ) : (
+          <strong>{i.candidateName}</strong>
+        )}
+        <div className="muted">
+          {i.jobTitle}
+          {i.round ? ` · ${ROUND_LABEL[i.round]}` : ''} · {formatWhen(i)}
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="stack">
-      <PageHeader
-        title="Interviews"
-        description="Give feedback after each interview, and see what's coming up. Schedule (or log) an interview from a candidate's panel in an opening."
-        actions={
-          <Link className="btn btn-secondary" to="/interview-questions">
-            Interview questions
-          </Link>
-        }
-      />
+      <PageHeader title={title} description={ABOUT[title] ?? ABOUT.Interviews} />
       {error && (
         <div role="alert" className="alert alert-error">
           {error}
         </div>
       )}
+      {notice && <div className="alert alert-info">{notice}</div>}
+
       {due.length > 0 && (
-        <Card>
-          <h3 style={{ marginTop: 0 }}>Waiting for your feedback</h3>
-          <ul className="stack" style={{ margin: 0, paddingLeft: 18, gap: 6 }}>
-            {due.map((i) => (
-              <li key={i.id}>
-                <Link to={`/interviews/${i.id}/feedback`}>{i.candidateName}</Link>{' '}
-                <span className="muted">
-                  · {i.jobTitle} · {formatWhen(i)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Card>
+        <Section title="Waiting for your feedback">
+          {due.map((i) => (
+            <li key={i.id} className="list-row">
+              {who(i)}
+              <Link className="btn btn-sm btn-primary" to={`/interviews/${i.id}/feedback`}>
+                Give feedback
+              </Link>
+            </li>
+          ))}
+        </Section>
       )}
-      <Card>
-        <h3 style={{ marginTop: 0 }}>Recent interviews and feedback</h3>
-        <p className="muted" style={{ marginTop: 0, fontSize: 14 }}>
-          Interviews from the last 30 days, once they have started. Click Give feedback to fill in the form.
-        </p>
-        {!recent && <p className="muted">Loading…</p>}
-        {recent && recent.length === 0 && (
-          <p className="muted" style={{ margin: 0 }}>
-            No interviews in the last 30 days. Interviews scheduled in the app appear here once they start; for one set up elsewhere, open
-            the candidate and use “Log an interview held elsewhere”.
-          </p>
-        )}
-        {recent && recent.length > 0 && (
-          <div className="table-wrap">
-            <table className="table" aria-label="Recent interviews">
-              <thead>
-                <tr>
-                  <th>When</th>
-                  <th>Candidate</th>
-                  <th>Opening</th>
-                  <th>Feedback</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {recent.map((r) => (
-                  <tr key={r.interview.id}>
-                    <td>{formatWhen(r.interview)}</td>
-                    <td>{r.interview.candidateName}</td>
-                    <td className="muted">{r.interview.jobTitle}</td>
-                    <td>
-                      {r.submitted} of {r.panelSize}{' '}
-                      {r.onPanel && (r.mineSubmitted ? <Badge tone="primary">Yours is in</Badge> : <Badge tone="danger">Yours is due</Badge>)}
-                    </td>
-                    <td>
-                      <Link
-                        className={`btn btn-sm ${r.canSubmit && !r.mineSubmitted ? 'btn-primary' : 'btn-secondary'}`}
-                        to={`/interviews/${r.interview.id}/feedback`}
-                      >
-                        {r.canSubmit && !r.mineSubmitted ? 'Give feedback' : 'View feedback'}
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+
+      {toBook.length > 0 && (
+        <Section title="Accepted by the interviewers: book the HR round">
+          {toBook.map((r) => (
+            <HrRoundToBookRow
+              key={r.applicationId}
+              row={r}
+              onBooked={(i) => changed(`Booked the HR round with ${r.candidateName}: ${formatWhen(i)}.${i.notice ? ` ${i.notice}` : ''}`)}
+            />
+          ))}
+        </Section>
+      )}
+
+      {gaveTimes.length > 0 && (
+        <section className="stack" aria-label="The candidate gave times: pick one">
+          <h2 className="list-title">The candidate gave times: pick one</h2>
+          {gaveTimes.map((r) => (
+            <InterviewRequestCard key={r.id} r={r} onChange={changed} />
+          ))}
+        </section>
+      )}
+
+      <Section title="Coming up">
+        {!upcoming && !error && <li className="muted">Loading…</li>}
+        {upcoming?.length === 0 && <li className="muted">No interviews are booked.</li>}
+        {upcoming?.map((i) => (
+          <li key={i.id} className="list-row">
+            {who(i)}
+            <div className="row">
+              {i.meetLink && (
+                <a className="btn btn-sm btn-secondary" href={i.meetLink} target="_blank" rel="noreferrer">
+                  Join Google Meet
+                </a>
+              )}
+              <Link className="btn btn-sm btn-primary" to={`/interviews/${i.id}/feedback`}>
+                Details and feedback
+              </Link>
+            </div>
+          </li>
+        ))}
+      </Section>
+
+      {waiting.length > 0 && (
+        <details>
+          <summary>
+            Waiting for {waiting.length} candidate{waiting.length === 1 ? '' : 's'} to give times
+          </summary>
+          <div className="stack" style={{ marginTop: 12 }}>
+            {waiting.map((r) => (
+              <InterviewRequestCard key={r.id} r={r} onChange={changed} />
+            ))}
           </div>
-        )}
-      </Card>
-      <Card>
-        <h3 style={{ marginTop: 0 }}>Upcoming</h3>
-        {!interviews && !error && <p className="muted">Loading…</p>}
-        {interviews && interviews.length === 0 && (
-          <p className="muted" style={{ margin: 0 }}>
-            No upcoming interviews.
-          </p>
-        )}
-        {interviews && interviews.length > 0 && (
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>When</th>
-                  <th>Candidate</th>
-                  <th>Opening</th>
-                  <th>Interviewers</th>
-                  <th>Meet</th>
-                  <th>Kit</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {interviews.map((i) => (
-                  <tr key={i.id}>
-                    <td>{formatWhen(i)}</td>
-                    <td>
-                      {canOpenJobs ? (
-                        <Link to={`/jobs/${i.jobId}?candidate=${i.applicationId}`}>{i.candidateName}</Link>
-                      ) : (
-                        i.candidateName
-                      )}
-                    </td>
-                    <td className="muted">{i.jobTitle}</td>
-                    <td className="muted">{i.interviewers.length ? i.interviewers.join(', ') : '—'}</td>
-                    <td>
-                      {i.meetLink ? (
-                        <a href={i.meetLink} target="_blank" rel="noreferrer">
-                          Join
-                        </a>
-                      ) : (
-                        '—'
-                      )}
-                    </td>
-                    <td>
-                      <Link to={`/interview-kits/${i.jobId}`}>Kit</Link>
-                    </td>
-                    <td>
-                      <Link className="btn btn-sm btn-secondary" to={`/interviews/${i.id}/feedback`}>
-                        Feedback
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
+        </details>
+      )}
+
+      {missing.length > 0 && (
+        <Section title="Feedback missing">
+          {missing.map((r) => (
+            <li key={r.interview.id} className="list-row">
+              {who(r.interview)}
+              <div className="row">
+                <Badge tone="danger">{`${r.submitted} of ${r.panelSize} in`}</Badge>
+                {canAsk && <AskFeedbackButton interviewId={r.interview.id} candidateName={r.interview.candidateName} />}
+                <Link className="btn btn-sm btn-secondary" to={`/interviews/${r.interview.id}/feedback`}>
+                  Details and feedback
+                </Link>
+              </div>
+            </li>
+          ))}
+        </Section>
+      )}
+
+      {done.length > 0 && (
+        <Section title="Done in the last 30 days">
+          {done.map((r) => (
+            <li key={r.interview.id} className="list-row">
+              {who(r.interview)}
+              <Link className="btn btn-sm btn-secondary" to={`/interviews/${r.interview.id}/feedback`}>
+                View feedback
+              </Link>
+            </li>
+          ))}
+        </Section>
+      )}
     </div>
+  )
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <Card>
+      <h2 className="list-title">{title}</h2>
+      <ul className="list-rows" aria-label={title}>
+        {children}
+      </ul>
+    </Card>
   )
 }

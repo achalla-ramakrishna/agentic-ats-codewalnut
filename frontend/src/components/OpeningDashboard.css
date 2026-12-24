@@ -13,13 +13,10 @@
 .od-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .od-table th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted, #666); padding: 6px; border-bottom: 1px solid var(--border, #dcd7cf); white-space: nowrap; }
 .od-table td { padding: 6px; border-bottom: 1px solid var(--border, #eee); vertical-align: top; }
-.od-click { cursor: pointer; }
-.od-click:hover { background: color-mix(in srgb, var(--primary, #2c6148) 5%, transparent); }
 .od-small { font-size: 12px; }
 .od-wait { border-radius: 999px; padding: 1px 8px; background: #f1ede6; white-space: nowrap; font-size: 12px; }
 .od-wait.us { background: #f6e2d3; color: #8a4b23; font-weight: 600; }
 .od-wait.done { opacity: 0.6; }
-.od-now { display: flex; gap: 16px; flex-wrap: wrap; background: #f1ede6; border-radius: 8px; padding: 8px 12px; font-size: 13.5px; }
 .od-timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; border-left: 2px solid var(--border, #dcd7cf); margin-left: 10px; }
 .od-timeline li { display: flex; gap: 10px; align-items: flex-start; margin-left: -12px; }
 .od-icon { width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; background: var(--surface, #fff); }

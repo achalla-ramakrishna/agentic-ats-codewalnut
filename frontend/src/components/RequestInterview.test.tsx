@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { InterviewRequest } from '../api/interviewRequests'
-import { InterviewRequestsPage } from '../pages/InterviewRequestsPage'
+import { InterviewRequestCard } from './InterviewRequestCard'
 import { InterviewWindowPage } from '../pages/InterviewWindowPage'
 import { fakeFetch } from '../test/fakeFetch'
 import { RequestInterview } from './RequestInterview'
@@ -28,34 +28,35 @@ describe('Personal interview requests (PIPE-40)', () => {
     ])
     const onDone = vi.fn()
     render(<RequestInterview applicationIds={['a1', 'a2']} jobTitle="Java Developer" onDone={onDone} />)
-    expect(screen.getByRole('textbox', { name: 'Subject' })).toHaveValue('Personal interview: 2 candidate profiles for Java Developer')
+    expect(screen.getByRole('textbox', { name: 'Subject' })).toHaveValue('In person interview: 2 candidates for Java Developer')
+    expect(screen.getByRole('combobox', { name: 'Length' })).toHaveValue('45')
     await screen.findAllByRole('option', { name: /Kaiser/ })
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Interviewer 1' }), 'kaiser@x')
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Scheduler' }), 'angel@x')
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Email template' }), 'architect')
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Round' }), 'hr')
     await userEvent.click(screen.getByRole('button', { name: '🤝 Send to 1 interviewer' }))
     expect(onDone).toHaveBeenCalledWith('Asked 2 candidates for their time windows.')
     const sent = fetchMock.mock.calls.find(([u, i]) => String(u).endsWith('/interview-requests') && i?.method === 'POST')
     expect(JSON.parse(String(sent?.[1]?.body))).toMatchObject({
-      applicationIds: ['a1', 'a2'], interviewerEmails: ['kaiser@x'], schedulerEmail: 'angel@x', durationMinutes: 60,
-      subject: 'Technical round: 2 candidates for Java Developer',
+      applicationIds: ['a1', 'a2'], interviewerEmails: ['kaiser@x'], schedulerEmail: 'angel@x', durationMinutes: 30, round: 'HR',
+      subject: 'HR round: 2 candidates for Java Developer',
     })
   })
 
   it('lets an interviewer schedule the Meet inside the candidate’s window', async () => {
     const fetchMock = fakeFetch([
       { path: '/interview-requests/r1/schedule', method: 'POST', body: request({ status: 'SCHEDULED' }) },
-      { path: '/interview-requests', body: [request()] },
     ])
+    const onChange = vi.fn()
     render(
       <MemoryRouter>
-        <InterviewRequestsPage />
+        <InterviewRequestCard r={request()} onChange={onChange} />
       </MemoryRouter>,
     )
-    expect(await screen.findByText(/After 3 pm is best/)).toBeInTheDocument()
+    expect(screen.getByText(/After 3 pm is best/)).toBeInTheDocument()
     expect(screen.getByLabelText('Interview time for Asha Sample')).toHaveValue('2026-12-18T15:00')
     await userEvent.click(screen.getByRole('button', { name: '📅 Schedule Google Meet' }))
-    expect(await screen.findByText(/Scheduled Asha Sample/)).toBeInTheDocument()
+    await vi.waitFor(() => expect(onChange).toHaveBeenCalledWith(expect.stringContaining('Scheduled Asha Sample')))
     const call = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/interview-requests/r1/schedule'))
     expect(JSON.parse(String(call?.[1]?.body))).toEqual({ startsAt: '2026-12-18T15:00' })
   })

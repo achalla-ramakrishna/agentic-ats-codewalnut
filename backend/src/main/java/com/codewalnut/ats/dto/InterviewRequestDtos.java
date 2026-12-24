@@ -22,7 +22,8 @@ public final class InterviewRequestDtos {
     /** subject and message: the email to the interviewers (from a template, edited); the candidate gets the standard one. */
     public record CreateRequest(@NotEmpty @Size(max = 50) List<UUID> applicationIds,
             @NotEmpty @Size(max = 10) List<@NotBlank String> interviewerEmails, @Size(max = 254) String schedulerEmail,
-            @Min(15) @Max(240) int durationMinutes, @NotBlank @Size(max = 200) String subject, @Size(max = 5000) String message) {}
+            @Min(15) @Max(240) int durationMinutes, @NotBlank @Size(max = 200) String subject, @Size(max = 5000) String message,
+            com.codewalnut.ats.domain.InterviewRound round) {}
 
     public record CreateResult(int created, List<String> skipped, String message) {}
 
@@ -35,7 +36,10 @@ public final class InterviewRequestDtos {
     public record View(UUID id, UUID applicationId, UUID jobId, String jobTitle, String candidateName, String candidateEmail,
             Integer aiScore, UUID aiReviewId, String status, String statusLabel, List<Person> interviewers, Person scheduler,
             int durationMinutes, List<Window> windows, String candidateNote, Instant windowsAt, Instant scheduledAt,
-            String meetLink, String candidateLink, Instant createdAt, String createdBy, boolean canSchedule) {}
+            String meetLink, String candidateLink, Instant createdAt, String createdBy, boolean canSchedule,
+            com.codewalnut.ats.domain.InterviewRound round, UUID interviewId,
+            /** INT-47: what happened to the interviewers' email when it was just scheduled; null otherwise. */
+            String notice) {}
 
     public record ScheduleRequest(@NotNull LocalDateTime startsAt) {}
 

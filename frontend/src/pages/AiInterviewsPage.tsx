@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { AREA_SHORT, FORMAT_LABEL, allInterviews, sendTechInterviews, type OverviewRow } from '../api/aiInterviews'
 import { moveStage } from '../api/tracker'
 import { useCan } from '../auth/AuthContext'
+import { VideoSpace } from '../components/VideoSpace'
 import { DECISION_LABEL, type Decision } from '../api/aiReviews'
 import { SendCoffeeChat } from '../components/SendCoffeeChat'
 import { ReviewLists } from '../components/ReviewLists'
@@ -234,6 +235,7 @@ export function AiInterviewsPage() {
         title="AI interviews"
         description="Everyone who has taken an AI interview or AI Coffee Chat, across all openings: scores, the AI’s feedback, reviewers’ verdicts and analytics. Open one to hear the answers and read the transcripts."
       />
+      <VideoSpace canEdit={canSend} asCard />
       {error && (
         <div role="alert" className="alert alert-error">
           {error}

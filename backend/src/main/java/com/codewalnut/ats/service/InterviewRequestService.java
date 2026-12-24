@@ -74,6 +74,8 @@ public class InterviewRequestService {
     private final InterviewService interviewService;
     private final TrackerService trackerService;
     private final ResumeIntelligenceService resumes;
+    private final InterviewBriefingService briefings;
+    private final AiReviewAccess aiReviewAccess;
     private final MailClient mailClient;
     private final Members members;
     private final AccessPolicy accessPolicy;
@@ -111,14 +113,15 @@ public class InterviewRequestService {
                     .schedulerEmail(scheduler == null ? null : scheduler.getEmail())
                     .title(r.subject().strip())
                     .message(StringUtils.hasText(r.message()) ? r.message().strip() : null)
+                    .round(r.round())
                     .durationMinutes(r.durationMinutes())
                     .status(InterviewRequest.WAITING)
                     .createdBy(actor.getEmail())
                     .build());
             made.add(req);
             apps.add(app);
-            // PIPE-40: into "Selected for interview" in the grid, unless already further along.
-            if (!app.getStage().isExit() && app.getStage().current().ordinal() < Stage.SELECTED_FOR_INTERVIEW.ordinal()) {
+            // PIPE-40: into "Selected for interview" in the grid, unless already further along or it is only the 15 min call (INT-52).
+            if (r.round() != com.codewalnut.ats.domain.InterviewRound.SCREENING && !app.getStage().isExit() && app.getStage().current().ordinal() < Stage.SELECTED_FOR_INTERVIEW.ordinal()) {
                 trackerService.moveStage(actor, id, new com.codewalnut.ats.dto.TrackerDtos.MoveStageRequest(Stage.SELECTED_FOR_INTERVIEW,
                         "Selected for a personal interview with " + String.join(", ", interviewers.stream().map(InterviewRequestService::name).toList())));
             }
@@ -181,7 +184,11 @@ public class InterviewRequestService {
     private String candidateBody(Application app, InterviewRequest req, String baseUrl) {
         return "Hi " + first(app.getCandidate().getName()) + ",\n\n"
                 + "Thank you for your time so far on the " + app.getJob().getTitle() + " role at CodeWalnut. We'd like to invite "
-                + "you to a personal interview with our team: about " + req.getDurationMinutes() + " minutes on Google Meet.\n\n"
+                + "you to " + (req.getRound() == null ? "a personal interview with our team" : switch (req.getRound()) {
+                    case SCREENING -> "a short call with our team";
+                    case IN_PERSON -> "an in person interview with our team";
+                    case HR -> "a conversation with our HR team";
+                }) + ": about " + req.getDurationMinutes() + " minutes on Google Meet.\n\n"
                 + "Please share two or three time windows that suit you over the next few days (India time):\n"
                 + baseUrl + "interview-window/" + req.getToken() + "\n\n"
                 + "We'll confirm one of them with a calendar invite.\n\nBest regards,\nThe CodeWalnut hiring team";
@@ -204,8 +211,11 @@ public class InterviewRequestService {
             }
             AssessmentInvite ai = latestInterview(app.getId());
             if (ai != null) {
-                b.append("  AI interview").append(ai.getAiScore() == null ? "" : ": " + ai.getAiScore() + "/100")
-                        .append(" — ").append(baseUrl).append("ai-reviews/").append(ai.getId()).append('\n');
+                b.append("  AI interview").append(ai.getAiScore() == null ? "" : ": " + ai.getAiScore() + "/100");
+                if (aiReviewAccess.of(to, ai) != AiReviewAccess.Level.NONE) {
+                    b.append(" — ").append(baseUrl).append("ai-reviews/").append(ai.getId());
+                }
+                b.append('\n');
             }
         }
         b.append("\nInterviewers: ").append(String.join(", ", interviewers.stream().map(InterviewRequestService::name).toList()))
@@ -216,7 +226,9 @@ public class InterviewRequestService {
         b.append("\n\nEach candidate has been asked for two or three time windows. Once they reply, ")
                 .append(isScheduler ? "please pick a time that suits the interviewers" : "you or " + (scheduler == null ? "the team" : name(scheduler))
                         + " can pick a time")
-                .append(" here, and the Google Meet invite goes to everyone:\n").append(baseUrl).append("interview-requests\n\nThanks,\n")
+                .append(" here, and the Google Meet invite goes to everyone:\n").append(baseUrl).append("interviews\n\n")
+                .append("Once a time is booked, each interviewer is emailed one link with the Google Meet, the candidate's details (résumé, ")
+                .append("AI interview review, coding pull request and its review) and the feedback form.\n\nThanks,\n")
                 .append(name(actor));
         return b.toString();
     }
@@ -264,11 +276,16 @@ public class InterviewRequestService {
         }
         Application app = applicationRepository.findById(r.getApplicationId()).orElseThrow();
         var interview = interviewService.scheduleAllowed(actor, app.getId(), new ScheduleInterviewRequest(
-                r.getTitle(), startsAt.atZone(INDIA).toInstant(), r.getDurationMinutes(), INDIA.getId(), attendees, r.getMessage()));
-        r.setInterviewId(interview.id());
+                // The subject was written to the interviewers too ("2 candidate profiles for…").
+                (r.getRound() == null ? "Personal interview" : r.getRound().getLabel()) + " – " + app.getJob().getTitle(),
+                startsAt.atZone(INDIA).toInstant(), r.getDurationMinutes(), INDIA.getId(), attendees,
+                null, // the message was written to the interviewers; the candidate is on this invite too
+                r.getRound()));
+        r.setInterviewId(interview.getId());
         r.setStatus(InterviewRequest.SCHEDULED);
         requestRepository.saveAndFlush(r);
-        return view(actor, r, baseUrl);
+        // After the request points at the interview, so the scheduler, who is only on the invite, isn't sent the pack.
+        return view(actor, r, baseUrl, briefings.booked(actor, interview, baseUrl));
     }
 
     @Transactional
@@ -354,6 +371,10 @@ public class InterviewRequestService {
     // ---- helpers ----
 
     private View view(AppUser actor, InterviewRequest r, String baseUrl) {
+        return view(actor, r, baseUrl, null);
+    }
+
+    private View view(AppUser actor, InterviewRequest r, String baseUrl, String notice) {
         Application app = applicationRepository.findById(r.getApplicationId()).orElseThrow();
         AssessmentInvite ai = latestInterview(app.getId());
         Interview interview = r.getInterviewId() == null ? null : interviewRepository.findById(r.getInterviewId()).orElse(null);
@@ -364,7 +385,8 @@ public class InterviewRequestService {
                 r.getSchedulerEmail() == null ? null : person(r.getSchedulerEmail()), r.getDurationMinutes(), windows(r), r.getCandidateNote(),
                 r.getWindowsAt(), interview == null ? null : interview.getStartAt(), interview == null ? null : interview.getMeetLink(),
                 team ? baseUrl + "interview-window/" + r.getToken() : null, r.getCreatedAt(), r.getCreatedBy(),
-                (team || involved(actor, r)) && (InterviewRequest.WAITING.equals(r.getStatus()) || InterviewRequest.WINDOWS_GIVEN.equals(r.getStatus())));
+                (team || involved(actor, r)) && (InterviewRequest.WAITING.equals(r.getStatus()) || InterviewRequest.WINDOWS_GIVEN.equals(r.getStatus())),
+                r.getRound(), interview == null ? null : interview.getId(), notice);
     }
 
     private static String label(String status) {

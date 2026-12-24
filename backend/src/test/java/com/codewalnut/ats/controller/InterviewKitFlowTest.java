@@ -113,14 +113,16 @@ class InterviewKitFlowTest {
                 .andExpect(jsonPath("$.kit.kit.rounds.length()").value(Matchers.greaterThan(3)));
         send(INTERVIEWER, "POST", "/api/v1/jobs/" + job + "/interview-kit", "{}").andExpect(status().isForbidden());
 
-        // The feedback form adds the job's must-haves to the scorecard.
+        // INT-44: the feedback form rates what this opening asks for, then problem solving and communication.
         Interview i = interviewRepository.findById(UUID.fromString(interview)).orElseThrow();
         i.setStartAt(Instant.now().minus(Duration.ofHours(1)));
         i.setEndAt(Instant.now().minus(Duration.ofMinutes(15)));
         interviewRepository.save(i);
         mockMvc.perform(get("/api/v1/interviews/" + interview + "/feedback").with(INTERVIEWER))
-                .andExpect(jsonPath("$.competencies[0].name").value("Problem solving"))
-                .andExpect(jsonPath("$.competencies[*].name").value(Matchers.hasItems("Java", "Spring Boot")));
+                .andExpect(jsonPath("$.competencies[*].name").value(Matchers.hasItems("Python", "Problem solving", "Communication")))
+                .andExpect(jsonPath("$.competencies[*].name").value(Matchers.not(Matchers.hasItem("Spring Boot")))) // only the old JD's
+                .andExpect(jsonPath("$.areasFrom").value("From this opening's job description."))
+                .andExpect(jsonPath("$.jobDescription").value("Python developer"));
     }
 
     @Test

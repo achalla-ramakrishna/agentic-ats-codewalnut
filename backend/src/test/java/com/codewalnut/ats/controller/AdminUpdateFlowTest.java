@@ -105,7 +105,7 @@ class AdminUpdateFlowTest {
         i.setEndAt(Instant.now().minus(Duration.ofMinutes(15)));
         interviewRepository.save(i);
 
-        String feedback = "{\"attendance\":\"HELD\",\"recommendation\":\"YES\",\"strengths\":\"Clear about HashMap internals\","
+        String feedback = "{\"attendance\":\"HELD\",\"recommendation\":\"YES\",\"reason\":\"Checked against the JD\",\"strengths\":\"Clear about HashMap internals\","
                 + "\"ratings\":[{\"competency\":\"Problem solving\",\"rating\":3},{\"competency\":\"Communication\",\"rating\":4}]}";
         perform(INTERVIEWER, "PUT", "/api/v1/interviews/" + id + "/feedback", feedback).andExpect(status().isOk());
 
@@ -113,22 +113,22 @@ class AdminUpdateFlowTest {
         assertThat(mine).hasSize(1);
         Map<String, Object> u = mine.get(0);
         assertThat(u.get("kind")).isEqualTo("FEEDBACK_SUBMITTED");
-        assertThat((String) u.get("title")).startsWith(name + ": Hire from ").contains("Java Intern");
+        assertThat((String) u.get("title")).startsWith(name + ": Accepted from ").contains("Java Intern");
         assertThat((String) u.get("body")).contains("Stage: Applied / Sourced", tag + "@example.com",
-                "Recommendation: Hire", "Average 3.5 / 4", "Problem solving 3, Communication 4",
-                "Strengths: Clear about HashMap internals", "Panel so far: 1 of 2 have given feedback (Hire)");
+                "Decision: Accepted", "Average 3.5 / 4", "Problem solving 3, Communication 4",
+                "Strengths: Clear about HashMap internals", "Panel so far: 1 of 2 have given feedback (Accepted)");
         assertThat(u.get("emailStatus")).isEqualTo("SENT");
         assertThat((String) u.get("emailedTo")).contains("admin@codewalnut.test").doesNotContain("interviewer@");
-        List<Email> emails = mailTo("admin@codewalnut.test", name);
+        // The admin booked it, so they were also sent the interviewers' page (INT-47); this is about the update.
+        List<Email> emails = mailTo("admin@codewalnut.test", "[CodeWalnut ATS] " + name);
         assertThat(emails).hasSize(1);
-        assertThat(emails.get(0).subject()).startsWith("[CodeWalnut ATS] " + name);
-        assertThat(emails.get(0).body()).contains("Recommendation: Hire", "you're an admin");
+        assertThat(emails.get(0).body()).contains("Decision: Accepted", "you're an admin");
 
         // Editing the feedback doesn't send another update.
         perform(INTERVIEWER, "PUT", "/api/v1/interviews/" + id + "/feedback", feedback.replace("\"YES\"", "\"STRONG_YES\""))
                 .andExpect(status().isOk());
         assertThat(updatesFor(app)).hasSize(1);
-        assertThat(mailTo("admin@codewalnut.test", name)).hasSize(1);
+        assertThat(mailTo("admin@codewalnut.test", "[CodeWalnut ATS] " + name)).hasSize(1);
     }
 
     @Test
@@ -161,7 +161,7 @@ class AdminUpdateFlowTest {
         String name = "Meera Iyer " + tag;
         String app = candidate(name);
         mail.setConnected(false);
-        perform(RECRUITER, "PATCH", "/api/v1/applications/" + app + "/stage", "{\"stage\":\"SELECTED\"}").andExpect(status().isOk());
+        perform(RECRUITER, "PATCH", "/api/v1/applications/" + app + "/stage", "{\"stage\":\"SHORTLISTED\"}").andExpect(status().isOk());
         List<Map<String, Object>> mine = updatesFor(app);
         assertThat(mine).hasSize(1);
         assertThat(mine.get(0).get("emailStatus")).isEqualTo("SKIPPED");

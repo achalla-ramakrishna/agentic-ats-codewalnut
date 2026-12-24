@@ -6,7 +6,7 @@ import { Button } from './ui'
  * Room for interview videos (AINT-19), with a warning before candidates hit upload errors, and (for
  * people who manage the opening) deleting the videos of rejected or withdrawn candidates (AINT-20).
  */
-/** jobId: the opening, for deleting its rejected candidates' videos; leave it out where there is no opening (Dashboard). */
+/** jobId: the opening, for deleting its rejected candidates' videos; leave it out where there is no opening (AI interviews). */
 export function VideoSpace({ jobId, canEdit, asCard = false }: { jobId?: string; canEdit: boolean; asCard?: boolean }) {
   const [space, setSpace] = useState<VideoStorage | null>(null)
   const [closed, setClosed] = useState<{ candidates: number; videos: number; bytes: number } | null>(null)

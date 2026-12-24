@@ -1,0 +1,160 @@
+package com.codewalnut.ats.controller;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.jayway.jsonpath.JsonPath;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+
+/** PIPE-54, PIPE-55, INT-52: a candidate's steps, the list of everyone, and the 15 min call made by a person. Fake people only. */
+@SpringBootTest
+@AutoConfigureMockMvc
+class CandidateStepsFlowTest {
+
+    private static final RequestPostProcessor RECRUITER = user("recruiter@codewalnut.test");
+    private static final RequestPostProcessor HM = user("hiring.manager@codewalnut.test");
+    private static final RequestPostProcessor INTERVIEWER = user("interviewer@codewalnut.test");
+    private static final RequestPostProcessor HR = user("people@codewalnut.test");
+    private static final RequestPostProcessor FINANCE = user("approver@codewalnut.test");
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    private final String tag = UUID.randomUUID().toString().substring(0, 6);
+    private String job;
+    private String app;
+
+    @BeforeEach
+    void candidate() throws Exception {
+        job = JsonPath.read(ok(RECRUITER, post("/api/v1/jobs"), "{\"title\":\"Steps " + tag + "\",\"hiringType\":\"INTERNAL\"}"), "$.id");
+        app = JsonPath.read(ok(RECRUITER, post("/api/v1/jobs/" + job + "/applications"), "{\"name\":\"Asha Steps " + tag + "\",\"email\":\"asha.s."
+                + tag + "@gmail.com\",\"stage\":\"SOURCED\"}"), "$.id");
+    }
+
+    private ResultActions call(RequestPostProcessor who, MockHttpServletRequestBuilder request, String body) throws Exception {
+        if (body != null) {
+            request = request.contentType(MediaType.APPLICATION_JSON).content(body);
+        }
+        return mockMvc.perform(request.with(who).with(csrf()));
+    }
+
+    private String ok(RequestPostProcessor who, MockHttpServletRequestBuilder request, String body) throws Exception {
+        return call(who, request, body).andExpect(status().is2xxSuccessful()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    private String refused(RequestPostProcessor who, MockHttpServletRequestBuilder request, String body, int status) throws Exception {
+        return call(who, request, body).andExpect(status().is(status)).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    private String held(String round) throws Exception {
+        return JsonPath.read(ok(RECRUITER, post("/api/v1/applications/" + app + "/interviews/log"), "{\"startAt\":\""
+                + Instant.now().minus(Duration.ofHours(2)) + "\",\"durationMinutes\":15,\"timeZone\":\"Asia/Kolkata\","
+                + "\"interviewerEmails\":[\"interviewer@codewalnut.test\"],\"round\":\"" + round + "\"}"), "$.id");
+    }
+
+    private void answer(String interview, String decision) throws Exception {
+        ok(INTERVIEWER, put("/api/v1/interviews/" + interview + "/feedback"), "{\"attendance\":\"HELD\",\"ratings\":[{\"competency\":\"Communication\","
+                + "\"rating\":3}],\"recommendation\":\"" + decision + "\",\"reason\":\"Clear and keen\"}");
+    }
+
+    private String journey(RequestPostProcessor who) throws Exception {
+        return ok(who, get("/api/v1/applications/" + app + "/journey"), null);
+    }
+
+    private static List<String> states(String journey) {
+        return JsonPath.read(journey, "$.steps[*].state");
+    }
+
+    /** INT-52: a person's call is the first round, not the in person interview; a step nobody did shows as skipped. */
+    @Test
+    void aPersonsCallIsTheFirstStepAndLaterRoundsFollow() throws Exception {
+        String start = journey(RECRUITER);
+        assertThat((List<String>) JsonPath.read(start, "$.steps[*].key"))
+                .containsExactly("CALL", "AI_INTERVIEW", "CODING", "IN_PERSON", "HR", "OFFER", "ONBOARDING");
+        assertThat(states(start)).containsOnly("NEXT");
+
+        String call = held("SCREENING");
+        assertThat(states(journey(RECRUITER))).startsWith("NOW", "NEXT", "NEXT", "NEXT");
+        answer(call, "YES");
+        String called = journey(RECRUITER);
+        assertThat(states(called)).startsWith("DONE", "NEXT", "NEXT", "NEXT");
+        assertThat((String) JsonPath.read(called, "$.steps[0].result")).isEqualTo("Accepted");
+        assertThat((String) JsonPath.read(called, "$.steps[0].links[0].href")).isEqualTo("/interviews/" + call + "/feedback");
+        assertThat((String) JsonPath.read(called, "$.step")).isEqualTo("15 min call · Accepted");
+        String dash = ok(RECRUITER, get("/api/v1/jobs/" + job + "/dashboard"), null);
+        assertThat((List<Integer>) JsonPath.read(dash, "$.funnel[?(@.key=='chatDone')].count")).containsExactly(1);
+        assertThat((List<Integer>) JsonPath.read(dash, "$.funnel[?(@.key=='interview')].count")).containsExactly(0);
+        // A call alone is not enough for the HR round (INT-51).
+        assertThat((List<?>) JsonPath.read(ok(HR, get("/api/v1/interviews/hr-to-book"), null), "$[?(@.applicationId=='" + app + "')]")).isEmpty();
+
+        // INT-53: the call leaves the stage alone; the in person interview moves it on.
+        assertThat((String) JsonPath.read(called, "$.stage")).isEqualTo("Applied / Sourced");
+        held("IN_PERSON");
+        String booked = journey(RECRUITER);
+        assertThat(states(booked)).containsExactly("DONE", "SKIPPED", "SKIPPED", "NOW", "NEXT", "NEXT", "NEXT");
+        assertThat((String) JsonPath.read(booked, "$.stage")).isEqualTo("Selected for interview");
+    }
+
+    /** INT-52: the Autopilot sends no Coffee Chat to someone a person is calling, and follows that person's answer. */
+    @Test
+    void theAutopilotWaitsForThePersonWhoCalls() throws Exception {
+        ok(RECRUITER, put("/api/v1/jobs/" + job + "/autopilot"), """
+                {"enabled":true,"resumeMin":0,"chatMin":70,"interviewMin":70,"rejectBelow":40,"coffeeChat":true,"aiInterview":false,
+                 "needReviewer":false,"reviewers":[],"codingTemplate":null,"codingRevision":"main","codingReviewer":null,
+                 "interviewers":["hiring.manager@codewalnut.test"],"schedulerEmail":null,"interviewMinutes":30,"interviewersPerInterview":1,
+                 "pickBySkill":false,"remindAfterDays":2,"rejectEnabled":true,"rejectAsk":true,"notifyEmails":["recruiter@codewalnut.test"]}""");
+        String call = held("SCREENING");
+        String run = "/api/v1/jobs/" + job + "/autopilot/run";
+        assertThat((Integer) JsonPath.read(ok(RECRUITER, post(run), null), "$.done")).isZero();
+        assertThat((List<?>) JsonPath.read(ok(RECRUITER, get("/api/v1/applications/" + app + "/tests"), null), "$")).isEmpty();
+        answer(call, "NO");
+        assertThat((Integer) JsonPath.read(ok(RECRUITER, post(run), null), "$.proposed")).isEqualTo(1);
+    }
+
+    /** PIPE-40, INT-52: asking for the times of a call doesn't select the candidate for the interview. */
+    @Test
+    void askingForACallKeepsTheStage() throws Exception {
+        String ask = "{\"applicationIds\":[\"" + app + "\"],\"interviewerEmails\":[\"interviewer@codewalnut.test\"],\"schedulerEmail\":null,"
+                + "\"durationMinutes\":15,\"subject\":\"Call\",\"message\":\"\",\"round\":\"SCREENING\"}";
+        ok(RECRUITER, post("/api/v1/interview-requests"), ask);
+        String one = ok(RECRUITER, get("/api/v1/applications/" + app), null);
+        assertThat((String) JsonPath.read(one, "$.stage")).isEqualTo("SOURCED");
+        assertThat((String) JsonPath.read(journey(RECRUITER), "$.steps[0].result")).isEqualTo("Asked for times");
+    }
+
+    /** PIPE-54, PIPE-55: the hiring team only; the list says where everyone is, and notes are in the history. */
+    @Test
+    void theHiringTeamSeesThePageAndTheList() throws Exception {
+        ok(RECRUITER, post("/api/v1/applications/" + app + "/notes"), "{\"text\":\"Free from January\"}");
+        assertThat((List<String>) JsonPath.read(journey(HM), "$.events[*].detail")).contains("Free from January");
+        String list = ok(HM, get("/api/v1/candidates").param("q", "Asha Steps " + tag), null);
+        assertThat((Integer) JsonPath.read(list, "$.total")).isEqualTo(1);
+        assertThat((String) JsonPath.read(list, "$.rows[0].applicationId")).isEqualTo(app);
+        assertThat((String) JsonPath.read(list, "$.rows[0].step")).isEqualTo("New");
+        assertThat((String) JsonPath.read(list, "$.rows[0].waitingOn")).isEqualTo("You");
+        for (RequestPostProcessor other : List.of(INTERVIEWER, HR, FINANCE)) {
+            for (String path : List.of("/api/v1/applications/" + app, "/api/v1/applications/" + app + "/journey", "/api/v1/candidates")) {
+                call(other, get(path), null).andExpect(status().isForbidden());
+            }
+        }
+    }
+}

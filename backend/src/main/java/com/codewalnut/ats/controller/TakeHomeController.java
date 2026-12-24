@@ -1,5 +1,6 @@
 package com.codewalnut.ats.controller;
 
+import com.codewalnut.ats.dto.TakeHomeDtos.JobText;
 import com.codewalnut.ats.dto.TakeHomeDtos.PublicView;
 import com.codewalnut.ats.dto.TakeHomeDtos.ReviewRequest;
 import com.codewalnut.ats.dto.TakeHomeDtos.SendRequest;
@@ -34,6 +35,11 @@ public class TakeHomeController {
         return takeHomes.templates(currentUserService.require());
     }
 
+    @GetMapping("/api/v1/take-homes/reviewers")
+    public List<com.codewalnut.ats.dto.HandsOnDtos.Person> reviewers() {
+        return takeHomes.reviewers(currentUserService.require());
+    }
+
     @PostMapping("/api/v1/take-homes")
     public SendResult send(@Valid @RequestBody SendRequest request) {
         return takeHomes.send(currentUserService.require(), request, base());
@@ -47,6 +53,11 @@ public class TakeHomeController {
     @PostMapping("/api/v1/take-homes/{id}/review")
     public View review(@PathVariable UUID id, @Valid @RequestBody ReviewRequest request) {
         return takeHomes.review(currentUserService.require(), id, request, base());
+    }
+
+    @GetMapping("/api/v1/take-homes/{id}/job")
+    public JobText job(@PathVariable UUID id) {
+        return takeHomes.job(currentUserService.require(), id);
     }
 
     @PostMapping("/api/v1/take-homes/{id}/cancel")

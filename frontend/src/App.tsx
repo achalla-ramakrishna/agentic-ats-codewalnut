@@ -13,7 +13,7 @@ import { ClientsPage } from './pages/ClientsPage'
 import { JobDetailPage } from './pages/JobDetailPage'
 import { JobsPage } from './pages/JobsPage'
 import { CandidateHomePage } from './pages/CandidateHomePage'
-import { ComingSoonPage } from './pages/ComingSoonPage'
+import { DetailedFeedbackPage } from './pages/DetailedFeedbackPage'
 import { InterviewFeedbackPage } from './pages/InterviewFeedbackPage'
 import { InterviewKitPage } from './pages/InterviewKitPage'
 import { InterviewsPage } from './pages/InterviewsPage'
@@ -28,12 +28,11 @@ import { CodingRoomPage } from './pages/CodingRoomPage'
 import { TakeTestPage } from './pages/TakeTestPage'
 import { AskPage } from './pages/AskPage'
 import { WorkflowPage } from './pages/WorkflowPage'
-import { AiReviewPage, AiReviewsPage } from './pages/AiReviewsPage'
+import { AiReviewPage } from './pages/AiReviewsPage'
 import { HandsOnPage } from './pages/HandsOnPage'
 import { HiringBriefPage } from './pages/HiringBriefPage'
 import { CodingAssignmentsPage } from './pages/CodingAssignmentsPage'
 import { TakeHomeCandidatePage } from './pages/TakeHomeCandidatePage'
-import { InterviewRequestsPage } from './pages/InterviewRequestsPage'
 import { InterviewWindowPage } from './pages/InterviewWindowPage'
 import { HandsOnCandidatePage } from './pages/HandsOnCandidatePage'
 import { AiInterviewsPage } from './pages/AiInterviewsPage'
@@ -41,6 +40,11 @@ import { TestsPage } from './pages/TestsPage'
 import { ViewAsPage } from './pages/ViewAsPage'
 import { ViewAsBanner } from './components/ViewAsBanner'
 import './components/AppShell.css'
+import { SettingsPage } from './pages/SettingsPage'
+import { ReviewsPage } from './pages/ReviewsPage'
+import { OffersPage } from './pages/OffersPage'
+import { OfferPage } from './pages/OfferPage'
+import { CandidatePage } from './pages/CandidatePage'
 import { UsersPage } from './pages/UsersPage'
 import { WhatsNewPage } from './pages/WhatsNewPage'
 import { OnboardingDashboardPage } from './pages/OnboardingDashboardPage'
@@ -64,15 +68,15 @@ const SCREENS: Record<string, ReactElement> = {
   candidates: <CandidatesPage />,
   clients: <ClientsPage />,
   interviews: <InterviewsPage />,
-  'interview-requests': <InterviewRequestsPage />,
   'coding-assignments': <CodingAssignmentsPage />,
   'interview-questions': <InterviewQuestionsPage />,
   tests: <TestsPage />,
   'ai-interviews': <AiInterviewsPage />,
-  'ai-reviews': <AiReviewsPage />,
   'view-as': <ViewAsPage />,
   messages: <MessagesPage />,
-  approvals: <ComingSoonPage title="Approvals" chunk="chunks 1 and 7" spec="requisitions.md" />,
+  'my-reviews': <ReviewsPage />,
+  offers: <OffersPage />,
+  settings: <SettingsPage />,
   reports: <HiringBriefPage />,
   users: <UsersPage />,
   'audit-log': <AuditLogPage />,
@@ -106,13 +110,15 @@ function useReturnAfterSignIn(ready: boolean) {
         target.startsWith('/apply/') ||
         target.startsWith('/tests/') ||
         target.startsWith('/coding/') ||
-        target.startsWith('/onboarding/my-tasks'))
+        target.startsWith('/onboarding/my-tasks') ||
+        /^\/interviews\/[^/]+\/feedback(\/details)?$/.test(target) ||
+        /^\/offers\/[^/]+$/.test(target))
     )
       navigate(target, { replace: true })
   }, [ready, navigate])
 }
 
-/** A test link (or a new hire's invite, or a task owner's email) opened while signed out: sign in, then come back to it. */
+/** A test link (or a new hire's invite, a task owner's email, or an interviewer's link) opened while signed out: sign in, then come back to it. */
 function LoginForTest({ welcome = false }: { welcome?: boolean }) {
   const location = useLocation()
   useEffect(() => {
@@ -204,6 +210,9 @@ function AppRoutes() {
         <Route path="/coding/:token" element={<LoginForTest />} />
         <Route path="/welcome" element={<LoginForTest welcome />} />
         <Route path="/onboarding/my-tasks" element={<LoginForTest />} />
+        <Route path="/interviews/:id/feedback" element={<LoginForTest />} />
+        <Route path="/interviews/:id/feedback/details" element={<LoginForTest />} />
+        <Route path="/offers/:id" element={<LoginForTest />} />
         <Route path="*" element={<LoginPage />} />
       </Routes>
     )
@@ -269,9 +278,14 @@ function StaffApp() {
           <Route path="/interviews/:id/feedback" element={<InterviewFeedbackPage />} />
         )}
         {state.me.navigation.some((item) => item.key === 'interviews') && (
+          <Route path="/interviews/:id/feedback/details" element={<DetailedFeedbackPage />} />
+        )}
+        {state.me.navigation.some((item) => item.key === 'interviews') && (
           <Route path="/interview-kits/:jobId" element={<InterviewKitPage />} />
         )}
-        {(state.me.navigation.some((item) => item.key === 'ai-reviews') || state.me.capabilities.includes('VIEW_CANDIDATES')) && (
+        {(state.me.navigation.some((item) => item.key === 'my-reviews') ||
+          state.me.capabilities.includes('VIEW_CANDIDATES') ||
+          state.me.capabilities.includes('VIEW_INTERVIEWS')) && (
           <Route path="/ai-reviews/:id" element={<AiReviewPage />} />
         )}
         {(state.me.capabilities.includes('VIEW_INTERVIEWS') || state.me.capabilities.includes('MANAGE_JOBS')) && (
@@ -282,6 +296,14 @@ function StaffApp() {
         )}
         {state.me.navigation.some((item) => item.key === 'my-onboarding-tasks' || item.key === 'onboarding' || item.key === 'my-new-hires') && (
           <Route path="/onboarding/induction/:id" element={<OnboardingInductionPage />} />
+        )}
+        {state.me.capabilities.includes('VIEW_CANDIDATES') && <Route path="/candidates/:applicationId" element={<CandidatePage />} />}
+        <Route path="/offers/:id" element={<OfferPage />} />
+        {/* Links sent before the screens were merged (ADR-0050). */}
+        <Route path="/ai-reviews" element={<Navigate to="/reviews" replace />} />
+        <Route path="/interview-requests" element={<Navigate to="/interviews" replace />} />
+        {navigation.some((item) => item.key === 'my-reviews') && (
+          <Route path="/coding-assignments" element={<Navigate to="/reviews?show=coding" replace />} />
         )}
         {redirectHome && <Route path="/" element={<Navigate to={home} replace />} />}
         <Route path="/whats-new" element={<WhatsNewPage />} />

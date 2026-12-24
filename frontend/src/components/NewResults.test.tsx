@@ -33,7 +33,7 @@ describe('New test results', () => {
     expect(await screen.findByText('Asha Test')).toBeInTheDocument()
     expect(screen.getByText('80%')).toBeInTheDocument()
     expect(screen.getByText('Passed')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/jobs/j1?candidate=a1&tab=tests')
+    expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/candidates/a1?tab=tests')
     await userEvent.click(screen.getByRole('button', { name: 'Mark seen' }))
     await vi.waitFor(() =>
       expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/tests/seen') && init?.method === 'POST')).toBe(true),

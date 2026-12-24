@@ -78,6 +78,8 @@ export interface ReviewPage {
   /** Who a saved verdict is emailed to (internal), or null; emailResult: after a save, what happened (AINT-37). */
   emailTo: string | null
   emailResult: string | null
+  /** INT-49: this candidate's interviewer is reading it: no verdict, and nothing about salary. */
+  forInterviewer?: boolean
 }
 
 export const reviewQueue = () => api<ReviewQueue>('/ai-reviews')

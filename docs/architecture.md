@@ -144,7 +144,24 @@ Interview feedback (ADR-0017): `InterviewFeedbackService` stores one
 plus the listed interviewers; panel members see others' feedback only after
 giving theirs; staff with VIEW_CANDIDATES see it all; interviewers without it
 get "not found" for interviews they weren't on. Endpoints live on
-`InterviewController`.
+`InterviewController`. For an in person or HR round (ADR-0048) `InterviewPanels`
+decides who owes feedback: the interviewers, not whoever arranged it.
+`FeedbackAskService` emails them the form's link, from the page or the Autopilot.
+`FeedbackAreas` takes what to rate from the opening.
+
+Interviewer's screen (ADR-0049): `InterviewPackService` gathers what earlier
+rounds produced for one interview, `InterviewBriefingService` emails its link to
+the interviewers when it's booked, `AiReviewAccess` lets them open the AI review
+and `SalaryMentions` takes pay out of what they are sent.
+
+Hiring flow (ADR-0050): `OpeningDashboardService` works out each candidate's
+steps from the tests, assignments, interviews, feedback and offer on record (it
+stores nothing), for the candidate's page, the Candidates list and an opening's
+Progress tab. `HrRounds` says who the interviewers accepted, which is all HR
+sees. `OfferService` owns the `offer` table (V69): HR writes and sends,
+Finance approves; pay is only in `OfferView`. `HomeService` gathers what waits
+for one person from those services, so Home never shows more than their pages.
+`NavigationService` gives each screen a parent or a place in the menu.
 
 Admin updates (ADR-0018): `InterviewFeedbackService` (first submission) and
 `TrackerService.moveStage` (key stages only) call `AdminUpdateService`, which

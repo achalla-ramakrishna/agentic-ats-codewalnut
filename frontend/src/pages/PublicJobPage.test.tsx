@@ -71,7 +71,7 @@ describe('PublicJobPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'My applications' })).toBeInTheDocument()
     expect(await screen.findByText('React Intern', { selector: '.alert strong' })).toBeInTheDocument()
-    expect(screen.getByRole('cell', { name: 'Applied' })).toBeInTheDocument()
+    expect(await screen.findByRole('cell', { name: 'Applied' })).toBeInTheDocument()
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
     const body = post[1]!.body as FormData
     expect(body.get('slug')).toBe('abcDEF234567')

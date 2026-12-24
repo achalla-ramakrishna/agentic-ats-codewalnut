@@ -50,6 +50,7 @@ describe('CodingRoomPanel (INT-36, INT-38)', () => {
       { path: '/jobs/j1/interview-kit', body: kit },
     ])
     render(<CodingRoomPanel interviewId="i1" jobId="j1" cancelled={false} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Set up' }))
 
     const select = await screen.findByLabelText('Problem')
     expect(await screen.findByRole('option', { name: 'Balanced brackets (easy)' })).toBeInTheDocument()
@@ -72,6 +73,7 @@ describe('CodingRoomPanel (INT-36, INT-38)', () => {
       { path: '/jobs/j1/interview-kit', status: 403, body: { error: 'Not allowed' } },
     ])
     render(<CodingRoomPanel interviewId="i1" jobId="j1" cancelled={false} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Set up' }))
 
     expect(await screen.findByText(/code runner isn.t set up/)).toBeInTheDocument()
     await userEvent.selectOptions(screen.getByLabelText('Problem'), '__own__')
@@ -87,6 +89,7 @@ describe('CodingRoomPanel (INT-36, INT-38)', () => {
   it('asks for the candidate’s email before a room can open', async () => {
     fakeFetch([{ path: '/interviews/i1/coding-room', body: { room: null, canManage: true, runnerAvailable: true, candidateHasEmail: false } }])
     render(<CodingRoomPanel interviewId="i1" jobId="j1" cancelled={false} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Set up' }))
     expect(await screen.findByText(/Add the candidate.s email first/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Open coding room' })).not.toBeInTheDocument()
   })

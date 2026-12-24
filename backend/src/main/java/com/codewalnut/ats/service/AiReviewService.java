@@ -56,6 +56,7 @@ public class AiReviewService {
     private final com.codewalnut.ats.security.Members members;
     private final ResumeIntelligenceService resumes;
     private final com.codewalnut.ats.repository.CandidateDocumentRepository documentRepository;
+    private final AiReviewAccess access;
 
     /**
      * Who reviewers' verdicts are emailed to (AINT-37), internal only, never the candidate: a comma-separated list of
@@ -99,33 +100,50 @@ public class AiReviewService {
     }
 
     private ReviewPage page(AppUser actor, UUID inviteId, String emailResult) {
-        // Reviewers, and the hiring team who see candidates (a shared link, AINT-28); only reviewers give verdicts.
-        boolean reviewer = accessPolicy.has(actor, Capability.REVIEW_AI_INTERVIEWS);
-        if (!reviewer) {
-            accessPolicy.require(actor, Capability.VIEW_CANDIDATES);
-        }
+        // Reviewers, and the hiring team who see candidates (a shared link, AINT-28); only reviewers give verdicts. The
+        // candidate's interviewers read it too, without salary (INT-49).
+        boolean forInterviewer = requireMayOpen(actor, inviteId) == AiReviewAccess.Level.INTERVIEWER;
         AssessmentInvite invite = submittedInterview(inviteId);
-        requireNotSomeoneElses(actor, invite);
         var app = invite.getApplication();
-        List<String> to = reviewer ? recipients(actor) : List.of();
+        List<String> to = !forInterviewer && accessPolicy.has(actor, Capability.REVIEW_AI_INTERVIEWS) ? recipients(actor) : List.of();
+        List<VerdictView> verdicts = views(actor, verdictRepository.findByInviteIdOrderByCreatedAtAsc(inviteId));
+        com.codewalnut.ats.dto.AssessmentDtos.InviteDetail detail = inviteService.detailOf(invite);
         JobRequirements.Split req = JobRequirements.of(app.getJob());
         return new ReviewPage(invite.getId(), app.getCandidate().getName(), app.getJob().getId(), app.getJob().getTitle(),
-                app.getStage(), inviteService.detailOf(invite), views(actor, verdictRepository.findByInviteIdOrderByCreatedAtAsc(inviteId)),
+                app.getStage(), forInterviewer ? SalaryMentions.strip(detail) : detail,
+                forInterviewer ? verdicts.stream().map(AiReviewService::withoutSalary).toList() : verdicts,
                 to.isEmpty() ? null : String.join(", ", to), emailResult,
                 new com.codewalnut.ats.dto.AiReviewDtos.JobBrief(app.getJob().getTitle(), app.getJob().getDescription(),
                         req.mustHaves(), req.niceToHaves(), req.fromDescription()),
-                resumeBrief(app), invite.getAssignedReviewerEmail() == null ? null : displayName(invite.getAssignedReviewerEmail()));
+                resumeBrief(app), invite.getAssignedReviewerEmail() == null ? null : displayName(invite.getAssignedReviewerEmail()),
+                forInterviewer);
     }
 
     /**
      * Named lists (AINT-39): a reviewer who only reviews (doesn't see candidates otherwise) can't open or decide on an
-     * interview assigned to someone else. The hiring team can still open it.
+     * interview assigned to someone else. The hiring team can still open it, and so can the candidate's interviewer.
      */
-    private void requireNotSomeoneElses(AppUser actor, AssessmentInvite invite) {
-        String assigned = invite.getAssignedReviewerEmail();
-        if (assigned != null && !assigned.equalsIgnoreCase(actor.getEmail()) && !accessPolicy.has(actor, Capability.VIEW_CANDIDATES)) {
-            throw new org.springframework.security.access.AccessDeniedException("This interview is assigned to " + displayName(assigned));
+    private AiReviewAccess.Level requireMayOpen(AppUser actor, UUID inviteId) {
+        if (!accessPolicy.has(actor, Capability.REVIEW_AI_INTERVIEWS) && !accessPolicy.has(actor, Capability.VIEW_INTERVIEWS)) {
+            accessPolicy.require(actor, Capability.VIEW_CANDIDATES);
         }
+        AssessmentInvite invite = inviteService.invite(inviteId);
+        AiReviewAccess.Level level = access.of(actor, invite);
+        if (level == AiReviewAccess.Level.NONE) {
+            if (accessPolicy.has(actor, Capability.REVIEW_AI_INTERVIEWS)) {
+                throw new org.springframework.security.access.AccessDeniedException(
+                        "This interview is assigned to " + displayName(invite.getAssignedReviewerEmail()));
+            }
+            accessPolicy.require(actor, Capability.VIEW_CANDIDATES);
+        }
+        return level;
+    }
+
+    /** The team's notes may hold what the candidate asked for, so an interviewer gets the feedback only. */
+    private static VerdictView withoutSalary(VerdictView v) {
+        return new VerdictView(v.reviewerName(), v.reviewerEmail(), v.decision(), v.decisionLabel(), SalaryMentions.strip(v.feedback()),
+                v.marks().stream().map(m -> new AnswerMark(m.position(), m.mark(), SalaryMentions.strip(m.note()))).toList(), v.updatedAt(),
+                v.mine(), null);
     }
 
     private String displayName(String email) {
@@ -155,11 +173,8 @@ public class AiReviewService {
     /** The candidate's résumé file, for the reviewer looking at their AI interview (AINT-39). Audited. */
     @Transactional(readOnly = true)
     public com.codewalnut.ats.domain.CandidateDocument resume(AppUser actor, UUID inviteId) {
-        if (!accessPolicy.has(actor, Capability.REVIEW_AI_INTERVIEWS)) {
-            accessPolicy.require(actor, Capability.VIEW_CANDIDATES);
-        }
+        requireMayOpen(actor, inviteId);
         AssessmentInvite invite = submittedInterview(inviteId);
-        requireNotSomeoneElses(actor, invite);
         var info = resumeFile(invite.getApplication().getCandidate().getId());
         if (info == null) {
             throw new NotFoundException("No résumé on file for this candidate");

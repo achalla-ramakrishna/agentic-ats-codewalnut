@@ -18,9 +18,14 @@ public enum Capability {
     VIEW_CLIENTS,
     MANAGE_CLIENTS,
     VIEW_INTERVIEWS,
-    /** Watch completed AI interviews and say whether the candidate goes to the next round (AINT-21). */
+    /** Reviewer: check completed AI interviews and coding pull requests, without meeting the candidate (AINT-21, ASMT-54). */
     REVIEW_AI_INTERVIEWS,
-    VIEW_APPROVALS,
+    /** Book and hold HR rounds for candidates the interviewers accepted, without seeing the candidate list (INT-51). */
+    RUN_HR_ROUNDS,
+    /** HR: write, send and close offers, and see their pay (OFR-10, OFR-14). */
+    MANAGE_OFFERS,
+    /** Finance: approve every offer or send it back; sees the pay in it (OFR-11, OFR-14). */
+    APPROVE_OFFERS,
     VIEW_REPORTS,
     MANAGE_USERS,
     VIEW_AUDIT_LOG,

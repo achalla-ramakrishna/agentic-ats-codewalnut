@@ -14,14 +14,29 @@ public final class OpeningDashboardDtos {
 
     /** step: where they are now; waitingOn: who has to act next (Candidate, a reviewer's name, You…). */
     public record Row(UUID applicationId, String name, String stage, Integer fit, Integer chatScore, String chat, Integer aiScore, String ai,
-            String verdict, String coding, String interview, String step, String waitingOn, Instant lastActivity) {}
+            String verdict, String coding, String interview, String hr, String step, String waitingOn, Instant lastActivity) {}
 
     public record Dashboard(UUID jobId, String title, Integer seats, int total, int active, int rejected, int hired,
             List<FunnelStep> funnel, List<Row> rows, int waitingOnCandidates, int waitingOnTeam, boolean autopilotOn) {}
 
+    /** PIPE-55: a candidate in the list of everyone: their opening and where they are. */
+    public record Listed(UUID applicationId, String name, String email, String phone, UUID jobId, String jobTitle, String clientName,
+            String stage, String step, String waitingOn, Instant lastActivity) {}
+
+    public record CandidateList(List<Listed> rows, int total, int page, int pages) {}
+
     /** One thing that happened to the candidate (newest last). */
     public record Event(Instant at, String icon, String title, String detail) {}
 
+    /** external: opens outside ATS Grove (a pull request, a recording). */
+    public record StepLink(String label, String href, boolean external) {}
+
+    /**
+     * PIPE-54: one step of the hiring flow for a candidate. state: DONE, NOW (being arranged or waited for), NEXT (not started) or
+     * SKIPPED (a later step started without it). result: in a few words; who: the people who did it.
+     */
+    public record Step(String key, String label, String state, String result, String who, Instant at, List<StepLink> links) {}
+
     public record Journey(UUID applicationId, UUID jobId, String name, String email, String jobTitle, String stage, String step,
-            String waitingOn, List<Event> events) {}
+            String waitingOn, List<Step> steps, List<Event> events) {}
 }

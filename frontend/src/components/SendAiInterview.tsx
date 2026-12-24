@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { listAssessments, sendTest, testLink, type AssessmentSummary } from '../api/assessments'
+import { Link } from 'react-router-dom'
 import { addCandidate, type ApplicationRow } from '../api/tracker'
 import { getGoogleStatus, type GoogleStatus } from '../api/interviews'
 import { ConnectGoogle } from './ConnectGoogle'
@@ -49,10 +50,11 @@ export function SendAiInterview({
   recipients: ApplicationRow[]
   /** Everyone in the opening, so an extra address that's already a candidate isn't added twice. */
   allRows: ApplicationRow[]
-  onConnectGoogle: () => void
+  /** Before leaving to connect Gmail, e.g. to remember who was selected. */
+  onConnectGoogle?: () => void
   onSent: () => void
-  /** Go to the AI interview tab to create one. */
-  onCreate: () => void
+  /** Go to the opening’s Settings to create one; without it there is a link to it. */
+  onCreate?: () => void
 }) {
   const [interviews, setInterviews] = useState<AssessmentSummary[] | null>(null)
   const [chosen, setChosen] = useState('')
@@ -131,7 +133,13 @@ export function SendAiInterview({
       <div className="stack" style={{ gap: 8 }}>
         <p style={{ margin: 0 }}>This opening has no AI interview ready to send yet.</p>
         <div>
-          <Button onClick={onCreate}>Create one in the AI interview tab</Button>
+          {onCreate ? (
+            <Button onClick={onCreate}>Create one under Settings</Button>
+          ) : (
+            <Link className="btn btn-primary" to={`/jobs/${jobId}?tab=settings&open=ai-interview`}>
+              Create one for this opening
+            </Link>
+          )}
         </div>
       </div>
     )

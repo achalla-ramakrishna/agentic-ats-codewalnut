@@ -13,4 +13,8 @@ public interface InterviewRequestRepository extends JpaRepository<InterviewReque
     List<InterviewRequest> findByApplicationIdOrderByCreatedAtDesc(UUID applicationId);
 
     Optional<InterviewRequest> findByToken(String token);
+
+    List<InterviewRequest> findByInterviewIdIn(java.util.Collection<UUID> interviewIds);
+
+    List<InterviewRequest> findByApplicationIdIn(java.util.Collection<UUID> applicationIds);
 }

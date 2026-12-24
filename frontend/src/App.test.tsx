@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -75,6 +75,20 @@ describe('App', () => {
     ])
     renderAt('/')
     expect(await screen.findByText(/The task in your email isn’t on your list/)).toBeInTheDocument()
+  })
+
+  it('opens the feedback form from the email after signing in (INT-41)', async () => {
+    fakeFetch([
+      { path: '/auth/session', body: { type: null } },
+      { path: '/auth/config', body: { googleEnabled: true, googleRedirectUri: null, devLoginEnabled: false, accessCodeRequired: false, devUsers: [] } },
+    ])
+    const { unmount } = renderAt('/interviews/i1/feedback')
+    expect(await screen.findByText('Continue with Google')).toBeInTheDocument()
+    unmount()
+
+    const fetch = fakeFetch([STAFF_SESSION, { path: '/me', body: interviewer }])
+    renderAt('/')
+    await waitFor(() => expect(fetch.mock.calls.some(([url]) => String(url).endsWith('/interviews/i1/feedback'))).toBe(true))
   })
 
   it('renders only the navigation the server returns (AUTH-07)', async () => {

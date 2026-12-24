@@ -256,7 +256,7 @@ export function Conversation({
           <ConnectGoogle
             status={google}
             purpose="Emails are sent from your own Gmail, so replies come back to your inbox. Or untick email to send in-app only."
-            returnTo={`${window.location.pathname}?candidate=${applicationId}&tab=candidate`}
+            returnTo={`/candidates/${applicationId}?tab=candidate`}
           />
         )}
         <div>

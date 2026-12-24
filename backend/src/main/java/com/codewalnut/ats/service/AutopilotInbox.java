@@ -74,6 +74,7 @@ public class AutopilotInbox {
     private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
     private static final Pattern ADDRESS = Pattern.compile("<?([^<>\\s]+@[^<>\\s]+)>?\\s*$");
     private static final Pattern LINK = Pattern.compile("https://(fathom\\.video|meet\\.google\\.com|docs\\.google\\.com)/\\S+");
+    private static final Pattern FATHOM = Pattern.compile("https://fathom\\.video/[^\\s<>\"')\\]]+");
     static final String QUERY = "newer_than:3d -in:sent -in:chats -category:promotions -category:social";
 
     private final AutopilotGoogle google;
@@ -98,13 +99,16 @@ public class AutopilotInbox {
     private final AppUserRepository users;
     private final Members members;
     private final AccessPolicy accessPolicy;
+    private final com.codewalnut.ats.repository.InterviewRepository interviews;
 
     public AutopilotInbox(AutopilotGoogle google, MailReader reader, MailClient mail, InterviewAgent agent, AutopilotEngine engine,
             AutopilotMailRepository mails, AutopilotAccountRepository accounts, AutopilotSettingRepository hiringSettings,
             AutopilotActionRepository hiringActions, OnboardingAutopilotRepository onboardingSettings, OnboardingAutopilotService onboarding,
             OnboardingPacketRepository packets, CandidateRepository candidates, ApplicationRepository applications,
             AssessmentInviteRepository invites, AssessmentInviteService inviteService, JobOpeningRepository jobs, TrackerService tracker,
-            ResumeIntelligenceService resumes, AppUserRepository users, Members members, AccessPolicy accessPolicy) {
+            ResumeIntelligenceService resumes, AppUserRepository users, Members members, AccessPolicy accessPolicy,
+            com.codewalnut.ats.repository.InterviewRepository interviews) {
+        this.interviews = interviews;
         this.google = google;
         this.reader = reader;
         this.mail = mail;
@@ -301,10 +305,31 @@ public class AutopilotInbox {
             if (app != null) {
                 tracker.addNote(hiring, app.getId(), "🎥 Meeting recap (" + m.subject() + "): " + summary + link);
                 logHiring(app, "READ_EMAIL", "mail:" + m.id(), AutopilotAction.DONE, "Meeting recap saved as a note");
-                return new String[] {"MEETING_RECAP", "Saved as a note on " + app.getCandidate().getName() + "."};
+                boolean inPack = keepRecording(app, m.text());
+                return new String[] {"MEETING_RECAP", "Saved as a note on " + app.getCandidate().getName()
+                        + (inPack ? ", and the recording is in the candidate pack." : ".")};
             }
         }
         return new String[] {"MEETING_RECAP", "Couldn't tell who the meeting was with; not saved."};
+    }
+
+    /** INT-48: the Fathom link goes on the interview it is about (the latest one held this week), unless one is there. */
+    private boolean keepRecording(Application app, String text) {
+        Matcher lm = FATHOM.matcher(text == null ? "" : text);
+        if (!lm.find() || lm.group().length() > 1000) {
+            return false;
+        }
+        Instant now = Instant.now();
+        com.codewalnut.ats.domain.Interview held = interviews.findByApplicationIdOrderByStartAtDesc(app.getId()).stream()
+                .filter(i -> i.getStatus() != com.codewalnut.ats.domain.InterviewStatus.CANCELLED && i.getStartAt().isBefore(now)
+                        && i.getStartAt().isAfter(now.minus(java.time.Duration.ofDays(7))))
+                .findFirst().orElse(null);
+        if (held == null || StringUtils.hasText(held.getRecordingUrl())) {
+            return false;
+        }
+        held.setRecordingUrl(lm.group());
+        interviews.save(held);
+        return true;
     }
 
     private String[] resume(MailReader.InboxMessage m, AppUser hiring) {

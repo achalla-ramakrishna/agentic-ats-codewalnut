@@ -6,6 +6,7 @@ export type Role =
   | 'INTERVIEWER'
   | 'APPROVER'
   | 'AI_INTERVIEW_REVIEWER'
+  | 'HR'
   | 'ONBOARDING_COORDINATOR'
   | 'ONBOARDING_TASK_OWNER'
   | 'ONBOARDING_MENTOR'
@@ -16,8 +17,9 @@ export const ROLE_LABELS: Record<Role, string> = {
   HIRING_MANAGER: 'Hiring Manager',
   ACCOUNT_MANAGER: 'Account Manager',
   INTERVIEWER: 'Interviewer',
-  APPROVER: 'Approver',
-  AI_INTERVIEW_REVIEWER: 'AI interview reviewer',
+  APPROVER: 'Finance',
+  AI_INTERVIEW_REVIEWER: 'Reviewer',
+  HR: 'HR',
   ONBOARDING_COORDINATOR: 'Onboarding coordinator',
   ONBOARDING_TASK_OWNER: 'Onboarding task owner',
   ONBOARDING_MENTOR: 'Onboarding mentor',
@@ -40,6 +42,8 @@ export interface NavItem {
   path: string
   /** Which module the entry belongs to (ADR-0033). */
   module?: NavModule
+  /** The screen it is opened from; not in the menu then (ADR-0050). */
+  parent?: string | null
 }
 
 /** Roles grouped by module, for the Users page. */
@@ -47,7 +51,7 @@ export const ROLE_GROUPS: { label: string; roles: Role[] }[] = [
   { label: 'Admin (whole company)', roles: ['ADMIN'] },
   {
     label: 'Hiring',
-    roles: ['RECRUITER', 'HIRING_MANAGER', 'ACCOUNT_MANAGER', 'INTERVIEWER', 'APPROVER', 'AI_INTERVIEW_REVIEWER'],
+    roles: ['RECRUITER', 'HIRING_MANAGER', 'ACCOUNT_MANAGER', 'INTERVIEWER', 'AI_INTERVIEW_REVIEWER', 'HR', 'APPROVER'],
   },
   { label: 'Onboarding', roles: ['ONBOARDING_COORDINATOR', 'ONBOARDING_TASK_OWNER', 'ONBOARDING_MENTOR'] },
 ]

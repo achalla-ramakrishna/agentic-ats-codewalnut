@@ -1,77 +1,14 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   cancelInterviewRequest,
-  listInterviewRequests,
   remindInterviewRequest,
   scheduleInterviewRequest,
   type InterviewRequest,
   type IrWindow,
 } from '../api/interviewRequests'
-import { Badge, Button, Card, PageHeader } from '../components/ui'
-
-/**
- * PIPE-40: personal interviews being arranged. The candidate gives time windows from their link; an interviewer or the
- * scheduler picks a time inside one, and Grove sends the Google Meet invite to the candidate and the interviewers.
- */
-export function InterviewRequestsPage() {
-  const [rows, setRows] = useState<InterviewRequest[] | null>(null)
-  const [show, setShow] = useState<'open' | 'all'>('open')
-  const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-
-  const load = useCallback(() => {
-    listInterviewRequests()
-      .then(setRows)
-      .catch((e: Error) => setError(e.message))
-  }, [])
-  useEffect(load, [load])
-
-  const shown = (rows ?? []).filter((r) => show === 'all' || r.status === 'WAITING' || r.status === 'WINDOWS_GIVEN')
-  const ready = (rows ?? []).filter((r) => r.status === 'WINDOWS_GIVEN').length
-
-  return (
-    <div className="stack">
-      <PageHeader
-        title="Interview requests"
-        description="Personal interviews being arranged: candidates give their time windows, you pick one, and the Google Meet invite goes out."
-      />
-      {error && (
-        <p role="alert" className="alert alert-error">
-          {error}
-        </p>
-      )}
-      {notice && <div className="alert alert-info">{notice}</div>}
-      <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <Button size="sm" variant={show === 'open' ? 'primary' : 'secondary'} onClick={() => setShow('open')}>
-          Being arranged
-        </Button>
-        <Button size="sm" variant={show === 'all' ? 'primary' : 'secondary'} onClick={() => setShow('all')}>
-          All
-        </Button>
-        {ready > 0 && <span className="muted">{ready} ready to schedule: the candidate has given their windows.</span>}
-      </div>
-      {rows === null && !error && <p className="muted">Loading…</p>}
-      {rows !== null && shown.length === 0 && (
-        <Card>
-          <p className="muted" style={{ margin: 0 }}>
-            Nothing here yet. On an opening's Candidates tab, tick candidates and click <strong>🤝 Request personal interview</strong>.
-          </p>
-        </Card>
-      )}
-      {shown.map((r) => (
-        <RequestCard
-          key={r.id}
-          r={r}
-          onChange={(m) => {
-            setNotice(m)
-            load()
-          }}
-        />
-      ))}
-    </div>
-  )
-}
+import { ROUND_LABEL } from '../api/interviews'
+import { Badge, Button, Card } from './ui'
 
 const TONE: Record<string, 'neutral' | 'primary' | 'danger'> = {
   WAITING: 'neutral',
@@ -85,7 +22,11 @@ function fmtWindow(w: IrWindow) {
   return `${d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}, ${w.from.slice(0, 5)}–${w.to.slice(0, 5)}`
 }
 
-function RequestCard({ r, onChange }: { r: InterviewRequest; onChange: (message: string) => void }) {
+/**
+ * PIPE-40: one interview being arranged. The candidate gives time windows from their link; an interviewer or the scheduler
+ * picks a time inside one, and Grove sends the Google Meet invite to the candidate and the interviewers.
+ */
+export function InterviewRequestCard({ r, onChange }: { r: InterviewRequest; onChange: (message: string) => void }) {
   const [startsAt, setStartsAt] = useState(r.windows[0] ? `${r.windows[0].date}T${r.windows[0].from.slice(0, 5)}` : '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -108,7 +49,10 @@ function RequestCard({ r, onChange }: { r: InterviewRequest; onChange: (message:
       <div className="stack" style={{ gap: 8 }}>
         <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
           <div>
-            <strong>{r.candidateName}</strong> <span className="muted">· {r.jobTitle}</span>{' '}
+            <strong>{r.candidateName}</strong> <span className="muted">
+              · {r.jobTitle}
+              {r.round ? ` · ${ROUND_LABEL[r.round]}` : ''}
+            </span>{' '}
             {r.aiScore != null && <span className="muted">· AI score {r.aiScore}</span>}
             {r.aiReviewId && (
               <>
@@ -116,8 +60,6 @@ function RequestCard({ r, onChange }: { r: InterviewRequest; onChange: (message:
                 <Link to={`/ai-reviews/${r.aiReviewId}`}>AI interview</Link>
               </>
             )}
-            {' · '}
-            <Link to={`/jobs/${r.jobId}`}>Opening</Link>
           </div>
           <Badge tone={TONE[r.status] ?? 'neutral'}>{r.statusLabel}</Badge>
         </div>
@@ -135,6 +77,12 @@ function RequestCard({ r, onChange }: { r: InterviewRequest; onChange: (message:
                 <a href={r.meetLink} target="_blank" rel="noreferrer">
                   Google Meet
                 </a>
+              </>
+            )}
+            {r.interviewId && (
+              <>
+                {' · '}
+                <Link to={`/interviews/${r.interviewId}/feedback`}>Open interview</Link>
               </>
             )}
           </div>
@@ -171,8 +119,8 @@ function RequestCard({ r, onChange }: { r: InterviewRequest; onChange: (message:
                   disabled={busy || !startsAt}
                   onClick={() =>
                     run(async () => {
-                      await scheduleInterviewRequest(r.id, startsAt)
-                      return `Scheduled ${r.candidateName}: the Google Meet invite went to the candidate and the interviewers.`
+                      const booked = await scheduleInterviewRequest(r.id, startsAt)
+                      return `Scheduled ${r.candidateName}: the Google Meet invite went to the candidate and the interviewers.${booked.notice ? ` ${booked.notice}` : ''}`
                     })
                   }
                 >

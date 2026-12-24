@@ -1,7 +1,6 @@
-import { EvaluationSheetButton } from './EvaluationSheetButton'
 import { useEffect, useMemo, useState } from 'react'
-import { getJourney, getOpeningDashboard, type Journey, type OpeningDashboard as Data } from '../api/openingDashboard'
-import { Dialog } from './Dialog'
+import { Link } from 'react-router-dom'
+import { getOpeningDashboard, type JourneyEvent, type OpeningDashboard as Data } from '../api/openingDashboard'
 import { Card } from './ui'
 import './OpeningDashboard.css'
 
@@ -10,13 +9,12 @@ const when = (iso: string) =>
 
 /**
  * PIPE-49: the opening's hiring at a glance: how far candidates got (funnel), who is waiting on whom, and every
- * candidate's current step; click a candidate for their full journey.
+ * candidate's current step; a candidate's name opens their page.
  */
 export function OpeningDashboard({ jobId }: { jobId: string }) {
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState<'all' | 'active' | 'candidate' | 'team'>('active')
-  const [journeyId, setJourneyId] = useState<string | null>(null)
 
   useEffect(() => {
     getOpeningDashboard(jobId)
@@ -69,7 +67,8 @@ export function OpeningDashboard({ jobId }: { jobId: string }) {
                   <span style={{ width: `${(f.count / top) * 100}%` }} />
                 </span>
                 <strong>{f.count}</strong>
-                <span className="muted od-pct">{i === 0 || prev === 0 ? '' : `${Math.round((f.count / prev) * 100)}% of previous`}</span>
+                <span className="muted od-pct">{/* Steps can be skipped, so more people can reach a step than the one before it. */}
+                  {i === 0 || prev === 0 || f.count > prev ? '' : `${Math.round((f.count / prev) * 100)}% of previous`}</span>
               </div>
             )
           })}
@@ -92,22 +91,21 @@ export function OpeningDashboard({ jobId }: { jobId: string }) {
               <tr>
                 <th>Candidate</th>
                 <th>Résumé</th>
-                <th>Coffee Chat</th>
+                <th>15 min call</th>
                 <th>AI interview</th>
                 <th>Reviewer</th>
                 <th>Coding</th>
                 <th>Interview</th>
+                <th>HR round</th>
                 <th>Now</th>
                 <th>Waiting on</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.applicationId} onClick={() => setJourneyId(r.applicationId)} className="od-click">
+                <tr key={r.applicationId}>
                   <td>
-                    <button type="button" className="link-button" onClick={() => setJourneyId(r.applicationId)}>
-                      {r.name}
-                    </button>
+                    <Link to={`/candidates/${r.applicationId}`}>{r.name}</Link>
                     <div className="muted od-small">{r.stage}</div>
                   </td>
                   <td>{r.fit == null ? '–' : `${r.fit}%`}</td>
@@ -116,6 +114,7 @@ export function OpeningDashboard({ jobId }: { jobId: string }) {
                   <td>{r.verdict ?? '–'}</td>
                   <td>{r.coding ?? '–'}</td>
                   <td>{r.interview ?? '–'}</td>
+                  <td>{r.hr ?? '–'}</td>
                   <td>{r.step}</td>
                   <td>
                     <span className={`od-wait${r.waitingOn === 'Candidate' ? '' : r.waitingOn === '—' ? ' done' : ' us'}`}>{r.waitingOn}</span>
@@ -127,12 +126,6 @@ export function OpeningDashboard({ jobId }: { jobId: string }) {
           {rows.length === 0 && <p className="muted">Nobody here.</p>}
         </div>
       </Card>
-
-      {journeyId && (
-        <Dialog title="Candidate journey" onClose={() => setJourneyId(null)} wide>
-          <JourneyView applicationId={journeyId} />
-        </Dialog>
-      )}
     </div>
   )
 }
@@ -151,53 +144,21 @@ function Kpi({ n, label, accent }: { n: number; label: string; accent?: boolean 
   )
 }
 
-/** PIPE-49: one candidate's journey: every step with dates, scores and verdicts. */
-export function JourneyView({ applicationId }: { applicationId: string }) {
-  const [j, setJ] = useState<Journey | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  useEffect(() => {
-    getJourney(applicationId)
-      .then(setJ)
-      .catch((e: Error) => setError(e.message))
-  }, [applicationId])
-  if (error)
-    return (
-      <p role="alert" className="alert alert-error">
-        {error}
-      </p>
-    )
-  if (!j) return <p className="muted">Loading…</p>
+/** PIPE-49: everything that happened with one candidate, with dates, scores and verdicts. */
+export function JourneyTimeline({ events }: { events: JourneyEvent[] }) {
   return (
-    <div className="stack">
-      <div>
-        <strong style={{ fontSize: 18 }}>{j.name}</strong> <span className="muted">· {j.jobTitle}</span>
-        {j.email && <div className="muted od-small">{j.email}</div>}
-      </div>
-      <div className="od-now">
-        <span>
-          <strong>Now:</strong> {j.step}
-        </span>
-        <span>
-          <strong>Waiting on:</strong> {j.waitingOn}
-        </span>
-        <span>
-          <strong>Stage:</strong> {j.stage}
-        </span>
-      </div>
-      <EvaluationSheetButton applicationId={applicationId} />
-      <ol className="od-timeline">
-        {j.events.map((e, i) => (
-          <li key={i}>
-            <span className="od-icon">{e.icon}</span>
+    <ol className="od-timeline">
+      {events.map((e, i) => (
+        <li key={i}>
+          <span className="od-icon">{e.icon}</span>
+          <div>
             <div>
-              <div>
-                <strong>{e.title}</strong> <span className="muted od-small">{when(e.at)}</span>
-              </div>
-              {e.detail && <div className="muted od-small">{e.detail}</div>}
+              <strong>{e.title}</strong> <span className="muted od-small">{when(e.at)}</span>
             </div>
-          </li>
-        ))}
-      </ol>
-    </div>
+            {e.detail && <div className="muted od-small">{e.detail}</div>}
+          </div>
+        </li>
+      ))}
+    </ol>
   )
 }

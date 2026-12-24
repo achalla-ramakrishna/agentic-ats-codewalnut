@@ -30,7 +30,7 @@ describe('AdminUpdatesPage (ADM-16)', () => {
         body: {
           keyStages: ['Shortlisted', 'Selected', 'Offer accepted', 'Joined'],
           updates: [
-            { ...base, id: 'u1', kind: 'FEEDBACK_SUBMITTED', interviewId: 'i1', title: 'Asha Rao: Hire from Priya (Java Intern)', body: 'Candidate: Asha Rao\nRecommendation: Hire', emailStatus: 'SENT' },
+            { ...base, id: 'u1', kind: 'FEEDBACK_SUBMITTED', interviewId: 'i1', title: 'Asha Rao: Accepted from Priya (Java Intern)', body: 'Candidate: Asha Rao\nDecision: Accepted', emailStatus: 'SENT' },
             { ...base, id: 'u2', kind: 'STAGE_REACHED', interviewId: null, title: 'Ravi Kumar: Shortlisted (Java Intern)', body: 'Candidate: Ravi Kumar', emailStatus: 'SKIPPED' },
           ],
         },
@@ -44,13 +44,13 @@ describe('AdminUpdatesPage (ADM-16)', () => {
       </MemoryRouter>,
     )
 
-    expect(await screen.findByText('Asha Rao: Hire from Priya (Java Intern)')).toBeInTheDocument()
+    expect(await screen.findByText('Asha Rao: Accepted from Priya (Java Intern)')).toBeInTheDocument()
     expect(screen.getByText(/Shortlisted, Selected, Offer accepted, Joined/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Open feedback' })).toHaveAttribute('href', '/interviews/i1/feedback')
     expect(screen.getByText(/sender hadn’t connected Gmail/)).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Stage changes' }))
-    expect(screen.queryByText('Asha Rao: Hire from Priya (Java Intern)')).not.toBeInTheDocument()
+    expect(screen.queryByText('Asha Rao: Accepted from Priya (Java Intern)')).not.toBeInTheDocument()
     expect(screen.getByText('Ravi Kumar: Shortlisted (Java Intern)')).toBeInTheDocument()
   })
 })

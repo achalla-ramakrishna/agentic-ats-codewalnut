@@ -42,6 +42,11 @@ public class Interview extends CompanyOwned {
     @Column(nullable = false, length = 200)
     private String title;
 
+    /** INT-40: the in person interview or the HR round; null when it has no named round. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "interview_round", length = 20)
+    private InterviewRound round;
+
     @Column(name = "start_at", nullable = false)
     private Instant startAt;
 
@@ -79,6 +84,13 @@ public class Interview extends CompanyOwned {
 
     @Column(name = "cancelled_at")
     private Instant cancelledAt;
+
+    /** INT-48: the recording's share link (e.g. Fathom); staff only. */
+    @Column(name = "recording_url", length = 1000)
+    private String recordingUrl;
+
+    @Column(columnDefinition = "MEDIUMTEXT")
+    private String transcript;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

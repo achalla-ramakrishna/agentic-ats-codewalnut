@@ -43,14 +43,14 @@ public final class TrackerDtos {
             UUID id, String title, ClientResponse client, HiringType hiringType, String hiringTypeLabel,
             Integer openings, JobStatus status, String description, String location, WorkMode workMode,
             String employmentType, boolean published, String publicSlug, Instant createdAt,
-            Map<Stage, Long> stageCounts, long total) {
+            Map<Stage, Long> stageCounts, long total, String codeReviewerEmail) {
 
         public static JobResponse from(JobOpening j, Map<Stage, Long> counts) {
             long total = counts.values().stream().mapToLong(Long::longValue).sum();
             return new JobResponse(j.getId(), j.getTitle(), j.getClient() == null ? null : ClientResponse.from(j.getClient()),
                     j.getHiringType(), j.getHiringType().getLabel(), j.getOpenings(), j.getStatus(),
                     j.getDescription(), j.getLocation(), j.getWorkMode(), j.getEmploymentType(), j.isPublished(),
-                    j.getPublicSlug(), j.getCreatedAt(), counts, total);
+                    j.getPublicSlug(), j.getCreatedAt(), counts, total, j.getCodeReviewerEmail());
         }
     }
 
@@ -72,7 +72,9 @@ public final class TrackerDtos {
             @Size(max = 100) String employmentType,
             Boolean published,
             UUID clientId,
-            HiringType hiringType) {}
+            HiringType hiringType,
+            /** ASMT-54: who reviews its coding assignments; blank for nobody. */
+            @Size(max = 254) String codeReviewerEmail) {}
 
     /** What anyone with the link sees. No client name, no counts, no internal data. */
     public record PublicJobResponse(

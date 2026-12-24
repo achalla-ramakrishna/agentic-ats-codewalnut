@@ -140,20 +140,20 @@ function when(iso: string) {
 
 /** Where to go for the suggested step: the candidate's chat, tests, the feedback form, or their panel. */
 function actionLink(row: WorkflowRow): string {
-  const base = `/jobs/${row.jobId}?candidate=${row.applicationId}`
+  const base = `/candidates/${row.applicationId}`
   switch (row.nextStep?.code) {
     case 'REPLY':
     case 'FIRST_CONTACT':
     case 'OFFER_FOLLOW_UP':
     case 'ON_HOLD':
-      return `${base}&tab=candidate`
+      return `${base}?tab=candidate`
     case 'REVIEW_TEST':
     case 'REMIND_TEST':
     case 'WAIT_TEST':
-      return `${base}&tab=tests`
+      return `${base}?tab=tests`
     case 'CLIENT_FOLLOW_UP':
     case 'CLIENT_DECISION':
-      return row.clientName ? `${base}&tab=client` : base
+      return row.clientName ? `${base}?tab=client` : base
     case 'FEEDBACK':
       return row.interview ? `/interviews/${row.interview.interviewId}/feedback` : base
     default:
@@ -182,6 +182,8 @@ export function suggestedWhatsApp(row: WorkflowRow, sender: string): string {
       return `${hi}. Just checking whether you've had a chance to look at the offer for ${role}. Happy to answer any questions.`
     case 'JOINING':
       return `${hi}. Congratulations again! Could you confirm your joining date for ${role}?`
+    case 'HR_ROUND':
+      return `${hi}. Good news: you're through to the HR round for ${role}. Could you share a convenient time for a 30-minute call?`
     case 'REPLY':
       return `${hi}. Thanks for your message about ${role}. `
     default:
@@ -427,7 +429,7 @@ export function WorkflowPage() {
   return (
     <div className="stack">
       <PageHeader
-        title="Workflow"
+        title="Emails and follow-ups"
         description="Who you've contacted and how, who is waiting on you, and what to do next, for every candidate."
       />
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -611,7 +613,7 @@ export function WorkflowPage() {
                       </td>
                     )}
                     <td>
-                      <Link to={`/jobs/${r.jobId}?candidate=${r.applicationId}`}>
+                      <Link to={`/candidates/${r.applicationId}`}>
                         <strong>{r.candidateName}</strong>
                       </Link>
                       <div className="muted wf-sub">

@@ -41,7 +41,7 @@ here holds the detailed, testable requirements for one feature.
 | ASMT | [Coding assessments](assessments.md) | 5 | Draft |
 | AINT | [AI interviews](ai-interviews.md) | v1 | Done (first release) |
 | SUB | [Client submissions & review](client-submissions.md) | 6 | Ready |
-| OFR | [Offers & placements](offers-and-placements.md) | 7 | Draft |
+| OFR | [Offers & placements](offers-and-placements.md) | 7 | First release done |
 | PRIV | [Privacy, consent & retention](privacy-and-retention.md) | 8 (+ throughout) | Ready |
 | ADM | [Admin & settings](admin-and-settings.md) | 0–8 | Ready |
 | AI | [AI assistance](ai-assistance.md) | 2, v1 | Draft |

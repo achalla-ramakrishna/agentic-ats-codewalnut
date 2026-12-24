@@ -86,6 +86,15 @@ class AutopilotFlowTest {
         inviteRepository.save(row);
     }
 
+    /** A résumé on the candidate's file: nobody is asked to interview without one (INT-47). */
+    private void resume(String job, String app) throws Exception {
+        String candidate = JsonPath.<List<String>>read(ok(RECRUITER, get("/api/v1/jobs/" + job + "/applications"), null),
+                "$[?(@.id=='" + app + "')].candidateId").get(0);
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/v1/candidates/" + candidate + "/documents")
+                .file(new org.springframework.mock.web.MockMultipartFile("file", "resume.pdf", "application/pdf", "%PDF-1.4 resume".getBytes()))
+                .param("kind", "ORIGINAL_RESUME").with(RECRUITER).with(csrf())).andExpect(status().is2xxSuccessful());
+    }
+
     @Test
     void movesCandidatesForwardBooksTheMeetAndSendsSoftRejectionsAfterApproval() throws Exception {
         FakeMailClient mail = (FakeMailClient) mailClient;
@@ -139,6 +148,7 @@ class AutopilotFlowTest {
         assertThat((Integer) JsonPath.read(ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null), "$.done")).isZero();
 
         // Asha scores 85: asked for interview times. Ravi scores 20: a soft rejection is proposed, not sent.
+        resume(job, asha);
         scoreChat(asha, 85);
         scoreChat(ravi, 20);
         String run2 = ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null);
@@ -310,6 +320,13 @@ class AutopilotFlowTest {
         th.setSubmittedAt(java.time.Instant.now());
         th.setVerdict("HIRE");
         takeHomeRepository.save(th);
+        // INT-47: without a résumé nobody is asked to interview; a person is told once, and adding it is enough.
+        ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null);
+        ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null);
+        assertThat((List<?>) JsonPath.read(ok(RECRUITER, get("/api/v1/interview-requests?jobId=" + job), null), "$")).isEmpty();
+        assertThat((List<String>) JsonPath.read(ok(RECRUITER, get("/api/v1/jobs/" + job + "/autopilot"), null),
+                "$.activity[?(@.kind == 'FLAG')].detail")).singleElement().asString().contains("no résumé on file");
+        resume(job, meera);
         ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null);
         String requests = ok(RECRUITER, get("/api/v1/interview-requests?jobId=" + job), null);
         // PIPE-47: the Java row of the Skill → Interviewer table decides who interviews a Java candidate.
@@ -326,6 +343,15 @@ class AutopilotFlowTest {
         interview.setStartAt(java.time.Instant.now().minusSeconds(7200));
         interview.setEndAt(java.time.Instant.now().minusSeconds(3600));
         interviewRepository.save(interview);
+        // INT-41: first the interviewer is asked for feedback, once.
+        assertThat(interview.getRound()).isEqualTo(com.codewalnut.ats.domain.InterviewRound.IN_PERSON);
+        int asks = ((FakeMailClient) mailClient).sent().size();
+        ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null);
+        ok(RECRUITER, post("/api/v1/jobs/" + job + "/autopilot/run"), null);
+        List<MailClient.Email> asked = ((FakeMailClient) mailClient).sent().stream().skip(asks)
+                .filter(m -> m.subject().startsWith("Your feedback on Meera Auto")).toList();
+        assertThat(asked).extracting(MailClient.Email::to).containsExactly("hiring.manager@codewalnut.test");
+        assertThat(asked.get(0).body()).contains("interviews/" + interview.getId() + "/feedback");
         feedbackRepository.save(com.codewalnut.ats.domain.InterviewFeedback.builder().interviewId(interview.getId())
                 .authorEmail("hiring.manager@codewalnut.test").authorName("Hiring Manager")
                 .attendance(com.codewalnut.ats.domain.InterviewFeedback.Attendance.HELD)
@@ -350,11 +376,11 @@ class AutopilotFlowTest {
         assertThat((Integer) JsonPath.read(dash, "$.total")).isEqualTo(1);
         assertThat((List<Integer>) JsonPath.read(dash, "$.funnel[?(@.key=='recommend')].count")).containsExactly(1);
         assertThat((List<Integer>) JsonPath.read(dash, "$.funnel[?(@.key=='codingHire')].count")).containsExactly(1);
-        assertThat((String) JsonPath.read(dash, "$.rows[0].interview")).isEqualTo("Recommend hire");
-        assertThat((String) JsonPath.read(dash, "$.rows[0].waitingOn")).isEqualTo("You (decide)");
+        assertThat((String) JsonPath.read(dash, "$.rows[0].interview")).isEqualTo("Accepted");
+        assertThat((String) JsonPath.read(dash, "$.rows[0].waitingOn")).isEqualTo("HR (book the round)");
         String journey = ok(RECRUITER, get("/api/v1/applications/" + meera + "/journey"), null);
         assertThat((List<String>) JsonPath.read(journey, "$.events[*].title")).contains("AI interview sent", "AI interview taken: AI score 82",
-                "Coding assignment sent", "Asked for personal interview times", "Personal interview booked");
+                "Coding assignment sent", "Asked for in person interview times", "In person interview booked");
         call(get("/api/v1/jobs/" + job + "/dashboard").with(user("reviewer@codewalnut.test")), null).andExpect(status().isForbidden());
     }
 }

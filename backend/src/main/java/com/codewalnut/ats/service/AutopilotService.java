@@ -87,7 +87,9 @@ public class AutopilotService {
     private final com.codewalnut.ats.repository.InterviewRepository interviewRepository;
     private final com.codewalnut.ats.repository.InterviewFeedbackRepository feedbackRepository;
     private final InterviewerService interviewerService;
+    private final FeedbackAskService feedbackAsks;
     private final com.codewalnut.ats.repository.ApplicationEventRepository eventRepository;
+    private final InterviewPackService packs;
 
     public void requireManage(AppUser actor) {
         accessPolicy.require(actor, Capability.MANAGE_JOBS);
@@ -278,6 +280,9 @@ public class AutopilotService {
         Map<UUID, List<InterviewRequest>> requests = requestRepository.findAllByOrderByCreatedAtDesc().stream()
                 .filter(r -> ids.contains(r.getApplicationId()) && !InterviewRequest.CANCELLED.equals(r.getStatus()))
                 .collect(Collectors.groupingBy(InterviewRequest::getApplicationId));
+        Map<UUID, Call> calls = calls(ids, requests);
+        // From here on only the interviews after the 15 min call matter (INT-52).
+        requests.replaceAll((id, all) -> all.stream().filter(r -> r.getRound() != com.codewalnut.ats.domain.InterviewRound.SCREENING).toList());
         List<AutopilotAction> past = actions.findByApplicationIdIn(ids);
         Set<String> done = past.stream().filter(a -> !AutopilotAction.FAILED.equals(a.getStatus()) || a.getCreatedAt().isAfter(now.minus(Duration.ofHours(6))))
                 .map(a -> a.getApplicationId() + "|" + a.getKind() + "|" + a.getRefKey()).collect(Collectors.toSet());
@@ -296,7 +301,7 @@ public class AutopilotService {
             List<AssessmentInvite> mine = invites.getOrDefault(id, List.of());
             AssessmentInvite chat = mine.stream().filter(i -> i.getAssessment().getFormat() == Assessment.Format.CALL).findFirst().orElse(null);
             AssessmentInvite ai = mine.stream().filter(i -> i.getAssessment().getFormat() != Assessment.Format.CALL).findFirst().orElse(null);
-            Step step = next(s, app, name, fit.get(id), chat, ai, verdicts, coding.getOrDefault(id, List.of()),
+            Step step = next(s, app, name, fit.get(id), chat, calls.get(id), ai, verdicts, coding.getOrDefault(id, List.of()),
                     requests.getOrDefault(id, List.of()), now, !dismissedReject.contains(id), done);
             if (step != null && !done.contains(id + "|" + step.kind() + "|" + step.refKey())) {
                 steps.add(step);
@@ -305,7 +310,29 @@ public class AutopilotService {
         return new Plan(s, job.getTitle(), steps);
     }
 
-    private Step next(AutopilotSetting s, Application app, String name, Integer fit, AssessmentInvite chat, AssessmentInvite ai,
+    /** INT-52: the 15 min call when a person makes it; accepted: null until every caller has answered. */
+    private record Call(Boolean accepted) {}
+
+    private Map<UUID, Call> calls(java.util.Collection<UUID> ids, Map<UUID, List<InterviewRequest>> requests) {
+        Map<UUID, Call> out = new java.util.HashMap<>();
+        requests.forEach((id, all) -> {
+            if (all.stream().anyMatch(r -> r.getRound() == com.codewalnut.ats.domain.InterviewRound.SCREENING)) {
+                out.put(id, new Call(null));
+            }
+        });
+        interviewRepository.findByApplicationIdIn(ids).stream()
+                .filter(i -> i.getRound() == com.codewalnut.ats.domain.InterviewRound.SCREENING
+                        && i.getStatus() != com.codewalnut.ats.domain.InterviewStatus.CANCELLED)
+                .sorted(Comparator.comparing(com.codewalnut.ats.domain.Interview::getStartAt)).forEach(i -> {
+                    List<com.codewalnut.ats.domain.InterviewFeedback> given = feedbackRepository
+                            .findByInterviewIdOrderBySubmittedAtAsc(i.getId()).stream()
+                            .filter(f -> !f.isDraft() && f.getRecommendation() != null).toList();
+                    out.put(i.getApplication().getId(), new Call(given.isEmpty() || !feedbackAsks.owing(i).isEmpty() ? null : hire(given)));
+                });
+        return out;
+    }
+
+    private Step next(AutopilotSetting s, Application app, String name, Integer fit, AssessmentInvite chat, Call call, AssessmentInvite ai,
             Map<UUID, List<AiInterviewVerdict>> verdicts, List<TakeHome> coding, List<InterviewRequest> requests, Instant now,
             boolean mayReject, Set<String> done) {
         UUID id = app.getId();
@@ -313,7 +340,7 @@ public class AutopilotService {
         InterviewRequest booked = requests.stream().filter(x -> InterviewRequest.SCHEDULED.equals(x.getStatus()) && x.getInterviewId() != null)
                 .max(Comparator.comparing(InterviewRequest::getCreatedAt)).orElse(null);
         if (booked != null) {
-            return afterInterview(s, app, name, booked, now, mayReject);
+            return afterInterview(s, app, name, booked, now, mayReject, done);
         }
         if (app.getStage().current() == Stage.INTERVIEWED) {
             return null;
@@ -366,7 +393,16 @@ public class AutopilotService {
         }
         boolean fitOk = s.getResumeMin() == 0 || (fit != null && fit >= s.getResumeMin());
         boolean screened;
-        if (s.isCoffeeChat()) {
+        if (call != null) {
+            // A person makes the call instead of the AI, so nothing is sent for it; their answer decides.
+            if (call.accepted() == null) {
+                return null;
+            }
+            if (!call.accepted()) {
+                return reject(s, id, name, mayReject, "not accepted after the 15 min call");
+            }
+            screened = true;
+        } else if (s.isCoffeeChat()) {
             if (chat == null) {
                 if (ai == null && fitOk) {
                     return new Step(id, name, "SEND_COFFEE_CHAT", "chat",
@@ -432,7 +468,7 @@ public class AutopilotService {
                 return null;
             }
             if ("NO_HIRE".equals(h.getVerdict())) {
-                return reject(s, id, name, mayReject, "coding assignment review: no hire");
+                return reject(s, id, name, mayReject, "coding assignment review: rejected");
             }
             if (!"HIRE".equals(h.getVerdict())) {
                 return null; // Maybe: a person decides
@@ -440,6 +476,11 @@ public class AutopilotService {
         }
         InterviewRequest r = requests.stream().max(Comparator.comparing(InterviewRequest::getCreatedAt)).orElse(null);
         if (r == null) {
+            // INT-47: nobody interviews blind. A coding step that is on has been reviewed by now; the résumé must be there too.
+            if (!packs.hasResume(app)) {
+                return new Step(id, name, "FLAG", "resume:flag", "Needs a person: ready for the interview, but there's no résumé on file. "
+                        + "Add it and the interview is arranged", null, null);
+            }
             return new Step(id, name, "REQUEST_INTERVIEW", "interview", "Asked for interview times and sent the profile to the interviewers", null, null);
         }
         if (InterviewRequest.WINDOWS_GIVEN.equals(r.getStatus())) {
@@ -450,15 +491,26 @@ public class AutopilotService {
     }
 
     /** Feedback is in (everyone on the panel, or a day after the interview): send the sheet; all "no": propose rejecting. */
-    private Step afterInterview(AutopilotSetting s, Application app, String name, InterviewRequest booked, Instant now, boolean mayReject) {
+    private Step afterInterview(AutopilotSetting s, Application app, String name, InterviewRequest booked, Instant now, boolean mayReject,
+            Set<String> done) {
         com.codewalnut.ats.domain.Interview interview = interviewRepository.findById(booked.getInterviewId()).orElse(null);
         if (interview == null || interview.getEndAt() == null || interview.getEndAt().isAfter(now)) {
             return null;
         }
+        // INT-41: ask the interviewers who haven't answered: once it's over, and once more a day later. Never about old ones.
+        boolean dayLater = interview.getEndAt().isBefore(now.minus(Duration.ofHours(24)));
+        String ask = interview.getId() + (dayLater ? ":again" : ":ended");
+        if (interview.getStatus() != com.codewalnut.ats.domain.InterviewStatus.CANCELLED
+                && interview.getEndAt().isAfter(now.minus(Duration.ofDays(3)))
+                && !done.contains(app.getId() + "|ASK_FEEDBACK|" + ask) && !feedbackAsks.owing(interview).isEmpty()) {
+            return new Step(app.getId(), name, "ASK_FEEDBACK", ask, "Asked the interviewers for their feedback", interview.getId(), null);
+        }
         List<com.codewalnut.ats.domain.InterviewFeedback> given = feedbackRepository.findByInterviewIdOrderBySubmittedAtAsc(interview.getId())
                 .stream().filter(f -> !f.isDraft() && f.getRecommendation() != null).toList();
         int panel = split(interview.getInterviewerEmails()).size();
-        if (given.isEmpty() || (given.size() < panel && interview.getEndAt().isAfter(now.minus(Duration.ofHours(24))))) {
+        // In an in person or HR round only the interviewers count, not a scheduler who is on the invite.
+        boolean everyone = given.size() >= panel || (interview.getRound() != null && feedbackAsks.owing(interview).isEmpty());
+        if (given.isEmpty() || (!everyone && !dayLater)) {
             return null;
         }
         String key = interview.getId().toString();
@@ -522,11 +574,7 @@ public class AutopilotService {
         takeHomeRepository.findByApplicationIdIn(List.of(applicationId)).stream().filter(h -> TakeHome.REVIEWED.equals(h.getStatus()))
                 .max(Comparator.comparing(TakeHome::getSentAt)).ifPresent(h -> {
                     b.append("4. Coding assignment (").append(com.codewalnut.ats.bank.TakeHomeTemplates.of(h.getTemplate()).title()).append("): ")
-                            .append(h.getVerdict() == null ? "reviewed" : switch (h.getVerdict()) {
-                                case "HIRE" -> "Hire";
-                                case "MAYBE" -> "Maybe";
-                                default -> "No hire";
-                            });
+                            .append(h.getVerdict() == null ? "reviewed" : h.verdictLabel());
                     if (h.getReviewNotes() != null) {
                         b.append(" — ").append(h.getReviewNotes());
                     }
@@ -547,12 +595,10 @@ public class AutopilotService {
         b.append(":\n");
         for (com.codewalnut.ats.domain.InterviewFeedback f : given) {
             b.append("   ").append(f.getAuthorName() == null ? f.getAuthorEmail() : f.getAuthorName()).append(": ")
-                    .append(switch (f.getRecommendation()) {
-                        case STRONG_YES -> "Strong yes";
-                        case YES -> "Yes";
-                        case NO -> "No";
-                        case STRONG_NO -> "Strong no";
-                    });
+                    .append(f.getRecommendation().label());
+            if (StringUtils.hasText(f.getDecisionReason())) {
+                b.append("\n     Reason: ").append(f.getDecisionReason().strip());
+            }
             if (StringUtils.hasText(f.getStrengths())) {
                 b.append("\n     Strengths: ").append(f.getStrengths().strip());
             }
@@ -587,11 +633,12 @@ public class AutopilotService {
     public Sheet sheetFor(AppUser actor, UUID applicationId, String base) {
         accessPolicy.require(actor, Capability.MANAGE_JOBS);
         applicationRepository.findById(applicationId).orElseThrow(() -> new NotFoundException("Candidate not found"));
-        UUID interviewId = interviewRepository.findByApplicationIdOrderByStartAtDesc(applicationId).stream()
+        // The 15 min call is not the interview the sheet is about (INT-52).
+        List<com.codewalnut.ats.domain.Interview> personal = interviewRepository.findByApplicationIdOrderByStartAtDesc(applicationId).stream()
+                .filter(i -> i.getRound() != com.codewalnut.ats.domain.InterviewRound.SCREENING).toList();
+        UUID interviewId = personal.stream()
                 .filter(i -> !feedbackRepository.findByInterviewIdOrderBySubmittedAtAsc(i.getId()).isEmpty())
-                .map(com.codewalnut.ats.domain.Interview::getId).findFirst()
-                .orElse(interviewRepository.findByApplicationIdOrderByStartAtDesc(applicationId).stream()
-                        .map(com.codewalnut.ats.domain.Interview::getId).findFirst().orElse(null));
+                .findFirst().or(() -> personal.stream().findFirst()).map(com.codewalnut.ats.domain.Interview::getId).orElse(null);
         return sheet(applicationId, interviewId, base);
     }
 
@@ -615,8 +662,9 @@ public class AutopilotService {
             return null;
         }
         try {
-            com.fasterxml.jackson.databind.JsonNode n = objectMapper.readTree(evaluationJson).get("summary");
-            return n == null || n.isNull() ? null : n.asText();
+            // Stored as {usesAi, model, review: {summary, …}} (InterviewReviews.Stored).
+            com.fasterxml.jackson.databind.JsonNode n = objectMapper.readTree(evaluationJson).path("review").path("summary");
+            return n.isMissingNode() || n.isNull() || n.asText().isBlank() ? null : n.asText();
         } catch (Exception e) {
             return null;
         }
@@ -747,6 +795,7 @@ public class AutopilotService {
             case "SECOND_CHANCE" -> "🔁 Second chance";
             case "FLAG" -> "👀 Needs a person";
             case "ASSIGN_REVIEW" -> "👀 Review assigned";
+            case "ASK_FEEDBACK" -> "📝 Feedback asked";
             case "SEND_EVALUATION" -> "📋 Evaluation sheet sent";
             case "REJECT" -> "✉️ Soft rejection";
             default -> kind;

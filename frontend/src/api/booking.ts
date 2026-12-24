@@ -52,7 +52,7 @@ export const createSlots = (jobId: string, input: CreateSlotsInput) =>
   api<{ created: number; skipped: number; slots: SlotsResponse }>(`/jobs/${jobId}/slots`, { method: 'POST', body: json(input) })
 export const deleteSlot = (slotId: string) => api<SlotsResponse>(`/slots/${slotId}`, { method: 'DELETE' })
 export const sendSlotInvites = (jobId: string) =>
-  api<{ scheduled: number; failed: string[] }>(`/jobs/${jobId}/slots/send-invites`, { method: 'POST' })
+  api<{ scheduled: number; failed: string[]; notices?: string[] }>(`/jobs/${jobId}/slots/send-invites`, { method: 'POST' })
 export const getBookingLinks = (applicationIds: string[]) =>
   api<{ links: Record<string, string>; problems: Record<string, string> }>('/booking-links', {
     method: 'POST',

@@ -64,5 +64,7 @@ public final class AiReviewDtos {
     public record ReviewPage(UUID inviteId, String candidateName, UUID jobId, String jobTitle, Stage stage,
             AssessmentDtos.InviteDetail detail, List<VerdictView> verdicts,
             String emailTo, String emailResult,
-            JobBrief job, ResumeBrief resume, String assignedTo) {}
+            JobBrief job, ResumeBrief resume, String assignedTo,
+            /** INT-49: the version for this candidate's interviewer: read only, without salary. */
+            boolean forInterviewer) {}
 }

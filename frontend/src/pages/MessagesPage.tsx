@@ -65,7 +65,7 @@ export function MessagesPage() {
                 {items.map((i) => (
                   <tr key={`${i.applicationId}-${i.channel}`}>
                     <td>
-                      <Link to={`/jobs/${i.jobId}?candidate=${i.applicationId}&tab=${i.channel === 'CLIENT' ? 'client' : 'candidate'}`}>
+                      <Link to={`/candidates/${i.applicationId}?tab=${i.channel === 'CLIENT' ? 'client' : 'candidate'}`}>
                         {i.candidateName}
                       </Link>
                     </td>

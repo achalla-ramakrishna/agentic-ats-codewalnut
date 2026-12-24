@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { HandsOnPanel } from '../components/HandsOnPanel'
 import { RequirementsEditor } from '../components/RequirementsEditor'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router-dom'
 import {
   addCandidate,
   exportContacts,
@@ -18,7 +18,6 @@ import { analyzeAll, getInsights, type InsightSummary, type InsightsResponse } f
 import { listJobTests, testStatusLabel, type InviteView } from '../api/assessments'
 import { useMe } from '../auth/AuthContext'
 import { AssistantPlanCard } from '../components/AssistantPlanCard'
-import { CandidateDrawer, type DrawerTab } from '../components/CandidateDrawer'
 import { TEMPLATE_FOR_STAGE } from '../components/emailTemplates'
 import { NaukriImport } from '../components/NaukriImport'
 import { InterviewSlots } from '../components/InterviewSlots'
@@ -39,9 +38,10 @@ import { SendTakeHome } from '../components/SendTakeHome'
 import { AutopilotPanel } from '../components/AutopilotPanel'
 import { OpeningDashboard } from '../components/OpeningDashboard'
 import { TakeHomeList } from '../components/TakeHomeList'
+import { CodeReviewerBox } from '../components/CodeReviewerBox'
+import { Fold } from '../components/Fold'
 import { connectGoogleUrl, getGoogleStatus, type GoogleStatus } from '../api/interviews'
 import { Button, Card, PageHeader } from '../components/ui'
-import { useOpenFromQuery } from '../components/useOpenFromQuery'
 import { useStages } from '../components/useStages'
 import '../components/tracker.css'
 
@@ -140,6 +140,43 @@ export function matchesInsight(
   return true
 }
 
+type Sort = 'name' | 'match' | 'recent'
+
+/** Links from when each of these had its own tab (PIPE-57): the tab they are on now, and the section to open. */
+type OpeningTab = 'candidates' | 'progress' | 'settings'
+const OLD_TABS: Record<string, [OpeningTab, string] | undefined> = {
+  dashboard: ['progress', ''],
+  interview: ['progress', 'ai-interviews'],
+  'hands-on': ['progress', 'hands-on'],
+  autopilot: ['settings', 'autopilot'],
+  slots: ['settings', 'slots'],
+  details: ['settings', 'details'],
+}
+
+/** What the candidate list was showing, kept for this browser tab. */
+interface LeftList {
+  filter: Stage | null
+  query: string
+  sortChoice: Sort | null
+  page: number
+  categories: Category[]
+  skill: string
+  year: string
+  passedOnly: boolean
+  resumeOnly: boolean
+  hideEmailed: boolean
+}
+
+const listKey = (jobId: string) => `ats.job.${jobId}.list`
+
+function leftList(jobId: string): Partial<LeftList> {
+  try {
+    return (JSON.parse(window.sessionStorage.getItem(listKey(jobId)) ?? 'null') as LeftList | null) ?? {}
+  } catch {
+    return {}
+  }
+}
+
 function AddCandidateForm({ jobId, onAdded, onCancel }: { jobId: string; onAdded: () => void; onCancel: () => void }) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -205,25 +242,32 @@ export function JobDetailPage() {
   const stages = useStages()
   const [job, setJob] = useState<Job | null>(null)
   const [rows, setRows] = useState<ApplicationRow[] | null>(null)
-  const [filter, setFilter] = useState<Stage | null>(null)
-  const [query, setQuery] = useState('')
+  const navigate = useNavigate()
+  const location = useLocation()
+  const came = useNavigationType()
+  // Coming back from a candidate (Back, or the link on their page): the list as it was left.
+  const [left] = useState(() => (came === 'POP' || (location.state as { restoreList?: boolean } | null)?.restoreList ? leftList(id) : {}))
+  const [filter, setFilter] = useState<Stage | null>(left.filter ?? null)
+  const [query, setQuery] = useState(left.query ?? '')
   const searchRef = useRef<HTMLInputElement>(null)
   const [assistantOn, setAssistantOn] = useState(false)
   const [plan, setPlan] = useState<AssistantPlan | null>(null)
   const [asking, setAsking] = useState(false)
   const [askError, setAskError] = useState<string | null>(null)
-  // Add/import forms open at the top of the Candidates tab; everything else has its own tab.
+  // Add/import forms open at the top of the Candidates tab.
   const [panel, setPanel] = useState<'none' | 'add' | 'import' | 'naukri' | 'resumes'>('none')
   const [searchParams, setSearchParams] = useSearchParams()
-  const tab = (['candidates', 'dashboard', 'interview', 'hands-on', 'autopilot', 'slots', 'details'].includes(searchParams.get('tab') ?? '')
-    ? searchParams.get('tab')
-    : 'candidates') as 'candidates' | 'dashboard' | 'interview' | 'hands-on' | 'autopilot' | 'slots' | 'details'
-  const showTab = (t: typeof tab) =>
+  const asked = searchParams.get('tab') ?? ''
+  const tab: OpeningTab = OLD_TABS[asked]?.[0] ?? (asked === 'progress' || asked === 'settings' ? asked : 'candidates')
+  const openSection = OLD_TABS[asked]?.[1] ?? searchParams.get('open') ?? ''
+  const showTab = (t: OpeningTab, section?: string) =>
     setSearchParams(
       (p) => {
         const next = new URLSearchParams(p)
         if (t === 'candidates') next.delete('tab')
         else next.set('tab', t)
+        if (section) next.set('open', section)
+        else next.delete('open')
         return next
       },
       { replace: true },
@@ -233,7 +277,7 @@ export function JobDetailPage() {
   const [google, setGoogle] = useState<GoogleStatus | null>(null)
   const [columns, setColumns] = useState<ColumnKey[]>(loadColumns)
   const [picked, setPicked] = useState<Set<string>>(new Set())
-  const [hideEmailed, setHideEmailed] = useState(false)
+  const [hideEmailed, setHideEmailed] = useState(left.hideEmailed ?? false)
   const [emailing, setEmailing] = useState<BulkRecipient[] | null>(null)
   const [requesting, setRequesting] = useState(false)
   const [sendingCode, setSendingCode] = useState(false)
@@ -251,18 +295,15 @@ export function JobDetailPage() {
     })
   const [insights, setInsights] = useState<InsightsResponse | null>(null)
   // Until someone picks a sort, an opening with match scores is ranked best match first.
-  const [sortChoice, setSort] = useState<'name' | 'match' | 'recent' | null>(null)
-  const [page, setPage] = useState(0)
-  const [categories, setCategories] = useState<Category[]>([])
-  const [skill, setSkill] = useState('')
-  const [year, setYear] = useState('')
+  const [sortChoice, setSort] = useState<Sort | null>(left.sortChoice ?? null)
+  const [page, setPage] = useState(left.page ?? 0)
+  const [categories, setCategories] = useState<Category[]>(left.categories ?? [])
+  const [skill, setSkill] = useState(left.skill ?? '')
+  const [year, setYear] = useState(left.year ?? '')
   const [tests, setTests] = useState<InviteView[]>([])
-  const [passedOnly, setPassedOnly] = useState(false)
-  const [resumeOnly, setResumeOnly] = useState(false)
+  const [passedOnly, setPassedOnly] = useState(left.passedOnly ?? false)
+  const [resumeOnly, setResumeOnly] = useState(left.resumeOnly ?? false)
   const [whatsApping, setWhatsApping] = useState<WhatsAppRecipient[] | null>(null)
-  const [open, setOpen] = useState<ApplicationRow | null>(null)
-  const [openTab, setOpenTab] = useState<DrawerTab>('profile')
-  const [openTemplate, setOpenTemplate] = useState<string | undefined>()
   const [emailPrompt, setEmailPrompt] = useState<{ row: ApplicationRow; stageLabel: string; template: string } | null>(null)
   const canMessage = me.capabilities.includes('MESSAGE_CANDIDATES')
   useEffect(() => {
@@ -281,12 +322,8 @@ export function JobDetailPage() {
     listJobTests(id).then(setTests).catch(() => setTests([]))
   }, [id])
   useEffect(load, [load])
-  const openDrawer = useCallback((row: ApplicationRow, tab: DrawerTab = 'profile', template?: string) => {
-    setOpen(row)
-    setOpenTab(tab)
-    setOpenTemplate(template)
-  }, [])
-  useOpenFromQuery(rows, openDrawer)
+  const openCandidate = (row: ApplicationRow, tab?: 'tests' | 'candidate', template?: string) =>
+    navigate(`/candidates/${row.id}${tab ? `?tab=${tab}` : ''}${template ? `&template=${template}` : ''}`)
 
   // Back from connecting Gmail: bring back the selection and the dialog that was open.
   const resumeKey = `ats.job.${id}.beforeGoogle`
@@ -372,8 +409,22 @@ export function JobDetailPage() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // Back to the first page whenever what's listed changes.
-  useEffect(() => setPage(0), [filter, query, categories, skill, year, passedOnly, resumeOnly, sortChoice, batch, hideEmailed])
+  useEffect(() => {
+    try {
+      const now: LeftList = { filter, query, sortChoice, page, categories, skill, year, passedOnly, resumeOnly, hideEmailed }
+      window.sessionStorage.setItem(listKey(id), JSON.stringify(now))
+    } catch {
+      // not remembered
+    }
+  }, [id, filter, query, sortChoice, page, categories, skill, year, passedOnly, resumeOnly, hideEmailed])
+
+  // Back to the first page whenever what's listed changes (not when the page opens).
+  const listed = JSON.stringify([filter, query, categories, skill, year, passedOnly, resumeOnly, sortChoice, batch, hideEmailed])
+  const lastListed = useRef(listed)
+  useEffect(() => {
+    if (lastListed.current !== listed) setPage(0)
+    lastListed.current = listed
+  }, [listed])
 
   /** Connect Gmail and come back to the same selection (and dialog), instead of losing it. */
   function connectGoogle(action: 'email' | 'interview' | null) {
@@ -385,6 +436,8 @@ export function JobDetailPage() {
     window.location.assign(connectGoogleUrl(`/jobs/${id}`))
   }
 
+  const wanted = searchParams.get('candidate') // links from before the candidate page
+  if (wanted) return <Navigate to={`/candidates/${wanted}${searchParams.get('tab') ? `?tab=${searchParams.get('tab')}` : ''}`} replace />
   if (error && !job) return <p role="alert" className="alert alert-error">{error}</p>
   if (!job) return <p className="muted">Loading…</p>
 
@@ -450,7 +503,7 @@ export function JobDetailPage() {
   const exportRows = picked.size > 0 ? (rows ?? []).filter((r) => picked.has(r.id)) : filtering ? visible : (rows ?? [])
   const openById = (applicationId: string) => {
     const row = rows?.find((r) => r.id === applicationId)
-    if (row) openDrawer(row)
+    if (row) openCandidate(row)
   }
   const clearAll = () => {
     setQuery('')
@@ -476,7 +529,7 @@ export function JobDetailPage() {
           <>
             {me.navigation.some((n) => n.key === 'workflow') && (
               <Link className="btn btn-secondary" to={`/workflow?job=${job.id}`}>
-                Workflow
+                Emails and follow-ups
               </Link>
             )}
             {me.navigation.some((n) => n.key === 'interviews') && (
@@ -561,12 +614,8 @@ export function JobDetailPage() {
         {(
           [
             ['candidates', `Candidates (${job.total})`],
-            ['dashboard', '📊 Dashboard'],
-            ['interview', '🎥 AI interview'],
-            ['hands-on', '💻 Hands-on'],
-            ...(canEdit ? ([['autopilot', '🤖 Autopilot']] as const) : []),
-            ['slots', 'Interview slots'],
-            ['details', 'Opening details'],
+            ['progress', 'Progress'],
+            ['settings', canEdit ? 'Settings' : 'Job description'],
           ] as const
         ).map(([key, label]) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => showTab(key)}>
@@ -584,8 +633,7 @@ export function JobDetailPage() {
             <Button
               size="sm"
               onClick={() => {
-                openDrawer(emailPrompt.row, 'candidate', emailPrompt.template)
-                setEmailPrompt(null)
+                openCandidate(emailPrompt.row, 'candidate', emailPrompt.template)
               }}
             >
               Email {emailPrompt.row.name.split(' ')[0]}
@@ -601,10 +649,39 @@ export function JobDetailPage() {
           {error}
         </div>
       )}
-      {tab === 'details' && (
+      {tab === 'progress' && (
         <>
-          {canEdit &&
-            (editingOpening ? (
+          <OpeningDashboard jobId={job.id} />
+          <Fold title="AI interview results" open={openSection === 'ai-interviews'}>
+            <AiInterviewPanel
+              part="results"
+              jobId={job.id}
+              canEdit={canEdit}
+              canReview={me.capabilities.includes('REVIEW_AI_INTERVIEWS')}
+              jobTitle={job.title}
+              onOpen={(applicationId) => {
+                const row = rows?.find((r) => r.id === applicationId)
+                if (row) openCandidate(row, 'tests')
+              }}
+              onChanged={load}
+            />
+          </Fold>
+          <Fold title="Coding assignments" open={openSection === 'coding'}>
+            <TakeHomeList jobId={job.id} />
+          </Fold>
+          <Fold title="Hands-on coding on a call" open={openSection === 'hands-on'}>
+            <HandsOnPanel jobId={job.id} />
+          </Fold>
+        </>
+      )}
+      {tab === 'settings' && !canEdit && (
+        <Card>{job.description ? <p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{job.description}</p> : <p className="muted">No description yet.</p>}</Card>
+      )}
+      {tab === 'settings' && canEdit && (
+        // The section a link asks for opens even when the tab is already showing.
+        <div className="stack" key={openSection}>
+          <Fold title="Job details and share link" open={openSection === '' || openSection === 'details'}>
+            {editingOpening ? (
               <EditOpeningForm
                 job={job}
                 onCancel={() => setEditingOpening(false)}
@@ -621,42 +698,26 @@ export function JobDetailPage() {
                   Edit title, client and openings
                 </Button>
               </div>
-            ))}
-          {canEdit ? (
-            <>
-              <JobDetailsEditor key={`${job.title}|${job.client?.id ?? ''}`} job={job} onSaved={load} />
-              <RequirementsEditor jobId={job.id} description={job.description ?? null} />
-            </>
-          ) : (
-            <Card>{job.description ? <p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{job.description}</p> : <p className="muted">No description yet.</p>}</Card>
-          )}
-        </>
-      )}
-      {tab === 'interview' && (
-        <AiInterviewPanel
-          jobId={job.id}
-          canEdit={canEdit}
-          canReview={me.navigation.some((n) => n.key === 'ai-reviews')}
-          jobTitle={job.title}
-          onOpen={(applicationId) => {
-            const row = rows?.find((r) => r.id === applicationId)
-            if (row) openDrawer(row, 'tests')
-          }}
-          onChanged={load}
-        />
-      )}
-      {tab === 'hands-on' && (
-        <div className="stack">
-          <HandsOnPanel jobId={job.id} />
-          <Card>
-            <h3 style={{ marginTop: 0 }}>Take-home coding assignments</h3>
-            <TakeHomeList jobId={job.id} />
-          </Card>
+            )}
+            <JobDetailsEditor key={`${job.title}|${job.client?.id ?? ''}`} job={job} onSaved={load} />
+          </Fold>
+          <Fold title="Must-haves and nice-to-haves" hint="What the reviewer and the interviewer rate" open={openSection === 'must-haves'}>
+            <RequirementsEditor jobId={job.id} description={job.description ?? null} />
+          </Fold>
+          <Fold title="Code reviewer" hint="Who checks the coding assignments" open={openSection === 'code-reviewer'}>
+            <CodeReviewerBox job={job} onSaved={setJob} />
+          </Fold>
+          <Fold title="AI interview and AI Coffee Chat" hint="Make the questions" open={openSection === 'ai-interview'}>
+            <AiInterviewPanel part="setup" jobId={job.id} canEdit jobTitle={job.title} onOpen={openById} onChanged={load} />
+          </Fold>
+          <Fold title="Autopilot" hint="Sends each step for you" open={openSection === 'autopilot'}>
+            <AutopilotPanel jobId={job.id} />
+          </Fold>
+          <Fold title="Interview slots" hint="Times candidates can book" open={openSection === 'slots'}>
+            <InterviewSlots jobId={job.id} me={me.email} onChanged={load} />
+          </Fold>
         </div>
       )}
-      {tab === 'dashboard' && <OpeningDashboard jobId={job.id} />}
-      {tab === 'autopilot' && canEdit && <AutopilotPanel jobId={job.id} />}
-      {tab === 'slots' && <InterviewSlots jobId={job.id} me={me.email} onChanged={load} />}
       {tab === 'candidates' && (
         <>
       {canMessage && google && google.available && !google.mailConnected && (
@@ -719,7 +780,7 @@ export function JobDetailPage() {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && assistantOn) {
               e.preventDefault()
               void onAsk()
-            } else if (e.key === 'Enter' && visible.length === 1) openDrawer(visible[0])
+            } else if (e.key === 'Enter' && visible.length === 1) openCandidate(visible[0])
           }}
           style={{ flex: '1 1 320px', maxWidth: 520 }}
         />
@@ -790,7 +851,7 @@ export function JobDetailPage() {
               <span>Best match so far is {best}% — nobody meets half the description’s must-haves yet. Sort by best match to see the closest.</span>
             ) : null}
             {canEdit && !insights.hasDescription && (
-              <Button size="sm" variant="secondary" onClick={() => showTab('details')}>
+              <Button size="sm" variant="secondary" onClick={() => showTab('settings', 'details')}>
                 Add the job description
               </Button>
             )}
@@ -944,9 +1005,9 @@ export function JobDetailPage() {
                         </td>
                       )}
                       <td className="cell-name">
-                        <button type="button" className="row-link" onClick={() => openDrawer(r)}>
+                        <Link className="row-link" to={`/candidates/${r.id}`}>
                           {r.name}
-                        </button>
+                        </Link>
                         {show('contact') && (r.email || r.phone) && (
                           <div className="cell-contact">
                             {r.email && <div title={r.email}>{r.email}</div>}
@@ -1108,7 +1169,7 @@ export function JobDetailPage() {
             onSent={load}
             onCreate={() => {
               setSendingInterview(false)
-              showTab('interview')
+              showTab('settings', 'ai-interview')
             }}
           />
         </Dialog>
@@ -1121,7 +1182,7 @@ export function JobDetailPage() {
             jobTitle={job.title}
             onDone={(m) => {
               setRequesting(false)
-              setRequestNotice({ text: m, to: '/interview-requests', label: 'Open interview requests' })
+              setRequestNotice({ text: m, to: '/interviews', label: 'Open interviews' })
               setPicked(new Set())
               load()
             }}
@@ -1175,17 +1236,6 @@ export function JobDetailPage() {
             }}
           />
         </Dialog>
-      )}
-      {open && (
-        <CandidateDrawer
-          key={`${open.id}-${openTab}-${openTemplate ?? ''}`}
-          row={open}
-          canEdit={canEdit}
-          initialTab={openTab}
-          initialTemplate={openTemplate}
-          onClose={() => setOpen(null)}
-          onChanged={load}
-        />
       )}
     </div>
   )

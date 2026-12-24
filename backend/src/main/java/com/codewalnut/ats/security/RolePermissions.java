@@ -1,13 +1,14 @@
 package com.codewalnut.ats.security;
 
 import static com.codewalnut.ats.security.Capability.MANAGE_CLIENTS;
+import static com.codewalnut.ats.security.Capability.APPROVE_OFFERS;
 import static com.codewalnut.ats.security.Capability.MANAGE_JOBS;
+import static com.codewalnut.ats.security.Capability.MANAGE_OFFERS;
 import static com.codewalnut.ats.security.Capability.MANAGE_ONBOARDING;
 import static com.codewalnut.ats.security.Capability.WORK_ONBOARDING_TASKS;
 import static com.codewalnut.ats.security.Capability.MESSAGE_CANDIDATES;
 import static com.codewalnut.ats.security.Capability.SHARE_WITH_CLIENTS;
 import static com.codewalnut.ats.security.Capability.VIEW_ID_DOCUMENTS;
-import static com.codewalnut.ats.security.Capability.VIEW_APPROVALS;
 import static com.codewalnut.ats.security.Capability.VIEW_CANDIDATES;
 import static com.codewalnut.ats.security.Capability.VIEW_CLIENTS;
 import static com.codewalnut.ats.security.Capability.VIEW_DASHBOARD;
@@ -15,6 +16,7 @@ import static com.codewalnut.ats.security.Capability.VIEW_INTERVIEWS;
 import static com.codewalnut.ats.security.Capability.VIEW_JOBS;
 import static com.codewalnut.ats.security.Capability.VIEW_REPORTS;
 import static com.codewalnut.ats.security.Capability.REVIEW_AI_INTERVIEWS;
+import static com.codewalnut.ats.security.Capability.RUN_HR_ROUNDS;
 
 import com.codewalnut.ats.domain.Role;
 import java.util.Collection;
@@ -44,8 +46,12 @@ public final class RolePermissions {
                 VIEW_DASHBOARD, VIEW_JOBS, VIEW_CANDIDATES, MESSAGE_CANDIDATES, VIEW_ID_DOCUMENTS, SHARE_WITH_CLIENTS,
                 VIEW_CLIENTS, MANAGE_CLIENTS, VIEW_INTERVIEWS, VIEW_REPORTS, WORK_ONBOARDING_TASKS));
         MATRIX.put(Role.INTERVIEWER, EnumSet.of(VIEW_DASHBOARD, VIEW_INTERVIEWS, WORK_ONBOARDING_TASKS));
-        MATRIX.put(Role.APPROVER, EnumSet.of(VIEW_DASHBOARD, VIEW_APPROVALS, WORK_ONBOARDING_TASKS));
-        // Deliberately nothing else: reviewers may be outside CodeWalnut and see only AI interviews (AINT-22).
+        // Finance: offers to approve, not the candidate list (OFR-11).
+        MATRIX.put(Role.APPROVER, EnumSet.of(VIEW_DASHBOARD, APPROVE_OFFERS, WORK_ONBOARDING_TASKS));
+        // HR rounds, offers and onboarding, not the candidate list (INT-51, OFR-10).
+        MATRIX.put(Role.HR, EnumSet.of(VIEW_DASHBOARD, VIEW_INTERVIEWS, RUN_HR_ROUNDS, MANAGE_OFFERS, MANAGE_ONBOARDING, WORK_ONBOARDING_TASKS,
+                VIEW_ID_DOCUMENTS));
+        // Deliberately nothing else: reviewers may be outside CodeWalnut and see only what they review (AINT-22).
         MATRIX.put(Role.AI_INTERVIEW_REVIEWER, EnumSet.of(REVIEW_AI_INTERVIEWS));
         MATRIX.put(Role.ONBOARDING_COORDINATOR, EnumSet.of(MANAGE_ONBOARDING, WORK_ONBOARDING_TASKS, VIEW_ID_DOCUMENTS));
         MATRIX.put(Role.ONBOARDING_TASK_OWNER, EnumSet.of(WORK_ONBOARDING_TASKS));

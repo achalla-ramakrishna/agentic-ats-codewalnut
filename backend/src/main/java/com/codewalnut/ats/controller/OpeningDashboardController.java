@@ -1,5 +1,7 @@
 package com.codewalnut.ats.controller;
 
+import com.codewalnut.ats.domain.Stage;
+import com.codewalnut.ats.dto.OpeningDashboardDtos.CandidateList;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Dashboard;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Journey;
 import com.codewalnut.ats.security.CurrentUserService;
@@ -8,6 +10,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** PIPE-49: an opening's hiring dashboard and a candidate's journey. */
@@ -21,6 +24,13 @@ public class OpeningDashboardController {
     @GetMapping("/api/v1/jobs/{id}/dashboard")
     public Dashboard dashboard(@PathVariable UUID id) {
         return dashboards.dashboard(currentUserService.require(), id);
+    }
+
+    /** page: from 0. */
+    @GetMapping("/api/v1/candidates")
+    public CandidateList candidates(@RequestParam(required = false) String q, @RequestParam(required = false) Stage stage,
+            @RequestParam(defaultValue = "0") int page) {
+        return dashboards.candidates(currentUserService.require(), q, stage, page);
     }
 
     @GetMapping("/api/v1/applications/{id}/journey")

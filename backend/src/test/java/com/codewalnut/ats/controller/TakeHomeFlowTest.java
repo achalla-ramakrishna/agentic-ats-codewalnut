@@ -96,12 +96,34 @@ class TakeHomeFlowTest {
 
         // The reviewer scores it; it goes into the team notes; another interviewer can't.
         call(post("/api/v1/take-homes/" + id + "/review").with(LEAD), "{\"verdict\":\"HIRE\"}").andExpect(status().isForbidden());
-        String reviewed = ok(HM, post("/api/v1/take-homes/" + id + "/review"),
-                "{\"scores\":{\"Diagnosis: real root causes, not just symptoms\":4},\"notes\":\"Solid fixes\",\"verdict\":\"HIRE\"}");
+        String review = "/api/v1/take-homes/" + id + "/review";
+        String area = "Diagnosis: real root causes, not just symptoms";
+        // ASMT-55: an unfinished review is its reviewer's only, and changes nothing for the team.
+        String draft = ok(HM, post(review), "{\"draft\":true,\"good\":\"Found the pool leak\",\"scores\":{\"" + area + "\":3}}");
+        assertThat((String) JsonPath.read(draft, "$.status")).isEqualTo("SUBMITTED");
+        assertThat((String) JsonPath.read(draft, "$.draft.good")).isEqualTo("Found the pool leak");
+        String forTeam = ok(RECRUITER, get("/api/v1/take-homes?jobId=" + job), null);
+        assertThat(forTeam).doesNotContain("Found the pool leak");
+        call(post(review).with(RECRUITER), "{\"draft\":true}").andExpect(status().isForbidden());
+        // The decision and its reason are both needed.
+        assertThat(call(post(review).with(HM), "{\"reason\":\"Good\"}").andExpect(status().isBadRequest()).andReturn().getResponse()
+                .getContentAsString()).contains("verdict");
+        assertThat(call(post(review).with(HM), "{\"verdict\":\"HIRE\"}").andExpect(status().isBadRequest()).andReturn().getResponse()
+                .getContentAsString()).contains("reason");
+        assertThat((String) JsonPath.read(ok(HM, get("/api/v1/take-homes/" + id + "/job"), null), "$.title")).startsWith("Senior Java");
+        call(get("/api/v1/take-homes/" + id + "/job").with(LEAD), null).andExpect(status().isNotFound());
+
+        String reviewed = ok(HM, post(review), "{\"scores\":{\"" + area + "\":4},\"comments\":{\"" + area + "\":\"Read the logs first\"},"
+                + "\"good\":\"Solid fixes\",\"improve\":\"Few tests\",\"ask\":\"Why a new index?\",\"reason\":\"Real root causes\",\"verdict\":\"HIRE\"}");
+        assertThat((String) JsonPath.read(reviewed, "$.review.reason")).isEqualTo("Real root causes");
+        assertThat((String) JsonPath.read(reviewed, "$.review.ask")).isEqualTo("Why a new index?");
+        assertThat((Object) JsonPath.read(reviewed, "$.draft")).isNull();
+        call(post(review).with(HM), "{\"draft\":true}").andExpect(status().isConflict());
         assertThat((String) JsonPath.read(reviewed, "$.status")).isEqualTo("REVIEWED");
         assertThat((Integer) JsonPath.read(reviewed, "$.scores['Diagnosis: real root causes, not just symptoms']")).isEqualTo(4);
         String notes = ok(RECRUITER, get("/api/v1/applications/" + ravi + "/messages?channel=TEAM"), null);
-        assertThat(notes).contains("reviewed the coding assignment", "Hire", "pull/3");
+        assertThat(notes).contains("reviewed the coding assignment", "Accepted", "pull/3", "Read the logs first",
+                "What needs improving: Few tests", "Ask in the interview: Why a new index?");
         assertThat((String) JsonPath.read(call(get("/api/v1/public/assignment/" + token), null).andReturn().getResponse()
                 .getContentAsString(StandardCharsets.UTF_8), "$.status")).isEqualTo("REVIEWED");
     }

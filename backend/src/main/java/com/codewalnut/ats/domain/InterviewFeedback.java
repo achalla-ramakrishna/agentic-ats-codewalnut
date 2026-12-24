@@ -30,7 +30,27 @@ public class InterviewFeedback extends CompanyOwned {
     /** HELD: the interview took place. The others record why there is no assessment. */
     public enum Attendance { HELD, CANDIDATE_NO_SHOW, INTERVIEWER_COULD_NOT_JOIN, ENDED_EARLY }
 
-    public enum Recommendation { STRONG_NO, NO, YES, STRONG_YES }
+    /** The interviewer's decision (INT-45): the candidate is accepted or rejected, optionally strongly. */
+    public enum Recommendation {
+        STRONG_NO("Strongly rejected"),
+        NO("Rejected"),
+        YES("Accepted"),
+        STRONG_YES("Strongly accepted");
+
+        private final String label;
+
+        Recommendation(String label) {
+            this.label = label;
+        }
+
+        public String label() {
+            return label;
+        }
+
+        public boolean accepted() {
+            return this == YES || this == STRONG_YES;
+        }
+    }
 
     @Id
     @UuidGenerator
@@ -53,6 +73,10 @@ public class InterviewFeedback extends CompanyOwned {
     @Column(name = "ratings_json", columnDefinition = "TEXT")
     private String ratingsJson;
 
+    /** What only the detailed form (INT-50) or the HR round (INT-51) asks, as FeedbackDtos.Extra; null otherwise. */
+    @Column(name = "detail_json", columnDefinition = "MEDIUMTEXT")
+    private String detailJson;
+
     @Column(columnDefinition = "TEXT")
     private String strengths;
 
@@ -65,6 +89,10 @@ public class InterviewFeedback extends CompanyOwned {
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
     private Recommendation recommendation;
+
+    /** INT-50: why they accepted or rejected the candidate; null on feedback given before it was asked. */
+    @Column(name = "decision_reason", columnDefinition = "TEXT")
+    private String decisionReason;
 
     /** Anything else for the hiring team. */
     @Column(columnDefinition = "TEXT")

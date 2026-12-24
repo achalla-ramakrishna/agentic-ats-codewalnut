@@ -12,7 +12,7 @@ function renderAs(me: Me, path = '/onboarding/my-tasks') {
     { path: '/me', body: me },
     { path: '/onboarding/my-tasks', body: [] },
     { path: '/dashboard', body: {} },
-    { path: '/candidates', body: [] },
+    { path: '/candidates', body: { rows: [], total: 0, page: 0, pages: 0 } },
   ])
   return render(
     <MemoryRouter initialEntries={[path]}>

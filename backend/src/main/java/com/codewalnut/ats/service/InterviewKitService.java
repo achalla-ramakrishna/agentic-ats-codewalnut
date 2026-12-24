@@ -11,7 +11,6 @@ import com.codewalnut.ats.domain.BankQuestion.Difficulty;
 import com.codewalnut.ats.domain.BankQuestion.Section;
 import com.codewalnut.ats.domain.InterviewKit;
 import com.codewalnut.ats.domain.JobOpening;
-import com.codewalnut.ats.dto.FeedbackDtos.Competency;
 import com.codewalnut.ats.dto.InterviewGuideDtos.InterviewCategory;
 import com.codewalnut.ats.dto.InterviewGuideDtos.InterviewGuide;
 import com.codewalnut.ats.dto.InterviewGuideDtos.InterviewQuestion;
@@ -96,6 +95,8 @@ public class InterviewKitService {
             rule("llms?|gen ?ai|generative ai|machine learning|\\bml\\b|rag|prompt engineering|langchain|openai|nlp|deep learning",
                     "AI / GenAI", null, "ai-genai"),
             rule("restful|rest\\s*apis?|graphql|apis?", "APIs (REST)", null, null),
+            rule("spark|pyspark|etl|elt|data pipelines?|airflow|databricks|redshift|data warehous(e|ing)", "Data engineering (Spark, ETL)", null, null),
+            rule("ux|figma|wireframes?|usability", "UX design", null, null),
             rule("git|github|gitlab|bitbucket", "Git", null, null));
 
     private static final Pattern YEARS = Pattern.compile(
@@ -174,14 +175,14 @@ public class InterviewKitService {
         return page(actor, jobId);
     }
 
-    /** The job-specific rows of an opening's scorecard, for the feedback form; empty without a kit. */
-    @Transactional(readOnly = true)
-    public List<Competency> extraCompetencies(UUID jobId) {
-        return kitRepository.findByJobId(jobId).map(k -> {
-            KitContent c = read(k.getKitJson());
-            return c.scorecard().stream().filter(r -> InterviewFeedbackService.COMPETENCIES.stream().noneMatch(x -> x.name().equals(r.name())))
-                    .map(r -> new Competency(r.name(), r.guidance())).toList();
-        }).orElse(List.of());
+    /** INT-44: the first line of the job description that asks for a skill, or null. Headings and one-word lines don't count. */
+    static String lineAbout(String skill, String description) {
+        for (String line : JobRequirements.lines(description)) {
+            if (line.split("\\s+").length >= 3 && SKILLS.stream().anyMatch(r -> r.name().equals(skill) && r.pattern().matcher(line).find())) {
+                return line;
+            }
+        }
+        return null;
     }
 
     // ---- building a kit ----
@@ -227,9 +228,9 @@ public class InterviewKitService {
                         : "Did they really do what their résumé says? Ownership, judgement and how they work in a team.",
                 pick(guide, "project-behaviour", g, 3, random), List.of()));
 
-        List<ScoreRow> scorecard = new ArrayList<>(InterviewFeedbackService.COMPETENCIES.stream()
-                .map(c -> new ScoreRow(c.name(), c.guidance())).toList());
-        mustHaves.forEach(s -> scorecard.add(new ScoreRow(s.name(), "Hands-on depth in " + s.name() + ", as this job needs.")));
+        // The same areas the feedback form asks for (INT-44).
+        List<ScoreRow> scorecard = FeedbackAreas.technical(title, description).areas().stream()
+                .map(c -> new ScoreRow(c.name(), c.guidance())).toList();
         String hireBar = "Score each question 1–4 straight after the answer, with one line of evidence. Hire bar: an average of 3 or more on the "
                 + "core questions, nothing below 2 on the job's must-haves (" + (mustHaves.isEmpty() ? "the role's core skills"
                 : String.join(", ", mustHaves.stream().map(KitSkill::name).toList())) + "), and a clear yes on the project deep-dive. "

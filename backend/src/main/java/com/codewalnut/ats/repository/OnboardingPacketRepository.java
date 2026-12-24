@@ -21,6 +21,8 @@ public interface OnboardingPacketRepository extends JpaRepository<OnboardingPack
 
     List<OnboardingPacket> findByMentorIdAndStatusNot(UUID mentorId, OnboardingPacketStatus status);
 
+    List<OnboardingPacket> findByApplicationId(UUID applicationId);
+
     boolean existsByApplicationIdAndStatusNot(UUID applicationId, OnboardingPacketStatus status);
 
     List<OnboardingPacket> findByApplicationIdInAndStatusNot(Collection<UUID> applicationIds, OnboardingPacketStatus status);

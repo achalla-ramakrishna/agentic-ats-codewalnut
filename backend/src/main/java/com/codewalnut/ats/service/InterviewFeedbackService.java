@@ -4,12 +4,17 @@ import com.codewalnut.ats.domain.AppUser;
 import com.codewalnut.ats.domain.AuditAction;
 import com.codewalnut.ats.domain.Interview;
 import com.codewalnut.ats.domain.InterviewFeedback;
+import com.codewalnut.ats.domain.InterviewRound;
 import com.codewalnut.ats.domain.InterviewStatus;
 import com.codewalnut.ats.dto.FeedbackDtos.Competency;
+import com.codewalnut.ats.dto.FeedbackDtos.Detail;
+import com.codewalnut.ats.dto.FeedbackDtos.Extra;
 import com.codewalnut.ats.dto.FeedbackDtos.FeedbackRequest;
 import com.codewalnut.ats.dto.FeedbackDtos.FeedbackSummary;
 import com.codewalnut.ats.dto.FeedbackDtos.FeedbackView;
 import com.codewalnut.ats.dto.FeedbackDtos.InterviewFeedbackPage;
+import com.codewalnut.ats.dto.FeedbackDtos.HrFacts;
+import com.codewalnut.ats.dto.FeedbackDtos.Need;
 import com.codewalnut.ats.dto.FeedbackDtos.Rating;
 import com.codewalnut.ats.dto.FeedbackDtos.RecentInterview;
 import com.codewalnut.ats.dto.InterviewDtos.InterviewResponse;
@@ -39,22 +44,14 @@ import org.springframework.util.StringUtils;
 /**
  * Interview feedback (INT-24…). The organiser, the listed interviewers, recruiters and admins give
  * feedback; each panel member sees the others' only after submitting their own, so opinions stay
- * independent. Hiring staff who weren't on the panel see all of it. Candidates and client contacts
+ * independent (in an in person or HR round the panel is the interviewers, see {@link InterviewPanels}).
+ * Hiring staff who weren't on the panel see all of it. Candidates and client contacts
  * never can (they have no staff capabilities). Feedback is a record for people to decide on; it
  * moves nothing by itself.
  */
 @Service
 @RequiredArgsConstructor
 public class InterviewFeedbackService {
-
-    /** The default scorecard, using the 1–4 scale from the interview questions guide. */
-    public static final List<Competency> COMPETENCIES = List.of(
-            new Competency("Problem solving", "Breaks the problem down, asks good questions, weighs options and edge cases."),
-            new Competency("Technical depth", "Knows the role's core tools well: explains how and why, not just what."),
-            new Competency("Coding / hands-on", "Writes correct, readable code and tests it without prompting."),
-            new Competency("Communication", "Explains clearly, listens, adjusts to questions."),
-            new Competency("Ownership and attitude", "Takes responsibility, learns from mistakes, works well with others."),
-            new Competency("Role fit", "Experience and level match what the role needs."));
 
     /** Interviews that ended this long ago no longer appear in "waiting for your feedback". */
     static final Duration DUE_WINDOW = Duration.ofDays(30);
@@ -66,21 +63,29 @@ public class InterviewFeedbackService {
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
     private final AdminUpdateService adminUpdates;
-    private final InterviewKitService kitService;
+    private final InterviewPanels panels;
+    private final InterviewVisibility visibility;
 
     @Transactional(readOnly = true)
     public InterviewFeedbackPage page(AppUser actor, UUID interviewId) {
         Interview interview = visibleInterview(actor, interviewId);
         String me = email(actor);
-        boolean onPanel = onPanel(interview, me);
+        boolean onPanel = panels.reviewers(interview).contains(me);
         List<InterviewFeedback> all = feedbackRepository.findByInterviewIdOrderBySubmittedAtAsc(interviewId);
         InterviewFeedback mine = all.stream().filter(f -> f.getAuthorEmail().equals(me)).findFirst().orElse(null);
         // Other people's drafts are private to them.
         List<InterviewFeedback> others = all.stream().filter(f -> !f.getAuthorEmail().equals(me) && !f.isDraft()).toList();
         boolean showOthers = !onPanel || (mine != null && !mine.isDraft());
+        FeedbackAreas.Areas areas = FeedbackAreas.of(interview.getApplication().getJob(), interview.getRound());
         return new InterviewFeedbackPage(InterviewResponse.from(interview), onPanel, canSubmit(actor, interview),
                 mine == null ? null : view(mine), showOthers ? others.stream().map(this::view).toList() : List.of(),
-                showOthers ? 0 : others.size(), competencies(interview));
+                showOthers ? 0 : others.size(), withAlreadyRated(areas.areas(), mine), areas.from(),
+                interview.getApplication().getJob().getDescription(), hasDetailedForm(interview.getRound()), FeedbackAreas.CODING);
+    }
+
+    /** INT-50: the technical interview has the detailed form; the 15 minute call and the HR round are short. */
+    private static boolean hasDetailedForm(InterviewRound round) {
+        return round != InterviewRound.HR && round != InterviewRound.SCREENING;
     }
 
     @Transactional
@@ -97,11 +102,17 @@ public class InterviewFeedbackService {
         boolean held = request.attendance() == InterviewFeedback.Attendance.HELD
                 || request.attendance() == InterviewFeedback.Attendance.ENDED_EARLY;
         if (!draft && held && request.recommendation() == null) {
-            throw new IllegalArgumentException("recommendation: choose an overall recommendation");
+            throw new IllegalArgumentException("recommendation: choose Accepted or Rejected");
         }
         List<Rating> ratings = held ? cleanRatings(request.ratings()) : List.of();
         if (!draft && held && ratings.stream().noneMatch(r -> r.rating() != null)) {
             throw new IllegalArgumentException("ratings: rate at least one competency");
+        }
+        if (!draft && held && !StringUtils.hasText(request.reason())) {
+            throw new IllegalArgumentException("reason: write the reason for your decision");
+        }
+        if (!draft && held && request.detail() != null) {
+            requireMustHaves(interview, ratings);
         }
         String me = email(actor);
         InterviewFeedback f = feedbackRepository.findByInterviewIdAndAuthorEmail(interviewId, me).orElse(null);
@@ -124,6 +135,8 @@ public class InterviewFeedbackService {
         f.setConcerns(held ? blankToNull(request.concerns()) : null);
         f.setQuestionsAsked(held ? blankToNull(request.questionsAsked()) : null);
         f.setRecommendation(held ? request.recommendation() : null);
+        f.setDecisionReason(held ? blankToNull(request.reason()) : null);
+        f.setDetailJson(held ? extra(f, request, interview.getRound()) : null);
         f.setNotes(blankToNull(request.notes()));
         feedbackRepository.save(f);
         feedbackRepository.flush();
@@ -147,12 +160,13 @@ public class InterviewFeedbackService {
         Map<UUID, List<InterviewFeedback>> byInterview = feedbackRepository
                 .findByInterviewIdIn(interviews.stream().map(Interview::getId).toList()).stream()
                 .collect(Collectors.groupingBy(InterviewFeedback::getInterviewId));
+        Map<UUID, Set<String>> reviewers = panels.reviewers(interviews);
         List<FeedbackSummary> out = new ArrayList<>();
         for (Interview i : interviews) {
             List<InterviewFeedback> fs = submitted(byInterview.getOrDefault(i.getId(), List.of()));
             boolean mine = fs.stream().anyMatch(f -> f.getAuthorEmail().equals(me));
-            boolean visible = !onPanel(i, me) || mine;
-            out.add(new FeedbackSummary(i.getId(), fs.size(), panel(i).size(),
+            boolean visible = !reviewers.get(i.getId()).contains(me) || mine;
+            out.add(new FeedbackSummary(i.getId(), fs.size(), Math.max(fs.size(), reviewers.get(i.getId()).size()),
                     visible ? fs.stream().map(InterviewFeedback::getRecommendation).filter(Objects::nonNull).toList() : List.of(),
                     mine, visible));
         }
@@ -168,18 +182,19 @@ public class InterviewFeedbackService {
         accessPolicy.require(actor, Capability.VIEW_INTERVIEWS);
         String me = email(actor);
         Instant now = Instant.now();
-        boolean seesAll = accessPolicy.has(actor, Capability.VIEW_CANDIDATES);
         List<Interview> started = new ArrayList<>(interviewRepository.findByStatusAndEndAtAfterOrderByStartAtAsc(InterviewStatus.SCHEDULED,
-                now.minus(DUE_WINDOW)).stream().filter(i -> !i.getStartAt().isAfter(now) && (seesAll || onPanel(i, me))).toList());
+                now.minus(DUE_WINDOW)).stream().filter(i -> !i.getStartAt().isAfter(now) && visibility.sees(actor, i)).toList());
         java.util.Collections.reverse(started);
         if (started.isEmpty()) {
             return List.of();
         }
         Map<UUID, List<InterviewFeedback>> byInterview = feedbackRepository.findByInterviewIdIn(started.stream().map(Interview::getId).toList())
                 .stream().collect(Collectors.groupingBy(InterviewFeedback::getInterviewId));
+        Map<UUID, Set<String>> reviewers = panels.reviewers(started);
         return started.stream().map(i -> {
             List<InterviewFeedback> fs = submitted(byInterview.getOrDefault(i.getId(), List.of()));
-            return new RecentInterview(InterviewResponse.from(i), fs.size(), panel(i).size(), onPanel(i, me),
+            Set<String> owe = reviewers.get(i.getId());
+            return new RecentInterview(InterviewResponse.from(i), fs.size(), Math.max(fs.size(), owe.size()), owe.contains(me),
                     fs.stream().anyMatch(f -> f.getAuthorEmail().equals(me)), canSubmit(actor, i));
         }).toList();
     }
@@ -197,21 +212,60 @@ public class InterviewFeedbackService {
         }
         Set<UUID> done = feedbackRepository.findByInterviewIdIn(ended.stream().map(Interview::getId).toList()).stream()
                 .filter(f -> f.getAuthorEmail().equals(me) && !f.isDraft()).map(InterviewFeedback::getInterviewId).collect(Collectors.toSet());
-        return ended.stream().filter(i -> !done.contains(i.getId())).map(InterviewResponse::from).toList();
+        Map<UUID, Set<String>> reviewers = panels.reviewers(ended);
+        return ended.stream().filter(i -> !done.contains(i.getId()) && reviewers.get(i.getId()).contains(me)).map(InterviewResponse::from)
+                .toList();
+    }
+
+    /** INT-50: the detailed form covers everything the opening must have, or says it wasn't discussed. */
+    private static void requireMustHaves(Interview interview, List<Rating> ratings) {
+        for (Competency c : FeedbackAreas.of(interview.getApplication().getJob(), interview.getRound()).areas()) {
+            if (c.need() == Need.MUST && ratings.stream().noneMatch(r -> r.competency().equalsIgnoreCase(c.name())
+                    && (r.rating() != null || Boolean.TRUE.equals(r.notDiscussed())))) {
+                throw new IllegalArgumentException("ratings: rate \"" + c.name() + "\" or choose Not discussed");
+            }
+        }
+    }
+
+    /** The short form sends no detail, so what the detailed form recorded stays. */
+    private String extra(InterviewFeedback f, FeedbackRequest request, InterviewRound round) {
+        Extra had = extra(f);
+        Detail d = request.detail() == null ? had.detail() : new Detail(cleanRatings(request.detail().coding()), request.detail().aiMatch(),
+                blankToNull(request.detail().aiDifference()), blankToNull(request.detail().forHr()));
+        HrFacts hr = round != InterviewRound.HR ? null : request.hr() == null ? had.hr() : new HrFacts(blankToNull(request.hr().expectedPay()),
+                blankToNull(request.hr().noticePeriod()), request.hr().canJoinOn());
+        return d == null && hr == null ? null : write(new Extra(hasDetailedForm(round) ? d : null, hr));
+    }
+
+    /** What HR wrote down in an HR round; null when nothing was. Callers decide who may see it (OFR-14). */
+    HrFacts hrFacts(UUID interviewId) {
+        return feedbackRepository.findByInterviewIdOrderBySubmittedAtAsc(interviewId).stream().filter(f -> !f.isDraft())
+                .map(f -> extra(f).hr()).filter(java.util.Objects::nonNull).reduce((a, b) -> b).orElse(null);
+    }
+
+    Extra extra(InterviewFeedback f) {
+        if (f.getDetailJson() == null) {
+            return new Extra(null, null);
+        }
+        try {
+            return objectMapper.readValue(f.getDetailJson(), Extra.class);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static List<InterviewFeedback> submitted(List<InterviewFeedback> all) {
         return all.stream().filter(f -> !f.isDraft()).toList();
     }
 
-    /** The six standard areas, then the job's must-have skills when the opening has an interview kit (INT-31). */
-    private List<Competency> competencies(Interview interview) {
-        List<Competency> extra = kitService.extraCompetencies(interview.getApplication().getJob().getId());
-        if (extra.isEmpty()) {
-            return COMPETENCIES;
+    /** INT-44: the opening's areas, then any this person already rated that the opening no longer asks for, so nothing is lost. */
+    private List<Competency> withAlreadyRated(List<Competency> areas, InterviewFeedback mine) {
+        if (mine == null) {
+            return areas;
         }
-        List<Competency> all = new ArrayList<>(COMPETENCIES);
-        all.addAll(extra);
+        List<Competency> all = new ArrayList<>(areas);
+        ratings(mine).stream().filter(r -> (r.rating() != null || r.note() != null) && all.stream().noneMatch(a -> a.name().equals(r.competency())))
+                .toList().forEach(r -> all.add(new Competency(r.competency(), "You rated this earlier.")));
         return all;
     }
 
@@ -221,7 +275,7 @@ public class InterviewFeedbackService {
     private Interview visibleInterview(AppUser actor, UUID interviewId) {
         accessPolicy.require(actor, Capability.VIEW_INTERVIEWS);
         Interview i = interviewRepository.findById(interviewId).orElseThrow(() -> new NotFoundException("Interview not found"));
-        if (!accessPolicy.has(actor, Capability.VIEW_CANDIDATES) && !onPanel(i, email(actor))) {
+        if (!visibility.sees(actor, i)) {
             throw new NotFoundException("Interview not found");
         }
         return i;
@@ -246,9 +300,10 @@ public class InterviewFeedbackService {
         List<Rating> ratings = ratings(f);
         Double avg = ratings.stream().filter(r -> r.rating() != null).mapToInt(Rating::rating).average().stream().boxed()
                 .map(a -> Math.round(a * 10) / 10.0).findFirst().orElse(null);
+        Extra extra = extra(f);
         return new FeedbackView(f.getAuthorEmail(), f.getAuthorName(), f.getAttendance(), ratings, avg, f.getStrengths(),
                 f.getConcerns(), f.getQuestionsAsked(), f.getRecommendation(), f.getNotes(), f.getSubmittedAt(), f.getUpdatedAt(),
-                f.isDraft());
+                f.isDraft(), f.getDecisionReason(), extra.detail(), extra.hr());
     }
 
     private List<Rating> ratings(InterviewFeedback f) {
@@ -272,7 +327,8 @@ public class InterviewFeedbackService {
             if (r == null || !StringUtils.hasText(r.competency()) || !seen.add(r.competency().strip().toLowerCase(Locale.ROOT))) {
                 continue;
             }
-            out.add(new Rating(r.competency().strip(), r.rating(), blankToNull(r.note())));
+            out.add(new Rating(r.competency().strip(), r.rating(), blankToNull(r.note()),
+                    r.rating() == null && Boolean.TRUE.equals(r.notDiscussed()) ? true : null));
         }
         return out;
     }
