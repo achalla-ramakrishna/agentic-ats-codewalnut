@@ -58,6 +58,11 @@ public class InterviewRequest extends CompanyOwned {
     @Column(columnDefinition = "TEXT")
     private String message;
 
+    /** INT-40: the in person interview or the HR round; null when it has no named round. */
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Column(name = "interview_round", length = 20)
+    private InterviewRound round;
+
     @Column(name = "duration_minutes", nullable = false)
     private int durationMinutes;
 

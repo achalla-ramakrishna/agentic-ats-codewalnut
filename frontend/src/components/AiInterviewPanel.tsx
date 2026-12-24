@@ -42,6 +42,7 @@ export function AiInterviewPanel({
   onOpen,
   onChanged,
   onClose,
+  part,
 }: {
   jobId: string
   canEdit: boolean
@@ -53,6 +54,8 @@ export function AiInterviewPanel({
   onChanged: () => void
   /** Shows a Close button (not needed when the panel is a tab). */
   onClose?: () => void
+  /** setup: making the interviews; results: who took them. Both unless given. */
+  part?: 'setup' | 'results'
 }) {
   const navigate = useNavigate()
   const stages = useStages()
@@ -134,7 +137,7 @@ export function AiInterviewPanel({
     }
     setBusy(false)
     setPicked(new Set())
-    setMessage(`${moved} moved to Shortlisted. Next: send them the booking link for a live interview (Workflow → Today’s emails, or Interview slots).`)
+    setMessage(`${moved} moved to Shortlisted. Next: send them the booking link for a live interview (Emails and follow-ups → Today’s emails, or Settings → Interview slots).`)
     load()
     onChanged()
   }
@@ -251,7 +254,7 @@ export function AiInterviewPanel({
           </Button>
         )}
       </div>
-      <ol className="ai-steps" aria-label="How it works">
+      {part !== 'results' && <ol className="ai-steps" aria-label="How it works">
         <li>
           <strong>1. Pick a question set</strong>Read it first with Preview questions.
         </li>
@@ -262,11 +265,11 @@ export function AiInterviewPanel({
           <strong>3. Send</strong>Send to candidates, 30 at a time. They record answers on camera.
         </li>
         <li>
-          <strong>4. Shortlist</strong>The AI reviews each one; the ranking appears below.
+          <strong>4. Shortlist</strong>The AI reviews each one; the ranking is {part ? 'on the Progress tab' : 'below'}.
         </li>
-      </ol>
-      <VideoSpace jobId={jobId} canEdit={canEdit} />
-      {canEdit && (
+      </ol>}
+      {part !== 'setup' && <VideoSpace jobId={jobId} canEdit={canEdit} />}
+      {canEdit && part !== 'results' && (
         <div className="stack" style={{ gap: 8 }}>
           <div className="row" style={{ gap: 8, alignItems: 'flex-end' }}>
             <label className="field" style={{ maxWidth: 200 }}>
@@ -322,8 +325,8 @@ export function AiInterviewPanel({
           {message}
         </div>
       )}
-      {data && data.sent === 0 && <p className="muted" style={{ margin: 0 }}>No AI interviews sent for this opening yet.</p>}
-      {data && data.sent > 0 && (
+      {part !== 'setup' && data && data.sent === 0 && <p className="muted" style={{ margin: 0 }}>No AI interviews sent for this opening yet.</p>}
+      {part !== 'setup' && data && data.sent > 0 && (
         <>
           <div className="row" style={{ gap: 12, fontSize: 14 }}>
             <span>

@@ -894,3 +894,189 @@
 .space-bar.low span {
   background: #b91c1c;
 }
+
+/* The interviewer's screen: candidate details beside the feedback form (INT-46) */
+.interview-screen {
+  display: grid;
+  gap: var(--space-4);
+  align-items: start;
+}
+@media (min-width: 1100px) {
+  .interview-screen {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+/* Lists of people with what to do next on the right (ADR-0050) */
+.list-title {
+  margin: 0;
+  font-size: 16px;
+}
+.list-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.list-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 0;
+  border-top: 1px solid var(--color-border);
+}
+.list-row:first-child {
+  border-top: 0;
+}
+.list-row .muted {
+  font-size: 14px;
+}
+.list-name {
+  font-weight: 600;
+}
+.list-row-wide {
+  flex: 1 1 100%;
+}
+
+/* Feedback and review forms (INT-50, ASMT-55) */
+.scale-row {
+  display: grid;
+  gap: 8px 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--color-border);
+}
+@media (min-width: 720px) {
+  .scale-row {
+    grid-template-columns: minmax(0, 38%) minmax(0, 1fr);
+  }
+}
+.plain-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.plain-fieldset legend {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.form-text {
+  font-family: inherit;
+  font-size: 14px;
+  min-height: 90px;
+}
+.form-part {
+  gap: 16px;
+}
+
+/* Offers (OFR-10) */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px 24px;
+  margin: 0;
+}
+.facts dt {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+.facts dd {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.offer-email {
+  white-space: pre-wrap;
+  padding: 12px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+/* One candidate's hiring steps (PIPE-54) */
+.hiring-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.hiring-step {
+  display: grid;
+  grid-template-columns: 32px 1fr auto;
+  gap: 4px 12px;
+  align-items: start;
+  padding: 12px 0;
+}
+.hiring-step + .hiring-step {
+  border-top: 1px solid var(--color-border);
+}
+.hiring-step-no {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+.hiring-step.is-done .hiring-step-no {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+.hiring-step.is-now .hiring-step-no {
+  background: var(--color-primary);
+  color: var(--color-primary-text);
+}
+.hiring-step.is-skipped strong {
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+.hiring-step-links {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+@media (max-width: 640px) {
+  .hiring-step {
+    grid-template-columns: 32px 1fr;
+  }
+  .hiring-step-links {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+}
+
+.opening-bar {
+  flex: 0 1 320px;
+  min-width: 160px;
+}
+
+.fold {
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+.fold > h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.fold > h2 > button {
+  width: 100%;
+  padding: 14px 16px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.fold > h2 .muted {
+  font-size: 13px;
+  font-weight: 400;
+}
+.fold > .stack {
+  padding: 0 16px 16px;
+}
+.fold > .stack[hidden] {
+  display: none;
+}

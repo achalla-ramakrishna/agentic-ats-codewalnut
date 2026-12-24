@@ -1,4 +1,5 @@
 import { api } from './client'
+import type { InterviewRound } from './interviews'
 
 /** PIPE-40: personal interview requests: profiles to the interviewers, time windows from the candidate, then the Meet. */
 
@@ -39,6 +40,11 @@ export interface InterviewRequest {
   createdAt: string
   createdBy: string
   canSchedule: boolean
+  round?: InterviewRound | null
+  /** The booked interview, for its candidate pack. */
+  interviewId?: string | null
+  /** INT-47: what happened to the interviewers' email, right after booking. */
+  notice?: string | null
 }
 
 export interface IrCreate {
@@ -48,6 +54,7 @@ export interface IrCreate {
   durationMinutes: number
   subject: string
   message: string
+  round: InterviewRound | null
 }
 
 export interface IrCreateResult {
@@ -80,33 +87,59 @@ export const openInterviewWindow = (token: string) => api<IrPublic>(`/public/int
 export const giveInterviewWindows = (token: string, windows: IrWindow[], note: string) =>
   api<IrPublic>(`/public/interview-window/${token}`, json('POST', { windows, note }))
 
-/** Email templates to the interviewers; the subject and message stay editable. */
-export const IR_TEMPLATES = [
+export interface IrTemplate {
+  key: string
+  label: string
+  /** INT-40: which round the interview is; null for one without a named round. */
+  round: InterviewRound | null
+  minutes: number
+  subject: string
+  message: string
+}
+
+/** The kinds of interview to ask for, in the order they happen; the length, subject and message stay editable. */
+export const IR_TEMPLATES: readonly IrTemplate[] = [
+  {
+    key: 'call',
+    label: '15 min call',
+    round: 'SCREENING',
+    minutes: 15,
+    subject: '15 min call: {n} candidate{s} for {job}',
+    message:
+      'Please have a short first call with the candidates below: what they have done, why they want this role, and whether they should go ' +
+      'on. Pick a time from their windows in ATS Grove, then give your answer in the feedback form there.',
+  },
+  {
+    key: 'in-person',
+    label: 'In person interview',
+    round: 'IN_PERSON',
+    minutes: 45,
+    subject: 'In person interview: {n} candidate{s} for {job}',
+    message:
+      'Please interview the candidates below: go deep on design, code quality and how they work with AI tools. Pick a time from ' +
+      'their windows in ATS Grove. Afterwards, please fill in the feedback form there: the HR round waits for it.',
+  },
+  {
+    key: 'hr',
+    label: 'HR round',
+    round: 'HR',
+    minutes: 30,
+    subject: 'HR round: {n} candidate{s} for {job}',
+    message:
+      'These candidates cleared the in person interview and are ready for the HR round. Their earlier feedback is in ATS Grove. ' +
+      'Please pick a time from their windows there.',
+  },
   {
     key: 'personal',
-    label: 'Personal interview',
+    label: 'Other personal interview',
+    round: null,
+    minutes: 60,
     subject: 'Personal interview: {n} candidate profile{s} for {job}',
     message:
       'Please review the profiles below before the personal interview. Each candidate is sharing the time windows that suit them; ' +
       'once they have, pick a time in ATS Grove and the Google Meet invite goes out to everyone.',
   },
-  {
-    key: 'architect',
-    label: 'Architect / technical round',
-    subject: 'Technical round: {n} candidate{s} for {job}',
-    message:
-      'These candidates cleared the AI screen and the review. Please take the technical round: go deep on design, code quality ' +
-      'and how they work with AI tools. Pick a time from their windows in ATS Grove.',
-  },
-  {
-    key: 'final',
-    label: 'Final conversation',
-    subject: 'Final conversation: {n} candidate{s} for {job}',
-    message:
-      'These candidates are ready for the final conversation. Their earlier feedback is in ATS Grove. ' +
-      'Please pick a time from their windows there.',
-  },
-] as const
+]
 
 export function fillTemplate(text: string, n: number, job: string) {
   return text.replace('{n}', String(n)).replace('{s}', n === 1 ? '' : 's').replace('{job}', job)

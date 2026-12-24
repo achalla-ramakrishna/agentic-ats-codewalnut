@@ -61,11 +61,6 @@ public class AdminUpdateService {
 
     private static final Logger log = LoggerFactory.getLogger(AdminUpdateService.class);
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("EEE d MMM yyyy, h:mm a z", Locale.ENGLISH);
-    private static final Map<InterviewFeedback.Recommendation, String> RECOMMENDATION = Map.of(
-            InterviewFeedback.Recommendation.STRONG_YES, "Strong hire",
-            InterviewFeedback.Recommendation.YES, "Hire",
-            InterviewFeedback.Recommendation.NO, "No hire",
-            InterviewFeedback.Recommendation.STRONG_NO, "Strong no hire");
     private static final Map<InterviewFeedback.Attendance, String> ATTENDANCE = Map.of(
             InterviewFeedback.Attendance.HELD, "The interview happened",
             InterviewFeedback.Attendance.ENDED_EARLY, "The interview ended early",
@@ -77,6 +72,7 @@ public class AdminUpdateService {
     private final AssessmentInviteRepository inviteRepository;
     private final InterviewRepository interviewRepository;
     private final InterviewFeedbackRepository feedbackRepository;
+    private final InterviewPanels panels;
     private final AccessPolicy accessPolicy;
     private final Members members;
     private final MailClient mailClient;
@@ -86,14 +82,15 @@ public class AdminUpdateService {
 
     public AdminUpdateService(AdminUpdateRepository updateRepository, AppUserRepository userRepository,
             AssessmentInviteRepository inviteRepository, InterviewRepository interviewRepository,
-            InterviewFeedbackRepository feedbackRepository, AccessPolicy accessPolicy, Members members, MailClient mailClient,
-            ApplicationEventPublisher events, PlatformTransactionManager transactionManager,
+            InterviewFeedbackRepository feedbackRepository, InterviewPanels panels, AccessPolicy accessPolicy, Members members,
+            MailClient mailClient, ApplicationEventPublisher events, PlatformTransactionManager transactionManager,
             @Value("${ats.admin-updates.stages:SHORTLISTED,OFFER_SENT,JOINED}") Set<Stage> keyStages) {
         this.updateRepository = updateRepository;
         this.userRepository = userRepository;
         this.inviteRepository = inviteRepository;
         this.interviewRepository = interviewRepository;
         this.feedbackRepository = feedbackRepository;
+        this.panels = panels;
         this.accessPolicy = accessPolicy;
         this.members = members;
         this.mailClient = mailClient;
@@ -118,7 +115,7 @@ public class AdminUpdateService {
     public void feedbackSubmitted(AppUser actor, Interview interview, FeedbackView feedback, List<InterviewFeedback> all) {
         Application a = interview.getApplication();
         String who = StringUtils.hasText(feedback.authorName()) ? feedback.authorName() : feedback.authorEmail();
-        String verdict = feedback.recommendation() != null ? RECOMMENDATION.get(feedback.recommendation())
+        String verdict = feedback.recommendation() != null ? feedback.recommendation().label()
                 : ATTENDANCE.get(feedback.attendance());
         String title = a.getCandidate().getName() + ": " + verdict + " from " + who + " (" + a.getJob().getTitle() + ")";
 
@@ -128,7 +125,7 @@ public class AdminUpdateService {
         b.append("Feedback from ").append(who).append(" (").append(feedback.authorEmail()).append("):\n");
         b.append("  ").append(ATTENDANCE.get(feedback.attendance()));
         if (feedback.recommendation() != null) {
-            b.append(" · Recommendation: ").append(RECOMMENDATION.get(feedback.recommendation()));
+            b.append(" · Decision: ").append(feedback.recommendation().label());
         }
         if (feedback.averageRating() != null) {
             b.append(" · Average ").append(feedback.averageRating()).append(" / 4");
@@ -143,10 +140,11 @@ public class AdminUpdateService {
         if (!scored.isEmpty()) {
             b.append("  Ratings: ").append(String.join(", ", scored)).append('\n');
         }
+        line(b, "  Reason: ", feedback.reason());
         line(b, "  Strengths: ", feedback.strengths());
         line(b, "  Concerns: ", feedback.concerns());
         line(b, "  Notes: ", feedback.notes());
-        int panel = InterviewFeedbackService.panel(interview).size();
+        int panel = Math.max(all.size(), panels.reviewers(interview).size());
         b.append("Panel so far: ").append(all.size()).append(" of ").append(panel).append(" have given feedback");
         String recs = recommendations(all);
         b.append(recs.isEmpty() ? "" : " (" + recs + ")").append('\n');
@@ -265,7 +263,7 @@ public class AdminUpdateService {
 
     private static String recommendations(List<InterviewFeedback> fs) {
         return fs.stream().map(InterviewFeedback::getRecommendation).filter(java.util.Objects::nonNull)
-                .map(RECOMMENDATION::get).collect(Collectors.joining(", "));
+                .map(InterviewFeedback.Recommendation::label).collect(Collectors.joining(", "));
     }
 
     private static String when(Interview i) {

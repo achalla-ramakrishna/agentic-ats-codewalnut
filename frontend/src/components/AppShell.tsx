@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useAuth, useMe } from '../auth/AuthContext'
 import { ROLE_LABELS, type NavItem } from '../api/types'
 import { WORKSPACES, type Workspace } from '../workspaces'
 import { CompanySwitcher } from './CompanySwitcher'
+import { SubNav, menuEntryAt } from './SubNav'
 import { Badge, Button } from './ui'
 import { useNewResults } from './useNewResults'
 import { useWhatsNew } from './useWhatsNew'
@@ -23,7 +24,7 @@ const SHORT_LABELS: Record<string, string> = {
 
 /**
  * Layout for signed-in users. Navigation comes from the server (GET /me); only the chosen workspace's screens are
- * shown, with Admin screens below (ADR-0038).
+ * shown, with Admin screens below (ADR-0038). Screens opened from another one are its tabs, not menu entries (ADR-0050).
  */
 export function AppShell({
   children,
@@ -42,32 +43,19 @@ export function AppShell({
   const { results: newResults } = useNewResults(me.capabilities.includes('MANAGE_JOBS') && me.navigation.some((n) => n.key === 'tests'))
 
   const { pathname } = useLocation()
-  const navPaths = me.navigation.map((item) => item.path)
+  const current = menuEntryAt(pathname, me.navigation)
   const isAdmin = (item: NavItem) => item.module === 'ADMIN' || item.module === 'PLATFORM'
-  const main = me.navigation.filter((item) => !isAdmin(item) && (!workspace || !item.module || item.module === workspace))
-  const admin = me.navigation.filter(isAdmin)
+  const menu = me.navigation.filter((item) => !item.parent)
+  const main = menu.filter((item) => !isAdmin(item) && (!workspace || !item.module || item.module === workspace))
+  const admin = menu.filter(isAdmin)
   const other = workspaces.find((w) => w !== workspace)
 
   function link(item: NavItem) {
     const label = workspace === 'ONBOARDING' ? (SHORT_LABELS[item.key] ?? item.label) : item.label
     return (
-      <NavLink
-        key={item.key}
-        to={item.path}
-        end={item.path === '/'}
-        className={({ isActive }) => {
-          // A parent like /onboarding is not active on a sibling screen that has its own link (/onboarding/dashboard).
-          const onSibling = navPaths.some((p) => p !== item.path && p.startsWith(`${item.path}/`) && pathname.startsWith(p))
-          return [item.key === 'tests' ? 'nav-with-count' : '', isActive && !onSibling ? 'active' : ''].filter(Boolean).join(' ') || undefined
-        }}
-      >
+      <Link key={item.key} to={item.path} className={item === current ? 'active' : undefined} aria-current={item === current ? 'page' : undefined}>
         {label}
-        {item.key === 'tests' && newResults.length > 0 && (
-          <span className="nav-count" aria-label={`${newResults.length} new test result${newResults.length === 1 ? '' : 's'}`}>
-            {newResults.length}
-          </span>
-        )}
-      </NavLink>
+      </Link>
     )
   }
 
@@ -86,7 +74,7 @@ export function AppShell({
         )}
         <nav className="nav" aria-label="Main">
           {main.map(link)}
-          {admin.length > 0 && main.length > 0 && <span className="nav-section">Admin</span>}
+          {admin.length > 1 && main.length > 0 && <span className="nav-section">Admin</span>}
           {admin.map(link)}
           <NavLink to="/whats-new" className="nav-whats-new">
             What&apos;s new
@@ -112,7 +100,10 @@ export function AppShell({
         </div>
       </aside>
       <main className="main">
-        <div className="main-inner">{children}</div>
+        <div className="main-inner">
+          <SubNav pathname={pathname} navigation={me.navigation} counts={{ tests: newResults.length }} />
+          {children}
+        </div>
       </main>
     </div>
   )

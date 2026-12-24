@@ -132,6 +132,11 @@ public class TrackerController {
         return trackerService.searchApplications(currentUserService.require(), q, stage);
     }
 
+    @GetMapping("/applications/{id}")
+    public ApplicationResponse application(@PathVariable UUID id) {
+        return trackerService.application(currentUserService.require(), id);
+    }
+
     @PatchMapping("/applications/{id}/stage")
     public ApplicationResponse moveStage(@PathVariable UUID id, @Valid @RequestBody MoveStageRequest request) {
         return trackerService.moveStage(currentUserService.require(), id, request);

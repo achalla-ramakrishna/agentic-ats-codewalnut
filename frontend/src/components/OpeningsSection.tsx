@@ -94,7 +94,7 @@ export function OpeningsSection({
       {notice && (
         <div className="alert alert-info">
           {notice.text}{' '}
-          {canOpenJobs && <Link to={`/jobs/${notice.jobId}?candidate=${notice.applicationId}`}>Open it</Link>}
+          {canOpenJobs && <Link to={`/candidates/${notice.applicationId}`}>Open it</Link>}
         </div>
       )}
       {openings.length > 0 && (
@@ -104,7 +104,7 @@ export function OpeningsSection({
               {o.current || !canOpenJobs ? (
                 <span>{o.jobTitle}</span>
               ) : (
-                <Link to={`/jobs/${o.jobId}?candidate=${o.applicationId}`}>{o.jobTitle}</Link>
+                <Link to={`/candidates/${o.applicationId}`}>{o.jobTitle}</Link>
               )}
               <span className="muted"> · {o.clientName ?? 'Internal'} · {o.stageLabel}</span>{' '}
               {o.current && <Badge tone="primary">This one</Badge>}

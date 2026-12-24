@@ -59,7 +59,37 @@ const theirs = {
 
 const noRoom = { room: null, canManage: true, runnerAvailable: true, candidateHasEmail: false }
 
-const before = { interview, onPanel: true, canSubmit: true, mine: null, others: [], hiddenCount: 1, competencies }
+const before = {
+  interview,
+  onPanel: true,
+  canSubmit: true,
+  mine: null,
+  others: [],
+  hiddenCount: 1,
+  competencies,
+  areasFrom: "From this opening's job description.",
+  jobDescription: 'Must have:\n- Java and SQL',
+}
+
+const pack = {
+  interviewId: 'i1',
+  candidateName: 'Asha Rao',
+  jobId: 'j1',
+  jobTitle: 'Java Intern',
+  round: 'IN_PERSON',
+  status: 'SCHEDULED',
+  startAt: interview.startAt,
+  endAt: interview.endAt,
+  meetLink: interview.meetLink,
+  missing: ['Coding pull request'],
+  resume: { fileName: 'asha.pdf', fitPercent: 82, headline: 'Java developer', currentRole: null, education: null, skills: ['Java'] },
+  aiInterviews: [],
+  coding: null,
+  earlier: [],
+  recordingUrl: null,
+  transcript: null,
+  canEditRecording: false,
+}
 
 function renderPage() {
   return render(
@@ -71,8 +101,56 @@ function renderPage() {
   )
 }
 
-describe('InterviewFeedbackPage (INT-24…INT-26)', () => {
+describe('InterviewFeedbackPage (INT-24…INT-26, INT-44…INT-46)', () => {
   afterEach(() => vi.unstubAllGlobals())
+
+  it('has the Meet link, the JD and the candidate details on the same screen as the form', async () => {
+    fakeFetch([
+      { path: '/auth/session', body: { type: 'STAFF' } },
+      { path: '/me', body: interviewer },
+      { path: '/interviews/i1/coding-room', body: noRoom },
+      { path: '/interviews/i1/pack', body: pack },
+      { path: '/interviews/i1/feedback', body: before },
+    ])
+    renderPage()
+
+    expect(await screen.findByRole('link', { name: /Join Google Meet/ })).toHaveAttribute('href', interview.meetLink)
+    const details = await screen.findByRole('region', { name: 'Candidate details' })
+    expect(await within(details).findByText('82% fit to the JD')).toBeInTheDocument()
+    expect(within(details).getByText(/Coding pull request/)).toBeInTheDocument()
+    expect(screen.getByText("From this opening's job description.")).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Open JD' }))
+    expect(within(screen.getByRole('region', { name: 'Job description' })).getByText('Java and SQL')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Close JD' }))
+    expect(screen.queryByRole('region', { name: 'Job description' })).not.toBeInTheDocument()
+  })
+
+  it('says so when the opening has no JD, and takes a strong rejection', async () => {
+    const fetch = fakeFetch([
+      { path: '/auth/session', body: { type: 'STAFF' } },
+      { path: '/me', body: interviewer },
+      { path: '/interviews/i1/coding-room', body: noRoom },
+      { path: '/interviews/i1/pack', body: pack },
+      { path: '/interviews/i1/feedback', body: { ...before, jobDescription: null } },
+      { method: 'PUT', path: '/interviews/i1/feedback', body: before },
+    ])
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Open JD' }))
+    expect(screen.getByText(/no job description yet/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Communication: 1 Weak' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Rejected' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'I feel strongly about this' }))
+    // INT-50: the decision needs its reason, on the short form too.
+    await userEvent.click(screen.getByRole('button', { name: 'Submit feedback' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Write the reason for your decision.')
+    await userEvent.type(screen.getByRole('textbox', { name: 'Reason (required)' }), 'Could not explain the code')
+    await userEvent.click(screen.getByRole('button', { name: 'Submit feedback' }))
+    await screen.findByText('Thanks, your feedback is saved.')
+    const put = fetch.mock.calls.find(([, init]) => init?.method === 'PUT' && JSON.parse(String(init.body)).draft === false)
+    expect(JSON.parse(String(put?.[1]?.body))).toMatchObject({ recommendation: 'STRONG_NO', reason: 'Could not explain the code' })
+  })
 
   it('hides the panel until you submit, then sends ratings and a recommendation', async () => {
     const mine = { ...theirs, authorEmail: interviewer.email, authorName: interviewer.name, recommendation: 'YES', averageRating: 3, strengths: 'Good with hash maps' }
@@ -80,23 +158,25 @@ describe('InterviewFeedbackPage (INT-24…INT-26)', () => {
       { path: '/auth/session', body: { type: 'STAFF' } },
       { path: '/me', body: interviewer },
       { path: '/interviews/i1/coding-room', body: noRoom },
+      { path: '/interviews/i1/pack', body: pack },
       { path: '/interviews/i1/feedback', body: before },
       { method: 'PUT', path: '/interviews/i1/feedback', body: { ...before, mine, others: [theirs], hiddenCount: 0 } },
     ])
     renderPage()
 
-    expect(await screen.findByRole('heading', { name: 'Feedback: Asha Rao' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Interview: Asha Rao' })).toBeInTheDocument()
     expect(screen.getByText(/1 other person has given feedback/)).toBeInTheDocument()
     expect(screen.queryByText('Clear explanations')).not.toBeInTheDocument()
 
-    // A recommendation is required when the interview happened.
+    // A decision is required when the interview happened.
     await userEvent.click(screen.getByRole('button', { name: 'Problem solving: 3 Meets the bar' }))
     await userEvent.click(screen.getByRole('button', { name: 'Submit feedback' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('Choose an overall recommendation')
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose Accepted or Rejected.')
 
     await userEvent.type(screen.getByLabelText('Problem solving note'), 'Found the O(n) approach')
     await userEvent.type(screen.getByLabelText('Strengths'), 'Good with hash maps')
-    await userEvent.click(screen.getByRole('button', { name: 'Hire' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Accepted' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Reason (required)' }), 'Solid basics')
     await userEvent.click(screen.getByRole('button', { name: 'Submit feedback' }))
 
     expect(await screen.findByText('Thanks, your feedback is saved.')).toBeInTheDocument()
@@ -114,11 +194,31 @@ describe('InterviewFeedbackPage (INT-24…INT-26)', () => {
     })
   }, 15000)
 
+  it('asks HR for what the offer needs in the HR round, and has no detailed form there (INT-51)', async () => {
+    const fetch = fakeFetch([
+      { path: '/auth/session', body: { type: 'STAFF' } },
+      { path: '/me', body: interviewer },
+      { path: '/interviews/i1/coding-room', body: noRoom },
+      { path: '/interviews/i1/pack', body: pack },
+      { path: '/interviews/i1/feedback', body: { ...before, interview: { ...interview, round: 'HR' }, detailed: false } },
+      { method: 'PUT', path: '/interviews/i1/feedback', body: before },
+    ])
+    renderPage()
+    await userEvent.type(await screen.findByLabelText('Expected pay a year'), '12 lakh')
+    await userEvent.type(screen.getByLabelText('Notice period'), '30 days')
+    expect(screen.queryByRole('button', { name: 'Give detailed feedback' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await screen.findByText(/Draft saved at/)
+    const put = fetch.mock.calls.find(([, init]) => init?.method === 'PUT')
+    expect(JSON.parse(String(put?.[1]?.body))).toMatchObject({ hr: { expectedPay: '12 lakh', noticePeriod: '30 days', canJoinOn: null } })
+  })
+
   it('a no-show needs only a note', async () => {
     const fetch = fakeFetch([
       { path: '/auth/session', body: { type: 'STAFF' } },
       { path: '/me', body: interviewer },
       { path: '/interviews/i1/coding-room', body: noRoom },
+      { path: '/interviews/i1/pack', body: pack },
       { path: '/interviews/i1/feedback', body: before },
       { method: 'PUT', path: '/interviews/i1/feedback', body: before },
     ])
@@ -146,6 +246,7 @@ describe('InterviewFeedbackPage (INT-24…INT-26)', () => {
       { path: '/auth/session', body: { type: 'STAFF' } },
       { path: '/me', body: interviewer },
       { path: '/interviews/i1/coding-room', body: noRoom },
+      { path: '/interviews/i1/pack', body: pack },
       { path: '/interviews/i1/feedback', body: before },
       { method: 'PUT', path: '/interviews/i1/feedback', body: { ...before, mine: draftMine } },
     ])

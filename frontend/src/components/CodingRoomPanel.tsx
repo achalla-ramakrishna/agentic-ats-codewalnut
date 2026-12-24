@@ -154,6 +154,7 @@ export function CodingRoomPanel({ interviewId, jobId, cancelled }: { interviewId
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [picking, setPicking] = useState(false)
+  const [settingUp, setSettingUp] = useState(false)
   const [copied, setCopied] = useState(false)
   const [running, setRunning] = useState(false)
   const [notes, setNotes] = useState('')
@@ -251,6 +252,22 @@ export function CodingRoomPanel({ interviewId, jobId, cancelled }: { interviewId
   }
 
   const link = room ? roomLink(room.linkPath) : ''
+
+  // One line until it's wanted, so the feedback form is what the interviewer sees first.
+  if (!room && !settingUp) {
+    return (
+      <Card>
+        <section className="row" aria-label="Coding room" style={{ gap: 8, justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <span>
+            <strong>Coding room</strong> <span className="muted">· optional live coding while you watch</span>
+          </span>
+          <Button size="sm" variant="secondary" onClick={() => setSettingUp(true)}>
+            Set up
+          </Button>
+        </section>
+      </Card>
+    )
+  }
 
   return (
     <Card>

@@ -74,7 +74,8 @@ export function InterviewSlots({ jobId, me, onChanged, onClose }: { jobId: strin
       const r = await sendSlotInvites(jobId)
       setNotice(
         `Sent ${r.scheduled} calendar invite${r.scheduled === 1 ? '' : 's'} with Google Meet links.` +
-          (r.failed.length ? ` Not sent: ${r.failed.join('; ')}.` : ''),
+          (r.failed.length ? ` Not sent: ${r.failed.join('; ')}.` : '') +
+          (r.notices?.length ? ` ${r.notices.join(' ')}` : ''),
       )
       load()
       onChanged()

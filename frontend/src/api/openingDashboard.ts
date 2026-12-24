@@ -19,6 +19,8 @@ export interface DashboardRow {
   verdict: string | null
   coding: string | null
   interview: string | null
+  /** INT-42: the HR round. */
+  hr: string | null
   step: string
   waitingOn: string
   lastActivity: string | null
@@ -46,6 +48,20 @@ export interface JourneyEvent {
   detail: string | null
 }
 
+export type StepKey = 'CALL' | 'AI_INTERVIEW' | 'CODING' | 'IN_PERSON' | 'HR' | 'OFFER' | 'ONBOARDING'
+
+/** PIPE-54: one step of the hiring flow for a candidate. */
+export interface JourneyStep {
+  key: StepKey
+  label: string
+  /** NOW: being arranged or waited for. SKIPPED: a later step started without it. */
+  state: 'DONE' | 'NOW' | 'NEXT' | 'SKIPPED'
+  result: string | null
+  who: string | null
+  at: string | null
+  links: { label: string; href: string; external: boolean }[]
+}
+
 export interface Journey {
   applicationId: string
   jobId: string
@@ -55,9 +71,38 @@ export interface Journey {
   stage: string
   step: string
   waitingOn: string
+  steps: JourneyStep[]
   events: JourneyEvent[]
 }
 
+/** PIPE-55: a candidate in the list of everyone. */
+export interface ListedCandidate {
+  applicationId: string
+  name: string
+  email: string | null
+  phone: string | null
+  jobId: string
+  jobTitle: string
+  clientName: string | null
+  stage: string
+  step: string
+  waitingOn: string
+  lastActivity: string | null
+}
+
+export interface CandidateList {
+  rows: ListedCandidate[]
+  total: number
+  page: number
+  pages: number
+}
+
+export const listCandidates = (q: string, stage: string, page: number) => {
+  const params = new URLSearchParams({ page: String(page) })
+  if (q) params.set('q', q)
+  if (stage) params.set('stage', stage)
+  return api<CandidateList>(`/candidates?${params.toString()}`)
+}
 export const getOpeningDashboard = (jobId: string) => api<OpeningDashboard>(`/jobs/${jobId}/dashboard`)
 export const getJourney = (applicationId: string) => api<Journey>(`/applications/${applicationId}/journey`)
 

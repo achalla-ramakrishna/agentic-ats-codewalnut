@@ -31,7 +31,7 @@ const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '–'
 
 /** Completed AI interviews to watch and decide on (AINT-21): the ones you haven't decided on come first. */
-export function AiReviewsPage() {
+export function AiReviewsPage({ embedded = false }: { embedded?: boolean }) {
   const [rows, setRows] = useState<QueueRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [show, setShow] = useState<Show>('todo')
@@ -57,10 +57,12 @@ export function AiReviewsPage() {
 
   return (
     <>
-      <PageHeader
-        title="AI interview reviews"
-        description="Watch completed AI interviews, check the answers against the role’s must-haves and the candidate’s résumé, and say whether they go to the next round. Interviews assigned to you come first; ones assigned to someone else aren’t shown."
-      />
+      {!embedded && (
+        <PageHeader
+          title="AI interview reviews"
+          description="Watch completed AI interviews, check the answers against the role’s must-haves and the candidate’s résumé, and say whether they go to the next round. Interviews assigned to you come first; ones assigned to someone else aren’t shown."
+        />
+      )}
       <Card className="stack" style={{ gap: 10 }}>
         {error && (
           <div role="alert" className="alert alert-error">
@@ -148,8 +150,9 @@ export function AiReviewsPage() {
 export function AiReviewPage() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
-  const canReview = useCan('REVIEW_AI_INTERVIEWS')
+  const isReviewer = useCan('REVIEW_AI_INTERVIEWS')
   const [page, setPage] = useState<ReviewPage | null>(null)
+  const canReview = isReviewer && !page?.forInterviewer
   const [error, setError] = useState<string | null>(null)
   const [decision, setDecision] = useState<Decision | null>(null)
   const [feedback, setFeedback] = useState('')
@@ -233,11 +236,13 @@ export function AiReviewPage() {
       <PageHeader
         title={page.candidateName}
         description={`AI interview · ${page.jobTitle} · finished ${when(d.invite.submittedAt)}${d.invite.honestyConfirmedAt ? ` · ✋ agreed to answer honestly ${when(d.invite.honestyConfirmedAt)}` : ''}`}
-        actions={<ShareInterview inviteId={page.inviteId} candidateName={page.candidateName} jobTitle={page.jobTitle} />}
+        actions={!page.forInterviewer && <ShareInterview inviteId={page.inviteId} candidateName={page.candidateName} jobTitle={page.jobTitle} />}
       />
       <div className="stack" style={{ gap: 12 }}>
         {canReview ? (
           <Link to="/ai-reviews">← All AI interview reviews</Link>
+        ) : page.forInterviewer ? (
+          <Link to="/interviews">← Interviews</Link>
         ) : (
           <Link to={`/jobs/${page.jobId}?tab=interview`}>← Back to the opening</Link>
         )}
@@ -267,7 +272,10 @@ export function AiReviewPage() {
         </aside>
         <Card>
           <p className="muted" style={{ margin: '0 0 6px', fontSize: 13 }}>
-            Watch each answer and compare it with “Look for”, the role’s must-haves and the candidate’s résumé. Marking answers is optional; it helps the next reviewer and the recruiter.
+            Watch each answer and compare it with “Look for”, the role’s must-haves and the candidate’s résumé.{' '}
+            {page.forInterviewer
+              ? 'Answers about salary and joining are left out for interviewers.'
+              : 'Marking answers is optional; it helps the next reviewer and the recruiter.'}
           </p>
           <TestAnswers
             inviteId={page.inviteId}

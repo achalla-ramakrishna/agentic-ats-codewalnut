@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TakeHome } from '../api/takeHome'
+import { AuthProvider } from '../auth/AuthContext'
 import { TakeHomeCandidatePage } from '../pages/TakeHomeCandidatePage'
 import { fakeFetch } from '../test/fakeFetch'
 import { SendTakeHome } from './SendTakeHome'
@@ -22,13 +23,18 @@ const row = (over: Partial<TakeHome> = {}): TakeHome => ({
   scores: {}, reviewNotes: null, verdict: null, reviewedBy: null, reviewedAt: null, link: 'http://x/assignment/tok', canReview: true, ...over,
 })
 
+const signedIn = [
+  { path: '/auth/session', body: { type: 'STAFF' } },
+  { path: '/me', body: { id: 'r1', email: 'dhaval@x', name: 'Dhaval', roles: ['AI_INTERVIEW_REVIEWER'], capabilities: ['REVIEW_AI_INTERVIEWS'], navigation: [] } },
+]
+
 describe('Take-home coding assignments (ASMT-52)', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('sends the Repair assignment with an effort cap, a deadline and a reviewer', async () => {
     const fetchMock = fakeFetch([
       { path: '/take-homes/templates', body: templates },
-      { path: '/hands-on/interviewers', body: [{ name: 'Dhaval', email: 'dhaval@x' }] },
+      { path: '/take-homes/reviewers', body: [{ name: 'Dhaval', email: 'dhaval@x' }] },
       { path: '/take-homes', method: 'POST', body: { sent: 2, skipped: [], message: 'Sent to 2 candidates.' } },
     ])
     const onDone = vi.fn()
@@ -49,22 +55,64 @@ describe('Take-home coding assignments (ASMT-52)', () => {
 
   it('lets the reviewer score the pull request', async () => {
     const fetchMock = fakeFetch([
+      ...signedIn,
       { path: '/take-homes/t1/review', method: 'POST', body: row({ status: 'REVIEWED' }) },
+      { path: '/take-homes/t1/job', body: { title: 'Senior Java', description: 'Must have:\n- Kafka at scale' } },
       { path: '/take-homes', body: [row()] },
     ])
     render(
       <MemoryRouter>
-        <TakeHomeList />
+        <AuthProvider>
+          <TakeHomeList />
+        </AuthProvider>
       </MemoryRouter>,
     )
     expect(await screen.findByText('ravi/repair/pull/1')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: '✅ Review' }))
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Score: Diagnosis' }), '4')
-    await userEvent.click(screen.getByRole('button', { name: 'Hire' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Review' }))
+    // ASMT-55: the JD and the pull request are beside the form.
+    await userEvent.click(screen.getByRole('button', { name: 'Open JD' }))
+    expect(await screen.findByText('Kafka at scale')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open pull request' })).toHaveAttribute('href', 'https://github.com/ravi/repair/pull/1')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Diagnosis: 4' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Comment on Diagnosis' }), 'Read the logs')
+    await userEvent.type(screen.getByRole('textbox', { name: 'What the interviewer should ask about' }), 'The new index')
+    // The decision and its reason are both needed.
+    await userEvent.click(screen.getByRole('button', { name: 'Save review' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose Rejected, Maybe or Accepted.')
+    await userEvent.click(screen.getByRole('button', { name: 'Accepted' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save review' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Write the reason')
+    await userEvent.type(screen.getByRole('textbox', { name: /Reason/ }), 'Real root causes')
     await userEvent.click(screen.getByRole('button', { name: 'Save review' }))
     expect(await screen.findByText(/Saved your review of Ravi Sample/)).toBeInTheDocument()
     const call = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/take-homes/t1/review'))
-    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ scores: { 'Diagnosis: real root causes': 4 }, notes: '', verdict: 'HIRE' })
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({
+      scores: { 'Diagnosis: real root causes': 4 }, comments: { 'Diagnosis: real root causes': 'Read the logs' }, good: '', improve: '',
+      ask: 'The new index', reason: 'Real root causes', verdict: 'HIRE', draft: false,
+    })
+  })
+
+  it('keeps an unfinished review for its reviewer (ASMT-55)', async () => {
+    const fetchMock = fakeFetch([
+      ...signedIn,
+      { path: '/take-homes/t1/review', method: 'POST', body: row() },
+      { path: '/take-homes', body: [row({ draft: { good: 'Found the leak', scores: { 'Regression tests': 2 }, verdict: null } })] },
+    ])
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <TakeHomeList />
+        </AuthProvider>
+      </MemoryRouter>,
+    )
+    await userEvent.click(await screen.findByRole('button', { name: 'Continue review' }))
+    expect(screen.getByRole('textbox', { name: 'What was good' })).toHaveValue('Found the leak')
+    expect(screen.getByRole('button', { name: 'Regression tests: 2' })).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    expect(await screen.findByText(/Draft saved. Only you can see it/)).toBeInTheDocument()
+    const call = fetchMock.mock.calls.find(([, i]) => i?.method === 'POST')
+    expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ draft: true, good: 'Found the leak', verdict: null })
   })
 
   it('shows the candidate the steps and takes their pull-request link', async () => {

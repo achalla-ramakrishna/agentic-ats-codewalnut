@@ -31,6 +31,10 @@
 .btn-secondary:hover:not(:disabled) {
   background: var(--color-surface-muted);
 }
+.btn-danger {
+  background: var(--color-danger);
+  color: #fff;
+}
 .btn-ghost {
   background: transparent;
   color: var(--color-text-muted);

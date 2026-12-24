@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OpeningDashboard as Data } from '../api/openingDashboard'
 import { fakeFetch } from '../test/fakeFetch'
@@ -12,35 +13,38 @@ const data: Data = {
     { key: 'in', label: 'In the opening', count: 120 },
     { key: 'chat', label: 'AI Coffee Chat sent', count: 60 },
     { key: 'chatDone', label: 'Coffee Chat taken', count: 30 },
+    { key: 'ai', label: 'AI interview sent', count: 45 },
   ],
   rows: [
     { applicationId: 'a1', name: 'Meera Sample', stage: 'Selected for interview', fit: 82, chatScore: 78, chat: 'Taken', aiScore: 81, ai: 'Taken',
-      verdict: 'Dhaval: Select', coding: 'Hire', interview: 'Times given', step: 'Personal interview · Times given', waitingOn: 'You (book it)',
+      verdict: 'Dhaval: Select', coding: 'Hire', interview: 'Times given', hr: 'On 22 Dec', step: 'Personal interview · Times given', waitingOn: 'You (book it)',
       lastActivity: '2026-12-18T10:00:00Z' },
     { applicationId: 'a2', name: 'Ravi Sample', stage: 'Applied / Sourced', fit: 70, chatScore: null, chat: 'Sent', aiScore: null, ai: null,
-      verdict: null, coding: null, interview: null, step: 'Coffee Chat · Sent', waitingOn: 'Candidate', lastActivity: '2026-12-17T10:00:00Z' },
+      verdict: null, coding: null, interview: null, hr: null, step: 'Coffee Chat · Sent', waitingOn: 'Candidate', lastActivity: '2026-12-17T10:00:00Z' },
   ],
 }
 
 describe('Opening dashboard (PIPE-49)', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('shows the funnel, who is waiting on whom, and a candidate’s journey', async () => {
+  it('shows the funnel, who is waiting on whom, and links to each candidate’s page', async () => {
     fakeFetch([
       { path: '/jobs/j1/dashboard', body: data },
-      { path: '/applications/a1/journey', body: { applicationId: 'a1', jobId: 'j1', name: 'Meera Sample', email: 'm@x', jobTitle: 'Java Developer',
-        stage: 'Selected for interview', step: 'Personal interview · Times given', waitingOn: 'You (book it)',
-        events: [{ at: '2026-12-10T10:00:00Z', icon: '☕', title: 'AI Coffee Chat sent', detail: null },
-          { at: '2026-12-11T10:00:00Z', icon: '✅', title: 'AI Coffee Chat taken: AI score 78', detail: null }] } },
     ])
-    render(<OpeningDashboard jobId="j1" />)
+    render(
+      <MemoryRouter>
+        <OpeningDashboard jobId="j1" />
+      </MemoryRouter>,
+    )
     expect(await screen.findByText('waiting on us')).toBeInTheDocument()
     expect(screen.getAllByText('50% of previous')).toHaveLength(2)
+    expect(screen.queryByText('150% of previous')).not.toBeInTheDocument() // steps can be skipped
     expect(screen.getByText('You (book it)')).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'HR round' })).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: 'On 22 Dec' })).toBeInTheDocument()
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Show' }), 'candidate')
     expect(screen.queryByText('Meera Sample')).not.toBeInTheDocument()
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Show' }), 'all')
-    await userEvent.click(screen.getByRole('button', { name: 'Meera Sample' }))
-    expect(await screen.findByText('AI Coffee Chat taken: AI score 78')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Meera Sample' })).toHaveAttribute('href', '/candidates/a1')
   })
 })

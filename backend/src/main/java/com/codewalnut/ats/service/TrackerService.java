@@ -38,6 +38,7 @@ import com.codewalnut.ats.repository.ClientShareRepository;
 import com.codewalnut.ats.repository.JobOpeningRepository;
 import com.codewalnut.ats.security.AccessPolicy;
 import com.codewalnut.ats.security.Capability;
+import com.codewalnut.ats.security.Members;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -72,8 +73,10 @@ public class TrackerService {
     private final AuditService auditService;
     private final com.codewalnut.ats.repository.MessageRepository messageRepository;
     private final AdminUpdateService adminUpdates;
+    private final Members members;
     private final ClientShareRepository shareRepository;
     private final org.springframework.context.ApplicationEventPublisher events;
+    private final com.codewalnut.ats.repository.OfferRepository offerRepository;
 
     // ---- clients ----
 
@@ -197,6 +200,7 @@ public class TrackerService {
             job.setEmploymentType(request.employmentType().isBlank() ? null : request.employmentType().trim());
             changes.put("employmentType", "changed");
         }
+        changeCodeReviewer(job, request.codeReviewerEmail(), changes);
         changeClient(job, request, changes);
         if (changes.containsKey("title") || changes.containsKey("description")) {
             events.publishEvent(new JobDescriptionChanged(job.getId()));
@@ -212,6 +216,24 @@ public class TrackerService {
             auditService.record(actor, AuditAction.JOB_UPDATED, "JobOpening", id, changes);
         }
         return JobResponse.from(job, stageCounts().getOrDefault(id, emptyCounts()));
+    }
+
+    /** ASMT-54: someone who may review: a reviewer or an interviewer. Assignments already sent keep the reviewer they have. */
+    private void changeCodeReviewer(JobOpening job, String email, Map<String, Object> changes) {
+        if (email == null) {
+            return;
+        }
+        String reviewer = null;
+        if (StringUtils.hasText(email)) {
+            reviewer = members.activeUsers().stream().filter(u -> u.getEmail().equalsIgnoreCase(email.strip()))
+                    .filter(u -> accessPolicy.has(u, Capability.REVIEW_AI_INTERVIEWS) || accessPolicy.has(u, Capability.VIEW_INTERVIEWS))
+                    .map(AppUser::getEmail).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("codeReviewerEmail: choose someone with the Reviewer or Interviewer role"));
+        }
+        if (!java.util.Objects.equals(reviewer, job.getCodeReviewerEmail())) {
+            job.setCodeReviewerEmail(reviewer);
+            changes.put("codeReviewer", "changed");
+        }
     }
 
     // ---- pipeline ----
@@ -242,6 +264,14 @@ public class TrackerService {
         return applications.stream()
                 .map(a -> ApplicationResponse.from(a, null, documents.getOrDefault(a.getCandidate().getId(), Set.of())))
                 .toList();
+    }
+
+    /** PIPE-54: one candidate in one opening, for their page. */
+    @Transactional(readOnly = true)
+    public ApplicationResponse application(AppUser actor, UUID applicationId) {
+        accessPolicy.require(actor, Capability.VIEW_CANDIDATES);
+        Application a = applicationRepository.findById(applicationId).orElseThrow(() -> new NotFoundException("Candidate not found"));
+        return ApplicationResponse.from(a, null, documentKinds(List.of(a)).getOrDefault(a.getCandidate().getId(), Set.of()));
     }
 
     @Transactional
@@ -328,6 +358,37 @@ public class TrackerService {
         if (to.requiresReason() && note == null) {
             throw new IllegalArgumentException("note: please give a reason when moving to " + to.getLabel());
         }
+        if (to == Stage.OFFER_SENT) {
+            requireNoOfferBypass(actor, application);
+        }
+        recordStage(actor, application, to, note);
+        return ApplicationResponse.from(application, note != null ? note : lastNote(applicationId));
+    }
+
+    /**
+     * OFR-12: Finance approves every offer, so "Offer sent" comes from sending one. By hand it is for a direct placement,
+     * where the client makes the offer, and for an admin recording an offer made outside the ATS.
+     */
+    private void requireNoOfferBypass(AppUser actor, Application application) {
+        if (offerRepository.existsByApplicationIdAndStatusIn(application.getId(), com.codewalnut.ats.domain.OfferStatus.UNSENT)) {
+            throw new ConflictException("There is an offer for " + application.getCandidate().getName()
+                    + " that isn't sent yet. Send it from Offers, and this step is set for you");
+        }
+        if (application.getJob().getHiringType() != com.codewalnut.ats.domain.HiringType.DIRECT_PLACEMENT
+                && !accessPolicy.has(actor, Capability.APPROVE_OFFERS)
+                && !offerRepository.existsByApplicationIdAndStatusIn(application.getId(),
+                        List.of(com.codewalnut.ats.domain.OfferStatus.SENT, com.codewalnut.ats.domain.OfferStatus.ACCEPTED))) {
+            throw new IllegalArgumentException("HR makes the offer and Finance approves it. This step is set when HR sends it");
+        }
+    }
+
+    /** Moves the stage and records it; the caller has checked that this person may. */
+    @Transactional
+    void recordStage(AppUser actor, Application application, Stage to, String note) {
+        Stage from = application.getStage();
+        if (from == to) {
+            return;
+        }
         application.setStage(to);
         applicationRepository.saveAndFlush(application);
         eventRepository.save(ApplicationEvent.builder()
@@ -339,7 +400,6 @@ public class TrackerService {
                 .actorEmail(actor.getEmail())
                 .build());
         adminUpdates.stageChanged(actor, application, from, to, note);
-        return ApplicationResponse.from(application, note != null ? note : lastNote(applicationId));
     }
 
     /** Every opening this application's candidate is in, newest first. */
@@ -430,14 +490,19 @@ public class TrackerService {
     @Transactional
     public EventResponse addNote(AppUser actor, UUID applicationId, String text) {
         accessPolicy.require(actor, Capability.MANAGE_JOBS);
-        Application application = application(applicationId);
+        return EventResponse.from(recordNote(actor, application(applicationId), text));
+    }
+
+    /** Adds to the candidate's history; the caller has checked that this person may. */
+    @Transactional
+    ApplicationEvent recordNote(AppUser actor, Application application, String text) {
         application.setUpdatedAt(java.time.Instant.now());
-        return EventResponse.from(eventRepository.save(ApplicationEvent.builder()
+        return eventRepository.save(ApplicationEvent.builder()
                 .application(application)
                 .type(ApplicationEventType.NOTE)
                 .note(text.trim())
                 .actorEmail(actor.getEmail())
-                .build()));
+                .build());
     }
 
     @Transactional(readOnly = true)

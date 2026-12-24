@@ -8,7 +8,9 @@ import com.codewalnut.ats.domain.ApplicationEvent;
 import com.codewalnut.ats.domain.ApplicationEventType;
 import com.codewalnut.ats.domain.AuditAction;
 import com.codewalnut.ats.domain.Interview;
+import com.codewalnut.ats.domain.InterviewRound;
 import com.codewalnut.ats.domain.InterviewStatus;
+import com.codewalnut.ats.domain.Stage;
 import com.codewalnut.ats.dto.InterviewDtos.CandidateInterviewResponse;
 import com.codewalnut.ats.dto.InterviewDtos.InterviewResponse;
 import com.codewalnut.ats.dto.InterviewDtos.LogInterviewRequest;
@@ -57,19 +59,40 @@ public class InterviewService {
     private final CalendarClient calendarClient;
     private final AccessPolicy accessPolicy;
     private final AuditService auditService;
+    private final InterviewBriefingService briefings;
+    private final InterviewVisibility visibility;
+    private final HrRounds hrRounds;
+    private final TrackerService tracker;
 
+    /** Books it, then emails the interviewers the candidate pack and the feedback form (INT-47). */
     @Transactional
     public InterviewResponse schedule(AppUser actor, UUID applicationId, ScheduleInterviewRequest request) {
-        accessPolicy.require(actor, Capability.MANAGE_JOBS);
-        return scheduleAllowed(actor, applicationId, request);
+        if (visibility.runsHrRound(actor, request.round())) {
+            // INT-51: HR books the HR round, once the interviewers have accepted the candidate.
+            if (!accessPolicy.has(actor, Capability.MANAGE_JOBS) && !hrRounds.ready(application(applicationId))) {
+                throw new NotFoundException("Candidate entry not found");
+            }
+        } else {
+            accessPolicy.require(actor, Capability.MANAGE_JOBS);
+        }
+        Interview interview = scheduleAllowed(actor, applicationId, request);
+        return InterviewResponse.from(interview, briefings.booked(actor, interview, baseUrl()));
+    }
+
+    private static String baseUrl() {
+        try {
+            return org.springframework.web.servlet.support.ServletUriComponentsBuilder.fromCurrentContextPath().path("/").toUriString();
+        } catch (IllegalStateException e) {
+            return "/";
+        }
     }
 
     /**
      * PIPE-40: schedules for someone the caller has already checked may do it (an interviewer or the scheduler on a
-     * personal interview request); the Meet goes from their Google calendar.
+     * personal interview request); the Meet goes from their Google calendar. The caller emails the interviewers.
      */
     @Transactional
-    public InterviewResponse scheduleAllowed(AppUser actor, UUID applicationId, ScheduleInterviewRequest request) {
+    public Interview scheduleAllowed(AppUser actor, UUID applicationId, ScheduleInterviewRequest request) {
         Application application = application(applicationId);
         String candidateEmail = application.getCandidate().getEmail();
         if (!StringUtils.hasText(candidateEmail)) {
@@ -102,6 +125,7 @@ public class InterviewService {
         Interview interview = interviewRepository.save(Interview.builder()
                 .application(application)
                 .title(title)
+                .round(request.round())
                 .startAt(start)
                 .endAt(end)
                 .timeZone(zone.getId())
@@ -120,9 +144,17 @@ public class InterviewService {
                 .note(title + ", " + WHEN.format(start.atZone(zone)))
                 .actorEmail(actor.getEmail())
                 .build());
+        selected(actor, application, request.round());
         auditService.record(actor, AuditAction.INTERVIEW_SCHEDULED, "Interview", interview.getId(),
                 Map.of("applicationId", applicationId, "startAt", start.toString(), "interviewers", interviewers.size()));
-        return InterviewResponse.from(interview);
+        return interview;
+    }
+
+    /** INT-53: booking a round moves someone new to "Selected for interview", as asking them for times does (PIPE-40). */
+    private void selected(AppUser actor, Application application, InterviewRound round) {
+        if ((round == InterviewRound.IN_PERSON || round == InterviewRound.HR) && application.getStage().current() == Stage.SOURCED) {
+            tracker.recordStage(actor, application, Stage.SELECTED_FOR_INTERVIEW, round.getLabel() + " booked");
+        }
     }
 
     /**
@@ -153,6 +185,7 @@ public class InterviewService {
         Interview interview = interviewRepository.save(Interview.builder()
                 .application(application)
                 .title(title)
+                .round(request.round())
                 .startAt(start)
                 .endAt(start.plus(Duration.ofMinutes(request.durationMinutes())))
                 .timeZone(zone.getId())
@@ -167,6 +200,7 @@ public class InterviewService {
                 .note("Logged (held outside the app): " + title + ", " + WHEN.format(start.atZone(zone)))
                 .actorEmail(actor.getEmail())
                 .build());
+        selected(actor, application, request.round());
         auditService.record(actor, AuditAction.INTERVIEW_LOGGED, "Interview", interview.getId(),
                 Map.of("applicationId", applicationId, "startAt", start.toString(), "interviewers", interviewers.size()));
         return InterviewResponse.from(interview);
@@ -179,9 +213,7 @@ public class InterviewService {
      */
     @Transactional
     public InterviewResponse reschedule(AppUser actor, UUID interviewId, RescheduleInterviewRequest request) {
-        accessPolicy.require(actor, Capability.MANAGE_JOBS);
-        Interview interview = interviewRepository.findById(interviewId)
-                .orElseThrow(() -> new NotFoundException("Interview not found"));
+        Interview interview = changeable(actor, interviewId);
         if (interview.getStatus() == InterviewStatus.CANCELLED) {
             throw new ConflictException("This interview was cancelled. Schedule a new one instead.");
         }
@@ -204,6 +236,7 @@ public class InterviewService {
         String candidateEmail = application.getCandidate().getEmail();
         List<String> interviewers = request.interviewerEmails() == null ? interview.interviewers()
                 : interviewers(request.interviewerEmails(), candidateEmail);
+        List<String> newInterviewers = interviewers.stream().filter(e -> !interview.interviewers().contains(e)).toList();
         String before = WHEN.format(interview.getStartAt().atZone(zoneOf(interview)));
         if (interview.getCalendarEventId() != null) {
             List<String> attendees = new ArrayList<>();
@@ -234,7 +267,19 @@ public class InterviewService {
                 .build());
         auditService.record(actor, AuditAction.INTERVIEW_RESCHEDULED, "Interview", interview.getId(),
                 Map.of("startAt", start.toString(), "durationMinutes", request.durationMinutes()));
-        return InterviewResponse.from(interview);
+        return InterviewResponse.from(interview, briefings.added(actor, interview, newInterviewers, baseUrl()));
+    }
+
+    /** The hiring team moves or cancels any interview; HR only HR rounds. */
+    private Interview changeable(AppUser actor, UUID interviewId) {
+        Interview interview = interviewRepository.findById(interviewId).orElse(null);
+        if (interview == null || !visibility.runsHrRound(actor, interview.getRound())) {
+            accessPolicy.require(actor, Capability.MANAGE_JOBS);
+        }
+        if (interview == null) {
+            throw new NotFoundException("Interview not found");
+        }
+        return interview;
     }
 
     private static ZoneId zoneOf(Interview interview) {
@@ -247,9 +292,7 @@ public class InterviewService {
 
     @Transactional
     public InterviewResponse cancel(AppUser actor, UUID interviewId, String reason) {
-        accessPolicy.require(actor, Capability.MANAGE_JOBS);
-        Interview interview = interviewRepository.findById(interviewId)
-                .orElseThrow(() -> new NotFoundException("Interview not found"));
+        Interview interview = changeable(actor, interviewId);
         if (interview.getStatus() == InterviewStatus.CANCELLED) {
             return InterviewResponse.from(interview);
         }
@@ -290,11 +333,9 @@ public class InterviewService {
     @Transactional(readOnly = true)
     public List<InterviewResponse> upcoming(AppUser actor) {
         accessPolicy.require(actor, Capability.VIEW_INTERVIEWS);
-        boolean all = accessPolicy.has(actor, Capability.VIEW_CANDIDATES);
-        String me = actor.getEmail().toLowerCase(Locale.ROOT);
         return interviewRepository.findByStatusAndEndAtAfterOrderByStartAtAsc(InterviewStatus.SCHEDULED, Instant.now())
                 .stream()
-                .filter(i -> all || i.interviewers().contains(me) || i.getOrganizerEmail().equalsIgnoreCase(me))
+                .filter(i -> visibility.sees(actor, i))
                 .map(InterviewResponse::from)
                 .toList();
     }

@@ -13,6 +13,8 @@ import com.codewalnut.ats.domain.MessageChannel;
 import com.codewalnut.ats.domain.Stage;
 import com.codewalnut.ats.domain.TakeHome;
 import com.codewalnut.ats.dto.TakeHomeDtos.PublicView;
+import com.codewalnut.ats.dto.TakeHomeDtos.JobText;
+import com.codewalnut.ats.dto.TakeHomeDtos.ReviewDetail;
 import com.codewalnut.ats.dto.TakeHomeDtos.ReviewRequest;
 import com.codewalnut.ats.dto.TakeHomeDtos.SendRequest;
 import com.codewalnut.ats.dto.TakeHomeDtos.SendResult;
@@ -72,7 +74,7 @@ public class TakeHomeService {
     private final ObjectMapper objectMapper;
 
     public List<TemplateView> templates(AppUser actor) {
-        accessPolicy.require(actor, Capability.VIEW_INTERVIEWS);
+        requireReviewer(actor);
         return TakeHomeTemplates.ALL.stream().map(t -> new TemplateView(t.key(), t.title(), t.repoUrl(), t.summary(), t.rubric(), t.stack(), t.timebox(),
                 t.handIn(), t.defaultHours())).toList();
     }
@@ -84,7 +86,7 @@ public class TakeHomeService {
         String reviewer = null;
         if (StringUtils.hasText(r.reviewerEmail())) {
             reviewer = members.activeUsers().stream().filter(u -> u.getEmail().equalsIgnoreCase(r.reviewerEmail().strip())
-                            && accessPolicy.has(u, Capability.VIEW_INTERVIEWS)).map(AppUser::getEmail).findFirst()
+                            && mayReview(u)).map(AppUser::getEmail).findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("reviewerEmail: choose someone who can review interviews"));
         }
         String revision = StringUtils.hasText(r.revision()) ? r.revision().strip() : "main";
@@ -119,7 +121,8 @@ public class TakeHomeService {
                     .revision(revision)
                     .effortHours(r.effortHours())
                     .dueAt(due)
-                    .reviewerEmail(reviewer)
+                    // ASMT-54: unless someone was picked, the opening's own code reviewer.
+                    .reviewerEmail(reviewer != null ? reviewer : app.getJob().getCodeReviewerEmail())
                     .reviewerGithub(github)
                     .status(TakeHome.SENT)
                     .sentBy(actor.getEmail())
@@ -172,18 +175,42 @@ public class TakeHomeService {
                 + "Best regards,\nThe CodeWalnut hiring team";
     }
 
+    /** ASMT-54: everyone who can review a coding assignment, to choose from. */
+    @Transactional(readOnly = true)
+    public List<com.codewalnut.ats.dto.HandsOnDtos.Person> reviewers(AppUser actor) {
+        accessPolicy.require(actor, Capability.MANAGE_JOBS);
+        return members.activeUsers().stream().filter(this::mayReview)
+                .map(u -> new com.codewalnut.ats.dto.HandsOnDtos.Person(StringUtils.hasText(u.getName()) ? u.getName() : u.getEmail(), u.getEmail()))
+                .sorted(java.util.Comparator.comparing(com.codewalnut.ats.dto.HandsOnDtos.Person::name, String.CASE_INSENSITIVE_ORDER)).toList();
+    }
+
     /** The assignments the viewer can see: all for the hiring team; their own for reviewers. */
     @Transactional(readOnly = true)
     public List<View> list(AppUser actor, UUID jobId, String baseUrl) {
         boolean team = accessPolicy.has(actor, Capability.MANAGE_JOBS);
         if (!team) {
-            accessPolicy.require(actor, Capability.VIEW_INTERVIEWS);
+            requireReviewer(actor);
         }
         return repository.findAllByOrderBySentAtDesc().stream()
                 .filter(h -> team || actor.getEmail().equalsIgnoreCase(h.getReviewerEmail()))
                 .map(h -> view(actor, h, baseUrl))
                 .filter(v -> jobId == null || jobId.equals(v.jobId()))
                 .toList();
+    }
+
+    /** PIPE-56: pull requests handed in to this person, oldest first. */
+    @Transactional(readOnly = true)
+    public List<com.codewalnut.ats.dto.HomeDtos.Todo> waitingFor(AppUser actor) {
+        List<TakeHome> mine = repository.findAllByOrderBySentAtDesc().stream()
+                .filter(h -> TakeHome.SUBMITTED.equals(h.getStatus()) && actor.getEmail().equalsIgnoreCase(h.getReviewerEmail()))
+                .sorted(java.util.Comparator.comparing(TakeHome::getSubmittedAt)).toList();
+        Map<UUID, Application> apps = applicationRepository.findAllById(mine.stream().map(TakeHome::getApplicationId).toList()).stream()
+                .collect(java.util.stream.Collectors.toMap(Application::getId, a -> a));
+        String page = accessPolicy.has(actor, Capability.REVIEW_AI_INTERVIEWS) ? "/reviews?show=coding" : "/coding-assignments";
+        return mine.stream().filter(h -> apps.containsKey(h.getApplicationId())).map(h -> {
+            Application a = apps.get(h.getApplicationId());
+            return new com.codewalnut.ats.dto.HomeDtos.Todo(a.getCandidate().getName(), a.getJob().getTitle(), page, "Review");
+        }).toList();
     }
 
     @Transactional
@@ -198,6 +225,23 @@ public class TakeHomeService {
         if (r.verdict() != null && !Set.of("HIRE", "MAYBE", "NO_HIRE").contains(r.verdict())) {
             throw new IllegalArgumentException("verdict: HIRE, MAYBE or NO_HIRE");
         }
+        if (Boolean.TRUE.equals(r.draft())) {
+            if (TakeHome.REVIEWED.equals(h.getStatus())) {
+                throw new ConflictException("This review is already saved; update it instead");
+            }
+            if (!actor.getEmail().equalsIgnoreCase(h.getReviewerEmail())) {
+                throw new AccessDeniedException("Only its reviewer keeps an unfinished review");
+            }
+            h.setReviewDraftJson(write(r));
+            repository.saveAndFlush(h);
+            return view(actor, h, baseUrl);
+        }
+        if (r.verdict() == null) {
+            throw new IllegalArgumentException("verdict: choose Accepted, Maybe or Rejected");
+        }
+        if (!StringUtils.hasText(r.reason())) {
+            throw new IllegalArgumentException("reason: write the reason for your decision");
+        }
         TakeHomeTemplates.Template t = TakeHomeTemplates.of(h.getTemplate());
         Map<String, Integer> scores = new LinkedHashMap<>();
         for (String c : t.rubric()) {
@@ -209,8 +253,18 @@ public class TakeHomeService {
                 scores.put(c, v);
             }
         }
+        Map<String, String> comments = new LinkedHashMap<>();
+        for (String c : t.rubric()) {
+            String v = r.comments() == null ? null : r.comments().get(c);
+            if (StringUtils.hasText(v)) {
+                comments.put(c, v.strip());
+            }
+        }
+        ReviewDetail detail = new ReviewDetail(comments, text(r.good()), text(r.improve()), text(r.ask()), r.reason().strip());
         h.setScoresJson(scores.isEmpty() ? null : write(scores));
-        h.setReviewNotes(StringUtils.hasText(r.notes()) ? r.notes().strip() : null);
+        h.setReviewDetailJson(write(detail));
+        h.setReviewNotes(inOneText(detail, text(r.notes())));
+        h.setReviewDraftJson(null);
         h.setVerdict(r.verdict());
         h.setReviewedBy(actor.getEmail());
         h.setReviewedAt(Instant.now());
@@ -218,17 +272,11 @@ public class TakeHomeService {
         repository.saveAndFlush(h);
         Application app = applicationRepository.findById(h.getApplicationId()).orElseThrow();
         StringBuilder n = new StringBuilder("💻 ").append(name(actor)).append(" reviewed the coding assignment (").append(t.title()).append(")");
-        if (r.verdict() != null) {
-            n.append(": ").append(switch (r.verdict()) {
-                case "HIRE" -> "Hire";
-                case "MAYBE" -> "Maybe";
-                default -> "No hire";
-            });
-        }
-        n.append('.');
+        n.append(": ").append(h.verdictLabel()).append('.');
         if (!scores.isEmpty()) {
             n.append("\n\n");
-            scores.forEach((k, v) -> n.append("• ").append(k.split(":")[0]).append(": ").append(v).append("/5\n"));
+            scores.forEach((k, v) -> n.append("• ").append(k.split(":")[0]).append(": ").append(v).append("/5")
+                    .append(comments.containsKey(k) ? ", " + comments.get(k) : "").append('\n'));
             n.append("Average: ").append(String.format(Locale.ROOT, "%.1f", scores.values().stream().mapToInt(Integer::intValue).average().orElse(0)))
                     .append("/5");
         }
@@ -239,6 +287,34 @@ public class TakeHomeService {
         note(actor, app, n.toString());
         auditService.record(actor, AuditAction.TAKE_HOME_REVIEWED, "Application", app.getId(), Map.of("verdict", String.valueOf(r.verdict())));
         return view(actor, h, baseUrl);
+    }
+
+    /** Everything written in the review, one line each, for places that show a single text (team notes, the evaluation sheet). */
+    private static String inOneText(ReviewDetail d, String notes) {
+        StringBuilder b = new StringBuilder("Reason: ").append(d.reason());
+        if (d.good() != null) {
+            b.append("\nWhat was good: ").append(d.good());
+        }
+        if (d.improve() != null) {
+            b.append("\nWhat needs improving: ").append(d.improve());
+        }
+        if (d.ask() != null) {
+            b.append("\nAsk in the interview: ").append(d.ask());
+        }
+        if (notes != null) {
+            b.append("\nNotes: ").append(notes);
+        }
+        return b.toString();
+    }
+
+    @Transactional(readOnly = true)
+    public JobText job(AppUser actor, UUID id) {
+        TakeHome h = repository.findById(id).orElseThrow(() -> new NotFoundException("Assignment not found"));
+        if (!canReview(actor, h)) {
+            throw new NotFoundException("Assignment not found");
+        }
+        var job = applicationRepository.findById(h.getApplicationId()).orElseThrow().getJob();
+        return new JobText(job.getTitle(), job.getDescription());
     }
 
     @Transactional
@@ -311,6 +387,17 @@ public class TakeHomeService {
 
     // ---- helpers ----
 
+    /** Interviewers and reviewers can be given an assignment to review (ASMT-54). */
+    private boolean mayReview(AppUser user) {
+        return accessPolicy.has(user, Capability.VIEW_INTERVIEWS) || accessPolicy.has(user, Capability.REVIEW_AI_INTERVIEWS);
+    }
+
+    private void requireReviewer(AppUser user) {
+        if (!mayReview(user)) {
+            accessPolicy.require(user, Capability.VIEW_INTERVIEWS);
+        }
+    }
+
     private boolean canReview(AppUser actor, TakeHome h) {
         return accessPolicy.has(actor, Capability.MANAGE_JOBS) || actor.getEmail().equalsIgnoreCase(h.getReviewerEmail());
     }
@@ -328,7 +415,9 @@ public class TakeHomeService {
                 late ? "Past the deadline" : label(h.getStatus()), h.getSentAt(), h.getOpenedAt(), h.getSubmittedAt(), h.getPrUrl(),
                 h.getCandidateNotes(), t.rubric(), read(h.getScoresJson()), h.getReviewNotes(), h.getVerdict(), h.getReviewedBy(),
                 h.getReviewedAt(), team ? baseUrl + "assignment/" + h.getToken() : null,
-                canReview(actor, h) && h.getSubmittedAt() != null && !TakeHome.CANCELLED.equals(h.getStatus()));
+                canReview(actor, h) && h.getSubmittedAt() != null && !TakeHome.CANCELLED.equals(h.getStatus()),
+                read(h.getReviewDetailJson(), ReviewDetail.class),
+                actor.getEmail().equalsIgnoreCase(h.getReviewerEmail()) ? read(h.getReviewDraftJson(), ReviewRequest.class) : null);
     }
 
     private static String label(String status) {
@@ -346,9 +435,24 @@ public class TakeHomeService {
                 .authorEmail(actor.getEmail()).authorName(name(actor)).body(body).emailed(false).build());
     }
 
-    private String write(Map<String, Integer> scores) {
+    private <T> T read(String json, Class<T> type) {
+        if (json == null) {
+            return null;
+        }
         try {
-            return objectMapper.writeValueAsString(scores);
+            return objectMapper.readValue(json, type);
+        } catch (JsonProcessingException e) {
+            return null;
+        }
+    }
+
+    private static String text(String s) {
+        return StringUtils.hasText(s) ? s.strip() : null;
+    }
+
+    private String write(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException(e);
         }
@@ -371,6 +475,14 @@ public class TakeHomeService {
 
     private static String first(String name) {
         return name == null || name.isBlank() ? "there" : name.strip().split("\\s+")[0];
+    }
+
+    /** Which of these applications have been sent a coding assignment. */
+    @Transactional(readOnly = true)
+    public java.util.Set<UUID> sentTo(java.util.Collection<UUID> applicationIds) {
+        return applicationIds.isEmpty() ? java.util.Set.of() : repository.findByApplicationIdIn(applicationIds).stream()
+                .filter(h -> !TakeHome.CANCELLED.equals(h.getStatus())).map(TakeHome::getApplicationId)
+                .collect(java.util.stream.Collectors.toSet());
     }
 
     /** For the hiring brief: (sent, submitted, waiting for review) for these applications. */

@@ -29,9 +29,20 @@ public final class TakeHomeDtos {
             String templateTitle, String repoUrl, String revision, int effortHours, Instant dueAt, String reviewerName,
             String reviewerEmail, String status, String statusLabel, Instant sentAt, Instant openedAt, Instant submittedAt,
             String prUrl, String candidateNotes, List<String> rubric, Map<String, Integer> scores, String reviewNotes,
-            String verdict, String reviewedBy, Instant reviewedAt, String link, boolean canReview) {}
+            String verdict, String reviewedBy, Instant reviewedAt, String link, boolean canReview, ReviewDetail review,
+            /** The viewer's own unfinished review; null when there is none. */
+            ReviewRequest draft) {}
 
-    public record ReviewRequest(Map<String, Integer> scores, @Size(max = 5000) String notes, String verdict) {}
+    /** ASMT-55: comments: per rubric area, for the areas that have one. ask: what the interviewer should ask about. */
+    public record ReviewDetail(Map<String, String> comments, String good, String improve, String ask, String reason) {}
+
+    /** draft: keep it unfinished, for this reviewer only; otherwise the verdict and its reason are required. */
+    public record ReviewRequest(Map<String, Integer> scores, @Size(max = 5000) String notes, String verdict,
+            @Size(max = 20) Map<@Size(max = 300) String, @Size(max = 2000) String> comments, @Size(max = 5000) String good,
+            @Size(max = 5000) String improve, @Size(max = 5000) String ask, @Size(max = 2000) String reason, Boolean draft) {}
+
+    /** The opening's JD, which a reviewer can't open elsewhere; description is null when it has none. */
+    public record JobText(String title, String description) {}
 
     public record PublicView(String firstName, String jobTitle, String title, String brief, String repoUrl, String revision,
             int effortHours, Instant dueAt, String reviewerGithub, String status, String prUrl, String notes, boolean late) {}

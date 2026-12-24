@@ -173,3 +173,51 @@
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
 }
+
+/* Screens that share one menu entry (ADR-0050) */
+.subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin-bottom: var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+}
+.subnav a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--color-text-muted);
+  font-weight: 500;
+  text-decoration: none;
+}
+.subnav a:hover {
+  color: var(--color-text);
+}
+.subnav a.active {
+  border-bottom-color: var(--color-primary);
+  color: var(--color-primary);
+}
+.subnav-back {
+  margin: 0 0 var(--space-3);
+}
+.settings-group {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-lg);
+}
+.settings-list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.settings-list li {
+  display: grid;
+  gap: 2px;
+}
+.settings-list a {
+  font-weight: 600;
+}

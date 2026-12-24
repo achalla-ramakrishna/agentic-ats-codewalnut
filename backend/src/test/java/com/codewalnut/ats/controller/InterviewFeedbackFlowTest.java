@@ -38,7 +38,7 @@ class InterviewFeedbackFlowTest {
     private static final RequestPostProcessor INTERVIEWER = user("interviewer@codewalnut.test");
     private static final RequestPostProcessor APPROVER = user("approver@codewalnut.test");
 
-    private static final String HELD_YES = "{\"attendance\":\"HELD\",\"recommendation\":\"YES\","
+    private static final String HELD_YES = "{\"attendance\":\"HELD\",\"recommendation\":\"YES\",\"reason\":\"Checked against the JD\","
             + "\"ratings\":[{\"competency\":\"Problem solving\",\"rating\":3,\"note\":\"Clear approach\"},"
             + "{\"competency\":\"Communication\",\"rating\":4},{\"competency\":\"Role fit\",\"rating\":null}],"
             + "\"strengths\":\"Explained the HashMap internals well\",\"concerns\":\"Slow on recursion\","
@@ -122,20 +122,25 @@ class InterviewFeedbackFlowTest {
         feedback(INTERVIEWER, id, "{\"attendance\":\"HELD\",\"ratings\":[{\"competency\":\"Communication\",\"rating\":2}]}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value(Matchers.containsString("recommendation")));
-        feedback(INTERVIEWER, id, "{\"attendance\":\"HELD\",\"recommendation\":\"NO\",\"ratings\":[]}")
+        feedback(INTERVIEWER, id, "{\"attendance\":\"HELD\",\"recommendation\":\"NO\",\"reason\":\"Checked against the JD\",\"ratings\":[]}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value(Matchers.containsString("rate at least one")));
-        feedback(INTERVIEWER, id, "{\"attendance\":\"HELD\",\"recommendation\":\"NO\","
+        feedback(INTERVIEWER, id, "{\"attendance\":\"HELD\",\"recommendation\":\"NO\",\"reason\":\"Checked against the JD\","
                 + "\"ratings\":[{\"competency\":\"Coding / hands-on\",\"rating\":5}]}")
                 .andExpect(status().isBadRequest());
-        feedback(INTERVIEWER, id, "{\"attendance\":\"HELD\",\"recommendation\":\"NO\","
+        feedback(INTERVIEWER, id, "{\"attendance\":\"HELD\",\"recommendation\":\"NO\",\"reason\":\"Checked against the JD\","
                 + "\"ratings\":[{\"competency\":\"Coding / hands-on\",\"rating\":2}],\"concerns\":\"Could not finish the loop\"}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.others.length()").value(1))
                 .andExpect(jsonPath("$.others[0].strengths").value("Explained the HashMap internals well"))
                 .andExpect(jsonPath("$.hiddenCount").value(0));
+        // INT-50: the decision needs its reason.
+        feedback(INTERVIEWER, id, "{\"attendance\":\"HELD\",\"recommendation\":\"NO\","
+                + "\"ratings\":[{\"competency\":\"Communication\",\"rating\":2}]}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(Matchers.containsString("reason")));
         // Editing keeps one entry per person.
-        feedback(INTERVIEWER, id, "{\"attendance\":\"HELD\",\"recommendation\":\"STRONG_NO\","
+        feedback(INTERVIEWER, id, "{\"attendance\":\"HELD\",\"recommendation\":\"STRONG_NO\",\"reason\":\"Checked against the JD\","
                 + "\"ratings\":[{\"competency\":\"Coding / hands-on\",\"rating\":1}]}")
                 .andExpect(jsonPath("$.mine.recommendation").value("STRONG_NO"))
                 .andExpect(jsonPath("$.others.length()").value(1));
@@ -252,6 +257,38 @@ class InterviewFeedbackFlowTest {
         org.assertj.core.api.Assertions.assertThat(mockMvc.perform(get("/api/v1/interviews/recent").with(INTERVIEWER))
                 .andReturn().getResponse().getContentAsString()).doesNotContain(notMine);
         mockMvc.perform(get("/api/v1/interviews/recent").with(user("approver@codewalnut.test"))).andExpect(status().isForbidden());
+    }
+
+    /** INT-50: the detailed form covers everything the JD must have; the short form keeps what it recorded. */
+    @Test
+    void theDetailedFormAsksForEveryMustHave() throws Exception {
+        String job = JsonPath.read(send(ADMIN, "/api/v1/jobs", "{\"title\":\"Developer " + tag + "\",\"hiringType\":\"INTERNAL\"}"), "$.id");
+        mockMvc.perform(put("/api/v1/jobs/" + job + "/requirements").with(ADMIN).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"mustHaves\":\"- Kafka at scale\\n- Mentoring juniors\",\"niceToHaves\":\"- Public speaking\"}"))
+                .andExpect(status().isOk());
+        String app = JsonPath.read(send(ADMIN, "/api/v1/jobs/" + job + "/applications", "{\"name\":\"Meera Iyer\",\"stage\":\"SCREENING\"}"), "$.id");
+        String id = JsonPath.read(send(RECRUITER, "/api/v1/applications/" + app + "/interviews/log", "{\"startAt\":\""
+                + Instant.now().minus(Duration.ofHours(2)) + "\",\"durationMinutes\":45,\"timeZone\":\"Asia/Kolkata\","
+                + "\"interviewerEmails\":[\"interviewer@codewalnut.test\"],\"round\":\"IN_PERSON\"}"), "$.id");
+        mockMvc.perform(get("/api/v1/interviews/" + id + "/feedback").with(INTERVIEWER))
+                .andExpect(jsonPath("$.detailed").value(true))
+                .andExpect(jsonPath("$.codingAreas.length()").value(3))
+                .andExpect(jsonPath("$.competencies[?(@.need == 'MUST')].name", Matchers.contains("Kafka at scale", "Mentoring juniors")))
+                .andExpect(jsonPath("$.competencies[?(@.need == 'NICE')].name", Matchers.contains("Public speaking")));
+
+        String detailed = "{\"attendance\":\"HELD\",\"recommendation\":\"YES\",\"reason\":\"Ran Kafka in production\",\"ratings\":["
+                + "{\"competency\":\"Kafka at scale\",\"rating\":4}%s],\"detail\":{\"coding\":[{\"competency\":\"Explains their own code\",\"rating\":3}],"
+                + "\"aiMatch\":\"PARTLY\",\"aiDifference\":\"Stronger in person\",\"forHr\":\"Confirm the joining date\"}}";
+        feedback(INTERVIEWER, id, detailed.formatted("")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(Matchers.containsString("Mentoring juniors")));
+        feedback(INTERVIEWER, id, detailed.formatted(",{\"competency\":\"Mentoring juniors\",\"notDiscussed\":true}")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.mine.reason").value("Ran Kafka in production"))
+                .andExpect(jsonPath("$.mine.ratings[1].notDiscussed").value(true))
+                .andExpect(jsonPath("$.mine.detail.aiMatch").value("PARTLY"));
+        // The short form doesn't send the detail, and doesn't lose it.
+        feedback(INTERVIEWER, id, HELD_YES).andExpect(status().isOk())
+                .andExpect(jsonPath("$.mine.detail.forHr").value("Confirm the joining date"))
+                .andExpect(jsonPath("$.mine.detail.coding[0].rating").value(3));
     }
 
     /** INT-35: notes during the interview are saved as a private draft; submitting shares them. */

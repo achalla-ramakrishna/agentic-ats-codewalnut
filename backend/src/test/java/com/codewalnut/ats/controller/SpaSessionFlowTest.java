@@ -53,7 +53,7 @@ class SpaSessionFlowTest {
                 HttpRequest.newBuilder(URI.create(base + "/api/v1/me")).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
         assertThat(me.statusCode()).isEqualTo(200);
-        assertThat(me.body()).contains("\"approver@codewalnut.test\"").contains("\"approvals\"");
+        assertThat(me.body()).contains("\"approver@codewalnut.test\"").contains("\"offers\"");
         assertThat(cookies.getCookieStore().getCookies()).anyMatch(c -> c.getName().equals("JSESSIONID"));
     }
 }

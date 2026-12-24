@@ -27,7 +27,7 @@ export function workspacesOf(navigation: NavItem[]): Workspace[] {
   return ORDER.filter((workspace) => navigation.some((item) => item.module === workspace))
 }
 
-const HIRING_DETAIL_PATHS = ['/jobs/', '/interviews/', '/interview-kits/', '/ai-reviews/']
+const HIRING_DETAIL_PATHS = ['/jobs/', '/candidates/', '/interviews/', '/interview-kits/', '/ai-reviews/', '/hands-on/']
 
 /** The workspace a screen belongs to, or null for shared screens (Admin, What's new) and the home page. */
 export function workspaceOfPath(pathname: string, navigation: NavItem[]): Workspace | null {

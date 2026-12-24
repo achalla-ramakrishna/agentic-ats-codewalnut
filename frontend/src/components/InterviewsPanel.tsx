@@ -16,12 +16,17 @@ import {
   scheduleInterview,
   type FeedbackSummary,
   type GoogleStatus,
+  ROUND_LABEL,
   type Interview,
+  type InterviewRound,
 } from '../api/interviews'
 import { ConnectGoogle } from './ConnectGoogle'
+import { AskFeedbackButton, EmailPackButton } from './InterviewEmailButton'
+import { PackReadiness } from './PackReadiness'
 import { Badge, Button } from './ui'
 
-const DURATIONS = [30, 45, 60, 90]
+const DURATIONS = [15, 30, 45, 60, 90]
+const USUAL_MINUTES: Record<InterviewRound, number> = { SCREENING: 15, IN_PERSON: 45, HR: 30 }
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
 
@@ -37,6 +42,24 @@ function defaultSlot(now = new Date()) {
   }
 }
 
+const roundTitle = (round: InterviewRound | null, jobTitle: string) =>
+  `CodeWalnut ${round === 'SCREENING' ? '15 min call' : round === 'IN_PERSON' ? 'in person interview' : round === 'HR' ? 'HR round' : 'interview'} – ${jobTitle}`
+
+/** INT-40: which round this is. The HR round is suggested once there has been an in person interview. */
+function RoundField({ value, onChange }: { value: InterviewRound | null; onChange: (r: InterviewRound | null) => void }) {
+  return (
+    <label className="field">
+      Round
+      <select className="select" value={value ?? ''} onChange={(e) => onChange((e.target.value || null) as InterviewRound | null)}>
+        <option value="SCREENING">{ROUND_LABEL.SCREENING}</option>
+        <option value="IN_PERSON">{ROUND_LABEL.IN_PERSON}</option>
+        <option value="HR">{ROUND_LABEL.HR}</option>
+        <option value="">Other interview</option>
+      </select>
+    </label>
+  )
+}
+
 export function defaultMessage(candidateName: string, jobTitle: string) {
   const first = candidateName.trim().split(/\s+/)[0] ?? ''
   return (
@@ -46,11 +69,13 @@ export function defaultMessage(candidateName: string, jobTitle: string) {
   )
 }
 
-function ScheduleForm({
+/** Books an interview on Google Meet; the round decides its usual length and title. */
+export function ScheduleForm({
   applicationId,
   candidateName,
   candidateEmail,
   jobTitle,
+  suggestedRound,
   onScheduled,
   onCancel,
 }: {
@@ -58,20 +83,29 @@ function ScheduleForm({
   candidateName: string
   candidateEmail: string | null
   jobTitle: string
+  suggestedRound: InterviewRound
   onScheduled: (i: Interview) => void
   onCancel: () => void
 }) {
   const [status, setStatus] = useState<GoogleStatus | null>(null)
-  const [title, setTitle] = useState(`CodeWalnut interview – ${jobTitle}`)
+  const [round, setRound] = useState<InterviewRound | null>(suggestedRound)
+  const [title, setTitle] = useState(roundTitle(suggestedRound, jobTitle))
   const [slot] = useState(() => defaultSlot())
   const [date, setDate] = useState(slot.date)
   const [time, setTime] = useState(slot.time)
-  const [duration, setDuration] = useState(45)
+  const [duration, setDuration] = useState(USUAL_MINUTES[suggestedRound])
   const [interviewers, setInterviewers] = useState('')
   const [message, setMessage] = useState(defaultMessage(candidateName, jobTitle))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const timeZone = browserTimeZone()
+
+  /** The title and length follow the round until someone changes the title. */
+  function pickRound(next: InterviewRound | null) {
+    if (title === roundTitle(round, jobTitle)) setTitle(roundTitle(next, jobTitle))
+    setDuration(next ? USUAL_MINUTES[next] : 45)
+    setRound(next)
+  }
 
   useEffect(() => {
     getGoogleStatus()
@@ -87,7 +121,7 @@ function ScheduleForm({
       <ConnectGoogle
         status={status}
         purpose="Interviews are created on your Google Calendar with a Google Meet link, and Google emails the invitation to the candidate and interviewers."
-        returnTo={`${window.location.pathname}?candidate=${applicationId}`}
+        returnTo={`/candidates/${applicationId}`}
       />
     )
   }
@@ -112,6 +146,7 @@ function ScheduleForm({
           .map((s) => s.trim())
           .filter(Boolean),
         message,
+        round,
       })
       onScheduled(created)
     } catch (e) {
@@ -132,6 +167,8 @@ function ScheduleForm({
           {error}
         </div>
       )}
+      <RoundField value={round} onChange={pickRound} />
+      <PackReadiness applicationIds={[applicationId]} round={round} />
       <label className="field">
         Title (the candidate sees this)
         <input className="input" required value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
@@ -186,6 +223,8 @@ function ScheduleForm({
       <span className="muted" style={{ fontSize: 12 }}>
         Google emails the invitation, with the Meet link, to {candidateEmail}
         {interviewers.trim() ? ' and the interviewers' : ''}.
+        {interviewers.trim() &&
+          " The interviewers also get their own email with a link to the candidate's details and the feedback form; the candidate never gets that link."}
       </span>
       <div className="row">
         <Button type="submit" disabled={busy || !title.trim()}>
@@ -199,7 +238,15 @@ function ScheduleForm({
   )
 }
 
-function FeedbackLine({ interview, summary }: { interview: Interview; summary: FeedbackSummary | undefined }) {
+function FeedbackLine({
+  interview,
+  summary,
+  canAsk,
+}: {
+  interview: Interview
+  summary: FeedbackSummary | undefined
+  canAsk: boolean
+}) {
   if (interview.status !== 'SCHEDULED') return null
   if (!feedbackOpen(interview)) {
     return <span className="meta">Feedback form opens when the interview starts.</span>
@@ -213,7 +260,10 @@ function FeedbackLine({ interview, summary }: { interview: Interview; summary: F
         {recommendations.length > 0 && ` · ${recommendations.map((r) => RECOMMENDATION_LABEL[r]).join(', ')}`}
         {summary && !summary.visible && submitted > 0 && ' · give yours to see theirs'}
       </span>
-      <Link to={`/interviews/${interview.id}/feedback`}>{summary?.mineSubmitted ? 'View feedback' : 'Feedback form'}</Link>
+      <Link to={`/interviews/${interview.id}/feedback`}>{summary?.mineSubmitted ? 'View feedback' : 'Open interview and feedback form'}</Link>
+      {canAsk && summary && submitted < summary.panelSize && new Date(interview.startAt) <= new Date() && (
+        <AskFeedbackButton interviewId={interview.id} candidateName={interview.candidateName} />
+      )}
     </div>
   )
 }
@@ -222,14 +272,17 @@ function FeedbackLine({ interview, summary }: { interview: Interview; summary: F
 function LogInterviewForm({
   applicationId,
   jobTitle,
+  suggestedRound,
   onLogged,
   onCancel,
 }: {
   applicationId: string
   jobTitle: string
+  suggestedRound: InterviewRound
   onLogged: (i: Interview) => void
   onCancel: () => void
 }) {
+  const [round, setRound] = useState<InterviewRound | null>(suggestedRound)
   const now = new Date()
   const pad = (n: number) => String(n).padStart(2, '0')
   const [date, setDate] = useState(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`)
@@ -251,7 +304,7 @@ function LogInterviewForm({
     try {
       onLogged(
         await logInterview(applicationId, {
-          title: `CodeWalnut interview – ${jobTitle}`,
+          title: roundTitle(round, jobTitle),
           startAt: start.toISOString(),
           durationMinutes: duration,
           timeZone: browserTimeZone(),
@@ -259,6 +312,7 @@ function LogInterviewForm({
             .split(/[,;\s]+/)
             .map((s) => s.trim())
             .filter(Boolean),
+          round,
         }),
       )
     } catch (e) {
@@ -279,6 +333,7 @@ function LogInterviewForm({
           {error}
         </div>
       )}
+      <RoundField value={round} onChange={setRound} />
       <div className="row" style={{ alignItems: 'flex-end' }}>
         <label className="field">
           Date
@@ -459,7 +514,9 @@ function InterviewItem({
   return (
     <li>
       <div className="row" style={{ justifyContent: 'space-between' }}>
-        <strong>{interview.title}</strong>
+        <span>
+          <strong>{interview.title}</strong> {interview.round && <Badge>{ROUND_LABEL[interview.round]}</Badge>}
+        </span>
         {interview.status === 'CANCELLED' ? <Badge>Cancelled</Badge> : upcoming ? <Badge tone="primary">Scheduled</Badge> : <Badge>Done</Badge>}
       </div>
       <div>{formatWhen(interview)}</div>
@@ -482,7 +539,7 @@ function InterviewItem({
         Organiser: {interview.organizerEmail}
         {interview.cancelReason ? ` · Cancelled: ${interview.cancelReason}` : ''}
       </div>
-      <FeedbackLine interview={interview} summary={summary} />
+      <FeedbackLine interview={interview} summary={summary} canAsk={canEdit} />
       {error && (
         <div role="alert" className="alert alert-error">
           {error}
@@ -493,6 +550,7 @@ function InterviewItem({
           <Button size="sm" variant="ghost" onClick={() => setMoving(true)}>
             Reschedule
           </Button>
+          {interview.interviewers.length > 0 && <EmailPackButton interviewId={interview.id} candidateName={interview.candidateName} />}
           {upcoming && (
             <Button size="sm" variant="ghost" onClick={() => setCancelling(true)}>
               Cancel interview
@@ -555,6 +613,11 @@ export function InterviewsPanel({
     listFeedbackSummaries(applicationId).then(setSummaries).catch(() => undefined)
   }, [applicationId])
   useEffect(load, [load])
+  const suggestedRound: InterviewRound = interviews.some(
+    (i) => i.round === 'IN_PERSON' && i.status === 'SCHEDULED' && new Date(i.startAt) <= new Date(),
+  )
+    ? 'HR'
+    : 'IN_PERSON'
 
   return (
     <div className="stack" style={{ gap: 8 }}>
@@ -578,10 +641,11 @@ export function InterviewsPanel({
           candidateName={candidateName}
           candidateEmail={candidateEmail}
           jobTitle={jobTitle}
+          suggestedRound={suggestedRound}
           onCancel={() => setScheduling(false)}
           onScheduled={(i) => {
             setScheduling(false)
-            setNotice(`Scheduled for ${formatWhen(i)}. Google has emailed the invitation.`)
+            setNotice(`Scheduled for ${formatWhen(i)}. Google has emailed the invitation.${i.notice ? ` ${i.notice}` : ''}`)
             load()
             onChanged()
           }}
@@ -591,10 +655,11 @@ export function InterviewsPanel({
         <LogInterviewForm
           applicationId={applicationId}
           jobTitle={jobTitle}
+          suggestedRound={suggestedRound}
           onCancel={() => setLogging(false)}
           onLogged={() => {
             setLogging(false)
-            setNotice('Interview logged. Use Feedback form below to fill in feedback.')
+            setNotice('Interview logged. Open it below to fill in feedback.')
             load()
             onChanged()
           }}
@@ -616,7 +681,7 @@ export function InterviewsPanel({
               }}
               onRescheduled={(moved) => {
                 setNotice(
-                  `Rescheduled to ${formatWhen(moved)}.${moved.meetLink ? ' Google has emailed everyone; the Meet link is the same.' : ''}`,
+                  `Rescheduled to ${formatWhen(moved)}.${moved.meetLink ? ' Google has emailed everyone; the Meet link is the same.' : ''}${moved.notice ? ` ${moved.notice}` : ''}`,
                 )
                 load()
                 onChanged()

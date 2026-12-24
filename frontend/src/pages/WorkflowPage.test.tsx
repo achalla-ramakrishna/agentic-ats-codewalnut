@@ -108,7 +108,7 @@ describe('WorkflowPage (WF-01…WF-05)', () => {
     expect(screen.getByRole('table')).toHaveTextContent('Never contacted')
     expect(screen.getByText(/They wrote/)).toBeInTheDocument()
     expect(screen.queryByText('Om Prakash')).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Reply to their message' })).toHaveAttribute('href', '/jobs/j1?candidate=a1&tab=candidate')
+    expect(screen.getByRole('link', { name: 'Reply to their message' })).toHaveAttribute('href', '/candidates/a1?tab=candidate')
 
     await userEvent.click(screen.getByRole('tab', { name: /Never contacted/ }))
     expect(screen.queryByText('Rekha Rao')).not.toBeInTheDocument()

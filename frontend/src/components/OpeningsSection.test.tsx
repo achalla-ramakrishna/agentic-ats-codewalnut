@@ -62,7 +62,7 @@ describe('OpeningsSection (PIPE-13, PIPE-14)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add to opening' }))
 
     expect(await screen.findByText(/Asha Rao added to Spring Boot Developer \(Globex\)/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Open it' })).toHaveAttribute('href', '/jobs/j2?candidate=a2')
+    expect(screen.getByRole('link', { name: 'Open it' })).toHaveAttribute('href', '/candidates/a2')
     expect(onAdded).toHaveBeenCalled()
     const post = fetch.mock.calls.find(([, init]) => init?.method === 'POST')
     expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({ jobId: 'j2', note: 'Strong Spring skills' })

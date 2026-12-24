@@ -187,6 +187,7 @@ public class BookingService {
                 .toList();
         int scheduled = 0;
         List<String> failed = new ArrayList<>();
+        java.util.Set<String> notices = new java.util.LinkedHashSet<>();
         for (InterviewSlot slot : pending) {
             Application application = applicationRepository.findById(slot.getApplicationId()).orElse(null);
             if (application == null) {
@@ -197,17 +198,20 @@ public class BookingService {
                         : Arrays.stream(slot.getInterviewerEmails().split(",")).filter(StringUtils::hasText).toList();
                 var interview = interviewService.schedule(actor, application.getId(), new ScheduleInterviewRequest(
                         null, slot.getStartAt(), (int) Duration.between(slot.getStartAt(), slot.getEndAt()).toMinutes(),
-                        slot.getTimeZone(), interviewers, null));
+                        slot.getTimeZone(), interviewers, null, null));
                 slot.setInterviewId(interview.id());
                 slotRepository.save(slot);
                 scheduled++;
+                if (interview.notice() != null) {
+                    notices.add(interview.notice());
+                }
             } catch (CalendarNotConnectedException e) {
                 throw e; // the page asks to connect Google, then the recruiter clicks again
             } catch (RuntimeException e) {
                 failed.add(application.getCandidate().getName() + ": " + e.getMessage());
             }
         }
-        return new SendInvitesResult(scheduled, failed);
+        return new SendInvitesResult(scheduled, failed, List.copyOf(notices));
     }
 
     // ---- candidate (public, by token) ----

@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApplicationRow } from '../api/tracker'
 import type { Me } from '../api/types'
 import { App } from '../App'
@@ -85,9 +85,9 @@ const insight: InsightSummary = {
   graduationYear: null,
 }
 
-function renderJob() {
+function renderJob(at = '/jobs/j1') {
   return render(
-    <MemoryRouter initialEntries={['/jobs/j1']}>
+    <MemoryRouter initialEntries={[at]}>
       <AuthProvider>
         <App />
       </AuthProvider>
@@ -96,6 +96,7 @@ function renderJob() {
 }
 
 describe('JobDetailPage', () => {
+  beforeEach(() => window.sessionStorage.clear())
   afterEach(() => vi.unstubAllGlobals())
 
   it('shows the pipeline with stage counts and résumé markers', async () => {
@@ -111,7 +112,7 @@ describe('JobDetailPage', () => {
     renderJob()
 
     expect(await screen.findByRole('heading', { name: 'Acme – Interns' })).toBeInTheDocument()
-    expect(await screen.findByRole('button', { name: 'Asha Rao' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Asha Rao' })).toBeInTheDocument()
     expect(screen.getByTitle('Original résumé')).toHaveClass('has')
     expect(screen.getByTitle('CodeWalnut résumé')).not.toHaveClass('has')
     expect(screen.getByRole('button', { name: /Interviewed 1/ })).toBeInTheDocument()
@@ -147,18 +148,18 @@ describe('JobDetailPage', () => {
     // Ranked best match first, 30 per page: Person 32 (emailed) leads, Person 03 ends page 1.
     expect(await screen.findByText(/Showing 1–30 of 32, best match first/)).toBeInTheDocument()
     expect(screen.getByText(/Emailed (10 Oct|Oct 10)/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Person 03' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Person 02' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Person 03' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Person 02' })).not.toBeInTheDocument()
 
     // Hide the one already emailed: page 1 is now Person 31 (no email) down to Person 02.
     await userEvent.click(screen.getByLabelText('Hide people already emailed'))
-    expect(screen.queryByRole('button', { name: 'Person 32' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Person 32' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Select this page (29)' }))
     expect(screen.getByRole('checkbox', { name: 'Select Person 02' })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: 'Select Person 31' })).not.toBeChecked()
 
     await userEvent.click(screen.getByRole('button', { name: 'Next ›' }))
-    expect(screen.getByRole('button', { name: 'Person 01' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Person 01' })).toBeInTheDocument()
     expect(screen.getByText(/Page 2 of 2/)).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Email selected (29)' }))
@@ -273,6 +274,8 @@ describe('JobDetailPage', () => {
         status: 201,
         body: { id: 'm1', channel: 'CANDIDATE', authorType: 'STAFF', authorEmail: recruiter.email, authorName: 'Dev Recruiter', subject: 's', body: 'b', emailed: true, createdAt: '2026-09-29T00:00:00Z' },
       },
+      { path: '/applications/a1/journey', status: 404 },
+      { path: '/applications/a1', body: { ...row, stage: 'REJECTED', stageLabel: 'Rejected' } },
     ])
     renderJob()
 
@@ -280,16 +283,15 @@ describe('JobDetailPage', () => {
     expect(await screen.findByText(/Let them know\?/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Email Asha' }))
 
-    const drawer = await screen.findByRole('complementary', { name: 'Candidate Asha Rao' })
-    expect(within(drawer).getByRole('tab', { name: 'Chat with candidate' })).toHaveAttribute('aria-selected', 'true')
-    expect(within(drawer).getByLabelText('Email subject')).toHaveValue('Your application for Acme – Interns at CodeWalnut')
-    const message = within(drawer).getByLabelText('Message') as HTMLTextAreaElement
+    expect(await screen.findByRole('tab', { name: 'Messages' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByLabelText('Email subject')).toHaveValue('Your application for Acme – Interns at CodeWalnut')
+    const message = screen.getByLabelText('Message') as HTMLTextAreaElement
     expect(message.value).toContain('Hi Asha,')
     expect(message.value).toContain('not to move forward')
     expect(message.value).toContain('Dev Recruiter')
 
-    await userEvent.click(await within(drawer).findByRole('button', { name: 'Send email & WhatsApp' }))
-    expect(await within(drawer).findByText('Emailed to asha@example.com from your Gmail.')).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: 'Send email & WhatsApp' }))
+    expect(await screen.findByText('Emailed to asha@example.com from your Gmail.')).toBeInTheDocument()
     expect(tab.close).toHaveBeenCalled()
     const post = fetchMock.mock.calls.find(([url, init]) => String(url).endsWith('/messages') && init?.method === 'POST')!
     expect(JSON.parse(post[1]!.body as string)).toMatchObject({ channel: 'CANDIDATE', sendEmail: true, sendWhatsApp: true })
@@ -315,22 +317,27 @@ describe('JobDetailPage', () => {
       { path: '/candidates/p3/document-requests', body: [] },
       { path: '/applications/a3/client-share', body: { applicationId: 'a3', clientName: 'Acme', active: false, documentIds: [] } },
       { path: '/applications/a3/interviews', body: [] },
+      { path: '/applications/a3/journey', status: 404 },
+      { path: '/applications/a3', body: more[2] },
     ])
     renderJob()
 
     const search = await screen.findByLabelText('Search candidates in this opening')
-    await screen.findByRole('button', { name: 'Kiran Kumar' })
+    await screen.findByRole('link', { name: 'Kiran Kumar' })
     await userEvent.type(search, 'kumar')
-    expect(screen.getByRole('button', { name: 'Kiran Kumar' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Asha Rao' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Kiran Kumar' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Asha Rao' })).not.toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Showing 1 of 3')
 
     await userEvent.clear(search)
     await userEvent.type(search, '91234')
-    expect(screen.getByRole('button', { name: 'Meera Iyer' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Kiran Kumar' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Meera Iyer' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Kiran Kumar' })).not.toBeInTheDocument()
     await userEvent.type(search, '{Enter}')
-    expect(await screen.findByRole('complementary', { name: 'Candidate Meera Iyer' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Meera Iyer' })).toBeInTheDocument()
+    // Back to the opening: the search is as it was left (PIPE-54).
+    await userEvent.click(screen.getByRole('link', { name: '← Acme – Interns' }))
+    expect(await screen.findByLabelText('Search candidates in this opening')).toHaveValue('91234')
   })
 
   it('exports the people on screen as phone contacts (.vcf) or a spreadsheet', async () => {
@@ -377,7 +384,7 @@ describe('JobDetailPage', () => {
     const note = await screen.findByRole('note', { name: 'Match scores' })
     expect(note).toHaveTextContent('No job description yet')
     await userEvent.click(within(note).getByRole('button', { name: 'Add the job description' }))
-    expect(await screen.findByRole('tab', { name: 'Opening details', selected: true })).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Settings', selected: true })).toBeInTheDocument()
   })
 
   it('combines search with the stage filter and offers to clear', async () => {
@@ -395,7 +402,7 @@ describe('JobDetailPage', () => {
     await userEvent.type(await screen.findByLabelText('Search candidates in this opening'), 'nobody')
     expect(screen.getByText(/No candidates match “nobody”/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Clear search' }))
-    expect(screen.getByRole('button', { name: 'Asha Rao' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Asha Rao' })).toBeInTheDocument()
   })
 
   it('turns a typed instruction into AI suggestions to review', async () => {
@@ -469,7 +476,7 @@ describe('JobDetailPage', () => {
     expect(screen.getByRole('menuitem', { name: 'Upload résumés', hidden: true })).toBeInTheDocument()
 
     await userEvent.selectOptions(screen.getByLabelText('Sort candidates'), 'match')
-    const names = () => screen.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('button')[0].textContent)
+    const names = () => screen.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('link')[0].textContent)
     expect(names()).toEqual(['Ravi Teja', 'Asha Rao'])
 
     await userEvent.click(screen.getByRole('button', { name: /Has projects/ }))
@@ -480,7 +487,7 @@ describe('JobDetailPage', () => {
   })
 
   it('answers a question with the candidates it points to', async () => {
-    const fetchMock = fakeFetch([
+    fakeFetch([
       { path: '/auth/session', body: { type: 'STAFF' } },
       { path: '/me', body: recruiter },
       { path: '/stages', body: stages },
@@ -489,7 +496,9 @@ describe('JobDetailPage', () => {
       { path: '/jobs/j1/tests', body: [] },
       { path: '/jobs/j1', body: job },
       { path: '/assistant/status', body: { available: true } },
-      { path: '/applications/a1/insight', body: { applicationId: 'a1', status: 'NONE' } },
+      { path: '/applications/a1/journey', status: 404 },
+      { path: '/applications/a1/interviews', body: [] },
+      { path: '/applications/a1', body: row },
       {
         method: 'POST',
         path: '/jobs/j1/assistant',
@@ -516,10 +525,7 @@ describe('JobDetailPage', () => {
     expect(within(card).getByText(/80% match · Two Spring Boot projects/)).toBeInTheDocument()
     expect(within(card).queryByRole('button', { name: /Apply/ })).not.toBeInTheDocument()
     await userEvent.click(within(card).getByRole('button', { name: 'Asha Rao' }))
-    // The candidate drawer opens and loads the AI reading of their résumé.
-    await vi.waitFor(() =>
-      expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/applications/a1/insight'))).toBe(true),
-    )
+    expect(await screen.findByRole('heading', { name: 'Asha Rao' })).toBeInTheDocument()
   })
 })
 
@@ -594,9 +600,31 @@ describe('matchesSearch', () => {
       expect(JSON.parse(sent[1]!.body as string)).toMatchObject({ assessmentId: 't1', dueDays: 3, sendEmail: false })
 
       await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
-      await userEvent.click(screen.getByRole('tab', { name: '🎥 AI interview' }))
+      // PIPE-57: three tabs; the rest are sections that load when opened.
+      expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['Candidates (1)', 'Progress', 'Settings'])
+      await userEvent.click(screen.getByRole('tab', { name: 'Settings' }))
+      expect(screen.queryByLabelText('Question set')).not.toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: /AI interview and AI Coffee Chat/ }))
       expect(await screen.findByLabelText('Question set')).toBeInTheDocument()
       expect(screen.queryByRole('checkbox', { name: 'Select Asha Rao' })).not.toBeInTheDocument()
+    })
+
+    it('chooses the opening’s code reviewer under Settings (ASMT-54), and older links open the right section (PIPE-57)', async () => {
+      const fetchMock = fakeFetch([
+        { path: '/take-homes/reviewers', body: [{ name: 'Priya Sample', email: 'priya@codewalnut.test' }] },
+        { path: '/jobs/j1/slots', body: { slots: [], free: 0, booked: 0, scheduled: 0 } },
+        { path: '/jobs/j1', method: 'PATCH', body: { ...job, codeReviewerEmail: 'priya@codewalnut.test' } },
+        ...base,
+      ])
+      renderJob('/jobs/j1?tab=slots')
+      expect(await screen.findByRole('tab', { name: 'Settings' })).toHaveAttribute('aria-selected', 'true')
+      expect(screen.getByRole('button', { name: /Interview slots/ })).toHaveAttribute('aria-expanded', 'true')
+      await userEvent.click(screen.getByRole('button', { name: /^Code reviewer/ }))
+      await screen.findByRole('option', { name: 'Priya Sample' })
+      await userEvent.selectOptions(screen.getByLabelText('Code reviewer'), 'priya@codewalnut.test')
+      expect(await screen.findByText('Saved.')).toBeInTheDocument()
+      const saved = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')!
+      expect(JSON.parse(saved[1]!.body as string)).toEqual({ codeReviewerEmail: 'priya@codewalnut.test' })
     })
 
     it('sends the AI interview to an email address typed in, adding them to the opening (AINT-16)', async () => {

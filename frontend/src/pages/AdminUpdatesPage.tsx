@@ -76,7 +76,7 @@ export function AdminUpdatesPage() {
               <span>
                 {new Date(u.createdAt).toLocaleString('en-IN')} · by {u.actorEmail}
               </span>
-              {u.jobId && <Link to={`/jobs/${u.jobId}?candidate=${u.applicationId}`}>Open candidate</Link>}
+              {u.jobId && <Link to={`/candidates/${u.applicationId}`}>Open candidate</Link>}
               {u.interviewId && <Link to={`/interviews/${u.interviewId}/feedback`}>Open feedback</Link>}
             </div>
           </div>

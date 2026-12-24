@@ -77,7 +77,18 @@ class RolePermissionsTest {
     @Test
     void multipleRolesGetTheUnion() {
         assertThat(RolePermissions.capabilitiesFor(List.of(Role.HIRING_MANAGER, Role.APPROVER)))
-                .contains(Capability.VIEW_CANDIDATES, Capability.VIEW_APPROVALS);
+                .contains(Capability.VIEW_CANDIDATES, Capability.APPROVE_OFFERS);
+    }
+
+    /** OFR-10, OFR-11: HR makes offers, Finance approves them, and neither sees the candidate list. */
+    @Test
+    void hrMakesOffersAndFinanceApprovesThem() {
+        for (Role role : Role.values()) {
+            var can = RolePermissions.capabilitiesFor(List.of(role));
+            assertThat(can.contains(Capability.MANAGE_OFFERS)).as(role.name()).isEqualTo(role == Role.ADMIN || role == Role.HR);
+            assertThat(can.contains(Capability.APPROVE_OFFERS)).as(role.name()).isEqualTo(role == Role.ADMIN || role == Role.APPROVER);
+        }
+        assertThat(RolePermissions.capabilitiesFor(List.of(Role.HR, Role.APPROVER))).doesNotContain(Capability.VIEW_CANDIDATES);
     }
 
     @Test

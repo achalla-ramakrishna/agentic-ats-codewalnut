@@ -153,7 +153,7 @@ class UserControllerTest {
                 .andReturn().getRequest().getSession(false);
         mockMvc.perform(get("/api/v1/me").session(session))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.navigation[*].key").value(org.hamcrest.Matchers.contains("ai-reviews")));
+                .andExpect(jsonPath("$.navigation[*].key").value(org.hamcrest.Matchers.contains("my-reviews")));
         mockMvc.perform(get("/api/v1/ai-reviews").session(session)).andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/jobs").session(session)).andExpect(status().isForbidden());
         // Other Gmail users are still candidates.
@@ -185,7 +185,7 @@ class UserControllerTest {
         String id = createUser(email, "[\"INTERVIEWER\"]");
 
         mockMvc.perform(get("/api/v1/me").with(user(email)))
-                .andExpect(jsonPath("$.navigation.length()").value(7));
+                .andExpect(jsonPath("$.navigation.length()").value(6));
 
         mockMvc.perform(patch("/api/v1/users/" + id).with(ADMIN).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)

@@ -1,39 +1,31 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { formatWhen, listUpcomingInterviews, type Interview } from '../api/interviews'
-import { getInbox, type InboxItem } from '../api/messages'
-import { getDashboard, type Dashboard } from '../api/tracker'
+import { getDashboard, getHome, type Dashboard, type HomeGroup } from '../api/tracker'
 import { useMe } from '../auth/AuthContext'
 import { StageBar } from '../components/StageBar'
-import { VideoSpace } from '../components/VideoSpace'
-import { useWhatsNew } from '../components/useWhatsNew'
 import { Card, PageHeader } from '../components/ui'
-import { useStages } from '../components/useStages'
+import { useWhatsNew } from '../components/useWhatsNew'
 import '../components/tracker.css'
 
+/** PIPE-56: Home: what needs this person today, then the open openings for those who hire. */
 export function DashboardPage() {
   const me = useMe()
-  const stages = useStages()
-  const label = (s: string | null) => stages.find((x) => x.key === s)?.label ?? s ?? ''
+  const hires = me.capabilities.includes('VIEW_JOBS')
+  const [groups, setGroups] = useState<HomeGroup[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const [data, setData] = useState<Dashboard | null>(null)
   const { unseen, markAllSeen } = useWhatsNew()
-  const [interviews, setInterviews] = useState<Interview[]>([])
-  const seesInterviews = me.capabilities.includes('VIEW_INTERVIEWS')
-  const canMessage = me.capabilities.includes('MESSAGE_CANDIDATES')
-  const [waiting, setWaiting] = useState<InboxItem[]>([])
 
   useEffect(() => {
-    getDashboard().then(setData).catch(() => setData({ openJobs: [], recentActivity: [] }))
-    if (seesInterviews) listUpcomingInterviews().then(setInterviews).catch(() => setInterviews([]))
-    if (canMessage)
-      getInbox()
-        .then((items) => setWaiting(items.filter((i) => i.awaitingReply)))
-        .catch(() => setWaiting([]))
-  }, [seesInterviews, canMessage])
+    getHome()
+      .then((h) => setGroups(h.groups))
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not load what needs you'))
+    if (hires) getDashboard().then(setData).catch(() => undefined)
+  }, [hires])
 
   return (
     <div className="stack">
-      <PageHeader title={`Welcome${me.name ? `, ${me.name.split(' ')[0]}` : ''}`} description="Open roles and what changed recently." />
+      <PageHeader title={`Welcome${me.name ? `, ${me.name.split(' ')[0]}` : ''}`} description="What needs you today." />
       {unseen.length > 0 && (
         <div className="alert alert-info row" role="status" style={{ justifyContent: 'space-between' }}>
           <span>
@@ -48,110 +40,65 @@ export function DashboardPage() {
           </span>
         </div>
       )}
-      {me.capabilities.includes('VIEW_CANDIDATES') && (
-        <VideoSpace canEdit={me.capabilities.includes('MANAGE_JOBS')} asCard />
+      {error && (
+        <div role="alert" className="alert alert-error">
+          {error}
+        </div>
       )}
-      {data && data.openJobs.length === 0 && (
+      {!groups && !error && <p className="muted">Loading…</p>}
+      {groups?.length === 0 && (
         <Card>
-          <p style={{ margin: 0 }}>
-            No open roles yet. {me.capabilities.includes('MANAGE_JOBS') && <Link to="/jobs">Create the first opening</Link>}
-          </p>
+          <p style={{ margin: 0 }}>Nothing is waiting for you.</p>
         </Card>
       )}
-      <div className="grid-2">
-        {data?.openJobs.map((job) => (
-          <Card key={job.id} className="stack" style={{ gap: 10 }}>
-            <div>
-              <Link to={`/jobs/${job.id}`} style={{ fontWeight: 700, fontSize: 16 }}>
-                {job.title}
-              </Link>
-              <div className="muted" style={{ fontSize: 13 }}>
-                {job.client ? `${job.client.name} · ` : ''}
-                {job.hiringTypeLabel}
-                {job.status === 'ON_HOLD' ? ' · On hold' : ''}
-              </div>
-            </div>
-            <StageBar job={job} />
-            <div className="row" style={{ fontSize: 13 }}>
-              <strong>{job.total}</strong> candidates
-              {job.openings ? <span className="muted">· {job.openings} needed</span> : null}
-              {(job.stageCounts.JOINED ?? 0) > 0 && <span className="muted">· {job.stageCounts.JOINED} joined</span>}
-            </div>
-          </Card>
-        ))}
-      </div>
-      {waiting.length > 0 && (
-        <Card className="stack">
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <h2>Waiting for your reply</h2>
-            <Link to="/messages">All messages</Link>
-          </div>
-          <ul className="timeline">
-            {waiting.slice(0, 5).map((i) => (
-              <li key={i.applicationId}>
+      {groups?.map((g) => (
+        <Card key={g.kind}>
+          <h2 className="list-title">{g.title}</h2>
+          <ul className="list-rows" aria-label={g.title}>
+            {g.items.map((t, i) => (
+              <li key={i} className="list-row">
                 <div>
-                  <Link to={`/jobs/${i.jobId}?candidate=${i.applicationId}&tab=${i.channel === 'CLIENT' ? 'client' : 'candidate'}`}>
-                    {i.candidateName}
-                  </Link>{' '}
-                  ({i.channel === 'CLIENT' ? `${i.clientName ?? 'Client'} asked` : i.jobTitle}): {i.preview}
+                  <strong>{t.title}</strong>
+                  <div className="muted">{t.detail}</div>
                 </div>
-                <div className="meta">{new Date(i.lastAt).toLocaleString()}</div>
+                <Link className="btn btn-sm btn-primary" to={t.link} aria-label={`${t.action}: ${t.title}`}>
+                  {t.action}
+                </Link>
               </li>
             ))}
           </ul>
+          {g.total > g.items.length && <Link to={g.more}>See all {g.total}</Link>}
         </Card>
-      )}
-      {interviews.length > 0 && (
-        <Card className="stack">
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <h2>Upcoming interviews</h2>
-            <Link to="/interviews">All interviews</Link>
-          </div>
-          <ul className="timeline">
-            {interviews.slice(0, 5).map((i) => (
-              <li key={i.id}>
+      ))}
+      {data && (
+        <Card>
+          <h2 className="list-title">Open openings</h2>
+          {data.openJobs.length === 0 && (
+            <p style={{ margin: 0 }}>
+              No open roles yet. {me.capabilities.includes('MANAGE_JOBS') && <Link to="/jobs">Create the first opening</Link>}
+            </p>
+          )}
+          <ul className="list-rows" aria-label="Open openings">
+            {data.openJobs.map((job) => (
+              <li key={job.id} className="list-row">
                 <div>
-                  <strong>{i.candidateName}</strong> ({i.jobTitle})
+                  <Link className="list-name" to={`/jobs/${job.id}`}>
+                    {job.title}
+                  </Link>
+                  <div className="muted">
+                    {[
+                      job.client?.name,
+                      `${job.total} candidate${job.total === 1 ? '' : 's'}`,
+                      job.openings ? `${job.openings} needed` : null,
+                      (job.stageCounts.JOINED ?? 0) > 0 ? `${job.stageCounts.JOINED} joined` : null,
+                      job.status === 'ON_HOLD' ? 'On hold' : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </div>
                 </div>
-                <div className="meta">
-                  {formatWhen(i)}
-                  {i.meetLink && (
-                    <>
-                      {' · '}
-                      <a href={i.meetLink} target="_blank" rel="noreferrer">
-                        Join
-                      </a>
-                    </>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-      {data && data.recentActivity.length > 0 && (
-        <Card className="stack">
-          <h2>Recent activity</h2>
-          <ul className="timeline">
-            {data.recentActivity.map((e) => (
-              <li key={e.id}>
-                <div>
-                  <strong>{e.candidateName}</strong> ({e.jobTitle}):{' '}
-                  {e.type === 'CREATED'
-                    ? `added at ${label(e.toStage)}`
-                    : e.type === 'STAGE_CHANGED'
-                      ? `${label(e.fromStage)} → ${label(e.toStage)}`
-                      : e.type === 'INTERVIEW_SCHEDULED'
-                        ? 'interview scheduled'
-                        : e.type === 'INTERVIEW_CANCELLED'
-                          ? 'interview cancelled'
-                          : e.type === 'EMAIL_SENT'
-                            ? 'email sent'
-                            : 'note'}
-                  {e.note && e.note !== 'Imported' ? ` — ${e.note}` : ''}
-                </div>
-                <div className="meta">
-                  {e.actorEmail ?? 'system'} · {new Date(e.createdAt).toLocaleString()}
+                <div className="opening-bar">
+                  <StageBar job={job} />
                 </div>
               </li>
             ))}

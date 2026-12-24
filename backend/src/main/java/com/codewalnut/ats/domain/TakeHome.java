@@ -89,6 +89,14 @@ public class TakeHome extends CompanyOwned {
     @Column(name = "review_notes", columnDefinition = "TEXT")
     private String reviewNotes;
 
+    /** ASMT-55: the review's written part (TakeHomeDtos.ReviewDetail); reviewNotes is the same in one text. */
+    @Column(name = "review_detail_json", columnDefinition = "MEDIUMTEXT")
+    private String reviewDetailJson;
+
+    /** ASMT-55: a review its reviewer hasn't finished (TakeHomeDtos.ReviewRequest); nobody else sees it. */
+    @Column(name = "review_draft_json", columnDefinition = "MEDIUMTEXT")
+    private String reviewDraftJson;
+
     @Column(length = 20)
     private String verdict;
 
@@ -97,4 +105,13 @@ public class TakeHome extends CompanyOwned {
 
     @Column(name = "reviewed_at")
     private Instant reviewedAt;
+
+    /** The reviewer's decision in the same words interviewers use; null while there is none. */
+    public String verdictLabel() {
+        return verdict == null ? null : switch (verdict) {
+            case "HIRE" -> "Accepted";
+            case "MAYBE" -> "Maybe";
+            default -> "Rejected";
+        };
+    }
 }

@@ -92,9 +92,9 @@ export function BulkEmail({
         <div className={`alert ${outcome.failed.length ? 'alert-error' : 'alert-info'}`} role="status">
           Emailed {outcome.sent} candidate{outcome.sent === 1 ? '' : 's'}.
           {outcome.failed.length > 0 && ` Not sent: ${outcome.failed.join('; ')}.`} Replies come to your Gmail and show under Messages
-          and Workflow → Waiting for our reply.{' '}
+          and Emails and follow-ups → Waiting for our reply.{' '}
           {(subject + body).includes('{bookingLink}') &&
-            'When people pick a time, the Workflow shows “Slot booked”: click Send invites to send their Google Meet invitations.'}
+            'When people pick a time, Emails and follow-ups shows “Slot booked”: click Send invites to send their Google Meet invitations.'}
         </div>
         <div className="row">
           <Button onClick={onClose}>Done</Button>

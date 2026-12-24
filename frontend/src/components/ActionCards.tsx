@@ -100,7 +100,7 @@ export function ActionCards({
               <div className="stack" style={{ gap: 2, minWidth: 0 }}>
                 <span className="muted" style={{ fontSize: 12 }}>
                   {TYPE_LABEL[a.type]} ·{' '}
-                  <Link to={`/jobs/${a.jobId}?candidate=${a.applicationId}`}>
+                  <Link to={`/candidates/${a.applicationId}`}>
                     {a.candidateName}, {a.jobTitle}
                   </Link>
                 </span>

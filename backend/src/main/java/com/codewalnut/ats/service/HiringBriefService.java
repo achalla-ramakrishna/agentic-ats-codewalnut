@@ -8,6 +8,7 @@ import com.codewalnut.ats.domain.AssessmentInvite;
 import com.codewalnut.ats.domain.DocumentKind;
 import com.codewalnut.ats.domain.Interview;
 import com.codewalnut.ats.domain.InterviewRequest;
+import com.codewalnut.ats.domain.InterviewRound;
 import com.codewalnut.ats.domain.InterviewStatus;
 import com.codewalnut.ats.domain.JobOpening;
 import com.codewalnut.ats.domain.JobStatus;
@@ -122,6 +123,12 @@ public class HiringBriefService {
 
             // What needs a decision, per opening.
             String link = "/jobs/" + job.getId();
+            // Already sent the coding assignment or booked for a round: that decision has been made.
+            Set<UUID> movedOn = new HashSet<>(takeHomes.sentTo(appIds));
+            if (!appIds.isEmpty()) {
+                interviewRepository.findByApplicationIdIn(appIds).stream().filter(i -> i.getStatus() != InterviewStatus.CANCELLED
+                        && i.getRound() != InterviewRound.SCREENING).forEach(i -> movedOn.add(i.getApplication().getId()));
+            }
             List<String> selectNotMoved = new ArrayList<>();
             List<String> split = new ArrayList<>();
             int waiting = 0;
@@ -136,7 +143,7 @@ public class HiringBriefService {
                 boolean reject = v.stream().anyMatch(x -> x.getDecision() == AiInterviewVerdict.Decision.REJECT);
                 if (select && reject) {
                     split.add(app.getCandidate().getName());
-                } else if (select && !app.getStage().isExit()
+                } else if (select && !app.getStage().isExit() && !movedOn.contains(app.getId())
                         && app.getStage().current().ordinal() < Stage.SELECTED_FOR_INTERVIEW.ordinal()) {
                     selectNotMoved.add(app.getCandidate().getName() + " (" + String.join(", ", v.stream()
                             .filter(x -> x.getDecision() == AiInterviewVerdict.Decision.SELECT).map(x -> first(x.getReviewerName(), x.getReviewerEmail())).toList()) + ")");
@@ -145,7 +152,7 @@ public class HiringBriefService {
             if (!selectNotMoved.isEmpty()) {
                 decisions.add(new Decision("SELECT_NOT_MOVED", "Reviewers said Select · " + job.getTitle(),
                         names(selectNotMoved) + ": a reviewer recommends the next round, but " + (selectNotMoved.size() == 1 ? "they're" : "they're all")
-                                + " still before Selected for interview. Request a personal interview or decide.", link));
+                                + " waiting for the next step. Send the coding assignment, book the in person interview, or decide.", link));
             }
             if (!split.isEmpty()) {
                 decisions.add(new Decision("SPLIT_VERDICT", "Reviewers disagree · " + job.getTitle(),
@@ -153,7 +160,7 @@ public class HiringBriefService {
             }
             if (waiting > 0) {
                 decisions.add(new Decision("WAITING_REVIEW", "Waiting for a human review · " + job.getTitle(),
-                        waiting + " submitted AI interview" + (waiting == 1 ? " has" : "s have") + " no reviewer verdict yet. Assign them under AI interviews → Review lists.",
+                        waiting + " submitted AI interview" + (waiting == 1 ? " has" : "s have") + " no reviewer verdict yet. Assign them under Interviews → AI interviews.",
                         "/ai-interviews"));
             }
             long failed = intakeRepository.findByJobIdAndCreatedAtAfterOrderByCreatedAtAsc(job.getId(), Instant.now().minus(Duration.ofDays(7)))
@@ -171,8 +178,8 @@ public class HiringBriefService {
                 .map(r -> appsById.get(r.getApplicationId()).getCandidate().getName()).toList();
         if (!windows.isEmpty()) {
             decisions.add(0, new Decision("WINDOWS_GIVEN", "Pick an interview time",
-                    names(windows) + (windows.size() == 1 ? " has" : " have") + " sent their free times. Pick one under Interview requests and the Meet goes out.",
-                    "/interview-requests"));
+                    names(windows) + (windows.size() == 1 ? " has" : " have") + " sent their free times. Pick one under Interviews and the Meet goes out.",
+                    "/interviews"));
         }
 
         // The next three days: interviews booked in Grove.

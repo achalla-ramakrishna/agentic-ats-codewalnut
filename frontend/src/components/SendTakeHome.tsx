@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
-import { handsOnInterviewers, type HandsOnPerson } from '../api/handsOn'
-import { sendTakeHome, takeHomeTemplates, type TakeHomeTemplate } from '../api/takeHome'
+import { codeReviewers, sendTakeHome, takeHomeTemplates, type TakeHomeTemplate } from '../api/takeHome'
 import { Button } from './ui'
 
 /** ASMT-52: send the ticked candidates a take-home coding assignment (Greenfield or Repair). */
 export function SendTakeHome({ applicationIds, onDone }: { applicationIds: string[]; onDone: (message: string) => void }) {
   const [templates, setTemplates] = useState<TakeHomeTemplate[]>([])
-  const [people, setPeople] = useState<HandsOnPerson[]>([])
+  const [people, setPeople] = useState<{ name: string; email: string }[]>([])
   const [template, setTemplate] = useState('REPAIR')
   const [revision, setRevision] = useState('main')
   const [hours, setHours] = useState(6)
@@ -19,7 +18,7 @@ export function SendTakeHome({ applicationIds, onDone }: { applicationIds: strin
 
   useEffect(() => {
     takeHomeTemplates().then(setTemplates).catch(() => setTemplates([]))
-    handsOnInterviewers().then(setPeople).catch(() => setPeople([]))
+    codeReviewers().then(setPeople).catch(() => setPeople([]))
   }, [])
 
   const chosen = templates.find((t) => t.key === template)
@@ -101,7 +100,7 @@ export function SendTakeHome({ applicationIds, onDone }: { applicationIds: strin
         <label className="stack" style={{ gap: 4 }}>
           <span style={{ fontWeight: 600 }}>Reviewer</span>
           <select value={reviewer} onChange={(e) => setReviewer(e.target.value)} aria-label="Reviewer">
-            <option value="">Hiring team</option>
+            <option value="">The opening’s code reviewer</option>
             {people.map((p) => (
               <option key={p.email} value={p.email}>
                 {p.name}

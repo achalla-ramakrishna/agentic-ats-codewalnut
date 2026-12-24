@@ -7,7 +7,7 @@
 | **Chunk** | 4 |
 | **Owner** | TBD |
 | **Related** | [pipeline.md](pipeline.md), [client-submissions.md](client-submissions.md), [ai-assistance.md](ai-assistance.md) |
-| **Last updated** | 2026-10-04 |
+| **Last updated** | 2026-12-24 |
 
 ## Summary
 
@@ -41,7 +41,7 @@ collect structured, rubric-based feedback that must be in before a decision.
 | INT-03 | Reschedule and cancel, from either side, with notifications. | MVP |
 | INT-04 | Scorecard template per stage: competencies with 1–4 ratings and guidance, notes, overall recommendation (strong no / no / yes / strong yes). | MVP |
 | INT-05 | Interviewers see other panel feedback only after submitting their own. | MVP |
-| INT-06 | Feedback reminders at 2 h and 24 h after the interview; overdue feedback flagged to the Recruiter. | MVP |
+| INT-06 | Feedback reminders at 2 h and 24 h after the interview; overdue feedback flagged to the Recruiter. (Partly built: INT-41.) | MVP |
 | INT-07 | Debrief view: all scorecards for the application side by side, with assessment results. | MVP |
 | INT-08 | Interviewer sees only candidates they are assigned to, without contact details or CTC. | MVP |
 | INT-09 | Client interview rounds recorded as client feedback (not internal scorecards), via the client review link or by the Recruiter (see [client-submissions.md](client-submissions.md)). | MVP |
@@ -66,27 +66,42 @@ A simpler first cut of INT-01 and INT-03, decided in ADR-0005.
 | INT-21 | **Interview questions** page for staff who interview (VIEW_INTERVIEWS: admin, recruiter, hiring manager, account manager, interviewer): 23 categories and 645 questions, about 30 per category across levels (problem solving, data structures for freshers with Java/Python/JavaScript/C++ questions, live coding, Java, Spring Boot and Hibernate, Python, JavaScript and TypeScript, HTML/CSS and accessibility, React, Angular, Node.js, SQL, system design, microservices and messaging, CS fundamentals, web security, unit testing and code quality, Git and engineering practices, DevOps and cloud, QA automation, data analytics, AI/GenAI, project deep-dive and behaviour). Each has a level (fresher, 1–3 years, 3+ years), what a strong answer covers and the red flags, plus how to run and score the round (1–4 scale). Content lives in `resources/interview/guide.yml`. | Done |
 | INT-22 | Filter by role (the role-test roles), level, language, category and search; pick questions for an interview (kept in the browser); hide the answer guides while sharing a screen; print. Linked from the Interviews page. | Done |
 | INT-23 | Candidates, client contacts and approvers can't read the questions (the API refuses; there is no link in their navigation). | Done |
-| INT-24 | **Feedback form** after a Google Meet interview (ADR-0017), at `/interviews/{id}/feedback`. How it went (happened, ended early, candidate didn't join, I couldn't join); rate six areas on the 1–4 scale from the interview questions guide (problem solving, technical depth, coding / hands-on, communication, ownership and attitude, role fit), each with optional evidence; strengths, concerns, the questions asked, an overall recommendation (strong no hire, no hire, hire, strong hire) and notes. A recommendation and at least one rating are required when the interview took place; a no-show needs only a note. Opens when the interview starts; not for cancelled interviews. One entry per person, editable; submits and edits are audited. | Done |
-| INT-25 | Who gives it: the organiser and the listed interviewers, plus recruiters and admins (who may run an interview for someone). Hiring managers and account managers who weren't on the panel read it. The candidate's drawer shows, per interview, "Feedback: n of panel" with the recommendations and a link to the form. | Done |
+| INT-24 | **Feedback form** (ADR-0017), at `/interviews/{id}/feedback`, beside the candidate's details (INT-46). How it went (happened, ended early, candidate didn't join, I couldn't join); rate each area on the 1–4 scale from the interview questions guide with optional evidence (the areas come from the opening, INT-44); strengths, concerns, the questions asked, a decision (INT-45) and notes. A decision and at least one rating are required when the interview took place; a no-show needs only a note. Not for cancelled interviews. One entry per person, editable; submits and edits are audited. | Done |
+| INT-25 | Who gives it: the organiser and the listed interviewers, plus recruiters and admins (who may run an interview for someone). Hiring managers and account managers who weren't on the panel read it. The candidate's drawer shows, per interview, "Feedback: n of panel" with the decisions and a link to the form. | Done |
 | INT-26 | Independent opinions: a panel member sees the others' feedback only after submitting their own (INT-AC1). | Done |
 | INT-27 | "Waiting for your feedback" on the Interviews page: interviews you were on that started, ended in the last 30 days and have no feedback from you. Candidates, client contacts and approvers can never read or write feedback; an interviewer can't open an interview they weren't on. | Done |
 | INT-28 | **Interview kit** per opening (ADR-0019), at `/interview-kits/{jobId}`, linked from the opening, the Interviews page and the feedback form. Generated from the job description: the skills it asks for (must-have or nice to have), the level (from years of experience or words like intern, senior, lead) and the closest role test. Recruiters and admins can change the level or role and regenerate; regenerating picks fresh questions. Notes say what was assumed (no description, no years given, no clear role). Rule-based, no AI; it suggests and the panel decides. | Done |
 | INT-29 | The kit's contents: (1) the **online test**, the role test at that level, with **Create this test** (a draft to check, then send); (2) a **screening call** with questions from the job's must-haves, work mode, location and availability; (3) a **technical interview** with questions written from the must-haves plus questions from the interview guide for each skill, with strong answers and red flags; (4) **live coding**: a warm-up and a main problem at the level, with the expected approach and what to look for, plus data-structure questions to discuss (a hands-on exercise instead for SQL, DevOps and data-analyst roles); (5) **system design** from mid-level up; (6) a **project deep-dive**; then the **scorecard** and hire bar. Answer guides can be hidden before sharing a screen; the kit prints. | Done |
 | INT-30 | When the job description changes after the kit was made, the kit says so and offers to regenerate. | Done |
-| INT-31 | The feedback form adds the job's must-have skills (from the kit) to the six standard areas to rate. | Done |
+| INT-31 | Replaced by INT-44: the form no longer adds skills to six standard areas; it asks about the opening's own. | Done |
 | INT-32 | Who sees kits: hiring staff (VIEW_CANDIDATES) for any opening; interviewers only for openings where they are on an interview panel. Candidates, client contacts and approvers never. Generating is audited. | Done |
 | INT-33 | **Log an interview held elsewhere** (recruiters and admins), from the candidate's panel: a Meet or call set up outside the app, already held or happening now (last 90 days). No calendar event or email; it adds the interview (the logger is organiser, plus listed interviewers) so the panel can give feedback. History notes it as logged. | Done |
 | INT-34 | **Recent interviews and feedback** on the Interviews page: every interview that started in the last 30 days (hiring staff see all; interviewers only theirs), with how many have given feedback, whether yours is due, and a **Give feedback** / **View feedback** button. The candidate's panel always shows the feedback link, or says it opens when the interview starts. | Done |
 | INT-35 | **Fill the form during the interview**: it's available any time for an interview that isn't cancelled, because interviews happen early or late (if the scheduled time is still ahead, the page says so and suggests cancelling or rescheduling the invite). Until submitted, it saves itself as a **private draft** a couple of seconds after each change (or with Save draft); a draft needs nothing filled in, isn't visible to anyone else, doesn't count as feedback in progress counts or "yours is due", and sends no admin update. While the interview is on, the page says so, with the Meet link and the interview kit. Submitting (recommendation required when it took place) shares it with the panel; a submitted form can be updated but not turned back into a draft. | Done |
-| INT-36 | **Live coding room**: on an interview's feedback page, the panel (or a recruiter) opens a coding room with a problem: one from the opening's interview kit, any built-in coding problem, or one they type (title, statement, optional sample). The page gives a private link to paste in the Meet chat. Not for cancelled interviews; the candidate needs an email on file. Opening and ending are audited. | Done |
+| INT-36 | **Live coding room**: on an interview's feedback page, folded into one line until someone clicks *Set up*, the panel (or a recruiter) opens a coding room with a problem: one from the opening's interview kit, any built-in coding problem, or one they type (title, statement, optional sample). The page gives a private link to paste in the Meet chat. Not for cancelled interviews; the candidate needs an email on file. Opening and ending are audited. | Done |
 | INT-37 | **The candidate's side**: the link opens a page where the candidate, signed in with the email on their application, sees the problem, picks a language (Java, Python, JavaScript, C++), writes code and runs it on the samples in the Judge0 sandbox (up to 200 runs). Code saves itself about a second after each change. Anyone else, signed in or not, gets "not found". When the interviewer switches problem it appears within a few seconds; once ended the page is read-only. They still share their screen in Meet. | Done |
 | INT-38 | **Watching**: the panel sees the candidate's code update every couple of seconds, the language, when it last changed, whether the candidate has the room open, and the last run. They can run the current code on the samples themselves (it doesn't use up the candidate's runs), switch to the next problem (the previous one, its code and result are kept under Earlier problems) and end the room. | Done |
 | INT-39 | **Private notes** in the room for the panel, saved as they type. Candidates never see notes, earlier problems or the interviewer's view. Staff who can see the interview but aren't on the panel see the room read-only. | Done |
+| INT-40 | **Interview rounds**: an interview can be the **In person interview** (Google Meet, 45 min by default) or the **HR round** (30 min). They follow the 15-minute call, the AI interview and the coding assignment. The hiring team picks the round when they request (PIPE-40), schedule or log an interview; the HR round is suggested once the candidate has had an in person interview. "Other interview" has no round and works as before. In a round, feedback is owed by the **interviewers only**: whoever just arranged it (organiser or scheduler) can read it straight away and isn't counted (with no interviewers listed, the organiser owes it). | Done |
+| INT-41 | **Ask for feedback**: once an interview has started, the hiring team clicks **Ask for feedback** (Interviews page or the candidate's panel). Each interviewer who hasn't submitted gets an email from the sender's Gmail with a link that opens the feedback form after they sign in. Refused before it starts, when it's cancelled, or when everyone has answered; people who can't open the form are named instead of emailed. Where the opening's Autopilot is on, it asks by itself when the interview ends, and once more a day later if feedback is still missing. Audited (INTERVIEW_FEEDBACK_ASKED). | Done |
+| INT-42 | **Then the HR round**: when every interviewer of the in person interview chose Accepted, the candidate's next step (WF-04) is to set up the HR round, until one is booked; after an Accepted there, HR makes the offer (OFR-10), and the step then says where the offer is. A Rejected, a no-show or missing feedback doesn't suggest it. Nothing is booked or moved by itself. | Done |
+| INT-43 | The message written to the interviewers on an interview request is never put on the Google Calendar invite, because the candidate is on it too. | Done |
+| INT-44 | **The form follows the JD**: the areas to rate are the opening's must-haves when the team typed them, else the skills its job description names (up to 8, each with the line that asks for it), plus the experience it asks for, problem solving and communication. The HR round has its own: communication, motivation, ownership, experience, location and work mode, notice period. An opening with nothing to go on gets six general areas and the form says why. By rules, no AI. | Done |
+| INT-45 | **Accepted or Rejected**: the form needs one of the two, with an optional *I feel strongly about this*. It's the interviewer's view: nothing is sent to the candidate and nobody is moved by it. Stored as before (YES / NO / STRONG_YES / STRONG_NO), so older feedback reads the same way. | Done |
+| INT-46 | **One screen for the interviewer** (ADR-0049): `/interviews/{id}/feedback` has *Join Google Meet*, *Open JD* (shown on the page; interviewers can't open openings), the candidate's details and the form. The details: résumé (fit, headline, skills, the file), each AI interview's score, summary, strengths, points to check and reviewer verdicts with *Open AI review* (INT-49), the coding assignment's result, scores, review and pull request, and earlier interviews' feedback and recordings; "Not here yet" names what's missing. For the people on that interview and hiring staff only: anyone else, a cancelled interview's interviewer and the candidate get nothing. No phone, email or salary; the résumé file is shown as it is. Opening the résumé is audited. | Done |
+| INT-47 | **The interviewer is emailed that screen's link; the candidate never is.** Booking (schedule, interview requests, booking links, the Autopilot) emails each interviewer once, from the booker's Gmail: when, the Meet link, one link to the screen and what isn't there yet. The candidate gets only the Google Meet invite, which never mentions it, because both are on it. Rescheduling emails only interviewers who were added. If Gmail isn't connected or an address can't open the screen, the booking stands and the page says who wasn't emailed; *Email the interviewers* sends it again. When booking, the form shows what's missing (résumé, AI interview, coding review); it warns, it doesn't block. The Autopilot doesn't ask for interview times without a résumé: it flags it for a person, and carries on once it's added. Audited (INTERVIEW_PACK_SENT). | Done |
+| INT-48 | **Recordings**: an interview keeps a recording link (http or https only) and a transcript. Its interviewers and the hiring team add them on the screen; a Fathom recap the Autopilot matches to a candidate (PIPE-50) fills an empty link on their latest interview of the last 7 days. The next interviewer sees them. An HR round's recording is shown only to hiring staff and HR rounds, since salary is discussed there. Audited (INTERVIEW_RECORDING_SAVED). | Done |
+| INT-49 | **Interviewers can open the AI review** of a candidate they're interviewing (`/ai-reviews/{id}`, while the interview isn't cancelled), to read and watch, not to give a verdict. Left out on the server: the expected salary, every answer in the notice period, salary and location part (and their videos), any other answer or sentence that mentions pay, and the reviewers' team notes. | Done |
+| INT-50 | **Detailed feedback**: *Give detailed feedback* on the interviewer's screen opens a form (`/interviews/{id}/feedback/details`) that goes through the opening: each must-have and nice-to-have (rate it or choose *Not discussed*), how the candidate explained their coding assignment when there was one, the interview itself, whether the AI interview matches what the interviewer saw, and what HR should check. The short form stays; both save to the same feedback, and the short one keeps what the detailed one recorded. Accepted or Rejected needs its **reason** on both. "What HR should check" is for HR and the hiring team, not the next interviewer. The 15 min call and the HR round have the short form only. | Done |
+| INT-51 | **HR takes over** (role **HR**, `RUN_HR_ROUNDS`): once every interviewer of the in person interview accepted a candidate, HR sees them under *HR interviews → book the HR round*, books it on Google Meet and records it. HR reads the earlier interviews' feedback for those candidates only, and has no candidate list and no contact details there. The HR round also asks for expected pay, notice period and when they can join, which go to the offer (OFR-10). The hiring team can still book it. | Done |
+| INT-52 | **The 15 min call can be made by a person** instead of the AI Coffee Chat; the recruiter chooses per candidate (*Arrange the call*). It's a round of its own (15 min, Google Meet, booked at a time or after asking for the candidate's times), shows as the same first step either way, and doesn't move the candidate to Selected for interview. The Autopilot then sends no Coffee Chat, waits for the caller's answer and goes on with an Accepted. | Done |
+| INT-53 | **Interviews page in the order it needs someone**: feedback you owe, HR rounds to book, candidates who gave times, coming up, waiting for times, feedback missing, done in the last 30 days. Interview requests are part of it instead of a page of their own. Booking or logging an in person interview or HR round moves someone still at Applied / Sourced to Selected for interview, as asking for times does (PIPE-40). | Done |
 
 ## Business rules
 
 - Feedback can be edited by its author; every submit and edit is audited (drafts are not)
   (first release: no lock when the stage moves on).
+- An interviewer never sees a candidate's phone, email or salary on any page (INT-08); it's enforced on the server.
 - Feedback is a record for people to decide on. It never moves a candidate by
   itself, and no AI writes or scores it.
 - Interviewer load limit per week is configurable (v1).
@@ -112,9 +127,20 @@ A simpler first cut of INT-01 and INT-03, decided in ADR-0005.
   panel see it only after giving theirs; staff who weren't on the panel see it
   all; candidates and client contacts get no access.
 
-Tests: `InterviewFlowTest`, `InterviewFeedbackFlowTest`, `InterviewKitFlowTest`, `InterviewKitServiceTest`, `CodingRoomFlowTest`, `GoogleCalendarClientTest`,
-`GoogleSignInConfiguredTest` (backend); `InterviewsPanel.test.tsx`,
-`InterviewFeedbackPage.test.tsx`, `InterviewKitPage.test.tsx`, `CodingRoomPanel.test.tsx`, `CodingRoomPage.test.tsx` (frontend).
+- **INT-AC8** Given an in person interview that is over, when the hiring team asks
+  for feedback, then only the interviewers who haven't answered are emailed, and
+  once they all choose Accepted the next step is the HR round.
+- **INT-AC9** Given an interview is booked, then only its interviewers are emailed the
+  link to the candidate's details and the form; the candidate's invite and emails
+  never contain it, and signed in they get `403`.
+- **INT-AC11** Given an interviewer accepted a candidate, then HR sees that candidate and nobody
+  else, and finance sees nothing until there is an offer.
+- **INT-AC10** Given an interviewer opens the AI review, then no answer, video or
+  text about salary is in what the server sends.
+
+Tests: `HrRoundFlowTest`, `CandidateStepsFlowTest`, `InterviewPackFlowTest`, `FeedbackAreasTest`, `SalaryMentionsTest`, `InterviewFlowTest`, `InterviewRequestFlowTest`, `WorkflowRulesTest`, `AutopilotFlowTest`, `InterviewFeedbackFlowTest`, `InterviewKitFlowTest`, `InterviewKitServiceTest`, `CodingRoomFlowTest`, `GoogleCalendarClientTest`,
+`GoogleSignInConfiguredTest` (backend); `InterviewsPanel.test.tsx`, `CandidatePack.test.tsx`,
+`InterviewFeedbackPage.test.tsx`, `DetailedFeedbackPage.test.tsx`, `InterviewsPage.test.tsx`, `InterviewKitPage.test.tsx`, `CodingRoomPanel.test.tsx`, `CodingRoomPage.test.tsx` (frontend).
 
 - **INT-AC1** Given an interviewer who hasn't submitted, when they open the
   debrief, then peer feedback is hidden. (Done: INT-26.)
@@ -125,10 +151,9 @@ Tests: `InterviewFlowTest`, `InterviewFeedbackFlowTest`, `InterviewKitFlowTest`,
 
 ## Data
 
-Built: `Interview`, `InterviewFeedback` (table `interview_feedback`, V17: one
+Built: `Interview` (V67 adds `interview_round`, also on `interview_request`, `recording_url` and `transcript`), `InterviewFeedback` (table `interview_feedback`, V17: one
 row per interview and author email; ratings as JSON; attendance;
-recommendation), `CodingRoom` (table `coding_room`, V21: one per interview; private token, current problem, code, last run, earlier problems and notes as JSON). Planned: `InterviewPanelMember`, `ScorecardTemplate` (per-role
-areas instead of the six defaults).
+recommendation; V69 adds the reason and the detailed form's answers), `CodingRoom` (table `coding_room`, V21: one per interview; private token, current problem, code, last run, earlier problems and notes as JSON). Planned: `InterviewPanelMember`, `ScorecardTemplate`.
 
 ## API
 
@@ -136,7 +161,10 @@ Built: `GET /google/status`, `GET /google/connect?returnTo=`,
 `GET /interviews` (upcoming), `GET/POST /applications/{id}/interviews`,
 `POST /interviews/{id}/cancel`, `POST /interviews/{id}/reschedule`, `PATCH /candidates/{id}`,
 `GET /candidate/interviews`, `GET/PUT /interviews/{id}/feedback`,
-`GET /interviews/feedback-due`, `GET /applications/{id}/interview-feedback`,
+`POST /interviews/{id}/ask-feedback`,
+`GET /interviews/{id}/pack`, `GET /interviews/{id}/pack/resume`, `POST /interviews/{id}/pack/email`,
+`PUT /interviews/{id}/recording`, `GET /interview-readiness?applicationIds=&round=`,
+`GET /interviews/feedback-due`, `GET /interviews/hr-to-book`, `GET /applications/{id}/interview-feedback`,
 `GET/POST /jobs/{id}/interview-kit`, `GET /interviews/recent`,
 `POST /applications/{id}/interviews/log`, `GET /coding-problems`,
 `GET/POST /interviews/{id}/coding-room`, `POST /interviews/{id}/coding-room/end`,
@@ -153,6 +181,9 @@ public: `GET/POST /book/{token}`.
 
 | Date | Change |
 | --- | --- |
+| 2026-12-24 | Detailed feedback with a reason, HR takes over accepted candidates, the 15 min call by a person, one Interviews page (INT-50 to INT-53, ADR-0050) |
+| 2026-12-24 | One screen for the interviewer with the Meet link, JD, candidate details and a JD-based Accepted / Rejected form, emailed to them only; recordings; the AI review without salary (INT-44 to INT-49, ADR-0049) |
+| 2026-12-24 | In person interview and HR round, asking interviewers for feedback by email, the HR round as the next step; the interviewers' message no longer reaches the candidate's invite (INT-40 to INT-43, ADR-0048) |
 | 2026-10-04 | Live coding rooms: the candidate codes and runs in the browser while the panel watches (INT-36 to INT-39, ADR-0020) |
 | 2026-10-04 | Feedback no longer waits for the scheduled time; Feedback buttons on upcoming interviews; scheduling defaults to today |
 | 2026-10-04 | Reschedule interviews in place, keeping the Meet link (INT-20) |

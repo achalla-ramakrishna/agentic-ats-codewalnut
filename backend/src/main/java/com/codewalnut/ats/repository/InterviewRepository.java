@@ -13,6 +13,8 @@ public interface InterviewRepository extends JpaRepository<Interview, UUID> {
 
     List<Interview> findByApplicationJobId(UUID jobId);
 
+    List<Interview> findByRoundIn(java.util.Collection<com.codewalnut.ats.domain.InterviewRound> rounds);
+
     List<Interview> findByStatusAndEndAtAfterOrderByStartAtAsc(InterviewStatus status, Instant after);
 
     List<Interview> findByApplicationCandidateIdAndStatusAndEndAtAfterOrderByStartAtAsc(

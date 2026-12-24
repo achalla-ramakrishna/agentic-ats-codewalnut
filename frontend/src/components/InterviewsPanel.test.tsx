@@ -63,12 +63,38 @@ describe('InterviewsPanel', () => {
     const post = fetch.mock.calls.find(([, init]) => init?.method === 'POST')
     const body = JSON.parse(String(post?.[1]?.body)) as Record<string, unknown>
     expect(body).toMatchObject({
-      title: 'CodeWalnut interview – React Intern',
+      title: 'CodeWalnut in person interview – React Intern',
+      round: 'IN_PERSON',
       durationMinutes: 45,
       interviewerEmails: ['priya@codewalnut.test', 'arjun@codewalnut.test'],
     })
     expect(typeof body.timeZone).toBe('string')
     expect(new Date(String(body.startAt)).getTime()).toBeGreaterThan(Date.now())
+  })
+
+  it('suggests the HR round after the in person interview and asks the interviewer for feedback (INT-40, INT-41)', async () => {
+    const inPerson = { ...scheduled, round: 'IN_PERSON', startAt: '2026-01-15T05:30:00Z', endAt: '2026-01-15T06:15:00Z' }
+    const fetch = fakeFetch([
+      { path: '/applications/a1/interviews', body: [inPerson] },
+      {
+        path: '/applications/a1/interview-feedback',
+        body: [{ interviewId: 'i1', submitted: 0, panelSize: 1, recommendations: [], mineSubmitted: false, visible: true }],
+      },
+      { path: '/google/status', body: { available: true, calendarConnected: true, mailConnected: true, redirectUri: 'x' } },
+      { method: 'POST', path: '/interviews/i1/ask-feedback', body: { asked: ['Priya'], notAsked: [], message: 'Asked Priya for feedback.' } },
+    ])
+    renderPanel()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask for feedback on Asha Rao' }))
+    expect(await screen.findByText('Asked Priya for feedback.')).toBeInTheDocument()
+    expect(fetch.mock.calls.filter(([url]) => String(url).endsWith('/ask-feedback'))).toHaveLength(1)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Schedule interview' }))
+    expect(await screen.findByLabelText('Round')).toHaveValue('HR')
+    expect(screen.getByLabelText(/Title/)).toHaveValue('CodeWalnut HR round – React Intern')
+    expect(screen.getByLabelText('Duration')).toHaveValue('30')
+    await userEvent.selectOptions(screen.getByLabelText('Round'), '')
+    expect(screen.getByLabelText(/Title/)).toHaveValue('CodeWalnut interview – React Intern')
   })
 
   it('asks to connect Google Calendar first', async () => {
@@ -123,8 +149,8 @@ describe('InterviewsPanel', () => {
     ])
     renderPanel()
 
-    expect(await screen.findByText(/Feedback: 1 of 2 · Hire/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Feedback form' })).toHaveAttribute('href', '/interviews/i1/feedback')
+    expect(await screen.findByText(/Feedback: 1 of 2 · Accepted/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open interview and feedback form' })).toHaveAttribute('href', '/interviews/i1/feedback')
   })
 
   it('offers the feedback form even before the scheduled time (INT-35)', async () => {
@@ -135,7 +161,7 @@ describe('InterviewsPanel', () => {
     renderPanel()
 
     expect(await screen.findByRole('link', { name: 'Join Google Meet' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Feedback form' })).toHaveAttribute('href', '/interviews/i1/feedback')
+    expect(screen.getByRole('link', { name: 'Open interview and feedback form' })).toHaveAttribute('href', '/interviews/i1/feedback')
   })
 
   it('logs an interview held elsewhere so feedback can be given (INT-33)', async () => {

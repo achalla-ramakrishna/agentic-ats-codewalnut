@@ -205,7 +205,7 @@ public class InterviewAnswerChecks {
                 .body("⚠ " + name + " may be reading their AI interview answers"
                         + (q == null ? "" : " (question " + q.getPosition() + ")") + ": "
                         + (check.getReadingReason() == null ? "the answer sounds read out." : check.getReadingReason())
-                        + (running ? " The interview is still running: watch the answer on the opening's AI interview tab and click "
+                        + (running ? " The interview is still running: watch the answer on the opening's Progress tab, AI interview results, and click "
                                 + "End interview now if you agree." : " Watch the flagged answers before deciding.")
                         + " Advisory — the AI can be wrong.")
                 .emailed(false)

@@ -69,7 +69,7 @@ export function NewResults() {
                 </td>
                 <td className="muted" style={{ fontSize: 13 }}>{ago(r.invite.submittedAt)}</td>
                 <td style={{ whiteSpace: 'nowrap' }}>
-                  <Link className="linklike" to={`/jobs/${r.jobId}?candidate=${r.invite.applicationId}&tab=tests`}>
+                  <Link className="linklike" to={`/candidates/${r.invite.applicationId}?tab=tests`}>
                     Open
                   </Link>{' '}
                   <Button size="sm" variant="ghost" onClick={() => void seen([r.invite.id])}>

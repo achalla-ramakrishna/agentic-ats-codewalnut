@@ -7,9 +7,12 @@ public enum Role {
     HIRING_MANAGER("Hiring Manager"),
     ACCOUNT_MANAGER("Account Manager"),
     INTERVIEWER("Interviewer"),
-    APPROVER("Approver"),
-    /** Watches completed AI interviews and says who goes to the next round (AINT-21). */
-    AI_INTERVIEW_REVIEWER("AI interview reviewer"),
+    /** Finance: approves every offer before HR sends it (OFR-11). Named APPROVER before offers were built. */
+    APPROVER("Finance"),
+    /** Checks AI interviews and coding pull requests; never meets the candidate, unlike an interviewer (AINT-21, ASMT-54). */
+    AI_INTERVIEW_REVIEWER("Reviewer"),
+    /** Holds the HR round, makes the offer and runs onboarding; doesn't see the candidate list (INT-51, OFR-10). */
+    HR("HR"),
     /** HR: creates onboarding packets from templates and assigns their tasks (ONB). */
     ONBOARDING_COORDINATOR("Onboarding coordinator"),
     /** Works the onboarding tasks assigned to them: payroll, insurance, laptops, access (ONB-08). */

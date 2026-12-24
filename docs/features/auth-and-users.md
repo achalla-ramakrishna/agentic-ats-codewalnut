@@ -36,10 +36,10 @@ Staff: what they see and can do is driven by their role(s).
 | All staff | Sign in, see their role-based navigation, sign out |
 
 Staff roles: **Admin, Recruiter, Hiring Manager, Account Manager, Interviewer,
-Approver, AI interview reviewer**. A person may hold several roles; they get the union of their
-permissions. Staff use a staff-domain address (`ATS_ALLOWED_DOMAINS`); the one exception is an **AI interview
-reviewer** an admin adds with an outside address (e.g. Gmail): that role only, so an outside panelist sees AI
-interviews and nothing else (AINT-22). Any other outside address signs in as a candidate.
+Reviewer** (AI interviews and coding pull requests), **HR** and **Finance** (stored as `APPROVER`), plus the onboarding roles. A person may hold several roles; they get the union of their
+permissions. Staff use a staff-domain address (`ATS_ALLOWED_DOMAINS`); the one exception is a **Reviewer**
+an admin adds with an outside address (e.g. Gmail): that role only, so an outside panelist sees their
+reviews and nothing else (AINT-22). Any other outside address signs in as a candidate.
 
 ## User stories
 
@@ -88,20 +88,22 @@ interviews and nothing else (AINT-22). Any other outside address signs in as a c
 
 Role → capability matrix (current; extended as features land):
 
-| Capability | Admin | Recruiter | Hiring Mgr | Account Mgr | Interviewer | Approver | AI interview reviewer |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Dashboard | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | |
-| Jobs (view) | ✓ | ✓ | ✓ | ✓ | | | |
-| Jobs (manage) | ✓ | ✓ | | | | | |
-| Candidates (view) | ✓ | ✓ | ✓ | ✓ | | | |
-| Clients (view) | ✓ | ✓ | | ✓ | | | |
-| Clients (manage) | ✓ | | | ✓ | | | |
-| Interviews | ✓ | ✓ | ✓ | ✓ | ✓ | | |
-| Approvals | ✓ | | | | | ✓ | |
-| Reports | ✓ | ✓ | ✓ | ✓ | | | |
-| Users (manage) | ✓ | | | | | | |
-| Audit log | ✓ | | | | | | |
-| AI interview reviews (verdicts) | ✓ | | ✓ | | | | ✓ |
+| Capability | Admin | Recruiter | Hiring Mgr | Account Mgr | Interviewer | Finance | Reviewer | HR |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Dashboard | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ |
+| Jobs (view) | ✓ | ✓ | ✓ | ✓ | | | | |
+| Jobs (manage) | ✓ | ✓ | | | | | | |
+| Candidates (view) | ✓ | ✓ | ✓ | ✓ | | | | |
+| Clients (view) | ✓ | ✓ | | ✓ | | | | |
+| Clients (manage) | ✓ | | | ✓ | | | | |
+| Interviews | ✓ | ✓ | ✓ | ✓ | ✓ | | | ✓ |
+| Reports | ✓ | ✓ | ✓ | ✓ | | | | |
+| Users (manage) | ✓ | | | | | | | |
+| Audit log | ✓ | | | | | | | |
+| Reviews (AI interviews, coding) | ✓ | | ✓ | | | | ✓ | |
+| HR rounds | ✓ | | | | | | | ✓ |
+| Offers (make and send) | ✓ | | | | | | | ✓ |
+| Offers (approve) | ✓ | | | | | ✓ | | |
 
 ## Edge cases & failure states
 
@@ -168,6 +170,7 @@ Passwords, self-registration, staff MFA beyond what Google enforces.
 
 | Date | Change |
 | --- | --- |
+| 2026-12-24 | New role HR; Approver is now Finance and approves offers; AI interview reviewer is now Reviewer (ADR-0050) |
 | 2026-11-25 | AUTH-23: sessions in MySQL so deploys don't sign people out; sign in again without losing a recording |
 | 2026-09-25 | Created from SPEC.md; AUTH-01…16 implemented on the chunk-0 branch |
 | 2026-09-25 | AUTH-14: dev profile is never active by default (tested); UI for AUTH-07, AUTH-08 added |

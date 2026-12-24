@@ -1,13 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { cancelTakeHome, listTakeHomes, reviewTakeHome, type TakeHome } from '../api/takeHome'
+import { useCan } from '../auth/AuthContext'
+import { cancelTakeHome, listTakeHomes, TAKE_HOME_VERDICT, type TakeHome } from '../api/takeHome'
+import { CodingReviewForm } from './CodingReviewForm'
 import { Badge, Button, Card } from './ui'
-
-const VERDICTS = [
-  { key: 'HIRE', label: 'Hire' },
-  { key: 'MAYBE', label: 'Maybe' },
-  { key: 'NO_HIRE', label: 'No hire' },
-] as const
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })
@@ -17,6 +13,7 @@ export function TakeHomeList({ jobId }: { jobId?: string }) {
   const [rows, setRows] = useState<TakeHome[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const opensJobs = useCan('VIEW_JOBS')
 
   const load = useCallback(() => {
     listTakeHomes(jobId)
@@ -38,8 +35,14 @@ export function TakeHomeList({ jobId }: { jobId?: string }) {
       {notice && <div className="alert alert-info">{notice}</div>}
       {rows.length === 0 ? (
         <p className="muted" style={{ margin: 0 }}>
-          No coding assignments sent yet. On an opening's Candidates tab, tick candidates and click{' '}
-          <strong>💻 Send coding assignment</strong>.
+          {opensJobs ? (
+            <>
+              No coding assignments sent yet. On an opening's Candidates tab, tick candidates and click{' '}
+              <strong>💻 Send coding assignment</strong>.
+            </>
+          ) : (
+            'No pull requests for you to review yet.'
+          )}
         </p>
       ) : (
         toReview > 0 && <p style={{ margin: 0 }}>{toReview} pull request{toReview === 1 ? '' : 's'} waiting for a review.</p>
@@ -49,6 +52,7 @@ export function TakeHomeList({ jobId }: { jobId?: string }) {
           key={r.id}
           r={r}
           showJob={!jobId}
+          opensJobs={opensJobs}
           onChange={(m) => {
             setNotice(m)
             load()
@@ -59,29 +63,10 @@ export function TakeHomeList({ jobId }: { jobId?: string }) {
   )
 }
 
-function Row({ r, showJob, onChange }: { r: TakeHome; showJob: boolean; onChange: (message: string) => void }) {
+function Row({ r, showJob, opensJobs, onChange }: { r: TakeHome; showJob: boolean; opensJobs: boolean; onChange: (message: string) => void }) {
   const [open, setOpen] = useState(false)
-  const [scores, setScores] = useState<Record<string, number>>(r.scores)
-  const [notes, setNotes] = useState(r.reviewNotes ?? '')
-  const [verdict, setVerdict] = useState<string | null>(r.verdict)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const avg = Object.values(r.scores)
   const average = avg.length ? (avg.reduce((a, b) => a + b, 0) / avg.length).toFixed(1) : null
-
-  async function save() {
-    setBusy(true)
-    setError(null)
-    try {
-      await reviewTakeHome(r.id, scores, notes, verdict)
-      setOpen(false)
-      onChange(`Saved your review of ${r.candidateName}. It's in their team notes.`)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save')
-    } finally {
-      setBusy(false)
-    }
-  }
 
   return (
     <Card>
@@ -92,7 +77,7 @@ function Row({ r, showJob, onChange }: { r: TakeHome; showJob: boolean; onChange
             {showJob && (
               <>
                 {' · '}
-                <Link to={`/jobs/${r.jobId}`}>{r.jobTitle}</Link>
+                {opensJobs ? <Link to={`/jobs/${r.jobId}`}>{r.jobTitle}</Link> : r.jobTitle}
               </>
             )}
           </div>
@@ -116,16 +101,22 @@ function Row({ r, showJob, onChange }: { r: TakeHome; showJob: boolean; onChange
           </div>
         )}
         {r.status === 'REVIEWED' && (
-          <div>
-            <strong>{VERDICTS.find((v) => v.key === r.verdict)?.label ?? 'Reviewed'}</strong>
-            {average && <> · average {average}/5</>}
-            {r.reviewNotes && <span className="muted"> · {r.reviewNotes}</span>}
+          <div className="stack" style={{ gap: 4 }}>
+            <div>
+              <strong>{r.verdict ? TAKE_HOME_VERDICT[r.verdict] : 'Reviewed'}</strong>
+              {average && <> · average {average}/5</>}
+              {r.review && <> · {r.review.reason}</>}
+              {!r.review && r.reviewNotes && <span className="muted"> · {r.reviewNotes}</span>}
+            </div>
+            {r.review?.good && <div>What was good: {r.review.good}</div>}
+            {r.review?.improve && <div>What needs improving: {r.review.improve}</div>}
+            {r.review?.ask && <div>Ask in the interview: {r.review.ask}</div>}
           </div>
         )}
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           {r.canReview && (
             <Button size="sm" variant={r.status === 'SUBMITTED' ? 'primary' : 'secondary'} onClick={() => setOpen(!open)}>
-              {r.status === 'REVIEWED' ? 'Edit review' : '✅ Review'}
+              {r.status === 'REVIEWED' ? 'Edit review' : r.draft ? 'Continue review' : 'Review'}
             </Button>
           )}
           {r.link && r.status !== 'REVIEWED' && r.status !== 'CANCELLED' && (
@@ -156,43 +147,14 @@ function Row({ r, showJob, onChange }: { r: TakeHome; showJob: boolean; onChange
           )}
         </div>
         {open && (
-          <div className="stack" style={{ gap: 6, borderTop: '1px solid var(--border, #ddd)', paddingTop: 8 }}>
-            {r.rubric.map((c) => (
-              <label key={c} className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <select
-                  value={scores[c] ?? ''}
-                  onChange={(e) => setScores({ ...scores, [c]: Number(e.target.value) })}
-                  aria-label={`Score: ${c.split(':')[0]}`}
-                >
-                  <option value="">–</option>
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <option key={n} value={n}>
-                      {n}
-                    </option>
-                  ))}
-                </select>
-                <span>{c}</span>
-              </label>
-            ))}
-            <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} aria-label="Review notes" placeholder="Notes for the team" />
-            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-              {VERDICTS.map((v) => (
-                <Button key={v.key} size="sm" variant={verdict === v.key ? 'primary' : 'secondary'} onClick={() => setVerdict(v.key)}>
-                  {v.label}
-                </Button>
-              ))}
-            </div>
-            {error && (
-              <p role="alert" className="alert alert-error">
-                {error}
-              </p>
-            )}
-            <div>
-              <Button size="sm" disabled={busy} onClick={save}>
-                {busy ? 'Saving…' : 'Save review'}
-              </Button>
-            </div>
-          </div>
+          <CodingReviewForm
+            r={r}
+            onDraft={() => onChange(`Draft saved. Only you can see it until you save the review of ${r.candidateName}.`)}
+            onSaved={() => {
+              setOpen(false)
+              onChange(`Saved your review of ${r.candidateName}. The interviewer and the hiring team can see it.`)
+            }}
+          />
         )}
       </div>
     </Card>

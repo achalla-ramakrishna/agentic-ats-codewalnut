@@ -44,7 +44,8 @@ public final class BookingDtos {
     /** links: applicationId → their booking link; problems: why some have none. */
     public record LinksResponse(Map<UUID, String> links, Map<UUID, String> problems) {}
 
-    public record SendInvitesResult(int scheduled, List<String> failed) {}
+    /** notices: what happened to the interviewers' emails (INT-47). */
+    public record SendInvitesResult(int scheduled, List<String> failed, List<String> notices) {}
 
     // ---- public (the candidate's booking page) ----
 
