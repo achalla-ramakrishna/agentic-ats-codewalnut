@@ -40,7 +40,7 @@ public final class InductionDtos {
             String exercisePrompt, String exerciseGood, String exerciseStatus, String exerciseAnswer,
             String exerciseLink, Instant exerciseSubmittedAt, Review exerciseReview, Person exerciseReviewedBy,
             Instant exerciseReviewedAt, String exerciseComment, boolean done, boolean canEdit, Reminders reminders,
-            Proposal proposal) {}
+            Proposal proposal, List<Person> guests) {}
 
     /**
      * ONB-39: the times HR proposed and what the trainer said. waitingForInvite: a time was accepted but the Meet
@@ -99,7 +99,8 @@ public final class InductionDtos {
             @Size(max = 20) List<@Valid QuestionInput> quiz,
             @Min(10) @Max(100) Integer passMark,
             @Size(max = 4000) String exercisePrompt,
-            @Size(max = 2000) String exerciseGood) {}
+            @Size(max = 2000) String exerciseGood,
+            @Size(max = 10) List<@NotNull UUID> guestIds) {}
 
     public record AddSessionRequest(@NotBlank @Size(max = 200) String title, @Size(max = 4000) String description) {}
 

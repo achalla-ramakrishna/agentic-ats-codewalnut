@@ -60,6 +60,10 @@ public class InductionSession extends CompanyOwned {
     @Column(name = "trainer_id")
     private UUID trainerId;
 
+    /** ONB-47: colleagues also invited to the Meet (comma-separated user ids). */
+    @Column(name = "guest_ids", columnDefinition = "TEXT")
+    private String guestIds;
+
     @Column(name = "planned_date")
     private LocalDate plannedDate;
 

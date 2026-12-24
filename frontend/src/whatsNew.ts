@@ -16,6 +16,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-24-meet-guests',
+    date: '2026-12-24',
+    title: '👥 Invite colleagues to an induction session',
+    summary: 'Add anyone from the team to a session’s Google Meet invite, on top of the new hire, the trainer and the mentor. If Google isn’t connected, the session now says so right next to the button.',
+    steps: [
+      'Onboarding, open a packet, then open an induction session.',
+      'Under Google Meet, choose people in Also invite. Use for all sessions adds them to the rest.',
+      'Pick a time, then click Send Meet invite (or Move the invite if it already went).',
+    ],
+    capability: 'MANAGE_ONBOARDING',
+  },
+  {
     id: '2026-12-23-task-save-and-invites',
     date: '2026-12-23',
     title: '💾 Save a task and its owner is emailed; Meet invites check who they go to',

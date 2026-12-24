@@ -212,4 +212,49 @@ class InductionProposalFlowTest {
         assertThat(refused).contains("Choose who runs");
         assertThat(fake.created()).hasSize(invites + 1);
     }
+
+    /** ONB-47: colleagues can be added to a session's Meet invite, on top of the new hire and whoever runs it. */
+    @Test
+    void colleaguesCanBeAddedToASessionsMeetInvite() throws Exception {
+        FakeCalendarClient fake = (FakeCalendarClient) calendar;
+        String finance = userId("finance@codewalnut.test");
+        String insurance = userId("insurance@codewalnut.test");
+        String it = userId("it@codewalnut.test");
+        String template = ok(HR, post("/api/v1/onboarding/templates"), """
+                {"name":"Guests %s","tasks":[
+                  {"title":"Induction program","category":"TRAINING","step":"Induction program","induction":true,
+                   "subtasks":["Agentic engineering"]}]}""".formatted(tag));
+        String email = "guests." + tag + "@gmail.com";
+        String packet = ok(HR, post("/api/v1/onboarding/packets"), """
+                {"templateId":"%s","newHireName":"Meera Test","newHireEmail":"%s","joiningDate":"%s"}"""
+                .formatted(JsonPath.read(template, "$.id"), email, today.plusDays(14)));
+        String base = "/api/v1/onboarding/packets/" + JsonPath.read(packet, "$.summary.id") + "/induction";
+        String view = ok(HR, get(base), null);
+        assertThat((List<?>) JsonPath.read(view, "$.sessions[0].guests")).isEmpty();
+        String session = base + "/sessions/" + JsonPath.read(view, "$.sessions[0].id");
+        ok(HR, patch(session), "{\"trainerId\":\"" + finance + "\"}");
+
+        // Adding guests sends nothing by itself; the trainer named as a guest too is invited once.
+        int invites = fake.created().size();
+        String guests = "{\"guestIds\":[\"" + insurance + "\",\"" + it + "\",\"" + finance + "\"]}";
+        String saved = ok(HR, patch(session), guests);
+        assertThat((List<String>) JsonPath.read(saved, "$.guests[*].email"))
+                .containsExactly("insurance@codewalnut.test", "it@codewalnut.test", "finance@codewalnut.test");
+        assertThat(fake.created()).hasSize(invites);
+
+        // Other changes keep them, and the invite reaches everyone.
+        ok(HR, patch(session), "{\"durationMinutes\":45}");
+        ok(HR, post(session + "/schedule"), "{\"startsAt\":\"" + today.plusDays(3).atTime(11, 0) + "\"}");
+        assertThat(fake.created()).hasSize(invites + 1);
+        assertThat(fake.created().get(invites).attendees()).containsExactly(
+                email, "finance@codewalnut.test", "insurance@codewalnut.test", "it@codewalnut.test");
+
+        // Only colleagues who can work onboarding tasks, chosen by whoever runs the session.
+        call(patch(session).with(HR), "{\"guestIds\":[\"" + UUID.randomUUID() + "\"]}").andExpect(status().isBadRequest());
+        call(patch(session).with(RECRUITER), guests).andExpect(status().isForbidden());
+        assertThat((List<?>) JsonPath.read(ok(HR, get(base), null), "$.sessions[0].guests")).hasSize(3);
+
+        // An empty list removes them.
+        assertThat((List<?>) JsonPath.read(ok(HR, patch(session), "{\"guestIds\":[]}"), "$.guests")).isEmpty();
+    }
 }

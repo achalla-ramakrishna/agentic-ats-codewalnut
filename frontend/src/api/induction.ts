@@ -68,6 +68,8 @@ export interface Session {
   reminders: Reminders | null
   /** ONB-39: the times HR proposed and the trainer's answer. */
   proposal: Proposal | null
+  /** ONB-47: colleagues also invited to the Meet. */
+  guests: Person[]
 }
 
 /**
@@ -155,6 +157,7 @@ export interface SessionUpdate {
   passMark?: number
   exercisePrompt?: string
   exerciseGood?: string
+  guestIds?: string[]
 }
 
 export interface MySession {
