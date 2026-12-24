@@ -547,6 +547,19 @@ public class InductionService {
             s.setExerciseGood(blankToNull(r.exerciseGood()));
             changed.add("exerciseGood");
         }
+        if (r.guestIds() != null) {
+            Set<UUID> guests = new LinkedHashSet<>(r.guestIds());
+            // Someone already on the list may stay after losing access; schedule() leaves inactive people out.
+            Set<UUID> added = new HashSet<>(guests);
+            added.removeAll(guestIds(s));
+            if (!added.isEmpty() && !eligible().containsAll(added)) {
+                throw new IllegalArgumentException(
+                        "guestIds: guests must be active staff of your company who can work onboarding tasks");
+            }
+            s.setGuestIds(guests.isEmpty() ? null
+                    : guests.stream().map(UUID::toString).collect(Collectors.joining(",")));
+            changed.add("guests");
+        }
         sessionRepository.saveAndFlush(s);
         settle(packet, inductionTask(packetId), actor);
         audit(actor, s, String.join(",", changed));
@@ -592,6 +605,12 @@ public class InductionService {
         }
         if (mentor != null) {
             attendees.add(mentor.getEmail());
+        }
+        for (UUID id : guestIds(s)) {
+            AppUser guest = people.get(id);
+            if (guest != null && guest.isActive()) {
+                attendees.add(guest.getEmail());
+            }
         }
         String title = "Induction: " + s.getTitle() + " – " + packet.getNewHireName();
         String description = (s.getDescription() == null ? "" : s.getDescription() + "\n\n")
@@ -935,7 +954,19 @@ public class InductionService {
                 person(people.get(s.getExerciseReviewedById())), s.getExerciseReviewedAt(), s.getExerciseComment(),
                 s.done(), canEdit(viewer, packet, s),
                 canEdit(viewer, packet, s) ? reminders.view(s, packet, people.get(s.getRemindedById())) : null,
-                proposal(s, viewer));
+                proposal(s, viewer),
+                guestIds(s).stream().map(people::get).filter(Objects::nonNull).map(InductionService::person).toList());
+    }
+
+    /** ONB-47: the colleagues also invited to this session's Meet, in the order they were added. */
+    private static Set<UUID> guestIds(InductionSession s) {
+        Set<UUID> ids = new LinkedHashSet<>();
+        if (StringUtils.hasText(s.getGuestIds())) {
+            for (String id : s.getGuestIds().split(",")) {
+                ids.add(UUID.fromString(id));
+            }
+        }
+        return ids;
     }
 
     // ------------------------------------------------------------------ ONB-39: HR proposes, the trainer picks
@@ -1337,6 +1368,7 @@ public class InductionService {
             ids.add(s.getTrainerId());
             ids.add(s.getExerciseReviewedById());
             ids.add(s.getRemindedById());
+            ids.addAll(guestIds(s));
         });
         ids.remove(null);
         Map<UUID, AppUser> result = new HashMap<>();

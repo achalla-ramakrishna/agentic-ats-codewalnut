@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   acceptTime,
   addMaterials,
@@ -28,7 +28,7 @@ import {
   type Session,
   type SessionUpdate,
 } from '../api/induction'
-import { connectGoogleUrl } from '../api/interviews'
+import { connectGoogleUrl, getGoogleStatus } from '../api/interviews'
 import { formatDate, type Person } from '../api/onboarding'
 import { FileChips, UploadButton } from './OnboardingWork'
 import { Badge, Button } from './ui'
@@ -47,9 +47,9 @@ function inviteProblem(induction: Induction, trainer: Person | null): string | n
   return null
 }
 
-/** Who a session's Meet invite goes to: the new hire, the trainer and the mentor, each once. */
-function inviteGoesTo(induction: Induction, trainer: Person | null): string {
-  const staff = [trainer, induction.mentor].filter((p) => p !== null).map(personLabel)
+/** Who a session's Meet invite goes to: the new hire, the trainer, the mentor and any guests (ONB-47), each once. */
+function inviteGoesTo(induction: Induction, session: Session): string {
+  const staff = [session.trainer, induction.mentor, ...session.guests].filter((p) => p !== null).map(personLabel)
   const names = [induction.newHireName, ...new Set(staff)]
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]
 }
@@ -78,6 +78,9 @@ export function InductionPanel({
   const [newTitle, setNewTitle] = useState('')
   const [open, setOpen] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  /** ONB-47: Google is set up but not connected for this sign-in, so an invite can't go. */
+  const [needsGoogle, setNeedsGoogle] = useState(false)
+  const errorRef = useRef<HTMLParagraphElement>(null)
 
   const load = useCallback(async () => {
     try {
@@ -90,6 +93,17 @@ export function InductionPanel({
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    getGoogleStatus()
+      .then((g) => setNeedsGoogle(g.available && !g.calendarConnected))
+      .catch(() => setNeedsGoogle(false))
+  }, [])
+
+  // The error shows above the sessions: bring it into view, or a click further down seems to do nothing.
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: 'center' })
+  }, [error])
 
   async function run(action: () => Promise<unknown>) {
     setError(null)
@@ -120,6 +134,14 @@ export function InductionPanel({
   const canPlan = induction.canManage && !locked
   const toInvite = induction.sessions.filter((s) => s.proposal?.waitingForInvite).length
   const noEmail = induction.newHireEmail ? null : inviteProblem(induction, null)
+
+  /** ONB-47: the same guests on every session that hasn't been held. */
+  async function copyGuests(from: Session) {
+    const guestIds = from.guests.map((g) => g.id)
+    for (const s of induction?.sessions ?? []) {
+      if (s.id !== from.id && s.canEdit && s.status !== 'HELD') await updateSession(packetId, s.id, { guestIds })
+    }
+  }
 
   return (
     <section className="induction stack" aria-label="Induction program">
@@ -188,7 +210,7 @@ export function InductionPanel({
         </div>
       )}
       {error && (
-        <p className="form-error" role="alert">
+        <p className="form-error" role="alert" ref={errorRef}>
           {error}
           {error.toLowerCase().includes('google') && (
             <>
@@ -206,7 +228,10 @@ export function InductionPanel({
             packetId={packetId}
             session={s}
             inviteProblem={inviteProblem(induction, s.trainer)}
-            inviteGoesTo={inviteGoesTo(induction, s.trainer)}
+            inviteGoesTo={inviteGoesTo(induction, s)}
+            needsGoogle={needsGoogle}
+            mentor={induction.mentor}
+            copyGuests={induction.sessions.length > 1 ? copyGuests : undefined}
             people={people}
             locked={locked || !s.canEdit}
             canRemove={canPlan}
@@ -244,11 +269,76 @@ export function InductionPanel({
   )
 }
 
+/** ONB-47: colleagues also invited to a session's Meet. Without `people` (locked, held, or not theirs to change) it only lists them. */
+function MeetGuests({
+  session: s,
+  mentor,
+  people,
+  onChange,
+  onCopy,
+}: {
+  session: Session
+  mentor: Person | null
+  people?: Person[]
+  onChange: (guestIds: string[]) => void
+  /** Puts these guests on the other sessions too; omit when there are none. */
+  onCopy?: () => void
+}) {
+  const ids = s.guests.map((g) => g.id)
+  if (!people) return ids.length > 0 ? <p className="muted">Also invited: {s.guests.map(personLabel).join(', ')}</p> : null
+  const already = new Set([...ids, s.trainer?.id, mentor?.id])
+  return (
+    <>
+      <div className="row induction-guests">
+        <span>Also invite</span>
+        {s.guests.map((g) => (
+          <span key={g.id} className="induction-guest">
+            {personLabel(g)}
+            <button
+              type="button"
+              aria-label={`Don’t invite ${personLabel(g)}`}
+              onClick={() => onChange(ids.filter((id) => id !== g.id))}
+            >
+              ×
+            </button>
+          </span>
+        ))}
+        <select
+          className="input"
+          aria-label={`Also invite to ${s.title}`}
+          value=""
+          onChange={(e) => e.target.value && onChange([...ids, e.target.value])}
+        >
+          <option value="">Add a colleague</option>
+          {people
+            .filter((p) => !already.has(p.id))
+            .map((p) => (
+              <option key={p.id} value={p.id}>
+                {personLabel(p)}
+              </option>
+            ))}
+        </select>
+        {ids.length > 0 && onCopy && (
+          <Button size="sm" variant="ghost" onClick={onCopy}>
+            Use for all sessions
+          </Button>
+        )}
+      </div>
+      {s.meetLink && ids.length > 0 && (
+        <p className="muted">Added someone after the invite went? Click Move the invite to send it to them too.</p>
+      )}
+    </>
+  )
+}
+
 function SessionCard({
   packetId,
   session: s,
   inviteProblem,
   inviteGoesTo,
+  needsGoogle,
+  mentor,
+  copyGuests,
   people,
   locked,
   canRemove,
@@ -263,6 +353,9 @@ function SessionCard({
   /** ONB-45: what is missing before the Meet invite can go; null when it can. */
   inviteProblem: string | null
   inviteGoesTo: string
+  needsGoogle: boolean
+  mentor: Person | null
+  copyGuests?: (from: Session) => Promise<void>
   people?: Person[]
   locked: boolean
   canRemove: boolean
@@ -409,6 +502,19 @@ function SessionCard({
               </p>
             )}
             {!locked && inviteProblem && <p className="alert alert-error">{inviteProblem}</p>}
+            {!locked && needsGoogle && s.status !== 'HELD' && (
+              <p className="alert alert-error">
+                Google Calendar isn’t connected for this sign-in, so the invite can’t go.{' '}
+                <a href={connectGoogleUrl(window.location.pathname)}>Connect Google</a>
+              </p>
+            )}
+            <MeetGuests
+              session={s}
+              mentor={mentor}
+              people={locked || s.status === 'HELD' ? undefined : people}
+              onChange={(guestIds) => void save({ guestIds })}
+              onCopy={copyGuests && (() => void run(() => copyGuests(s)))}
+            />
             {!locked && (
               <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
                 <input
@@ -421,7 +527,7 @@ function SessionCard({
                 />
                 <Button
                   size="sm"
-                  disabled={!when || inviteProblem !== null}
+                  disabled={!when || inviteProblem !== null || needsGoogle}
                   onClick={() => void run(() => scheduleSession(packetId, s.id, when, s.durationMinutes))}
                 >
                   {s.meetLink ? 'Move the invite' : 'Send Meet invite'}

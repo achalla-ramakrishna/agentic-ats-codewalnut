@@ -99,6 +99,29 @@
   gap: var(--space-1);
   margin-left: auto;
 }
+.induction-guests {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.induction-guests select {
+  max-width: 240px;
+}
+.induction-guest {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+}
+.induction-guest button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
 .induction-earlier,
 .induction-checks {
   margin: var(--space-1) 0 0;

@@ -45,6 +45,7 @@ const session = (over: Partial<Session> = {}): Session => ({
   canEdit: true,
   reminders: null,
   proposal: null,
+  guests: [],
   ...over,
 })
 
@@ -119,6 +120,50 @@ describe('InductionPanel', () => {
     render(<InductionPanel packetId="p1" people={people} mentors={people} />)
     await user.click(await screen.findByRole('button', { name: /Agentic engineering/ }))
     expect(screen.getByText(/Choose the trainer first/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Send Meet invite' })).toBeDisabled()
+  })
+
+  it('adds colleagues to the Meet invite, on one session or all of them (ONB-47)', async () => {
+    const staff = [people[0], { id: 'u2', name: 'Nadia Test', email: 'nadia@codewalnut.test' }, { id: 'u3', name: 'Dev Test', email: 'dev@codewalnut.test' }]
+    const path = '/onboarding/packets/p1/induction'
+    const fetch = fakeFetch([
+      { path: `${path}/sessions/`, method: 'PATCH', body: session() },
+      { path, body: induction([
+        session({ trainer: staff[0], guests: [staff[1]] }),
+        session({ id: 's2', position: 2, title: 'Great PRs' }),
+        session({ id: 's3', position: 3, title: 'Domain', status: 'HELD' }),
+      ]) },
+    ])
+    const user = userEvent.setup()
+    render(<InductionPanel packetId="p1" people={staff} mentors={staff} />)
+    await user.click(await screen.findByRole('button', { name: /Agentic engineering/ }))
+
+    expect(screen.getByText(/to Ravi Test, Priya Trainer and Nadia Test/)).toBeInTheDocument()
+    const add = screen.getByLabelText('Also invite to Agentic engineering')
+    // The trainer and those already added aren't offered again.
+    expect([...add.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Add a colleague', 'Dev Test'])
+    const saved = (id: string, guestIds: string[]) =>
+      expect(fetch).toHaveBeenCalledWith(`/api/v1${path}/sessions/${id}`, expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ guestIds }) }))
+    await user.selectOptions(add, 'u3')
+    await waitFor(() => saved('s1', ['u2', 'u3']))
+    await user.click(screen.getByRole('button', { name: 'Don’t invite Nadia Test' }))
+    await waitFor(() => saved('s1', []))
+    await user.click(screen.getByRole('button', { name: 'Use for all sessions' }))
+    await waitFor(() => saved('s2', ['u2']))
+    expect(fetch).not.toHaveBeenCalledWith(`/api/v1${path}/sessions/s3`, expect.anything())
+  })
+
+  it('says to connect Google next to the button when the invite can’t go (ONB-47)', async () => {
+    fakeFetch([
+      { path: '/google/status', body: { available: true, calendarConnected: false, mailConnected: false, redirectUri: 'x' } },
+      { path: '/onboarding/packets/p1/induction', body: induction([session({ trainer: people[0] })]) },
+    ])
+    const user = userEvent.setup()
+    render(<InductionPanel packetId="p1" people={people} mentors={people} />)
+    await user.click(await screen.findByRole('button', { name: /Agentic engineering/ }))
+
+    expect(await screen.findByText(/Google Calendar isn’t connected for this sign-in/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Connect Google' })).toHaveAttribute('href', expect.stringContaining('/google/connect?returnTo='))
     expect(screen.getByRole('button', { name: 'Send Meet invite' })).toBeDisabled()
   })
 
