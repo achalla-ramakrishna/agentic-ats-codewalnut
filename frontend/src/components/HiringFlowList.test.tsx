@@ -25,7 +25,7 @@ const list = (over: object) => ({ counts, need: 'IN_PERSON', rows: [asha], total
 
 function show(onStarted = vi.fn()) {
   const fetch = fakeFetch([
-    { path: '/hiring-flow?q=ravi', body: list({ need: null, rows: [ravi] }) },
+    { path: '/hiring-flow?q=ravi', body: list({ need: null, rows: [ravi], counts: { CALL: 0, AI_INTERVIEW: 0, CODING: 0, IN_PERSON: 0, HR: 0 } }) },
     { path: '/hiring-flow?need=HR', body: list({ need: 'HR', rows: [], total: 0 }) },
     { path: '/hiring-flow', body: list({}) },
     { path: '/jobs', body: [{ id: 'j1', title: 'Java Developer', status: 'OPEN' }, { id: 'j2', title: 'Old opening', status: 'CLOSED' }] },
@@ -82,16 +82,11 @@ describe('HiringFlowList (INT-54)', () => {
   })
 
   it('says who has to act when a search finds someone who is waiting', async () => {
-    fakeFetch([
-      { path: '/hiring-flow', body: list({ need: null, rows: [ravi] }) },
-      { path: '/jobs', body: [] },
-    ])
-    render(
-      <MemoryRouter>
-        <HiringFlowList onStarted={vi.fn()} />
-      </MemoryRouter>,
-    )
+    show()
+    await screen.findByRole('link', { name: 'Asha Sample' })
+    await userEvent.type(screen.getByLabelText('Find a candidate'), 'ravi')
     expect(await screen.findByText(/waiting on Candidate/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /: Ravi Sample$/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '15 min call 40' })).toBeInTheDocument() // still everyone, not just whom it found
   })
 })

@@ -28,6 +28,8 @@ const failed = (e: unknown, text: string) => (e instanceof Error ? e.message : t
  */
 export function HiringFlowList({ onStarted }: { onStarted: () => void }) {
   const [flow, setFlow] = useState<HiringFlow | null>(null)
+  /** How many are ready for each step; a search only counts whom it found, so it doesn't change these. */
+  const [counts, setCounts] = useState<HiringFlow['counts'] | null>(null)
   const [need, setNeed] = useState<StartKey | null>(null)
   const [jobId, setJobId] = useState('')
   const [jobs, setJobs] = useState<Job[]>([])
@@ -62,6 +64,7 @@ export function HiringFlowList({ onStarted }: { onStarted: () => void }) {
       .then((f) => {
         if (mine !== asked.current) return
         setFlow(f)
+        if (!q) setCounts(f.counts)
         setError(null)
       })
       .catch((e: unknown) => mine === asked.current && setError(failed(e, 'Could not load the candidates')))
@@ -104,7 +107,7 @@ export function HiringFlowList({ onStarted }: { onStarted: () => void }) {
               setPage(0)
             }}
           >
-            {label} <strong>{flow ? flow.counts[key] : '…'}</strong>
+            {label} <strong>{counts ? counts[key] : '…'}</strong>
           </button>
         ))}
       </div>
