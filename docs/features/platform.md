@@ -7,7 +7,7 @@
 | **Chunk** | Platform foundation |
 | **Owner** | TBD |
 | **Related** | ADR-0034, ADR-0035, ADR-0036, [onboarding.md](onboarding.md), [auth-and-users.md](auth-and-users.md) |
-| **Last updated** | 2026-12-12 |
+| **Last updated** | 2026-12-25 |
 
 ## Summary
 
@@ -41,6 +41,7 @@ and roles; platform admins add companies and choose their modules. CodeWalnut is
 | PLAT-08 | Staff sign in with Google; an address in any company's Google domains is treated as staff. Only provisioned members (or platform admins) get in. | MVP |
 | PLAT-09 | Members of a suspended company can't work in it. | MVP |
 | PLAT-10 | Each company with Hire gets its own question bank with the built-in questions. | MVP |
+| PLAT-11 | Quick on slow connections: browsers keep the app's built files (`/assets/**`, named by their content; `index.html` and every answer are still never kept), and text (lists, pages, scripts) is compressed; documents and videos are sent as they are. A built file name that isn't there is a 404. | Done |
 
 ## Business rules
 
@@ -64,4 +65,5 @@ two-company membership and switching.
 
 | Date | Change |
 | --- | --- |
+| 2026-12-25 | PLAT-11: browsers keep the app's files, and answers are compressed |
 | 2026-12-12 | First release: companies, modules, memberships, platform console, switcher (PLAT-01…PLAT-10). |

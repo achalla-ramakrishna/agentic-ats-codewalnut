@@ -16,6 +16,13 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-25-faster-downloads',
+    date: '2026-12-25',
+    title: '⚡ Quicker to open, also on a slow connection',
+    summary: 'Your browser now keeps the app between visits instead of downloading it every time, and openings with hundreds of candidates load with far less data.',
+    steps: ['Nothing to do. The first visit after an update still downloads the app once.'],
+  },
+  {
     id: '2026-12-24-start-from-interviews',
     date: '2026-12-24',
     title: '▶️ Start every step from Interviews',

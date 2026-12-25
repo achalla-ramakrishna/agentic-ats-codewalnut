@@ -33,6 +33,11 @@ server:
   # to build https:// redirect URLs for Google sign-in.
   port: ${PORT:8080}
   forward-headers-strategy: framework
+  # Long lists are mostly repeated text: about a fifth of the size when compressed. Files and videos are sent as they are.
+  compression:
+    enabled: true
+    mime-types: application/json,text/html,text/css,text/javascript,application/javascript,text/plain,image/svg+xml
+    min-response-size: 2KB
   servlet:
     session:
       cookie:
