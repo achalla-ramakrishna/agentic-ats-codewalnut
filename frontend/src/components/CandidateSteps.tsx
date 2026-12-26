@@ -9,6 +9,7 @@ import { ScheduleForm } from './InterviewsPanel'
 import { RequestInterview } from './RequestInterview'
 import { SendAiInterview } from './SendAiInterview'
 import { SendTakeHome } from './SendTakeHome'
+import { STEP_STATUS, StepStatusForm } from './StepStatusForm'
 import { Badge, Button } from './ui'
 
 const STATE: Record<JourneyStep['state'], string> = { DONE: 'Done', NOW: 'In progress', NEXT: 'Not started', SKIPPED: 'Skipped' }
@@ -42,14 +43,17 @@ export function CandidateSteps({
   onChanged: () => void
 }) {
   const [open, setOpen] = useState<StartKey | null>(null)
+  const [updating, setUpdating] = useState<JourneyStep | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  // The next step stands out only when nothing is under way.
-  const next = steps.some((s) => s.state === 'NOW') ? undefined : steps.find((s) => s.state === 'NEXT')?.key
+  // The next step stands out only when nothing is under way or waiting for a decision.
+  const stuck = steps.some((s) => s.state === 'NOW') || steps.findLast((s) => s.state === 'DONE')?.mark === 'NOT_PASSED'
+  const next = stuck ? undefined : steps.find((s) => s.state === 'NEXT')?.key
   const beforeOffer = steps.find((s) => s.key === 'OFFER')?.state === 'NEXT'
   const startable = canEdit && row.stage !== 'REJECTED' && row.stage !== 'JOINED'
 
   function done(message: string) {
     setOpen(null)
+    setUpdating(null)
     setNotice(message)
     onChanged()
   }
@@ -65,12 +69,14 @@ export function CandidateSteps({
         {steps.map((s, i) => (
           <li key={s.key} className={`hiring-step is-${s.state.toLowerCase()}`}>
             <span className="hiring-step-no" aria-hidden="true">
-              {s.state === 'DONE' ? '✓' : i + 1}
+              {s.mark === 'NOT_PASSED' ? '✕' : s.state === 'DONE' ? '✓' : i + 1}
             </span>
             <div className="hiring-step-body">
               <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                 <strong>{s.label}</strong>
-                <Badge tone={s.state === 'NOW' ? 'primary' : 'neutral'}>{STATE[s.state]}</Badge>
+                <Badge tone={s.mark === 'NOT_PASSED' ? 'danger' : s.state === 'NOW' || s.mark === 'PASSED' ? 'primary' : 'neutral'}>
+                  {s.mark ? STEP_STATUS[s.mark] : STATE[s.state]}
+                </Badge>
               </div>
               {s.result && <div>{s.result}</div>}
               {(s.who || s.at) && <div className="muted">{[s.who, s.at && day(s.at)].filter(Boolean).join(' · ')}</div>}
@@ -88,6 +94,11 @@ export function CandidateSteps({
                   </Link>
                 ),
               )}
+              {startable && startOf(s.key) && beforeOffer && (
+                <Button size="sm" variant="secondary" aria-label={`Update status: ${s.label}`} onClick={() => setUpdating(s)}>
+                  Update status
+                </Button>
+              )}
               {startable && startOf(s.key) && (s.state === 'NEXT' || (s.state === 'SKIPPED' && beforeOffer)) && (
                 <Button size="sm" variant={s.key === next ? 'primary' : 'secondary'} onClick={() => setOpen(startOf(s.key))}>
                   {START[startOf(s.key)!].button}
@@ -97,6 +108,11 @@ export function CandidateSteps({
           </li>
         ))}
       </ol>
+      {updating && (
+        <Dialog title={`${updating.label}: ${row.name}`} onClose={() => setUpdating(null)}>
+          <StepStatusForm applicationId={row.id} step={updating} name={row.name} onDone={done} onClose={() => setUpdating(null)} />
+        </Dialog>
+      )}
       {open && <StartStep row={row} step={open} onDone={done} onSent={onChanged} onClose={() => setOpen(null)} />}
     </div>
   )

@@ -90,6 +90,7 @@ public class AutopilotService {
     private final FeedbackAskService feedbackAsks;
     private final com.codewalnut.ats.repository.ApplicationEventRepository eventRepository;
     private final InterviewPackService packs;
+    private final StepMarks stepMarks;
 
     public void requireManage(AppUser actor) {
         accessPolicy.require(actor, Capability.MANAGE_JOBS);
@@ -291,6 +292,8 @@ public class AutopilotService {
         Set<UUID> dismissedReject = past.stream().filter(a -> "REJECT".equals(a.getKind()) && AutopilotAction.DISMISSED.equals(a.getStatus()))
                 .map(AutopilotAction::getApplicationId).collect(Collectors.toSet());
 
+        Map<UUID, Map<com.codewalnut.ats.domain.HiringStep, com.codewalnut.ats.domain.StepMark>> marks = stepMarks.of(ids);
+
         List<Step> steps = new ArrayList<>();
         for (Application app : apps) {
             UUID id = app.getId();
@@ -302,7 +305,7 @@ public class AutopilotService {
             AssessmentInvite chat = mine.stream().filter(i -> i.getAssessment().getFormat() == Assessment.Format.CALL).findFirst().orElse(null);
             AssessmentInvite ai = mine.stream().filter(i -> i.getAssessment().getFormat() != Assessment.Format.CALL).findFirst().orElse(null);
             Step step = next(s, app, name, fit.get(id), chat, calls.get(id), ai, verdicts, coding.getOrDefault(id, List.of()),
-                    requests.getOrDefault(id, List.of()), now, !dismissedReject.contains(id), done);
+                    requests.getOrDefault(id, List.of()), now, !dismissedReject.contains(id), done, marks.getOrDefault(id, Map.of()));
             if (step != null && !done.contains(id + "|" + step.kind() + "|" + step.refKey())) {
                 steps.add(step);
             }
@@ -334,8 +337,16 @@ public class AutopilotService {
 
     private Step next(AutopilotSetting s, Application app, String name, Integer fit, AssessmentInvite chat, Call call, AssessmentInvite ai,
             Map<UUID, List<AiInterviewVerdict>> verdicts, List<TakeHome> coding, List<InterviewRequest> requests, Instant now,
-            boolean mayReject, Set<String> done) {
+            boolean mayReject, Set<String> done, Map<com.codewalnut.ats.domain.HiringStep, com.codewalnut.ats.domain.StepMark> marks) {
         UUID id = app.getId();
+        // PIPE-58: the hiring team's word on a step comes first. After "not passed", or once they run the last rounds, a person decides.
+        if (marks.containsKey(com.codewalnut.ats.domain.HiringStep.IN_PERSON) || marks.containsKey(com.codewalnut.ats.domain.HiringStep.HR)
+                || marks.values().stream().anyMatch(m -> !m.getStatus().opensNext())) {
+            return null;
+        }
+        boolean codingOver = marks.containsKey(com.codewalnut.ats.domain.HiringStep.CODING);
+        boolean aiOver = codingOver || marks.containsKey(com.codewalnut.ats.domain.HiringStep.AI_INTERVIEW);
+        boolean callOver = aiOver || marks.containsKey(com.codewalnut.ats.domain.HiringStep.CALL);
         // PIPE-46: after the personal interview: the evaluation sheet (and a soft rejection proposal if they all said no).
         InterviewRequest booked = requests.stream().filter(x -> InterviewRequest.SCHEDULED.equals(x.getStatus()) && x.getInterviewId() != null)
                 .max(Comparator.comparing(InterviewRequest::getCreatedAt)).orElse(null);
@@ -346,7 +357,7 @@ public class AutopilotService {
             return null;
         }
         // PIPE-51: one reminder while the link is open, one real second chance after a missed deadline, then close the loop.
-        for (AssessmentInvite open : java.util.stream.Stream.of(ai, chat).filter(java.util.Objects::nonNull).toList()) {
+        for (AssessmentInvite open : java.util.stream.Stream.of(aiOver ? null : ai, callOver ? null : chat).filter(java.util.Objects::nonNull).toList()) {
             boolean taken = open.getStatus() == AssessmentInvite.Status.SUBMITTED;
             if (taken || open.getDueAt() == null) {
                 continue;
@@ -393,7 +404,9 @@ public class AutopilotService {
         }
         boolean fitOk = s.getResumeMin() == 0 || (fit != null && fit >= s.getResumeMin());
         boolean screened;
-        if (call != null) {
+        if (callOver) {
+            screened = true;
+        } else if (call != null) {
             // A person makes the call instead of the AI, so nothing is sent for it; their answer decides.
             if (call.accepted() == null) {
                 return null;
@@ -429,7 +442,9 @@ public class AutopilotService {
             screened = fitOk;
         }
         boolean passed;
-        if (s.isAiInterview()) {
+        if (aiOver) {
+            passed = true;
+        } else if (s.isAiInterview()) {
             if (ai == null) {
                 return screened ? new Step(id, name, "SEND_AI_INTERVIEW", "ai", "Sent the AI Tech Interview", null, null) : null;
             }
@@ -456,7 +471,7 @@ public class AutopilotService {
         if (!passed) {
             return null;
         }
-        if (s.getCodingTemplate() != null) {
+        if (s.getCodingTemplate() != null && !codingOver) {
             TakeHome h = coding.stream().max(Comparator.comparing(TakeHome::getSentAt)).orElse(null);
             if (h == null) {
                 return new Step(id, name, "SEND_CODING", "coding", "Sent the coding assignment", null, null);

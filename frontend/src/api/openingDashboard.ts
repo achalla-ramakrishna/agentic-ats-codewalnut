@@ -48,6 +48,7 @@ export interface JourneyEvent {
   detail: string | null
 }
 
+export type StepStatus = 'PASSED' | 'NOT_PASSED' | 'SKIPPED'
 export type StepKey = 'CALL' | 'AI_INTERVIEW' | 'CODING' | 'IN_PERSON' | 'HR' | 'OFFER' | 'ONBOARDING'
 
 /** PIPE-54: one step of the hiring flow for a candidate. */
@@ -60,6 +61,8 @@ export interface JourneyStep {
   who: string | null
   at: string | null
   links: { label: string; href: string; external: boolean }[]
+  /** PIPE-58: the status the hiring team gave it; null when it follows what happened in the app. */
+  mark: StepStatus | null
 }
 
 export interface Journey {
@@ -141,6 +144,9 @@ export const getHiringFlow = (ask: { need?: StartKey | null; jobId?: string; q?:
 
 export const getOpeningDashboard = (jobId: string) => api<OpeningDashboard>(`/jobs/${jobId}/dashboard`)
 export const getJourney = (applicationId: string) => api<Journey>(`/applications/${applicationId}/journey`)
+/** PIPE-58: says how a step went; null goes back to what the app recorded. */
+export const setStepStatus = (applicationId: string, step: StartKey, status: StepStatus | null, note?: string) =>
+  api<void>(`/applications/${applicationId}/steps/${step}`, status ? { method: 'PUT', body: JSON.stringify({ status, note }) } : { method: 'DELETE' })
 
 /** PIPE-52: one candidate's evaluation sheet on demand: preview, then email it from your Gmail. */
 export interface EvaluationSheet {

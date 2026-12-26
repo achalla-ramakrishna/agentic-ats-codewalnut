@@ -467,6 +467,7 @@ public class WorkflowService {
             case DOCS_REQUESTED -> new TimelineItem(e.getCreatedAt(), "DOCUMENT", "Documents requested", note, by);
             case DOC_UPLOADED -> new TimelineItem(e.getCreatedAt(), "DOCUMENT", "Document uploaded", note, by);
             case SLOT_BOOKED -> new TimelineItem(e.getCreatedAt(), "INTERVIEW", "Interview slot booked", note, by);
+            case STEP_MARKED -> new TimelineItem(e.getCreatedAt(), "STAGE", "Hiring step updated", note, by);
             case CONTACT_LOGGED -> new TimelineItem(e.getCreatedAt(), "CONTACT", loggedHow(note) + " (logged)",
                     note != null && note.contains(": ") ? note.substring(note.indexOf(": ") + 2) : null, by);
             // Emails and WhatsApps appear as their messages.

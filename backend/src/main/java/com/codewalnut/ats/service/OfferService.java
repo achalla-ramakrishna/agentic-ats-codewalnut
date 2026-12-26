@@ -7,7 +7,6 @@ import com.codewalnut.ats.domain.AppUser;
 import com.codewalnut.ats.domain.Application;
 import com.codewalnut.ats.domain.AuditAction;
 import com.codewalnut.ats.domain.HiringType;
-import com.codewalnut.ats.domain.Interview;
 import com.codewalnut.ats.domain.Offer;
 import com.codewalnut.ats.domain.OfferStatus;
 import com.codewalnut.ats.domain.Role;
@@ -81,17 +80,18 @@ public class OfferService {
     /** Accepted in the HR round, still in the running, and without an offer. A declined one needs a decision, not a reminder. */
     @Transactional(readOnly = true)
     List<OfferToMake> toMake() {
-        List<Interview> accepted = hrRounds.acceptedByHr();
+        List<HrRounds.AfterHr> accepted = hrRounds.acceptedByHr();
         if (accepted.isEmpty()) {
             return List.of();
         }
-        Set<UUID> have = offers.findByApplicationIdIn(accepted.stream().map(i -> i.getApplication().getId()).toList()).stream()
+        Set<UUID> have = offers.findByApplicationIdIn(accepted.stream().map(i -> i.application().getId()).toList()).stream()
                 .filter(o -> o.getStatus() != OfferStatus.WITHDRAWN)
                 .map(o -> o.getApplication().getId()).collect(Collectors.toSet());
-        return accepted.stream().filter(i -> !have.contains(i.getApplication().getId()))
-                .filter(i -> i.getApplication().getJob().getHiringType() != HiringType.DIRECT_PLACEMENT)
-                .map(i -> new OfferToMake(i.getApplication().getId(), i.getApplication().getCandidate().getName(),
-                        i.getApplication().getJob().getTitle(), i.getId(), feedback.hrFacts(i.getId()))).toList();
+        return accepted.stream().filter(i -> !have.contains(i.application().getId()))
+                .filter(i -> i.application().getJob().getHiringType() != HiringType.DIRECT_PLACEMENT)
+                .map(i -> new OfferToMake(i.application().getId(), i.application().getCandidate().getName(),
+                        i.application().getJob().getTitle(), i.interviewId(),
+                        i.interviewId() == null ? null : feedback.hrFacts(i.interviewId()))).toList();
     }
 
     @Transactional(readOnly = true)

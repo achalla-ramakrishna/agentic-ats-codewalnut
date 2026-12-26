@@ -132,9 +132,11 @@ function ToMakeRow({ m }: { m: OfferToMake }) {
         <div className="muted">{m.openingTitle}</div>
       </div>
       <div className="row">
-        <Link className="btn btn-sm btn-secondary" to={`/interviews/${m.hrInterviewId}/feedback`}>
-          HR round
-        </Link>
+        {m.hrInterviewId && (
+          <Link className="btn btn-sm btn-secondary" to={`/interviews/${m.hrInterviewId}/feedback`}>
+            HR round
+          </Link>
+        )}
         {!open && (
           <Button size="sm" onClick={() => setOpen(true)}>
             Make the offer

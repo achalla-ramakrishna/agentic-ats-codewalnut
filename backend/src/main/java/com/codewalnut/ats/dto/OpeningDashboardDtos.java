@@ -1,5 +1,8 @@
 package com.codewalnut.ats.dto;
 
+import com.codewalnut.ats.domain.StepStatus;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -40,9 +43,18 @@ public final class OpeningDashboardDtos {
 
     /**
      * PIPE-54: one step of the hiring flow for a candidate. state: DONE, NOW (being arranged or waited for), NEXT (not started) or
-     * SKIPPED (a later step started without it). result: in a few words; who: the people who did it.
+     * SKIPPED (a later step started without it). result: in a few words; who: the people who did it. mark: the status the hiring
+     * team gave it (PIPE-58), null when it follows what happened in the app.
      */
-    public record Step(String key, String label, String state, String result, String who, Instant at, List<StepLink> links) {}
+    public record Step(String key, String label, String state, String result, String who, Instant at, List<StepLink> links, StepStatus mark) {
+
+        public Step(String key, String label, String state, String result, String who, Instant at, List<StepLink> links) {
+            this(key, label, state, result, who, at, links, null);
+        }
+    }
+
+    /** PIPE-58: note is for the team, in the candidate's history. */
+    public record StepStatusRequest(@NotNull StepStatus status, @Size(max = 2000) String note) {}
 
     public record Journey(UUID applicationId, UUID jobId, String name, String email, String jobTitle, String stage, String step,
             String waitingOn, List<Step> steps, List<Event> events) {}

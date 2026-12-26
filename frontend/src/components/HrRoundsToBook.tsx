@@ -27,9 +27,11 @@ export function HrRoundToBookRow({ row, onBooked }: { row: HrRoundToBook; onBook
         </div>
       </div>
       <div className="row">
-        <Link className="btn btn-sm btn-secondary" to={`/interviews/${row.interviewId}/feedback`}>
-          Interviewer’s feedback
-        </Link>
+        {row.interviewId && (
+          <Link className="btn btn-sm btn-secondary" to={`/interviews/${row.interviewId}/feedback`}>
+            Interviewer’s feedback
+          </Link>
+        )}
         {!open && (
           <Button size="sm" onClick={() => setOpen(true)}>
             Book the HR round
