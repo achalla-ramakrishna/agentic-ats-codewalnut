@@ -6,6 +6,7 @@ import {
   formatDate,
   getApprovals,
   isFinished,
+  movedTasks,
   myTasks,
   removeFile,
   STATUS_LABEL,
@@ -207,6 +208,7 @@ export function MyOnboardingTasksPage() {
   const [items, setItems] = useState<MyTask[] | null>(null)
   const [approvals, setApprovals] = useState<ApprovalItem[]>([])
   const [inductions, setInductions] = useState<MyInduction[]>([])
+  const [moved, setMoved] = useState<{ count: number; link: string | null } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const load = useCallback(() => {
@@ -221,6 +223,10 @@ export function MyOnboardingTasksPage() {
     myInduction()
       .then(setInductions)
       .catch(() => setInductions([]))
+    // ONB-48: tasks whose packet is in Onboarding Grove now.
+    movedTasks()
+      .then(setMoved)
+      .catch(() => setMoved(null))
   }, [])
 
   useEffect(load, [load])
@@ -246,7 +252,15 @@ export function MyOnboardingTasksPage() {
           {error}
         </div>
       )}
-      {wantedGone && (
+      {moved?.link && (
+        <div role="status" className="alert alert-info row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <span>{moved.count === 1 ? 'One of your tasks' : `${moved.count} of your tasks`} moved to Onboarding Grove. Sign in there with the same account.</span>
+          <a className="btn btn-primary btn-sm" href={moved.link}>
+            Open them there
+          </a>
+        </div>
+      )}
+      {wantedGone && !moved?.link && (
         <div role="status" className="alert alert-info">
           The task in your email isn’t on your list. It may have been given to someone else, or you may be signed in with
           a different email address.

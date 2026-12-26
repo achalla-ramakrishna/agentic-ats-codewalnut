@@ -1347,7 +1347,7 @@ public class InductionService {
         OnboardingPacket packet = packetRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Onboarding packet not found"));
         if (packet.getStatus() == OnboardingPacketStatus.CANCELLED) {
-            throw new ConflictException("This packet was cancelled");
+            throw new ConflictException(OnboardingService.closed(packet));
         }
         return packet;
     }

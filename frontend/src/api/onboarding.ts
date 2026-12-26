@@ -378,6 +378,8 @@ export interface Packet {
   mentor?: Person | null
   /** ONB-37: the company email; once set, the new hire signs in with it instead of their personal email. */
   workEmail?: { email: string; setAt: string; setBy: string | null } | null
+  /** ONB-48: worked on in Onboarding Grove since then; the copy here is locked. */
+  moved?: { at: string; link: string } | null
 }
 
 export interface PacketInvite {
@@ -538,6 +540,15 @@ export const setWorkEmail = (id: string, email: string) =>
     method: 'POST',
     body: JSON.stringify({ email }),
   })
+/** ONB-48: a one-time code with which Onboarding Grove collects the packet. */
+export interface MoveCode {
+  code: string
+  expiresAt: string
+}
+export const movePacket = (id: string) => api<MoveCode>(`/onboarding/packets/${id}/move`, { method: 'POST' })
+export const reopenPacket = (id: string) => api<void>(`/onboarding/packets/${id}/move`, { method: 'DELETE' })
+/** My open tasks that moved with their packet; link is null when there are none. */
+export const movedTasks = () => api<{ count: number; link: string | null }>('/onboarding/moved-tasks')
 export const cancelPacket = (id: string) => api<Packet>(`/onboarding/packets/${id}/cancel`, { method: 'POST' })
 export const addTask = (
   packetId: string,

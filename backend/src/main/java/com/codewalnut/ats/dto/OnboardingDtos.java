@@ -317,7 +317,10 @@ public final class OnboardingDtos {
 
     public record PacketView(PacketSummary summary, String newHireEmail, UUID applicationId, List<TaskView> tasks,
             Instant newHireFirstSeenAt, Instant newHireLastSeenAt, InviteView invite, Readiness readiness,
-            String newHirePhone, Person mentor, WorkEmailView workEmail) {}
+            String newHirePhone, Person mentor, WorkEmailView workEmail, MovedView moved) {}
+
+    /** ONB-48: where the packet lives now; null while it is still worked on here. */
+    public record MovedView(Instant at, String link) {}
 
     /** ONB-37: the company email, once set; the new hire signs in with it from then on. */
     public record WorkEmailView(String email, Instant setAt, String setBy) {}

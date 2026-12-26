@@ -161,7 +161,8 @@ public class NewHirePortalService {
             })));
         }
         // ONB-37: once the company email is set, the personal one opens nothing; say which to use instead.
-        return new Portal(result, result.isEmpty() ? workEmail.movedTo(email) : List.of());
+        return new Portal(result, result.isEmpty() ? workEmail.movedTo(email) : List.of(),
+                result.isEmpty() ? workEmail.newAddress(email) : null);
     }
 
     // ------------------------------------------------------------------ reading (nothing saved)

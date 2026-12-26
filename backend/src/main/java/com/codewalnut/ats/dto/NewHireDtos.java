@@ -18,8 +18,11 @@ public final class NewHireDtos {
 
     public record Contact(String name, String email) {}
 
-    /** movedTo (ONB-37): when this email no longer opens the portal, the company email(s) to sign in with instead. */
-    public record Portal(List<Welcome> packets, List<String> movedTo) {}
+    /**
+     * movedTo (ONB-37): when this email no longer opens the portal, the company email(s) to sign in with instead.
+     * newAddress (ONB-48): the onboarding is in Onboarding Grove now; open it there.
+     */
+    public record Portal(List<Welcome> packets, List<String> movedTo, String newAddress) {}
 
     /** One joining: what is left for the new hire, and how the team is getting ready for them. */
     public record Welcome(UUID packetId, String companyName, String firstName, String jobTitle, String clientName,

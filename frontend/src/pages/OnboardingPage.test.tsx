@@ -261,6 +261,67 @@ describe('Onboarding', () => {
     expect(await screen.findByText(/The task in your email isn’t on your list/)).toBeInTheDocument()
   })
 
+  it('gives an admin a code to move the packet, and shows when it has moved (ONB-48)', async () => {
+    const admin: Me = { ...coordinator, capabilities: [...coordinator.capabilities, 'SIGN_OFF_ONBOARDING'] }
+    const link = 'https://onboarding.codewalnut.test/onboarding/packets/p1'
+    const routes = [
+      { path: '/auth/session', body: { type: 'STAFF' } },
+      { path: '/me', body: admin },
+      { path: '/onboarding/options', body: options },
+      { method: 'POST', path: '/onboarding/packets/p1/move', body: { code: 'made-up-code', expiresAt: '2026-12-26T10:15:00Z' } },
+      { method: 'DELETE', path: '/onboarding/packets/p1/move', status: 204 },
+      { path: '/onboarding/packets/p1/suggestions', body: [] },
+      { path: '/onboarding/packets/p1', body: packet as unknown },
+    ]
+    const fetchMock = fakeFetch(routes)
+    renderAt('/onboarding/packets/p1')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Move to Onboarding Grove' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Move Asha Rao’s packet' })
+    expect(await within(dialog).findByLabelText('Move code')).toHaveTextContent('made-up-code')
+    expect(within(dialog).getByText(/Nobody is emailed/)).toBeInTheDocument()
+
+    // It arrived there while the code was shown: closing it shows the locked copy.
+    routes[6].body = {
+      ...packet,
+      summary: { ...packet.summary, status: 'CANCELLED', statusLabel: 'Moved to Onboarding Grove' },
+      moved: { at: '2026-12-26T10:05:00Z', link },
+    }
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(await screen.findByRole('link', { name: 'Open it there' })).toHaveAttribute('href', link)
+    expect(screen.queryByRole('button', { name: 'Edit details' })).not.toBeInTheDocument()
+
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await userEvent.click(screen.getByRole('button', { name: 'Use this copy again' }))
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(true)
+  })
+
+  it('offers the move only to admins, and points owners to tasks that moved (ONB-48)', async () => {
+    fakeFetch([
+      { path: '/auth/session', body: { type: 'STAFF' } },
+      { path: '/me', body: coordinator },
+      { path: '/onboarding/options', body: options },
+      { path: '/onboarding/packets/p1/suggestions', body: [] },
+      { path: '/onboarding/packets/p1', body: packet },
+    ])
+    const page = renderAt('/onboarding/packets/p1')
+    expect(await screen.findByRole('button', { name: 'Edit details' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Move to Onboarding Grove' })).not.toBeInTheDocument()
+    page.unmount()
+
+    fakeFetch([
+      { path: '/auth/session', body: { type: 'STAFF' } },
+      { path: '/me', body: financeOwner },
+      { path: '/onboarding/my-tasks', body: [] },
+      { path: '/onboarding/moved-tasks', body: { count: 2, link: 'https://onboarding.codewalnut.test/onboarding/my-tasks' } },
+      { path: '/onboarding/approvals', body: { waiting: [], approvedByAi: [], superAdmin: false } },
+    ])
+    renderAt('/onboarding/my-tasks?task=t1')
+    expect(await screen.findByText(/2 of your tasks moved to Onboarding Grove/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open them there' })).toHaveAttribute('href', 'https://onboarding.codewalnut.test/onboarding/my-tasks')
+    expect(screen.queryByText(/isn’t on your list/)).not.toBeInTheDocument()
+  })
+
   it('saves a task once, then emails its new owner (ONB-46)', async () => {
     const fetchMock = fakeFetch([
       { path: '/auth/session', body: { type: 'STAFF' } },

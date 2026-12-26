@@ -41,6 +41,7 @@ import { Checklist, linesOf, StepTabs } from '../components/Steps'
 import { savedFields, taskChanges, type TaskDraft } from '../components/taskDraft'
 import { ClientPicker } from '../components/ClientPicker'
 import { InductionPanel } from '../components/InductionPanel'
+import { MovedNotice, MovePacketButton } from '../components/PacketMove'
 import { PacketDashboard } from '../components/PacketDashboard'
 import { addInduction } from '../api/induction'
 import { Progress } from './OnboardingPage'
@@ -1067,6 +1068,7 @@ export function OnboardingPacketPage() {
               <Button variant="secondary" onClick={() => setEditing(!editing)}>
                 Edit details
               </Button>
+              <MovePacketButton packet={packet} onClosed={() => void load()} />
               <Button variant="ghost" onClick={() => void onCancelPacket()}>
                 Cancel packet
               </Button>
@@ -1079,6 +1081,7 @@ export function OnboardingPacketPage() {
           {error}
         </div>
       )}
+      <MovedNotice packet={packet} onReopened={() => void load()} onError={setError} />
       {notice && (
         <div role="status" className="alert alert-info">
           {notice}
@@ -1109,7 +1112,7 @@ export function OnboardingPacketPage() {
             {s.name && s.name !== s.newHireName && <span>Packet: {s.name}</span>}
             <span>Template: {s.templateName ?? '—'}</span>
             <span>Started by {personLabel(s.createdBy)}</span>
-            <Badge tone={s.status === 'CANCELLED' ? 'danger' : s.status === 'COMPLETED' ? 'primary' : 'neutral'}>{s.statusLabel}</Badge>
+            <Badge tone={packet.moved ? 'neutral' : s.status === 'CANCELLED' ? 'danger' : s.status === 'COMPLETED' ? 'primary' : 'neutral'}>{s.statusLabel}</Badge>
           </div>
           <Progress done={s.done} total={s.total} />
           {editing && (

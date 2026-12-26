@@ -60,7 +60,7 @@ public class NewHireWorkEmailService {
             throw new AccessDeniedException("Only the owner of the company email task or onboarding coordinators");
         }
         if (packet.getStatus() == OnboardingPacketStatus.CANCELLED) {
-            throw new IllegalArgumentException("This packet is cancelled");
+            throw new IllegalArgumentException(OnboardingService.closed(packet));
         }
         String email = rawEmail.strip().toLowerCase(Locale.ROOT);
         if (!authService.isStaffDomain(email)) {

@@ -135,6 +135,13 @@ public class OnboardingPacket extends CompanyOwned {
     @Column(name = "new_hire_last_seen_at")
     private Instant newHireLastSeenAt;
 
+    /** ONB-48: when it moved to Onboarding Grove, and that app's address. The copy here is locked (cancelled). */
+    @Column(name = "moved_at")
+    private Instant movedAt;
+
+    @Column(name = "moved_to", length = 300)
+    private String movedTo;
+
     @Column(name = "completed_at")
     private Instant completedAt;
 
