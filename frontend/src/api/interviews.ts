@@ -77,8 +77,8 @@ export interface HrRoundToBook {
   applicationId: string
   candidateName: string
   jobTitle: string
-  /** The in person interview, for its feedback. */
-  interviewId: string
+  /** The in person interview, for its feedback; null when it took place outside the app. */
+  interviewId: string | null
   acceptedBy: string[]
   acceptedAt: string
 }

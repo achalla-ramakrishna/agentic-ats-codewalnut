@@ -9,6 +9,8 @@ Settings → Users, View as, Tests and questions, Admin updates, Audit log (recr
 Hiring steps for a candidate, in order: 15 min call (AI Coffee Chat or a person on Google Meet), AI interview
 (optional), coding assignment, in person interview (Google Meet), HR round, offer, Finance approval, offer sent,
 onboarding. Open the candidate to see each step, its result and the button that starts the next one.
+Update a step by hand (a call made by phone, or no need to wait for a review): Update status on that step → Passed,
+Not passed or Skip this step → Save. Passed or skipped opens the next step. Clear this status undoes it.
 
 Stages, in order: Applied / Sourced, Selected for interview, Interviewed, Shortlisted, Offer sent, Joined. Off the main
 path: On hold, Rejected. (Screening is part of Applied; submitted to client and client interviews are

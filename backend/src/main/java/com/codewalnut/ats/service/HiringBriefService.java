@@ -6,6 +6,7 @@ import com.codewalnut.ats.domain.Application;
 import com.codewalnut.ats.domain.Assessment;
 import com.codewalnut.ats.domain.AssessmentInvite;
 import com.codewalnut.ats.domain.DocumentKind;
+import com.codewalnut.ats.domain.HiringStep;
 import com.codewalnut.ats.domain.Interview;
 import com.codewalnut.ats.domain.InterviewRequest;
 import com.codewalnut.ats.domain.InterviewRound;
@@ -73,6 +74,7 @@ public class HiringBriefService {
     private final CandidateDocumentRepository documentRepository;
     private final Members members;
     private final TakeHomeService takeHomes;
+    private final StepMarks stepMarks;
 
     @Transactional(readOnly = true)
     public Brief brief(AppUser actor) {
@@ -129,12 +131,18 @@ public class HiringBriefService {
                 interviewRepository.findByApplicationIdIn(appIds).stream().filter(i -> i.getStatus() != InterviewStatus.CANCELLED
                         && i.getRound() != InterviewRound.SCREENING).forEach(i -> movedOn.add(i.getApplication().getId()));
             }
+            // PIPE-58: the hiring team already said how the AI interview went, or that a later step did.
+            Set<UUID> decided = stepMarks.of(appIds).entrySet().stream().filter(e -> e.getValue().keySet().stream().anyMatch(s -> s != HiringStep.CALL))
+                    .map(Map.Entry::getKey).collect(Collectors.toSet());
             List<String> selectNotMoved = new ArrayList<>();
             List<String> split = new ArrayList<>();
             int waiting = 0;
             for (AssessmentInvite i : submitted) {
                 List<AiInterviewVerdict> v = verdicts.getOrDefault(i.getId(), List.of());
                 Application app = i.getApplication();
+                if (decided.contains(app.getId())) {
+                    continue;
+                }
                 if (v.isEmpty()) {
                     waiting++;
                     continue;

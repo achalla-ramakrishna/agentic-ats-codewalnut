@@ -18,5 +18,7 @@ public enum ApplicationEventType {
     /** A call, WhatsApp or meeting outside the app, logged by a recruiter. */
     CONTACT_LOGGED,
     /** The candidate picked an interview slot from their booking link (PIPE-24). */
-    SLOT_BOOKED
+    SLOT_BOOKED,
+    /** The hiring team said how a hiring step went, or cleared that (PIPE-58). */
+    STEP_MARKED
 }

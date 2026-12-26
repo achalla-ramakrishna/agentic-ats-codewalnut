@@ -25,7 +25,8 @@ export interface OfferToMake {
   applicationId: string
   candidateName: string
   openingTitle: string
-  hrInterviewId: string
+  /** Null when the HR round took place outside the app. */
+  hrInterviewId: string | null
   hr: HrFacts | null
 }
 

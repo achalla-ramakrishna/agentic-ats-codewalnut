@@ -48,7 +48,7 @@ and the guarantee period.
 | OFR-07 | Placement record: start date, guarantee end date, replacement flag if the hire leaves within guarantee. | v1 |
 | OFR-08 | Export placements for invoicing. | v1 |
 | OFR-09 | Invoicing inside the ATS. | Later |
-| OFR-10 | **HR makes the offer** (`MANAGE_OFFERS`; *Offers*) once the HR round is accepted, next to what the candidate said there: job title, fixed pay, variable pay and joining bonus in rupees a year, joining date, reply-by date, a note for Finance. One open offer per candidate. | Done |
+| OFR-10 | **HR makes the offer** (`MANAGE_OFFERS`; *Offers*) once the HR round is accepted, or the hiring team marked it passed (PIPE-58), next to what the candidate said there: job title, fixed pay, variable pay and joining bonus in rupees a year, joining date, reply-by date, a note for Finance. One open offer per candidate. | Done |
 | OFR-11 | **Finance approves every offer** (`APPROVE_OFFERS`; *Offer approvals*): approve, or send back with a reason. There is no threshold. Nobody approves an offer they made or submitted, and an approval counts only for the figures that person was looking at. Finance sees an offer once HR submits it. If nobody has the Finance role, admins are asked. | Done |
 | OFR-12 | **Only an approved offer can be sent.** Sending shows the exact email first (from the sender's Gmail), or records that it was sent another way, and sets the stage to Offer sent. Changing an approved offer takes it back to Finance. Setting "Offer sent" by hand is refused, except for direct placements and for an admin recording an offer made outside ATS Grove. | Done |
 | OFR-13 | **The answer**: HR records accepted or declined, or withdraws with a reason. Accepted leads to onboarding. An offer past its reply-by date is marked. A rejected candidate's offer can't be sent. | Done |
@@ -100,5 +100,6 @@ Planned: `POST /webhooks/esign`.
 
 | Date | Change |
 | --- | --- |
+| 2026-12-26 | OFR-10: an HR round marked passed by the hiring team counts (PIPE-58) |
 | 2026-12-24 | HR makes the offer, Finance approves every one, HR sends it and records the answer (OFR-10 to OFR-15, ADR-0050) |
 | 2026-09-25 | Created from SPEC.md |

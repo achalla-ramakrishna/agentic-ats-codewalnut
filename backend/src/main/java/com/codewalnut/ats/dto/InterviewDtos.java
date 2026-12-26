@@ -43,7 +43,7 @@ public final class InterviewDtos {
             @Size(max = 10) List<@Size(max = 254) String> interviewerEmails,
             @Size(max = 500) String reason) {}
 
-    /** INT-51: accepted by the interviewers, HR round not booked. interviewId: the in person interview, for its feedback. */
+    /** INT-51: accepted by the interviewers, HR round not booked. interviewId: the in person interview, for its feedback; null when it took place outside the app. */
     public record HrRoundToBook(UUID applicationId, String candidateName, String jobTitle, UUID interviewId, List<String> acceptedBy,
             Instant acceptedAt) {}
 

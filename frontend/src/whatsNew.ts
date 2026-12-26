@@ -16,6 +16,19 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-26-step-status',
+    date: '2026-12-26',
+    title: '✅ Update each hiring step yourself',
+    summary: 'Had the 15 min call by phone, or don’t want to wait for a review? Say how the step went and go on to the next one.',
+    steps: [
+      'Open a candidate and click Update status next to a step.',
+      'Choose Passed, Not passed or Skip this step, add a note if you like, and click Save.',
+      'After Passed or Skip, the next step’s button is ready. Nothing is sent to the candidate until you click it.',
+    ],
+    link: { to: '/candidates', label: 'Open Candidates' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-25-faster-downloads',
     date: '2026-12-25',
     title: '⚡ Quicker to open, also on a slow connection',

@@ -26,7 +26,7 @@ const row = {
   phone: null, stage: 'SOURCED', stageLabel: 'Applied / Sourced', updatedAt: '2026-12-24T10:00:00Z', lastNote: null, documents: [],
 }
 const step = (s: Partial<JourneyStep> & Pick<JourneyStep, 'key' | 'label'>): JourneyStep => ({
-  state: 'NEXT', result: null, who: null, at: null, links: [], ...s,
+  state: 'NEXT', result: null, who: null, at: null, links: [], mark: null, ...s,
 })
 const steps: JourneyStep[] = [
   step({ key: 'CALL', label: '15 min call' }),
@@ -124,6 +124,42 @@ describe('CandidatePage (PIPE-54)', () => {
     expect(sent(mock, '/ai-interviews/coffee-chats')).toEqual([{ applicationIds: ['a1'], dueDays: 2, sendEmail: true }])
   })
 
+  it('says how a step went and goes on to the next one (PIPE-58)', async () => {
+    const mock = open(recruiter, steps, [{ method: 'PUT', path: '/applications/a1/steps/CALL', status: 204 }])
+    await userEvent.click(await screen.findByRole('button', { name: 'Update status: 15 min call' }))
+    const dialog = screen.getByRole('dialog', { name: '15 min call: Asha Example' })
+    expect(within(dialog).getByRole('radio', { name: /^Passed/ })).toBeChecked()
+    expect(within(dialog).queryByRole('button', { name: 'Clear this status' })).not.toBeInTheDocument()
+    await userEvent.type(within(dialog).getByLabelText(/Note for the team/), 'Spoke by phone')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('15 min call: passed. Asha can go on to the next step.')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(sent(mock, '/steps/CALL')).toEqual([{ status: 'PASSED', note: 'Spoke by phone' }])
+  })
+
+  it('shows the status someone gave, and clears it', async () => {
+    const mock = open(
+      recruiter,
+      [step({ key: 'CALL', label: '15 min call', state: 'DONE', result: 'Taken', who: 'Dev Recruiter', mark: 'NOT_PASSED' }), ...steps.slice(1)],
+      [{ method: 'DELETE', path: '/applications/a1/steps/CALL', status: 204 }],
+    )
+    const items = within(await screen.findByRole('list', { name: 'Hiring steps' })).getAllByRole('listitem')
+    expect(items[0]).toHaveTextContent('Not passed')
+    await userEvent.click(within(items[0]).getByRole('button', { name: 'Update status: 15 min call' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Clear this status' }))
+    expect(await screen.findByText(/follows what happened in the app/)).toBeInTheDocument()
+    expect(mock.mock.calls.some(([url, init]) => String(url).endsWith('/steps/CALL') && init?.method === 'DELETE')).toBe(true)
+  })
+
+  it('keeps the form open when the status is refused, and never offers to skip the HR round', async () => {
+    open(recruiter, steps, [{ method: 'PUT', path: '/applications/a1/steps/HR', status: 409, body: { error: 'Asha Example already has an offer' } }])
+    await userEvent.click(await screen.findByRole('button', { name: 'Update status: HR round' }))
+    expect(screen.queryByRole('radio', { name: /Skip this step/ })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('already has an offer')
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+  })
+
   it('rejects only with a reason, and leaves telling the candidate to the recruiter', async () => {
     const mock = open(recruiter, later, [{ method: 'PATCH', path: '/applications/a1/stage', body: { ...row, stage: 'REJECTED' } }])
     await userEvent.selectOptions(await screen.findByLabelText('Stage'), 'REJECTED')
@@ -148,6 +184,7 @@ describe('CandidatePage (PIPE-54)', () => {
     open(manager, steps)
     await screen.findByRole('list', { name: 'Hiring steps' })
     expect(screen.queryByRole('button', { name: 'Arrange the call' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Update status/ })).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Stage')).not.toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Messages' })).not.toBeInTheDocument()
   })
