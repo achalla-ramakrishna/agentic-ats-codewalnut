@@ -136,6 +136,18 @@ describe('WelcomePage (ONB-11)', () => {
     expect(await screen.findByRole('heading', { name: 'Welcome, Asha' })).toBeInTheDocument()
   })
 
+  it('sends a new hire whose onboarding moved to its new address (ONB-48)', async () => {
+    const address = 'https://onboarding.codewalnut.test/welcome'
+    fakeFetch([
+      { path: '/portal/onboarding', body: { packets: [], movedTo: ['asha@codewalnut.test'], newAddress: address } },
+      ...session.filter((r) => r.path !== '/portal/onboarding'),
+    ])
+    renderAt('/welcome')
+    expect(await screen.findByRole('heading', { name: 'Your onboarding has a new home' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open my onboarding' })).toHaveAttribute('href', address)
+    expect(screen.queryByRole('button', { name: /Sign out and use/ })).not.toBeInTheDocument()
+  })
+
   it('sends someone signing in with their personal email to their new company email (ONB-37)', async () => {
     fakeFetch([
       ...session.slice(0, 2),

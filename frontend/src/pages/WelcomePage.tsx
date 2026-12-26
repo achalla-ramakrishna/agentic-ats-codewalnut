@@ -30,6 +30,7 @@ export function WelcomePage({ candidate }: { candidate: CandidateMe }) {
   const { signOut } = useAuth()
   const [welcomes, setWelcomes] = useState<Welcome[] | null>(null)
   const [movedTo, setMovedTo] = useState<string[]>([])
+  const [newAddress, setNewAddress] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -37,6 +38,7 @@ export function WelcomePage({ candidate }: { candidate: CandidateMe }) {
       .then((p) => {
         setWelcomes(p.packets)
         setMovedTo(p.movedTo ?? [])
+        setNewAddress(p.newAddress ?? null)
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not load your onboarding'))
   }, [])
@@ -64,7 +66,18 @@ export function WelcomePage({ candidate }: { candidate: CandidateMe }) {
           </p>
         )}
         {welcomes === null && !error && <p className="muted">Loading your onboarding…</p>}
-        {welcomes !== null && welcomes.length === 0 && movedTo.length > 0 && (
+        {welcomes !== null && welcomes.length === 0 && newAddress && (
+          <Card className="stack">
+            <h1>Your onboarding has a new home</h1>
+            <p>Everything you’ve done so far is there. Sign in with the same email address as before.</p>
+            <div className="row">
+              <a className="btn btn-primary" href={newAddress}>
+                Open my onboarding
+              </a>
+            </div>
+          </Card>
+        )}
+        {welcomes !== null && welcomes.length === 0 && !newAddress && movedTo.length > 0 && (
           <Card className="stack">
             <h1>Sign in with your {movedTo[0].split('@')[1]} email</h1>
             <p>
@@ -76,7 +89,7 @@ export function WelcomePage({ candidate }: { candidate: CandidateMe }) {
             </div>
           </Card>
         )}
-        {welcomes !== null && welcomes.length === 0 && movedTo.length === 0 && (
+        {welcomes !== null && welcomes.length === 0 && !newAddress && movedTo.length === 0 && (
           <Card className="stack">
             <h1>No joining found for {candidate.email}</h1>
             <p className="muted">

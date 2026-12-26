@@ -295,8 +295,8 @@ public class OnboardingService {
         if (applications.isEmpty()) {
             return List.of();
         }
-        Set<UUID> started = packetRepository.findByApplicationIdInAndStatusNot(
-                        applications.stream().map(Application::getId).toList(), OnboardingPacketStatus.CANCELLED)
+        Set<UUID> started = packetRepository.findStarted(
+                        applications.stream().map(Application::getId).toList())
                 .stream().map(OnboardingPacket::getApplicationId).collect(Collectors.toSet());
         return applications.stream()
                 .filter(a -> !started.contains(a.getId()))
@@ -345,7 +345,7 @@ public class OnboardingService {
         if (request.applicationId() != null) {
             Application application = applicationRepository.findById(request.applicationId())
                     .orElseThrow(() -> new NotFoundException("Candidate not found"));
-            if (packetRepository.existsByApplicationIdAndStatusNot(application.getId(), OnboardingPacketStatus.CANCELLED)) {
+            if (!packetRepository.findStarted(List.of(application.getId())).isEmpty()) {
                 throw new ConflictException(application.getCandidate().getName() + " already has an onboarding packet");
             }
             name = name != null ? name : application.getCandidate().getName();
@@ -1186,7 +1186,9 @@ public class OnboardingService {
                 packet.getWorkEmail() == null ? null : new com.codewalnut.ats.dto.OnboardingDtos.WorkEmailView(
                         packet.getWorkEmail(), packet.getWorkEmailSetAt(),
                         java.util.Optional.ofNullable(people.get(packet.getWorkEmailSetById()))
-                                .map(u -> u.getName() != null ? u.getName() : u.getEmail()).orElse(null)));
+                                .map(u -> u.getName() != null ? u.getName() : u.getEmail()).orElse(null)),
+                packet.getMovedAt() == null ? null : new com.codewalnut.ats.dto.OnboardingDtos.MovedView(
+                        packet.getMovedAt(), packet.getMovedTo() + "/onboarding/packets/" + packet.getId()));
     }
 
     /** Everyone a list of task views names: assignees, who completed them, approvers. */
@@ -1213,7 +1215,8 @@ public class OnboardingService {
                 && t.getDoneBy() == OnboardingDoer.STAFF).count();
         int overdue = (int) tasks.stream().filter(t -> overdue(t, today)).count();
         return new PacketSummary(p.getId(), p.getNewHireName(), p.getJobTitle(), p.getClientName(), p.getJoiningDate(),
-                p.getTemplateName(), p.getStatus().name(), p.getStatus().label(), done, tasks.size(), unassigned, overdue,
+                p.getTemplateName(), p.getStatus().name(),
+                p.getMovedAt() != null ? "Moved to Onboarding Grove" : p.getStatus().label(), done, tasks.size(), unassigned, overdue,
                 person(people.get(p.getCreatedById())), p.getCreatedAt(), p.getName());
     }
 
@@ -1347,10 +1350,16 @@ public class OnboardingService {
         return packetRepository.findById(id).orElseThrow(() -> new NotFoundException("Onboarding packet not found"));
     }
 
+    /** Why nobody can work on a cancelled packet here. */
+    static String closed(OnboardingPacket packet) {
+        return packet.getMovedAt() != null ? "This packet moved to Onboarding Grove. Work on it there."
+                : "This packet is cancelled";
+    }
+
     private OnboardingPacket openPacket(UUID id) {
         OnboardingPacket packet = findPacket(id);
         if (packet.getStatus() == OnboardingPacketStatus.CANCELLED) {
-            throw new ConflictException("This packet is cancelled");
+            throw new ConflictException(closed(packet));
         }
         return packet;
     }

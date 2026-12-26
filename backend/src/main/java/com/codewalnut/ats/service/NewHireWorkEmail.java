@@ -49,6 +49,13 @@ public class NewHireWorkEmail {
                 .map(w -> w.toLowerCase(Locale.ROOT)).distinct().toList()));
     }
 
+    /** ONB-48: where this person's onboarding is now, when it moved to Onboarding Grove; null when it didn't. */
+    public String newAddress(String email) {
+        return CompanyContext.runAs(CompanyContext.ROOT, () -> tx.execute(s -> packetRepository
+                .findByMovedAtIsNotNullAndNewHireEmailIgnoreCaseOrMovedAtIsNotNullAndWorkEmailIgnoreCase(email, email)
+                .stream().map(p -> p.getMovedTo() + "/welcome").findFirst().orElse(null)));
+    }
+
     /** True when an active joining uses this as the new hire's company email (they sign in to the portal with it). */
     public boolean isNewHire(String email) {
         return Boolean.TRUE.equals(CompanyContext.runAs(CompanyContext.ROOT, () -> tx.execute(s -> !packetRepository

@@ -89,8 +89,11 @@ export interface Turn {
   text: string
 }
 
-/** movedTo (ONB-37): this email no longer opens the portal; sign in with one of these instead. */
-export const getPortal = () => api<{ packets: Welcome[]; movedTo?: string[] }>('/portal/onboarding')
+/**
+ * movedTo (ONB-37): this email no longer opens the portal; sign in with one of these instead.
+ * newAddress (ONB-48): the onboarding is in Onboarding Grove now.
+ */
+export const getPortal = () => api<{ packets: Welcome[]; movedTo?: string[]; newAddress?: string | null }>('/portal/onboarding')
 
 export function readForTask(taskId: string, input: { file?: File; text?: string }) {
   const body = new FormData()

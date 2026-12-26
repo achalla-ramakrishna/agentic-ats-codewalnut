@@ -16,6 +16,19 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-26-packet-move',
+    date: '2026-12-26',
+    title: '🚚 Move packets to Onboarding Grove',
+    summary: 'Onboarding has its own app now. Admins can move a packet there with everything in it; the copy here stays to look things up.',
+    steps: [
+      'Open a packet and click Move to Onboarding Grove to get a code. It works once, for 15 minutes.',
+      'In Onboarding Grove, open Packets, click Bring in from the ATS and paste the code.',
+      'Check what is coming and bring it in. The copy here is then locked and links to the new one. Nobody is emailed.',
+    ],
+    link: { to: '/onboarding', label: 'Open Onboarding' },
+    capability: 'SIGN_OFF_ONBOARDING',
+  },
+  {
     id: '2026-12-26-step-status',
     date: '2026-12-26',
     title: '✅ Update each hiring step yourself',
