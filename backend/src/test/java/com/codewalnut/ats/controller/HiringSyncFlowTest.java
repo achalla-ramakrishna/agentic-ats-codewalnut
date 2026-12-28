@@ -335,6 +335,19 @@ class HiringSyncFlowTest {
         assertThat((List<?>) JsonPath.read(ok(get("/api/v1/jobs/" + job + "/applications"), null), "$")).isEmpty();
     }
 
+    /** PIPE-60: with nobody signed in, every hour of the working day in India. */
+    @Test
+    void itChecksEveryHourOfTheWorkingDay(@Autowired org.springframework.core.env.Environment settings) {
+        var times = org.springframework.scheduling.support.CronExpression.parse(settings.getRequiredProperty("ats.hiring-sync.cron"));
+        var at = java.time.LocalDateTime.of(2026, 1, 5, 0, 0);
+        List<String> day = new java.util.ArrayList<>();
+        for (at = times.next(at); at.getDayOfMonth() == 5; at = times.next(at)) {
+            day.add(at.toLocalTime().toString());
+        }
+        assertThat(day).containsExactly("09:30", "10:30", "11:30", "12:30", "13:30", "14:30", "15:30", "16:30", "17:30", "18:30");
+        assertThat(at.toString()).isEqualTo("2026-01-06T09:30"); // not at night
+    }
+
     @Test
     void onlyTheHiringTeamSeesAndStartsIt() throws Exception {
         call(INTERVIEWER, get(SYNC), null, 403);

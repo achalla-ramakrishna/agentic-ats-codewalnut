@@ -14,8 +14,8 @@ to their work, and calls are booked in the calendar. The app didn't know, so its
 1. **One connected account is the source**: the one the Autopilot already uses. No mailbox of a single user is read because
    they signed in; whoever connects the account allows Gmail and Google Meet on Google's own page, each one read-only
    (`gmail.readonly`, `meetings.space.readonly`; the calendar scope was there).
-2. **It checks on opening the app and three times a day.** On opening is when someone looks; the fixed times cover days when
-   nobody does. This replaces reading the inbox every 30 minutes. A check runs in the background, one per company, and the
+2. **It checks on opening the app and every hour of the working day** (9:30 am to 6:30 pm India time; until 29 December 2026
+   three times a day). On opening is when someone looks; the fixed times cover the hours when nobody does. This replaces reading the inbox every 30 minutes. A check runs in the background, one per company, and the
    page shows what it knew until then.
 3. **It records facts, people decide.** Sent, handed in, booked, moved, cancelled, declined and who joined are facts. Passed,
    rejected and on hold are not, even when a meeting took place or an email sounds clear. The one stage it sets is Selected

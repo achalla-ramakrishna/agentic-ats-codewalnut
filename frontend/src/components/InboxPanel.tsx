@@ -37,7 +37,7 @@ export function InboxPanel({ returnTo }: { returnTo: string }) {
       {canRead ? (
         <>
           <p className="muted" style={{ margin: 0 }}>
-            Three times a day, and whenever someone on the hiring team opens the app, it reads new email: candidate replies become notes
+            Every hour from 9:30 am to 6:30 pm, and whenever someone on the hiring team opens the app, it reads new email: candidate replies become notes
             (asking for more time extends their link by 2 days, once, where the Autopilot is on), coding assignments sent and handed in
             by email are recorded, Fathom and Google Meet recaps are saved on the right candidate or new hire, and emailed CVs are imported into the opening their
             subject names. Wanting to withdraw or reschedule is flagged for you, never acted on.

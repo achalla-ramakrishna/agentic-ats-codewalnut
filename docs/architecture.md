@@ -164,7 +164,7 @@ for one person from those services, so Home never shows more than their pages.
 `NavigationService` gives each screen a parent or a place in the menu.
 
 Keeping up with Google (ADR-0053): `HiringSync` checks the connected account when
-someone opens the app and three times a day, and keeps each check in
+someone opens the app and every hour of the working day, and keeps each check in
 `hiring_check` (V73). `AutopilotInbox` reads the emails and gives assignments and
 hand-ins to `EmailedCoding`, `CalendarInterviews` keeps the calendar's interviews,
 and `MeetRecords` says who joined a call. `CandidateMatch` finds whose they are by
