@@ -93,7 +93,7 @@ export function StartOfDay({ openings }: { openings: { id: string; title: string
       {day && (
         <>
           {list('Closest to an offer', 'They wait for us.', day.closest, 'Nobody is waiting for you.')}
-          {list('New people who fit best', 'No call recorded yet.', day.fresh, 'Nobody new with a strong résumé match.')}
+          {list('New people who fit best', 'No call recorded yet.', day.fresh, 'Nobody new with a good match.')}
         </>
       )}
       {starting && (

@@ -85,7 +85,7 @@ describe('Start your day (PIPE-59)', () => {
   it('looks at one opening, and says so when nobody is waiting', async () => {
     const mock = open({ closest: { total: 0, people: [] }, fresh: { total: 0, people: [] }, contacted: 0 })
     expect(await screen.findByText('Nobody is waiting for you.')).toBeInTheDocument()
-    expect(screen.getByText('Nobody new with a strong résumé match.')).toBeInTheDocument()
+    expect(screen.getByText('Nobody new with a good match.')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Opening'), { target: { value: 'j2' } })
     await waitFor(() => expect(mock.mock.calls.some(([url]) => String(url).endsWith('/home/start-of-day?jobId=j2'))).toBe(true))
   })

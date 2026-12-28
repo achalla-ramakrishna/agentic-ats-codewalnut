@@ -17,6 +17,7 @@ import com.codewalnut.ats.domain.TakeHome;
 import com.codewalnut.ats.dto.HomeDtos.People;
 import com.codewalnut.ats.dto.HomeDtos.Person;
 import com.codewalnut.ats.dto.HomeDtos.StartOfDay;
+import com.codewalnut.ats.dto.TrackerDtos.PortalProfile;
 import com.codewalnut.ats.repository.ApplicationEventRepository;
 import com.codewalnut.ats.repository.ApplicationRepository;
 import com.codewalnut.ats.repository.AutopilotActionRepository;
@@ -54,7 +55,7 @@ public class StartOfDayService {
      * the people just below them are the ones who need a person to look.
      */
     static final int GOOD_AI = 60;
-    static final int GOOD_RESUME = 50;
+    static final int GOOD_MATCH = 50;
     /** Someone spoken to isn't listed again for this long. */
     static final Duration QUIET = Duration.ofDays(2);
     private static final List<ApplicationEventType> CONTACT = List.of(ApplicationEventType.CONTACT_LOGGED, ApplicationEventType.EMAIL_SENT,
@@ -158,7 +159,6 @@ public class StartOfDayService {
     private Found ready(Application a, Data d, HiringStep next) {
         AssessmentInvite chat = OpeningDashboardService.chat(d, a);
         AssessmentInvite ai = OpeningDashboardService.ai(d, a);
-        Integer fit = d.fit().get(a.getId());
         return switch (next) {
             case HR -> start(a, d, Reason.HR, 0, passed(d, a, HiringStep.IN_PERSON, "the in person interview",
                     given(d, a, InterviewRound.IN_PERSON)), next, "Book HR round");
@@ -177,8 +177,11 @@ public class StartOfDayService {
                         && chat.getAiScore() < GOOD_AI;
                 yield weak ? null : start(a, d, Reason.AI_INTERVIEW, 0, said, next, "Send AI interview");
             }
-            case CALL -> fit == null || fit < GOOD_RESUME ? null
-                    : start(a, d, Reason.CALL, fit, new Said(fitText(fit), a.getCreatedAt()), next, "Arrange the call");
+            case CALL -> {
+                Match match = match(a, d, PortalProfile.read(a.getPortalProfile()));
+                yield match == null || match.percent() < GOOD_MATCH ? null
+                        : start(a, d, Reason.CALL, match.percent(), new Said(match.text(), a.getCreatedAt()), next, "Arrange the call");
+            }
         };
     }
 
@@ -253,25 +256,43 @@ public class StartOfDayService {
         if (OpeningDashboardService.taken(ai) && ai.getAiScore() != null) {
             facts.add("AI interview " + ai.getAiScore());
         }
-        Integer fit = d.fit().get(a.getId());
-        if (fit != null && !why.equals(fitText(fit))) {
-            facts.add(fitText(fit));
+        PortalProfile portal = PortalProfile.read(a.getPortalProfile());
+        Match match = match(a, d, portal);
+        if (match != null && !why.equals(match.text())) {
+            facts.add(match.text());
         }
-        Stream.of(ai, OpeningDashboardService.chat(d, a)).filter(OpeningDashboardService::taken).map(this::notice).filter(Objects::nonNull)
+        if (portal != null && portal.experience() != null && !portal.experience().isBlank()) {
+            facts.add(portal.experience().strip());
+        }
+        // What they told us counts before what their profile said when it was imported.
+        Stream.concat(Stream.of(ai, OpeningDashboardService.chat(d, a)).filter(OpeningDashboardService::taken).map(this::notice),
+                        Stream.ofNullable(portal).map(p -> few(p.noticePeriod()))).filter(Objects::nonNull)
                 .findFirst().ifPresent(n -> facts.add("Notice: " + n));
         return new Person(a.getId(), a.getCandidate().getName(), a.getCandidate().getPhone(), a.getJob().getId(), a.getJob().getTitle(), facts, since,
                 next, action, link);
     }
 
-    private static String fitText(int percent) {
-        return "Résumé match " + percent + "%";
+    /** How well they fit the opening: from their résumé, else from the job portal's profile they were imported with (PIPE-16). */
+    private record Match(int percent, String text) {}
+
+    private static Match match(Application a, Data d, PortalProfile portal) {
+        Integer fit = d.fit().get(a.getId());
+        if (fit != null) {
+            return new Match(fit, "Résumé match " + fit + "%");
+        }
+        return portal == null || portal.matchPercent() == null ? null
+                : new Match(portal.matchPercent(), (portal.source() == null ? "Profile" : portal.source()) + " match " + portal.matchPercent() + "%");
     }
 
-    /** As they said it themselves; null when they didn't, or said more than a few words. */
+    /** Null when there is nothing, or more than a few words. */
+    private static String few(String text) {
+        return text == null || text.isBlank() || text.strip().length() > 60 ? null : text.strip();
+    }
+
+    /** As they said it themselves. */
     private String notice(AssessmentInvite i) {
         InterviewReviews.Stored stored = reviews.read(i);
         InterviewAgent.Review r = stored == null ? null : stored.review();
-        String said = r == null || r.noticePeriod() == null ? "" : r.noticePeriod().strip();
-        return said.isEmpty() || said.length() > 60 ? null : said;
+        return r == null ? null : few(r.noticePeriod());
     }
 }

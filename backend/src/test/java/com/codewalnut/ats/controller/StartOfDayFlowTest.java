@@ -81,6 +81,11 @@ class StartOfDayFlowTest {
                 + "company_id FROM application WHERE id = UUID_TO_BIN(?)", percent, app);
     }
 
+    private void profile(String app, int percent) {
+        jdbc.update("UPDATE application SET portal_profile = ? WHERE id = UUID_TO_BIN(?)", "{\"source\":\"Naukri\",\"experience\":\"6 Years\","
+                + "\"skills\":[],\"noticePeriod\":\"15 Days or less\",\"matchPercent\":" + percent + "}", app);
+    }
+
     /** Took the AI interview that many days ago and got this score; nobody has reviewed it. */
     private void tookAiInterview(String app, int score, int daysAgo, String reviewer) throws Exception {
         if (aiInterview == null) {
@@ -149,6 +154,21 @@ class StartOfDayFlowTest {
         assertThat((List<String>) JsonPath.read(day, "$.fresh.people[0].why")).containsExactly("Résumé match 91%");
         assertThat((String) JsonPath.read(day, "$.fresh.people[0].next")).isEqualTo("CALL");
         assertThat(names(day, "closest")).isEmpty();
+    }
+
+    /** Most people come from a job portal without a résumé on file: the portal's profile says how well they fit (PIPE-16). */
+    @Test
+    void withoutAResumeTheImportedProfileCounts() throws Exception {
+        String imported = candidate("Imported");
+        profile(imported, 85);
+        String both = candidate("Both");
+        profile(both, 99);
+        fit(both, 60);
+        profile(candidate("Poor"), 30);
+        String day = day();
+        assertThat(names(day, "fresh")).containsExactly("Imported", "Both");
+        assertThat((List<String>) JsonPath.read(day, "$.fresh.people[0].why")).containsExactly("Naukri match 85%", "6 Years", "Notice: 15 Days or less");
+        assertThat((List<String>) JsonPath.read(day, "$.fresh.people[1].why")).first().isEqualTo("Résumé match 60%"); // the résumé says more
     }
 
     @Test
