@@ -149,8 +149,8 @@ The Autopilot (opening → 🤖 Autopilot) needs one Google account to send emai
    API**, and add the scopes `.../auth/gmail.readonly` and `.../auth/meetings.space.readonly` to the OAuth consent screen.
    Gmail's is a *restricted* scope: unless the consent screen is *Internal*, connecting shows an "unverified app" warning
    until Google verifies the app. Then connect the account again with **Allow Gmail** on Home, and allow everything Google
-   lists. The app checks the account when someone opens it and at 9:30, 13:30 and 18:30 India time; `ATS_HIRING_SYNC_CRON`
-   changes the times (`0 30 9,13,18 * * *`).
+   lists. The app checks the account when someone opens it and every hour from 9:30 to 18:30 India time; `ATS_HIRING_SYNC_CRON`
+   changes the times (`0 30 9-18 * * *`).
 6. **Onboarding Autopilot (ONB-41):** Onboarding → 🤖 Onboarding Autopilot → Set up → Turn on. It uses the same
    connected account.
 

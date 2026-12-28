@@ -16,6 +16,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-29-hourly-checks',
+    date: '2026-12-29',
+    title: '⏱️ Emails and meetings are checked every hour',
+    summary:
+      'The ATS now reads the connected Google account every hour from 9:30 am to 6:30 pm, instead of three times a day. It still checks when you open it.',
+    steps: ['Open Home. The line at the top says when it last checked and what changed.', 'Can’t wait? Click Check now.'],
+    link: { to: '/', label: 'Open Home' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-28-emailed-scope',
     date: '2026-12-28',
     title: '✉️ Emailed coding assignments, scored for what we asked',

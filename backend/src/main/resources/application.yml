@@ -114,7 +114,7 @@ ats:
   # PIPE-60: when the connected account's email and calendar are checked, besides whenever someone opens the app (India time;
   # off together with the Autopilot's schedule).
   hiring-sync:
-    cron: ${ATS_HIRING_SYNC_CRON:0 30 9,13,18 * * *}
+    cron: ${ATS_HIRING_SYNC_CRON:0 30 9-18 * * *}
   autopilot:
     schedule: ${ATS_AUTOPILOT_SCHEDULE:true}
     quiet-weekends: ${ATS_AUTOPILOT_QUIET_WEEKENDS:true}

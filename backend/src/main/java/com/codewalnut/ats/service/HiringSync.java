@@ -40,7 +40,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * PIPE-60 (ADR-0053): the app keeps itself up to date from the connected Google account: its email (PIPE-50, ASMT-57), its calendar and
- * who joined its Google Meet calls (INT-55). It checks when someone on the hiring team opens the app and three times a day, one check at
+ * who joined its Google Meet calls (INT-55). It checks when someone on the hiring team opens the app and every hour of the working day, one check at
  * a time for a company. It records what happened; whether someone passes, is rejected or goes on hold stays for a person to say.
  */
 @Slf4j
@@ -238,7 +238,7 @@ public class HiringSync {
         }
     }
 
-    /** Three times a day, for every company with a connected account. */
+    /** Every hour of the working day, 9:30 am to 6:30 pm, for every company with a connected account. */
     @org.springframework.stereotype.Component
     @EnableScheduling
     @ConditionalOnProperty(name = "ats.autopilot.schedule", havingValue = "true", matchIfMissing = true)
@@ -247,7 +247,7 @@ public class HiringSync {
         private final HiringSync sync;
         private final AutopilotAccountRepository accounts;
 
-        @Scheduled(cron = "${ats.hiring-sync.cron:0 30 9,13,18 * * *}", zone = "Asia/Kolkata")
+        @Scheduled(cron = "${ats.hiring-sync.cron:0 30 9-18 * * *}", zone = "Asia/Kolkata")
         public void tick() {
             List<UUID> companies = CompanyContext.runAs(CompanyContext.ROOT, () -> accounts.findAll().stream().map(AutopilotAccount::getCompanyId)
                     .distinct().toList());
