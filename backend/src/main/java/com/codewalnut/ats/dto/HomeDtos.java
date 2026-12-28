@@ -1,6 +1,8 @@
 package com.codewalnut.ats.dto;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 /** PIPE-56: what waits for the signed-in person, for their Home page. */
 public final class HomeDtos {
@@ -14,4 +16,17 @@ public final class HomeDtos {
     public record Group(String kind, String title, int total, List<Todo> items, String more) {}
 
     public record Home(List<Group> groups) {}
+
+    /**
+     * PIPE-59: someone to take forward today. why: the reasons, most important first; since: when they started to wait. next: the
+     * step the hiring team starts now; null when the action is a page to open (link).
+     */
+    public record Person(UUID applicationId, String name, String phone, UUID jobId, String jobTitle, List<String> why, Instant since,
+            String next, String action, String link) {}
+
+    /** total: how many there are; people: the first ones. */
+    public record People(int total, List<Person> people) {}
+
+    /** closest: nearest to an offer first; fresh: the best matching résumés nobody called yet; contacted: left out, spoken to lately. */
+    public record StartOfDay(People closest, People fresh, int contacted) {}
 }

@@ -1,10 +1,16 @@
 package com.codewalnut.ats.repository;
 
 import com.codewalnut.ats.domain.ApplicationEvent;
+import com.codewalnut.ats.domain.ApplicationEventType;
+import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
 
 /** Append-only: save and read, no update or delete. */
 public interface ApplicationEventRepository extends Repository<ApplicationEvent, UUID> {
@@ -16,4 +22,8 @@ public interface ApplicationEventRepository extends Repository<ApplicationEvent,
     List<ApplicationEvent> findAllByOrderByCreatedAtDesc(Pageable pageable);
 
     List<ApplicationEvent> findByApplicationIdIn(java.util.Collection<UUID> applicationIds);
+
+    /** The candidates one of these happened to since then. */
+    @Query("select distinct e.application.id from ApplicationEvent e where e.type in :types and e.createdAt > :since")
+    Set<UUID> happenedTo(@Param("types") Collection<ApplicationEventType> types, @Param("since") Instant since);
 }

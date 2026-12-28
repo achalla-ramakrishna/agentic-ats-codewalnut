@@ -88,12 +88,12 @@ public class OpeningDashboardService {
     private final com.codewalnut.ats.repository.OnboardingPacketRepository packetRepository;
 
     /** Everything about the candidates in one opening, loaded once. */
-    private record Data(Map<UUID, Integer> fit, Map<UUID, List<AssessmentInvite>> invites, Map<UUID, List<AiInterviewVerdict>> verdicts,
+    record Data(Map<UUID, Integer> fit, Map<UUID, List<AssessmentInvite>> invites, Map<UUID, List<AiInterviewVerdict>> verdicts,
             Map<UUID, List<TakeHome>> coding, Map<UUID, List<InterviewRequest>> requests, Map<UUID, Interview> interviews,
             Map<UUID, List<InterviewFeedback>> feedback, Map<UUID, com.codewalnut.ats.domain.Offer> offers,
             Map<UUID, Map<HiringStep, StepMark>> marks) {}
 
-    private Data load(Set<UUID> ids) {
+    Data load(Set<UUID> ids) {
         Map<UUID, Integer> fit = insightRepository.fits(ids).stream()
                 .collect(Collectors.toMap(f -> (UUID) f[0], f -> (Integer) f[1], (a, b) -> a));
         Map<UUID, List<AssessmentInvite>> invites = inviteRepository.findByApplicationIdInOrderBySentAtDesc(ids).stream()
@@ -117,7 +117,7 @@ public class OpeningDashboardService {
 
     // ---- PIPE-58: what the hiring team said about a step ----
 
-    private static StepStatus marked(Data d, Application a, HiringStep step) {
+    static StepStatus marked(Data d, Application a, HiringStep step) {
         StepMark m = d.marks().getOrDefault(a.getId(), Map.of()).get(step);
         return m == null ? null : m.getStatus();
     }
@@ -133,7 +133,7 @@ public class OpeningDashboardService {
     }
 
     /** Null for a step skipped before it began: the candidate is still at the one before it. */
-    private static StepStatus decided(Data d, Application a, HiringStep step) {
+    static StepStatus decided(Data d, Application a, HiringStep step) {
         StepStatus s = marked(d, a, step);
         return s == StepStatus.SKIPPED && !recorded(d, a, step) ? null : s;
     }
@@ -194,17 +194,17 @@ public class OpeningDashboardService {
         static final Set<Stage> OFFER = java.util.EnumSet.of(Stage.OFFER_SENT, Stage.JOINED);
     }
 
-    private static AssessmentInvite chat(Data d, Application a) {
+    static AssessmentInvite chat(Data d, Application a) {
         return d.invites().getOrDefault(a.getId(), List.of()).stream().filter(i -> i.getAssessment().getFormat() == Assessment.Format.CALL)
                 .findFirst().orElse(null);
     }
 
-    private static AssessmentInvite ai(Data d, Application a) {
+    static AssessmentInvite ai(Data d, Application a) {
         return d.invites().getOrDefault(a.getId(), List.of()).stream().filter(i -> i.getAssessment().getFormat() != Assessment.Format.CALL)
                 .findFirst().orElse(null);
     }
 
-    private static boolean taken(AssessmentInvite i) {
+    static boolean taken(AssessmentInvite i) {
         return i != null && i.getStatus() == AssessmentInvite.Status.SUBMITTED;
     }
 
@@ -213,12 +213,12 @@ public class OpeningDashboardService {
         return i != null && d.verdicts().getOrDefault(i.getId(), List.of()).stream().anyMatch(v -> v.getDecision() == AiInterviewVerdict.Decision.SELECT);
     }
 
-    private static TakeHome coding(Data d, Application a) {
+    static TakeHome coding(Data d, Application a) {
         return d.coding().getOrDefault(a.getId(), List.of()).stream().max(Comparator.comparing(TakeHome::getSentAt)).orElse(null);
     }
 
     /** IN_PERSON also covers an unnamed personal interview. */
-    private static InterviewRequest request(Data d, Application a, InterviewRound round) {
+    static InterviewRequest request(Data d, Application a, InterviewRound round) {
         return d.requests().getOrDefault(a.getId(), List.of()).stream()
                 .filter(r -> (r.getRound() == null ? InterviewRound.IN_PERSON : r.getRound()) == round)
                 .max(Comparator.comparing(InterviewRequest::getCreatedAt)).orElse(null);
@@ -235,7 +235,7 @@ public class OpeningDashboardService {
                 .max(Comparator.comparing(Interview::getStartAt)).orElse(null);
     }
 
-    private static List<InterviewFeedback> feedback(Data d, Application a, InterviewRound round) {
+    static List<InterviewFeedback> feedback(Data d, Application a, InterviewRound round) {
         Interview i = interview(d, a, round);
         return i == null ? List.of() : d.feedback().getOrDefault(i.getId(), List.of()).stream().filter(f -> f.getRecommendation() != null).toList();
     }
@@ -376,7 +376,7 @@ public class OpeningDashboardService {
                 .max(Instant::compareTo).orElse(null);
     }
 
-    private static String roundName(InterviewRound round) {
+    static String roundName(InterviewRound round) {
         return round == null ? "personal interview" : switch (round) {
             case SCREENING -> "15 min call";
             case IN_PERSON -> "in person interview";
@@ -427,7 +427,7 @@ public class OpeningDashboardService {
      * The step the hiring team can start for this candidate now. Null while someone else has to act (the candidate, a reviewer, an
      * interviewer), after a result that needs a decision first, and once there is an offer. A step the hiring team skipped is passed over.
      */
-    private static String nextStep(Application a, Data d) {
+    static String nextStep(Application a, Data d) {
         String next = readyFor(a, d);
         int at = next == null ? STARTED_HERE.size() : STARTED_HERE.indexOf(next);
         while (at < STARTED_HERE.size() && marked(d, a, HiringStep.values()[at]) == StepStatus.SKIPPED) {
@@ -485,7 +485,7 @@ public class OpeningDashboardService {
         return "CALL";
     }
 
-    private static boolean started(Data d, Application a, InterviewRound round) {
+    static boolean started(Data d, Application a, InterviewRound round) {
         return request(d, a, round) != null || interview(d, a, round) != null;
     }
 

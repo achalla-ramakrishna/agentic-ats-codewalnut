@@ -16,6 +16,19 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-28-start-your-day',
+    date: '2026-12-28',
+    title: '🌅 Start your day with who to contact first',
+    summary: 'Home now ranks the people to move forward today: those closest to an offer first, then new people whose résumé fits best. Each shows why, how long they have waited and one button for the next step.',
+    steps: [
+      'Open Home. Today’s interviews are on top, then who to contact first. Choose an opening to see only its people.',
+      'Click the button next to someone to start their next step. Nothing goes out until you send the form.',
+      'Called them? Click Spoke to them and add a note. They leave the list for two days, and the note is in their history.',
+    ],
+    link: { to: '/', label: 'Open Home' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-26-packet-move',
     date: '2026-12-26',
     title: '🚚 Move packets to Onboarding Grove',
