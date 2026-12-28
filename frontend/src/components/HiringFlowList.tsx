@@ -10,6 +10,7 @@ import {
 } from '../api/openingDashboard'
 import { getApplication, listJobs, type ApplicationRow, type Job } from '../api/tracker'
 import { CandidateSteps, START, StartStep } from './CandidateSteps'
+import { useSyncVersion } from './HiringSync'
 import { Button, Card } from './ui'
 
 const STEPS: [StartKey, string][] = [
@@ -42,6 +43,7 @@ export function HiringFlowList({ onStarted }: { onStarted: () => void }) {
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const asked = useRef(0)
+  const synced = useSyncVersion()
 
   useEffect(() => {
     listJobs()
@@ -73,7 +75,7 @@ export function HiringFlowList({ onStarted }: { onStarted: () => void }) {
       })
       .catch((e: unknown) => mine === asked.current && setError(failed(e, 'Could not load the candidates')))
   }, [need, jobId, q, page])
-  useEffect(load, [load])
+  useEffect(load, [load, synced])
 
   async function start(r: FlowRow, step: StartKey) {
     setError(null)

@@ -13,11 +13,14 @@ import {
   type RecentInterview,
 } from '../api/interviews'
 import { useMe } from '../auth/AuthContext'
+import { Dialog } from '../components/Dialog'
 import { HiringFlowList } from '../components/HiringFlowList'
+import { HiringSyncLine, useSyncVersion } from '../components/HiringSync'
 import { HrRoundToBookRow } from '../components/HrRoundsToBook'
 import { AskFeedbackButton } from '../components/InterviewEmailButton'
 import { InterviewRequestCard } from '../components/InterviewRequestCard'
-import { Badge, Card, PageHeader } from '../components/ui'
+import { StepStatusForm } from '../components/StepStatusForm'
+import { Badge, Button, Card, PageHeader } from '../components/ui'
 import '../components/tracker.css'
 
 const ABOUT: Record<string, string> = {
@@ -25,6 +28,9 @@ const ABOUT: Record<string, string> = {
   'HR interviews': 'Candidates the interviewers accepted: book the HR round and record how it went.',
   'My interviews': 'Your interviews. Details and feedback opens the candidate’s details, the Google Meet link and the feedback form.',
 }
+
+/** The hiring step each round is. */
+const STEP = { SCREENING: 'CALL', IN_PERSON: 'IN_PERSON', HR: 'HR' } as const
 
 /**
  * Interviews in the order they need someone (INT-53): feedback you owe, who to book (INT-51, INT-54), what is coming up,
@@ -45,6 +51,7 @@ export function InterviewsPage() {
   const [requests, setRequests] = useState<InterviewRequest[]>([])
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [telling, setTelling] = useState<Interview | null>(null)
 
   const load = useCallback(() => {
     listFeedbackDue().then(setDue).catch(() => undefined)
@@ -57,11 +64,13 @@ export function InterviewsPage() {
       .then(setUpcoming)
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not load interviews'))
   }, [booksHr])
-  useEffect(load, [load])
+  const synced = useSyncVersion()
+  useEffect(load, [load, synced])
 
   const gaveTimes = requests.filter((r) => r.status === 'WINDOWS_GIVEN')
   const waiting = requests.filter((r) => r.status === 'WAITING')
-  const missing = recent.filter((r) => r.submitted < r.panelSize && !(r.onPanel && !r.mineSubmitted))
+  // Not once the team said how it went, or the candidate has gone further or left (INT-55).
+  const missing = recent.filter((r) => r.submitted < r.panelSize && !r.settled && !(r.onPanel && !r.mineSubmitted))
   const done = recent.filter((r) => r.submitted >= r.panelSize)
   const changed = (message: string) => {
     setNotice(message)
@@ -82,6 +91,8 @@ export function InterviewsPage() {
           {i.jobTitle}
           {i.round ? ` · ${ROUND_LABEL[i.round]}` : ''} · {formatWhen(i)}
         </div>
+        {i.candidateReply === 'declined' && <Badge tone="danger">Declined the invitation</Badge>}
+        {i.joined && <div className="muted">{i.joined.startsWith('Nobody') ? i.joined : `In the Google Meet: ${i.joined}`}</div>}
       </div>
     )
   }
@@ -89,6 +100,7 @@ export function InterviewsPage() {
   return (
     <div className="stack">
       <PageHeader title={title} description={ABOUT[title] ?? ABOUT.Interviews} />
+      <HiringSyncLine />
       {error && (
         <div role="alert" className="alert alert-error">
           {error}
@@ -172,6 +184,11 @@ export function InterviewsPage() {
               {who(r.interview)}
               <div className="row">
                 <Badge tone="danger">{`${r.submitted} of ${r.panelSize} in`}</Badge>
+                {canAsk && r.interview.round && (
+                  <Button size="sm" aria-label={`Say how it went: ${r.interview.candidateName}`} onClick={() => setTelling(r.interview)}>
+                    Say how it went
+                  </Button>
+                )}
                 {canAsk && <AskFeedbackButton interviewId={r.interview.id} candidateName={r.interview.candidateName} />}
                 <Link className="btn btn-sm btn-secondary" to={`/interviews/${r.interview.id}/feedback`}>
                   Details and feedback
@@ -193,6 +210,21 @@ export function InterviewsPage() {
             </li>
           ))}
         </Section>
+      )}
+
+      {telling?.round && (
+        <Dialog title={`${ROUND_LABEL[telling.round]}: ${telling.candidateName}`} onClose={() => setTelling(null)}>
+          <StepStatusForm
+            applicationId={telling.applicationId}
+            step={{ key: STEP[telling.round], label: ROUND_LABEL[telling.round], mark: null }}
+            name={telling.candidateName}
+            onDone={(message) => {
+              setTelling(null)
+              changed(message)
+            }}
+            onClose={() => setTelling(null)}
+          />
+        </Dialog>
       )}
     </div>
   )

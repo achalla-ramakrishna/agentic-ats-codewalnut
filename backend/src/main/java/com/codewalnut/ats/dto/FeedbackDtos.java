@@ -89,7 +89,10 @@ public final class FeedbackDtos {
     /** INT-41: who was emailed for their feedback, and who couldn't be and why. */
     public record AskFeedbackResult(List<String> asked, List<String> notAsked, String message) {}
 
-    /** An interview that has started (last 30 days), with where its feedback stands. */
+    /**
+     * An interview that has started (last 30 days), with where its feedback stands. settled: nobody needs its result any more, because
+     * the hiring team said how it went (PIPE-58) or the candidate has gone further or left (INT-55).
+     */
     public record RecentInterview(InterviewResponse interview, int submitted, int panelSize, boolean onPanel, boolean mineSubmitted,
-            boolean canSubmit) {}
+            boolean canSubmit, boolean settled) {}
 }

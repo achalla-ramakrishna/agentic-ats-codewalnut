@@ -13,6 +13,12 @@ public interface InterviewRepository extends JpaRepository<Interview, UUID> {
 
     List<Interview> findByApplicationJobId(UUID jobId);
 
+    List<Interview> findByCalendarEventId(String calendarEventId);
+
+    /** INT-55: held on Google Meet, and who joined isn't known yet. */
+    List<Interview> findByStatusAndJoinedIsNullAndCalendarEventIdNotNullAndMeetLinkNotNullAndEndAtBetween(InterviewStatus status, Instant from,
+            Instant to);
+
     List<Interview> findByRoundIn(java.util.Collection<com.codewalnut.ats.domain.InterviewRound> rounds);
 
     List<Interview> findByStatusAndEndAtAfterOrderByStartAtAsc(InterviewStatus status, Instant after);

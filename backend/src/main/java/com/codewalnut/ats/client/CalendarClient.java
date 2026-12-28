@@ -17,6 +17,13 @@ public interface CalendarClient {
 
     record Event(String id, String meetLink, String htmlLink) {}
 
+    /** response: accepted, declined, tentative or needsAction, in Google's words. */
+    record Guest(String email, String response, boolean optional) {}
+
+    /** INT-55: a meeting as it is on the calendar now. organizer: whose meeting it is. changedAt: its last change, or its cancellation. */
+    record Meeting(String id, String title, boolean cancelled, Instant start, Instant end, String timeZone, String meetLink, String htmlLink,
+            String organizer, Instant changedAt, List<Guest> guests) {}
+
     Status status();
 
     /** @throws CalendarNotConnectedException when the user hasn't connected (or access expired) */
@@ -27,6 +34,12 @@ public interface CalendarClient {
      * stays the same.
      */
     Event update(String eventId, Invite invite);
+
+    /**
+     * Every meeting with a time (no all-day entries) that touches this period, each date of a repeating one by itself, cancelled ones
+     * included. Reads only.
+     */
+    List<Meeting> meetings(Instant from, Instant to);
 
     /** Cancels the event and notifies attendees. An event that no longer exists counts as cancelled. */
     void cancel(String eventId);

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactElement } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './auth/AuthContext'
 import { AppShell } from './components/AppShell'
+import { HiringSyncProvider } from './components/HiringSync'
 import { ModuleChooser } from './components/ModuleChooser'
 import { homeOf, rememberWorkspace, storedWorkspace, workspaceOfPath, workspacesOf, type Workspace } from './workspaces'
 import { AdminUpdatesPage } from './pages/AdminUpdatesPage'
@@ -168,7 +169,9 @@ export function App() {
   return (
     <>
       <ViewAsBanner />
-      <AppRoutes />
+      <HiringSyncProvider>
+        <AppRoutes />
+      </HiringSyncProvider>
     </>
   )
 }

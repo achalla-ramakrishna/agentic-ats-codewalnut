@@ -146,6 +146,7 @@ public class SecurityConfig {
             scopes.add("email");
             if ("1".equals(http.getParameter("read"))) {
                 scopes.add(GoogleAccess.GMAIL_READ_SCOPE); // PIPE-50: the Autopilot reads this inbox
+                scopes.add(GoogleAccess.MEET_READ_SCOPE); // INT-55: who joined its Google Meet calls
             }
             return OAuth2AuthorizationRequest.from(request)
                     .scopes(scopes)

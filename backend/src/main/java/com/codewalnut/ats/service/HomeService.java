@@ -60,6 +60,13 @@ public class HomeService {
             add(groups, "FEEDBACK", "Your feedback is due", feedback.due(actor).stream().map(i -> new Todo(i.candidateName(), about(i),
                     "/interviews/" + i.id() + "/feedback", "Give feedback")).toList(), "/interviews");
         }
+        if (accessPolicy.has(actor, Capability.MANAGE_JOBS) && accessPolicy.has(actor, Capability.VIEW_INTERVIEWS)) {
+            // INT-55: they took place, and nobody said how they went; what waits for this person's own feedback is above.
+            add(groups, "RESULTS", "How did these go? Nobody has said yet", feedback.recent(actor).stream()
+                    .filter(r -> r.submitted() < r.panelSize() && !r.settled() && !(r.onPanel() && !r.mineSubmitted())
+                            && r.interview().endAt().isBefore(java.time.Instant.now()))
+                    .map(r -> new Todo(r.interview().candidateName(), about(r.interview()), "/interviews", "Say how it went")).toList(), "/interviews");
+        }
         if (accessPolicy.has(actor, Capability.APPROVE_OFFERS) || accessPolicy.has(actor, Capability.MANAGE_OFFERS)) {
             offers(actor, groups);
         }

@@ -16,6 +16,19 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-28-hiring-sync',
+    date: '2026-12-28',
+    title: '🔄 The ATS updates itself from your emails and meetings',
+    summary: 'When you open the ATS, and three times a day, it reads the connected Google account: coding assignments sent and handed in, replies, interviews booked in Google Calendar and who joined them.',
+    steps: [
+      'Open Home. The line at the top says when it last checked and what changed.',
+      'If it asks for Gmail or Google Meet, click Allow and sign in as the hiring account.',
+      'Interviews that took place without a result are on Home: click Say how it went. Passing or rejecting someone is always up to you.',
+    ],
+    link: { to: '/', label: 'Open Home' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-28-coding-by-email',
     date: '2026-12-28',
     title: '📬 Coding assignments sent by email count too',

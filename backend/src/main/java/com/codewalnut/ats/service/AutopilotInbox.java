@@ -17,6 +17,7 @@ import com.codewalnut.ats.domain.JobStatus;
 import com.codewalnut.ats.domain.OnboardingAutopilot;
 import com.codewalnut.ats.domain.OnboardingPacket;
 import com.codewalnut.ats.domain.OnboardingPacketStatus;
+import com.codewalnut.ats.dto.HiringSyncDtos.Change;
 import com.codewalnut.ats.repository.AppUserRepository;
 import com.codewalnut.ats.repository.ApplicationRepository;
 import com.codewalnut.ats.repository.AssessmentInviteRepository;
@@ -48,19 +49,18 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.scheduling.annotation.EnableScheduling;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
  * PIPE-50 (ADR-0047): the Autopilot reads its connected account's inbox (only when that account granted
- * {@code gmail.readonly}) every 30 minutes and acts on what is safe:
+ * {@code gmail.readonly}) with every hiring check (PIPE-60) and acts on what is safe:
  * <ul>
  *   <li>a candidate's reply goes onto their candidate page as a team note; asking for more time extends their open
- *       Coffee Chat / AI interview by 2 days (once) and tells them; wanting to withdraw is flagged, never acted on;</li>
+ *       Coffee Chat / AI interview by 2 days (once) and tells them, if the Autopilot is on for their opening; wanting to
+ *       withdraw is flagged, never acted on;</li>
+ *   <li>coding assignments sent from this mailbox, and work handed in by email, are recorded (ASMT-57);</li>
  *   <li>a Fathom or Google Meet recap is matched to the candidate or new hire by name and saved as a note;</li>
  *   <li>an emailed CV is imported into the open opening its subject names;</li>
  *   <li>a new hire's email is logged for the Onboarding Autopilot's digest.</li>
@@ -75,7 +75,14 @@ public class AutopilotInbox {
     private static final Pattern ADDRESS = Pattern.compile("<?([^<>\\s]+@[^<>\\s]+)>?\\s*$");
     private static final Pattern LINK = Pattern.compile("https://(fathom\\.video|meet\\.google\\.com|docs\\.google\\.com)/\\S+");
     private static final Pattern FATHOM = Pattern.compile("https://fathom\\.video/[^\\s<>\"')\\]]+");
-    static final String QUERY = "newer_than:3d -in:sent -in:chats -category:promotions -category:social";
+    private static final String INBOX = " -in:sent -in:chats -category:promotions -category:social";
+    /** New emails are read from the last days; work that was handed in is looked for a little further back. */
+    private static final int DAYS = 3;
+    private static final int LONGEST = 14;
+    /** The rest waits for the next check. */
+    private static final int AT_ONCE = 200;
+    /** What our own emails are kept as, so each is read once; not shown. */
+    private static final String SENT = "SENT";
 
     private final AutopilotGoogle google;
     private final MailReader reader;
@@ -100,6 +107,8 @@ public class AutopilotInbox {
     private final Members members;
     private final AccessPolicy accessPolicy;
     private final com.codewalnut.ats.repository.InterviewRepository interviews;
+    private final EmailedCoding coding;
+    private final java.util.Set<UUID> reading = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public AutopilotInbox(AutopilotGoogle google, MailReader reader, MailClient mail, InterviewAgent agent, AutopilotEngine engine,
             AutopilotMailRepository mails, AutopilotAccountRepository accounts, AutopilotSettingRepository hiringSettings,
@@ -107,8 +116,9 @@ public class AutopilotInbox {
             OnboardingPacketRepository packets, CandidateRepository candidates, ApplicationRepository applications,
             AssessmentInviteRepository invites, AssessmentInviteService inviteService, JobOpeningRepository jobs, TrackerService tracker,
             ResumeIntelligenceService resumes, AppUserRepository users, Members members, AccessPolicy accessPolicy,
-            com.codewalnut.ats.repository.InterviewRepository interviews) {
+            com.codewalnut.ats.repository.InterviewRepository interviews, EmailedCoding coding) {
         this.interviews = interviews;
+        this.coding = coding;
         this.google = google;
         this.reader = reader;
         this.mail = mail;
@@ -139,7 +149,7 @@ public class AutopilotInbox {
 
     public List<Item> recent(AppUser actor) {
         requireAny(actor);
-        return mails.findTop50ByOrderByCreatedAtDesc().stream()
+        return mails.findTop50ByKindNotOrderByCreatedAtDesc(SENT).stream()
                 .map(m -> new Item(m.getFromEmail(), m.getSubject(), m.getKind(), m.getOutcome(), m.getCreatedAt())).toList();
     }
 
@@ -155,27 +165,44 @@ public class AutopilotInbox {
 
     public Result readNow(AppUser actor, String base) {
         requireAny(actor);
-        return read(base);
+        return read(base, 0, new ArrayList<>());
     }
 
-    /** Reads new mail for the current company. Quietly does nothing unless the account may be read and an Autopilot is on. */
-    Result read(String base) {
+    /**
+     * Reads new mail for the current company, one reader at a time. days: how far back at least; changes: gets what is worth telling
+     * the hiring team. Quietly does nothing unless the account may be read.
+     */
+    Result read(String base, int days, List<Change> changes) {
+        UUID company = CompanyContext.current().orElse(CompanyContext.ROOT);
+        if (!reading.add(company)) {
+            return new Result(0, 0, "The inbox is being read right now.");
+        }
+        try {
+            return readAll(base, Math.max(DAYS, Math.min(LONGEST, days)), changes);
+        } finally {
+            reading.remove(company);
+        }
+    }
+
+    private Result readAll(String base, int days, List<Change> changes) {
         if (!google.canRead()) {
             return new Result(0, 0, "The Autopilot's account hasn't allowed reading its inbox. Connect it again with “also read its inbox” ticked.");
         }
         AppUser hiring = hiringOwner();
         AppUser onboardingOwner = onboardingOwner();
         if (hiring == null && onboardingOwner == null) {
-            return new Result(0, 0, "Turn on the hiring or Onboarding Autopilot first.");
+            return new Result(0, 0, "Nobody who can manage openings connected this account. Connect it again.");
         }
         String self = Optional.ofNullable(google.accountEmail()).orElse("").toLowerCase(Locale.ROOT);
         String link = engine.baseUrl(base);
         int[] counts = new int[2];
+        Instant answerable = Instant.now().minus(Duration.ofDays(DAYS));
         engine.asAccount(() -> {
-            for (String id : reader.search(QUERY, 40)) {
-                if (mails.existsByMessageId(id)) {
-                    continue;
-                }
+            if (hiring != null) {
+                sent(hiring, changes);
+                olderWork(hiring, days, changes);
+            }
+            for (String id : unread("newer_than:" + days + "d" + INBOX)) {
                 MailReader.InboxMessage m = reader.message(id);
                 if (m == null) {
                     continue;
@@ -186,7 +213,7 @@ public class AutopilotInbox {
                 String kind;
                 try {
                     String[] r = from.equals(self) ? new String[] {"OTHER", "Sent by the Autopilot's own account; skipped."}
-                            : handle(m, from, hiring, link);
+                            : handle(m, from, hiring, link, m.at().isAfter(answerable), changes);
                     kind = r[0];
                     outcome = r[1];
                     if (!"OTHER".equals(kind)) {
@@ -197,14 +224,7 @@ public class AutopilotInbox {
                     kind = "OTHER";
                     outcome = "Couldn't handle it: " + e.getMessage();
                 }
-                AutopilotMail row = new AutopilotMail();
-                row.setMessageId(id);
-                row.setFromEmail(from.length() > 254 ? from.substring(0, 254) : from);
-                row.setSubject(m.subject() == null ? null : m.subject().length() > 500 ? m.subject().substring(0, 500) : m.subject());
-                row.setKind(kind);
-                row.setOutcome(outcome);
-                row.setCreatedAt(Instant.now());
-                mails.save(row);
+                keep(m, from, kind, outcome);
             }
             return null;
         });
@@ -212,13 +232,80 @@ public class AutopilotInbox {
                 + "; acted on " + counts[1] + ".");
     }
 
+    /** The emails that match and weren't read before, oldest first. */
+    private List<String> unread(String query) {
+        List<String> ids = reader.search(query, 1000);
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        java.util.Set<String> before = mails.handled(ids);
+        List<String> fresh = new ArrayList<>(ids.stream().filter(id -> !before.contains(id)).limit(AT_ONCE).toList());
+        java.util.Collections.reverse(fresh);
+        return fresh;
+    }
+
+    private void keep(MailReader.InboxMessage m, String from, String kind, String outcome) {
+        AutopilotMail row = new AutopilotMail();
+        row.setMessageId(m.id());
+        row.setFromEmail(from.length() > 254 ? from.substring(0, 254) : from);
+        row.setSubject(m.subject() == null ? null : m.subject().length() > 500 ? m.subject().substring(0, 500) : m.subject());
+        row.setKind(kind);
+        row.setOutcome(outcome);
+        row.setCreatedAt(Instant.now());
+        mails.save(row);
+    }
+
+    /** ASMT-57: the coding assignments somebody sent from this mailbox by hand. */
+    private void sent(AppUser hiring, List<Change> changes) {
+        for (String id : unread(EmailedCoding.SENT + " newer_than:" + LONGEST + "d")) {
+            MailReader.InboxMessage m = reader.message(id);
+            if (m == null) {
+                continue;
+            }
+            List<Change> found = List.of();
+            try {
+                found = coding.sent(hiring, m);
+                changes.addAll(found);
+            } catch (RuntimeException e) {
+                log.warn("Couldn't record sent email {}: {}", id, e.getMessage());
+            }
+            keep(m, "", SENT, "Recorded for " + found.size() + ".");
+        }
+    }
+
+    /** ASMT-57: work handed in before the days that are read in full; everything else in those emails is left alone. */
+    private void olderWork(AppUser hiring, int days, List<Change> changes) {
+        if (days >= LONGEST) {
+            return;
+        }
+        for (String id : unread("github -from:github.com newer_than:" + LONGEST + "d older_than:" + days + "d" + INBOX)) {
+            MailReader.InboxMessage m = reader.message(id);
+            Candidate c = m == null ? null : candidates.findByEmail(address(m.from())).orElse(null);
+            if (m == null || m.at().isAfter(Instant.now().minus(Duration.ofDays(days)))) {
+                continue;
+            }
+            Change work = c == null ? null : coding.handedIn(hiring, m, c);
+            if (work != null) {
+                changes.add(work);
+            }
+            keep(m, address(m.from()), work == null ? "OTHER" : "CANDIDATE_REPLY", work == null ? "An older email; left alone." : work.text());
+        }
+    }
+
     /** {kind, outcome}. */
-    private String[] handle(MailReader.InboxMessage m, String from, AppUser hiring, String base) {
+    private String[] handle(MailReader.InboxMessage m, String from, AppUser hiring, String base, boolean answerable, List<Change> changes) {
         List<String> names = m.attachments().stream().map(MailReader.Attachment::fileName).toList();
         Candidate candidate = candidates.findByEmail(from).orElse(null);
         OnboardingPacket hire = packetOf(from);
         boolean recap = MailRules.recapSender(m.from(), m.subject());
         boolean cv = names.stream().anyMatch(n -> n.toLowerCase(Locale.ROOT).matches(".*\\.(pdf|docx?)$"));
+        Change work = candidate == null || hiring == null ? null : coding.handedIn(hiring, m, candidate);
+        if (work != null) {
+            changes.add(work);
+        }
+        if (candidate == null && hire == null && !recap && EmailedCoding.answersOurs(m.subject()) && EmailedCoding.work(m.subject(), m.text()) != null) {
+            changes.add(Change.of("UNMATCHED", from + " sent their coding assignment, but no candidate has this email address.", null));
+        }
         if (candidate == null && hire == null && !recap && !cv) {
             return new String[] {"OTHER", "Not from a candidate or new hire; left alone."}; // no AI spent on it
         }
@@ -233,18 +320,22 @@ public class AutopilotInbox {
             return new String[] {"NEW_HIRE_REPLY", "Logged for onboarding: " + summary};
         }
         if (candidate != null) {
-            return reply(m, candidate, read, summary, hiring, base);
+            return reply(m, candidate, read, summary, hiring, base, answerable, work, changes);
         }
         if ("RESUME".equals(kind) || cv) {
-            return resume(m, hiring);
+            String[] r = resume(m, hiring);
+            if (r[1].startsWith("Imported")) {
+                changes.add(Change.of("RESUME", r[1].replace("Imported", "Résumés that came by email:"), null));
+            }
+            return r;
         }
         return new String[] {"OTHER", summary};
     }
 
     private String[] reply(MailReader.InboxMessage m, Candidate candidate, InterviewAgent.MailRead read, String summary, AppUser hiring,
-            String base) {
+            String base, boolean answerable, Change work, List<Change> changes) {
         if (hiring == null) {
-            return new String[] {"CANDIDATE_REPLY", "From " + candidate.getName() + "; the hiring Autopilot is off, so nothing was done."};
+            return new String[] {"CANDIDATE_REPLY", "From " + candidate.getName() + "; nobody who manages openings connected this account, so nothing was done."};
         }
         Application app = applications.findByCandidateIdOrderByCreatedAtDesc(candidate.getId()).stream()
                 .filter(a -> !a.getStage().isExit()).findFirst()
@@ -255,13 +346,24 @@ public class AutopilotInbox {
         String intent = read == null ? "OTHER" : read.intent();
         tracker.addNote(hiring, app.getId(), "📧 Email from " + candidate.getName() + " (“" + m.subject() + "”): " + summary
                 + ("WITHDRAWN".equals(intent) ? "\n⚠ They seem to want to withdraw — please confirm and update their stage." : ""));
-        String outcome = "Saved as a note on " + candidate.getName() + ".";
+        String outcome = (work == null ? "" : "Handed in the coding assignment. ") + "Saved as a note on " + candidate.getName() + ".";
+        String asks = null;
         if ("NEEDS_MORE_TIME".equals(intent)) {
-            outcome += " " + extend(m, candidate, app, hiring, base);
+            // An email to the candidate goes only where someone turned the Autopilot on.
+            boolean on = hiringSettings.findById(app.getJob().getId()).map(AutopilotSetting::isEnabled).orElse(false);
+            outcome += " " + (on && answerable ? extend(m, candidate, app, hiring, base) : "Asks for more time; nobody has answered them.");
+            asks = on && answerable ? null : " asks for more time.";
         } else if ("WITHDRAWN".equals(intent)) {
             outcome += " Flagged: may want to withdraw.";
+            asks = " may want to withdraw.";
         } else if ("RESCHEDULE".equals(intent)) {
             outcome += " Flagged: asks to reschedule.";
+            asks = " asks for another time.";
+        }
+        if (asks != null) {
+            changes.add(Change.of("ASKS", candidate.getName() + asks, app.getId()));
+        } else if (work == null) {
+            changes.add(Change.of("REPLY", candidate.getName() + " wrote: " + summary, app.getId()));
         }
         logHiring(app, "READ_EMAIL", "mail:" + m.id(), AutopilotAction.DONE, "Email: " + summary + " → " + outcome);
         return new String[] {"CANDIDATE_REPLY", outcome};
@@ -401,9 +503,11 @@ public class AutopilotInbox {
                 .status(status).detail(detail).createdAt(Instant.now()).doneAt(Instant.now()).build());
     }
 
-    private AppUser hiringOwner() {
+    /** Whose name goes on what is recorded: who turned the hiring Autopilot on, else who connected the account. */
+    AppUser hiringOwner() {
         return hiringSettings.findByEnabledTrue().stream().sorted(Comparator.comparing(AutopilotSetting::getUpdatedAt).reversed())
-                .map(s -> user(s.getOwnerEmail(), Capability.MANAGE_JOBS)).filter(java.util.Objects::nonNull).findFirst().orElse(null);
+                .map(s -> user(s.getOwnerEmail(), Capability.MANAGE_JOBS)).filter(java.util.Objects::nonNull).findFirst()
+                .orElseGet(() -> accounts.findFirstByOrderByConnectedAtDesc().map(a -> user(a.getConnectedBy(), Capability.MANAGE_JOBS)).orElse(null));
     }
 
     private AppUser onboardingOwner() {
@@ -434,36 +538,5 @@ public class AutopilotInbox {
         @Override public byte[] getBytes() { return data; }
         @Override public InputStream getInputStream() { return new ByteArrayInputStream(data); }
         @Override public void transferTo(File dest) { throw new UnsupportedOperationException(); }
-    }
-
-    /** Every 30 minutes, each company whose Autopilot account may read its inbox. */
-    @org.springframework.stereotype.Component
-    @EnableScheduling
-    @ConditionalOnProperty(name = "ats.autopilot.schedule", havingValue = "true", matchIfMissing = true)
-    @lombok.RequiredArgsConstructor
-    static class Timer {
-        private final AutopilotInbox inbox;
-        private final AutopilotAccountRepository accounts;
-
-        @Scheduled(fixedDelayString = "${ats.autopilot.interval-ms:1800000}", initialDelayString = "${ats.autopilot.inbox-initial-ms:600000}")
-        public void tick() {
-            java.util.List<com.codewalnut.ats.domain.AutopilotAccount> all = CompanyContext.runAs(CompanyContext.ROOT,
-                    (java.util.function.Supplier<java.util.List<com.codewalnut.ats.domain.AutopilotAccount>>) accounts::findAll);
-            for (var a : all) {
-                if (!a.isCanRead()) {
-                    continue;
-                }
-                try {
-                    CompanyContext.runAs(a.getCompanyId(), () -> {
-                        Result r = inbox.read(null);
-                        if (r.read() > 0) {
-                            log.info("Autopilot inbox {}: {}", a.getCompanyId(), r.message());
-                        }
-                    });
-                } catch (RuntimeException e) {
-                    log.warn("Autopilot inbox for {} stopped: {}", a.getCompanyId(), e.getMessage());
-                }
-            }
-        }
     }
 }

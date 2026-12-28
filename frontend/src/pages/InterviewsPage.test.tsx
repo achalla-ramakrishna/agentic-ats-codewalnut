@@ -93,6 +93,34 @@ describe('InterviewsPage (INT-34, INT-53)', () => {
     expect(within(list).getByText(/Dev Interviewer/)).toBeInTheDocument()
   })
 
+  it('lists who joined, and lets the hiring team say how an interview went (INT-55)', async () => {
+    const mock = fakeFetch([
+      { path: '/auth/session', body: { type: 'STAFF' } },
+      { path: '/me', body: { ...interviewer, roles: ['RECRUITER'], capabilities: ['VIEW_INTERVIEWS', 'MANAGE_JOBS'] } },
+      { path: '/interviews/feedback-due', body: [] },
+      { method: 'PUT', path: '/applications/a1/steps/CALL', body: {} },
+      { path: '/interviews/recent', body: [
+        { interview: { ...interview('i1', 'Asha Rao'), round: 'SCREENING', joined: 'Asha R (14 min), Dev Recruiter (16 min)' }, submitted: 0, panelSize: 1, onPanel: false, mineSubmitted: false, canSubmit: true, settled: false },
+        { interview: { ...interview('i2', 'Ravi Kumar'), round: 'SCREENING' }, submitted: 0, panelSize: 1, onPanel: false, mineSubmitted: false, canSubmit: true, settled: true },
+      ] },
+      { path: '/interviews/hr-to-book', body: [] },
+      { path: '/interviews', body: [{ ...interview('i3', 'Meera Iyer'), round: 'HR', candidateReply: 'declined' }] },
+    ])
+    page()
+    const missing = await group('Feedback missing')
+    expect(within(missing).getByText('In the Google Meet: Asha R (14 min), Dev Recruiter (16 min)')).toBeInTheDocument()
+    // The team already said how it went, or the candidate is past it.
+    expect(within(missing).queryByText('Ravi Kumar')).not.toBeInTheDocument()
+    expect(within(await group('Coming up')).getByText('Declined the invitation')).toBeInTheDocument()
+
+    await userEvent.click(within(missing).getByRole('button', { name: 'Say how it went: Asha Rao' }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText(/15 min call: .*Asha can go on to the next step/)).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    const put = mock.mock.calls.find(([, init]) => init?.method === 'PUT')
+    expect(JSON.parse(String(put?.[1]?.body))).toMatchObject({ status: 'PASSED' })
+  })
+
   it('lets the hiring team ask for missing feedback, and says how to connect Gmail (INT-41)', async () => {
     fakeFetch([
       { path: '/auth/session', body: { type: 'STAFF' } },
