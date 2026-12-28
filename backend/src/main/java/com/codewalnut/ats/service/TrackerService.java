@@ -9,6 +9,7 @@ import com.codewalnut.ats.domain.AuditAction;
 import com.codewalnut.ats.domain.Candidate;
 import com.codewalnut.ats.domain.Client;
 import com.codewalnut.ats.domain.DocumentKind;
+import com.codewalnut.ats.domain.HiringStep;
 import com.codewalnut.ats.domain.HiringType;
 import com.codewalnut.ats.domain.JobOpening;
 import com.codewalnut.ats.domain.JobStatus;
@@ -489,17 +490,28 @@ public class TrackerService {
 
     @Transactional
     public EventResponse addNote(AppUser actor, UUID applicationId, String text) {
+        return addNote(actor, applicationId, text, null);
+    }
+
+    /** step: the hiring step it is about (PIPE-61); null: whichever is under way. */
+    @Transactional
+    public EventResponse addNote(AppUser actor, UUID applicationId, String text, HiringStep step) {
         accessPolicy.require(actor, Capability.MANAGE_JOBS);
-        return EventResponse.from(recordNote(actor, application(applicationId), text));
+        return EventResponse.from(recordNote(actor, application(applicationId), text, step));
     }
 
     /** Adds to the candidate's history; the caller has checked that this person may. */
     @Transactional
     ApplicationEvent recordNote(AppUser actor, Application application, String text) {
+        return recordNote(actor, application, text, null);
+    }
+
+    private ApplicationEvent recordNote(AppUser actor, Application application, String text, HiringStep step) {
         application.setUpdatedAt(java.time.Instant.now());
         return eventRepository.save(ApplicationEvent.builder()
                 .application(application)
                 .type(ApplicationEventType.NOTE)
+                .step(step)
                 .note(text.trim())
                 .actorEmail(actor.getEmail())
                 .build());

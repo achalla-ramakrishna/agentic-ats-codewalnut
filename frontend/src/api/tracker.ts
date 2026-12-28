@@ -265,8 +265,9 @@ export const searchApplications = (q: string, stage?: Stage) => {
 export const getApplication = (applicationId: string) => api<ApplicationRow>(`/applications/${applicationId}`)
 export const moveStage = (applicationId: string, stage: Stage, note?: string) =>
   api<ApplicationRow>(`/applications/${applicationId}/stage`, { method: 'PATCH', body: json({ stage, note }) })
-export const addNote = (applicationId: string, text: string) =>
-  api<HistoryEvent>(`/applications/${applicationId}/notes`, { method: 'POST', body: json({ text }) })
+/** step: the hiring step it is about (PIPE-61). */
+export const addNote = (applicationId: string, text: string, step?: string) =>
+  api<HistoryEvent>(`/applications/${applicationId}/notes`, { method: 'POST', body: json({ text, step }) })
 export const getHistory = (applicationId: string) => api<HistoryEvent[]>(`/applications/${applicationId}/history`)
 export const listDocuments = (candidateId: string) => api<CandidateDocument[]>(`/candidates/${candidateId}/documents`)
 export const uploadDocument = (candidateId: string, kind: DocumentKind, file: File) => {

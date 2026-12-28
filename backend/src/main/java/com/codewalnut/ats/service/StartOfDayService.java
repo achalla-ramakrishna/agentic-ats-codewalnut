@@ -114,7 +114,7 @@ public class StartOfDayService {
             return people;
         }
         List<UUID> ids = people.people().stream().map(Person::applicationId).toList();
-        Map<UUID, Instant> at = Stream.concat(messages.lastEmailed(ids).stream(), takeHomes.lastEmailed(ids).stream())
+        Map<UUID, Instant> at = Stream.of(messages.lastEmailed(ids), takeHomes.lastEmailed(ids), events.lastEmailed(ids)).flatMap(List::stream)
                 .collect(Collectors.toMap(r -> (UUID) r[0], r -> (Instant) r[1], (a, b) -> a.isAfter(b) ? a : b));
         return new People(people.total(), people.people().stream().map(p -> p.emailed(at.get(p.applicationId()))).toList());
     }

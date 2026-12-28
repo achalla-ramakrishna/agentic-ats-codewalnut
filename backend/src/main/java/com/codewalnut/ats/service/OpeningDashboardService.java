@@ -79,8 +79,10 @@ public class OpeningDashboardService {
     private final AssessmentInviteRepository inviteRepository;
     private final AiInterviewVerdictRepository verdictRepository;
     private final TakeHomeRepository takeHomeRepository;
+    private final com.codewalnut.ats.repository.CodeReviewRepository codeReviewRepository;
     private final InterviewRequestRepository requestRepository;
     private final InterviewRepository interviewRepository;
+    private final StepNotes stepNotes;
     private final InterviewFeedbackRepository feedbackRepository;
     private final AutopilotActionRepository actionRepository;
     private final AutopilotSettingRepository settingRepository;
@@ -418,10 +420,14 @@ public class OpeningDashboardService {
         }).toList(), all.size(), at, pages);
     }
 
-    // ---- INT-54: the Interviews page starts every step ----
+    // ---- INT-54: the Hiring steps page: who is at each step, and starting the next one ----
 
     /** The steps the hiring team starts, in order. */
     private static final List<String> STARTED_HERE = Stream.of(HiringStep.values()).map(Enum::name).toList();
+    /** After the HR round: HR makes the offer. */
+    private static final String OFFER = "OFFER";
+    /** Every step someone can be at, in order (INT-56). */
+    private static final List<String> PLACES = Stream.concat(STARTED_HERE.stream(), Stream.of(OFFER)).toList();
     static final int FLOW_PAGE = 20;
 
     /**
@@ -490,34 +496,114 @@ public class OpeningDashboardService {
         return request(d, a, round) != null || interview(d, a, round) != null;
     }
 
-    /** Who is ready for each step of the interviews, across the open openings; with q, anyone in them, ready or not. */
+    /**
+     * INT-56: the one step a candidate is at: the one the team can start for them now, else the one they are in the middle of. Null
+     * once they are out or have joined.
+     */
+    static String place(Application a, Data d) {
+        Stage stage = a.getStage().current();
+        if (a.getStage().isExit() || stage == Stage.JOINED) {
+            return null;
+        }
+        String ready = nextStep(a, d);
+        if (ready != null) {
+            return ready;
+        }
+        StepStatus hr = decided(d, a, HiringStep.HR);
+        if (stage == Stage.OFFER_SENT || d.offers().containsKey(a.getId())
+                || (hr != null ? hr.opensNext() : AutopilotService.hire(feedback(d, a, InterviewRound.HR)))) {
+            return OFFER;
+        }
+        if (hr != null || started(d, a, InterviewRound.HR)) {
+            return "HR";
+        }
+        if (decided(d, a, HiringStep.IN_PERSON) != null || started(d, a, InterviewRound.IN_PERSON)) {
+            return "IN_PERSON";
+        }
+        if (decided(d, a, HiringStep.CODING) != null || coding(d, a) != null) {
+            return "CODING";
+        }
+        if (stage != Stage.SOURCED) {
+            return "IN_PERSON"; // interviewed or shortlisted outside these rounds: a person decides what is next
+        }
+        return decided(d, a, HiringStep.AI_INTERVIEW) != null || ai(d, a) != null ? "AI_INTERVIEW" : "CALL";
+    }
+
+    /** INT-56: how many are at each step of every open opening. */
+    @Transactional(readOnly = true)
+    public Map<UUID, Map<String, Integer>> openingSteps(AppUser actor) {
+        accessPolicy.require(actor, Capability.VIEW_CANDIDATES);
+        List<Application> all = applicationRepository.inOpenings(com.codewalnut.ats.domain.JobStatus.OPEN, null, null);
+        Data d = load(all.stream().map(Application::getId).collect(Collectors.toSet()));
+        Map<UUID, Map<String, Integer>> counts = new java.util.HashMap<>();
+        for (Application a : all) {
+            String at = place(a, d);
+            if (at != null) {
+                counts.computeIfAbsent(a.getJob().getId(), k -> new java.util.HashMap<>()).merge(at, 1, Integer::sum);
+            }
+        }
+        return counts;
+    }
+
+    /** INT-56: the step of everyone in one opening who is still in the process. */
+    @Transactional(readOnly = true)
+    public Map<UUID, String> candidateSteps(AppUser actor, UUID jobId) {
+        accessPolicy.require(actor, Capability.VIEW_CANDIDATES);
+        if (!jobRepository.existsById(jobId)) {
+            throw new NotFoundException("Opening not found");
+        }
+        List<Application> all = applicationRepository.findByJobIdOrderByCandidateNameAsc(jobId);
+        Data d = load(all.stream().map(Application::getId).collect(Collectors.toSet()));
+        Map<UUID, String> steps = new java.util.HashMap<>();
+        all.forEach(a -> {
+            String at = place(a, d);
+            if (at != null) {
+                steps.put(a.getId(), at);
+            }
+        });
+        return steps;
+    }
+
+    /** Who needs the hiring team first: those whose step can start now, then whoever waits on someone here, then on the candidate. */
+    private static int turn(Row r, String ready) {
+        return ready != null ? 0 : "Candidate".equals(r.waitingOn()) ? 2 : 1;
+    }
+
+    /** Who is at each step, across the open openings or in one; with q, anyone in them. */
     @Transactional(readOnly = true)
     public Flow flow(AppUser actor, String need, UUID jobId, String q, int page) {
         accessPolicy.require(actor, Capability.VIEW_CANDIDATES);
-        if (need != null && !STARTED_HERE.contains(need)) {
+        if (need != null && !PLACES.contains(need)) {
             throw new IllegalArgumentException("Unknown step");
         }
         List<Application> all = applicationRepository.inOpenings(com.codewalnut.ats.domain.JobStatus.OPEN, jobId, q == null || q.isBlank() ? null : q.strip());
         Data d = load(all.stream().map(Application::getId).collect(Collectors.toSet()));
         Map<UUID, String> next = new java.util.HashMap<>();
+        Map<UUID, String> places = new java.util.HashMap<>();
         Map<String, Integer> counts = new java.util.LinkedHashMap<>();
-        STARTED_HERE.forEach(s -> counts.put(s, 0));
+        PLACES.forEach(s -> counts.put(s, 0));
         for (Application a : all) {
-            String step = nextStep(a, d);
-            if (step != null) {
-                next.put(a.getId(), step);
-                counts.merge(step, 1, Integer::sum);
+            String at = place(a, d);
+            if (at != null) {
+                places.put(a.getId(), at);
+                next.put(a.getId(), nextStep(a, d));
+                counts.merge(at, 1, Integer::sum);
             }
         }
         boolean searching = q != null && !q.isBlank();
         // The furthest step someone is ready for comes first: they are closest to an offer.
         String chosen = searching ? null : need != null ? need
-                : STARTED_HERE.reversed().stream().filter(s -> counts.get(s) > 0).findFirst().orElse("CALL");
-        Comparator<Application> order = "CALL".equals(chosen)
-                ? Comparator.comparing((Application a) -> d.fit().get(a.getId()), Comparator.nullsLast(Comparator.reverseOrder()))
-                        .thenComparing(Application::getCreatedAt)
-                : searching ? Comparator.comparing(Application::getUpdatedAt).reversed() : Comparator.comparing(Application::getUpdatedAt);
-        List<Application> found = all.stream().filter(a -> searching || chosen.equals(next.get(a.getId()))).sorted(order).toList();
+                : STARTED_HERE.reversed().stream().filter(next::containsValue).findFirst().orElse("CALL");
+        List<Application> there = all.stream().filter(a -> searching || chosen.equals(places.get(a.getId()))).toList();
+        Map<UUID, Integer> turns = searching ? Map.of()
+                : there.stream().collect(Collectors.toMap(Application::getId, a -> turn(row(a, d), next.get(a.getId()))));
+        Comparator<Application> first = Comparator.comparing((Application a) -> turns.get(a.getId()));
+        Comparator<Application> order = searching ? Comparator.comparing(Application::getUpdatedAt).reversed()
+                : "CALL".equals(chosen)
+                        ? first.thenComparing((Application a) -> d.fit().get(a.getId()), Comparator.nullsLast(Comparator.reverseOrder()))
+                                .thenComparing(Application::getCreatedAt)
+                        : first.thenComparing(Application::getUpdatedAt);
+        List<Application> found = there.stream().sorted(order).toList();
         int pages = Math.max(1, (found.size() + FLOW_PAGE - 1) / FLOW_PAGE);
         int at = Math.clamp(page, 0, pages - 1);
         return new Flow(counts, chosen, found.subList(at * FLOW_PAGE, Math.min(found.size(), (at + 1) * FLOW_PAGE)).stream().map(a -> {
@@ -598,7 +684,7 @@ public class OpeningDashboardService {
             boolean reviewed = TakeHome.REVIEWED.equals(h.getStatus());
             steps.add(new Step("CODING", "Coding assignment", reviewed ? "DONE" : "NOW", codingText(h, now), h.getReviewerEmail(),
                     reviewed && h.getReviewedAt() != null ? h.getReviewedAt() : h.getSubmittedAt() != null ? h.getSubmittedAt() : h.getSentAt(),
-                    h.getPrUrl() == null ? List.of() : List.of(new StepLink(h.workLabel(), h.getPrUrl(), true))));
+                    codingLinks(actor, h)));
         }
         Step inPerson = round(d, a, InterviewRound.IN_PERSON, "IN_PERSON", now);
         steps.add(inPerson != null ? inPerson : next("IN_PERSON", InterviewRound.IN_PERSON.getLabel()));
@@ -631,6 +717,19 @@ public class OpeningDashboardService {
             }
         }
         return steps;
+    }
+
+    /** The work itself, and the AI's score sheet once there is one (ASMT-58). */
+    private List<StepLink> codingLinks(AppUser actor, TakeHome h) {
+        List<StepLink> links = new ArrayList<>();
+        if (h.getPrUrl() != null) {
+            links.add(new StepLink(h.workLabel(), h.getPrUrl(), true));
+        }
+        if (accessPolicy.has(actor, Capability.MANAGE_JOBS)) {
+            codeReviewRepository.findByTakeHomeId(h.getId()).filter(r -> r.getSheetJson() != null)
+                    .ifPresent(r -> links.add(new StepLink("Score sheet: " + r.getScore() + "/100", "/api/v1/take-homes/" + h.getId() + "/score-sheet.pdf", true)));
+        }
+        return links;
     }
 
     private static Step next(String key, String label) {
@@ -698,7 +797,8 @@ public class OpeningDashboardService {
         // INT-40: rounds scheduled straight from the candidate's panel.
         d.interviews().values().stream().filter(i -> i.getRound() != null && !fromRequests.contains(i.getId())
                 && i.getStatus() != com.codewalnut.ats.domain.InterviewStatus.CANCELLED).forEach(i -> interviewEvents(ev, d, i));
-        for (ApplicationEvent e : eventRepository.findByApplicationIdOrderByCreatedAtDesc(applicationId)) {
+        List<ApplicationEvent> history = eventRepository.findByApplicationIdOrderByCreatedAtDesc(applicationId);
+        for (ApplicationEvent e : history) {
             if (e.getToStage() != null) {
                 ev.add(new Event(e.getCreatedAt(), "➡", "Moved to " + e.getToStage().current().getLabel(), e.getNote()));
                 continue;
@@ -730,6 +830,6 @@ public class OpeningDashboardService {
         ev.removeIf(e -> e.at() == null);
         ev.sort(Comparator.comparing(Event::at));
         return new Journey(a.getId(), a.getJob().getId(), a.getCandidate().getName(), a.getCandidate().getEmail(), a.getJob().getTitle(),
-                a.getStage().current().getLabel(), row.step(), row.waitingOn(), steps(actor, a, d), ev);
+                a.getStage().current().getLabel(), row.step(), row.waitingOn(), stepNotes.on(steps(actor, a, d), a, d, history), ev);
     }
 }

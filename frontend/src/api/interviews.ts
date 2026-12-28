@@ -1,4 +1,5 @@
 import { api } from './client'
+import type { CodeReview } from './takeHome'
 
 export type InterviewStatus = 'SCHEDULED' | 'CANCELLED'
 
@@ -348,6 +349,8 @@ export interface InterviewPack {
     good?: string | null
     improve?: string | null
     ask?: string | null
+    /** ASMT-58 */
+    codeReview?: CodeReview | null
   } | null
   earlier: PackInterview[]
   recordingUrl: string | null

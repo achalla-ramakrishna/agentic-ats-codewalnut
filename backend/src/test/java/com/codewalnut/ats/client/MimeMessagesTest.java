@@ -15,7 +15,8 @@ class MimeMessagesTest {
 
         String headers = mime.substring(0, mime.indexOf("\r\n\r\n"));
         assertThat(headers).doesNotContain("Bcc:");
-        assertThat(headers.lines()).hasSize(5);
+        assertThat(headers.lines().map(l -> l.substring(0, l.indexOf(':'))))
+                .containsExactly("To", "Subject", MimeMessages.FROM_THE_APP, "MIME-Version", "Content-Type", "Content-Transfer-Encoding");
         String encoded = headers.lines().filter(l -> l.startsWith("Subject:")).findFirst().orElseThrow();
         String subject = new String(Base64.getDecoder().decode(encoded.replace("Subject: =?UTF-8?B?", "").replace("?=", "")),
                 StandardCharsets.UTF_8);

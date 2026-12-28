@@ -9,6 +9,9 @@ final class MimeMessages {
 
     private static final Pattern SAFE_ADDRESS = Pattern.compile("^[^@\\s,;<>\"()\\\\]+@[^@\\s,;<>\"()\\\\]+$");
 
+    /** Marks an email the app sent, so reading the mailbox it left from doesn't take it for one somebody wrote (PIPE-61). */
+    static final String FROM_THE_APP = "X-ATS-Grove";
+
     private MimeMessages() {}
 
     static String plainText(MailClient.Email email) {
@@ -19,6 +22,7 @@ final class MimeMessages {
         String body = email.body() == null ? "" : email.body().replace("\r\n", "\n").replace("\n", "\r\n");
         return "To: " + email.to() + "\r\n"
                 + "Subject: =?UTF-8?B?" + base64(subject) + "?=\r\n"
+                + FROM_THE_APP + ": 1\r\n"
                 + "MIME-Version: 1.0\r\n"
                 + "Content-Type: text/plain; charset=UTF-8\r\n"
                 + "Content-Transfer-Encoding: base64\r\n"

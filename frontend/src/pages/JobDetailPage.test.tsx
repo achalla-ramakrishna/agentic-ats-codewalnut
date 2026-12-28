@@ -96,7 +96,10 @@ function renderJob(at = '/jobs/j1') {
 }
 
 describe('JobDetailPage', () => {
-  beforeEach(() => window.sessionStorage.clear())
+  beforeEach(() => {
+    window.sessionStorage.clear()
+    window.localStorage.clear()
+  })
   afterEach(() => vi.unstubAllGlobals())
 
   it('shows the pipeline with stage counts and résumé markers', async () => {
@@ -105,6 +108,7 @@ describe('JobDetailPage', () => {
       { path: '/me', body: recruiter },
       { path: '/stages', body: stages },
       { path: '/jobs/j1/applications', body: [row] },
+      { path: '/jobs/j1/hiring-steps', body: { a1: 'IN_PERSON' } },
       { path: '/jobs/j1/insights', body: noInsights },
       { path: '/jobs/j1/tests', body: [] },
       { path: '/jobs/j1', body: job },
@@ -115,7 +119,13 @@ describe('JobDetailPage', () => {
     expect(await screen.findByRole('link', { name: 'Asha Rao' })).toBeInTheDocument()
     expect(screen.getByTitle('Original résumé')).toHaveClass('has')
     expect(screen.getByTitle('CodeWalnut résumé')).not.toHaveClass('has')
-    expect(screen.getByRole('button', { name: /Interviewed 1/ })).toBeInTheDocument()
+    // INT-56: the same steps as on Hiring steps, not the stages.
+    expect(await screen.findByRole('button', { name: 'Step 4 - In person interview 1' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Step 1 - 15 min call 0' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Interviewed/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: 'Step 4 - In person interview' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Step 5 - HR round 0' }))
+    expect(screen.getByText(/No candidates match in Step 5 - HR round/)).toBeInTheDocument()
   })
 
   it('pages the list by best match, selects a page and emails it, then hides those already emailed (PIPE-19)', async () => {
@@ -137,6 +147,7 @@ describe('JobDetailPage', () => {
       { path: '/me', body: recruiter },
       { path: '/stages', body: stages },
       { path: '/jobs/j1/applications', body: people },
+      { path: '/jobs/j1/hiring-steps', body: { a1: 'IN_PERSON' } },
       { path: '/jobs/j1/insights', body: noInsights },
       { path: '/jobs/j1/tests', body: [] },
       { path: '/jobs/j1', body: { ...job, total: 32 } },
@@ -183,6 +194,7 @@ describe('JobDetailPage', () => {
       { path: '/me', body: recruiter },
       { path: '/stages', body: stages },
       { path: '/jobs/j1/applications', body: people },
+      { path: '/jobs/j1/hiring-steps', body: { a1: 'IN_PERSON' } },
       { path: '/jobs/j1/insights', body: noInsights },
       { path: '/jobs/j1/tests', body: [] },
       { path: '/jobs/j1', body: { ...job, total: 2 } },
@@ -231,6 +243,7 @@ describe('JobDetailPage', () => {
           ],
         },
       },
+      { path: '/jobs/j1/hiring-steps', body: { a1: 'IN_PERSON' } },
       { path: '/jobs/j1/insights', body: noInsights },
       { path: '/jobs/j1/tests', body: [] },
       { path: '/jobs/j1', body: { ...job, stageCounts: {}, total: 0 } },
@@ -260,6 +273,7 @@ describe('JobDetailPage', () => {
       { path: '/me', body: recruiter },
       { path: '/stages', body: stages },
       { path: '/jobs/j1/applications', body: [row] },
+      { path: '/jobs/j1/hiring-steps', body: { a1: 'IN_PERSON' } },
       { path: '/jobs/j1/insights', body: noInsights },
       { path: '/jobs/j1/tests', body: [] },
       { path: '/jobs/j1', body: job },
@@ -279,6 +293,7 @@ describe('JobDetailPage', () => {
     ])
     renderJob()
 
+    await userEvent.click(await screen.findByLabelText('Change stage')) // a column of its own, off until someone wants it
     await userEvent.selectOptions(await screen.findByLabelText('Stage for Asha Rao'), 'REJECTED')
     expect(await screen.findByText(/Let them know\?/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Email Asha' }))
@@ -308,6 +323,7 @@ describe('JobDetailPage', () => {
       { path: '/me', body: recruiter },
       { path: '/stages', body: stages },
       { path: '/jobs/j1/applications', body: more },
+      { path: '/jobs/j1/hiring-steps', body: { a1: 'IN_PERSON' } },
       { path: '/jobs/j1/insights', body: noInsights },
       { path: '/jobs/j1/tests', body: [] },
       { path: '/jobs/j1', body: { ...job, total: 3 } },
@@ -347,6 +363,7 @@ describe('JobDetailPage', () => {
       { path: '/me', body: recruiter },
       { path: '/stages', body: stages },
       { path: '/jobs/j1/applications', body: [row, other] },
+      { path: '/jobs/j1/hiring-steps', body: { a1: 'IN_PERSON' } },
       { path: '/jobs/j1/insights', body: noInsights },
       { path: '/jobs/j1/tests', body: [] },
       { path: '/jobs/j1/contacts/export', method: 'POST', body: {} },
@@ -393,6 +410,7 @@ describe('JobDetailPage', () => {
       { path: '/me', body: recruiter },
       { path: '/stages', body: stages },
       { path: '/jobs/j1/applications', body: [row] },
+      { path: '/jobs/j1/hiring-steps', body: { a1: 'IN_PERSON' } },
       { path: '/jobs/j1/insights', body: noInsights },
       { path: '/jobs/j1/tests', body: [] },
       { path: '/jobs/j1', body: job },
@@ -411,6 +429,7 @@ describe('JobDetailPage', () => {
       { path: '/me', body: recruiter },
       { path: '/stages', body: stages },
       { path: '/jobs/j1/applications', body: [row] },
+      { path: '/jobs/j1/hiring-steps', body: { a1: 'IN_PERSON' } },
       { path: '/jobs/j1/insights', body: noInsights },
       { path: '/jobs/j1/tests', body: [] },
       { path: '/jobs/j1', body: job },
@@ -492,6 +511,7 @@ describe('JobDetailPage', () => {
       { path: '/me', body: recruiter },
       { path: '/stages', body: stages },
       { path: '/jobs/j1/applications', body: [row] },
+      { path: '/jobs/j1/hiring-steps', body: { a1: 'IN_PERSON' } },
       { path: '/jobs/j1/insights', body: noInsights },
       { path: '/jobs/j1/tests', body: [] },
       { path: '/jobs/j1', body: job },
@@ -566,6 +586,7 @@ describe('matchesSearch', () => {
       { path: '/me', body: recruiter },
       { path: '/stages', body: stages },
       { path: '/jobs/j1/applications', body: [row] },
+      { path: '/jobs/j1/hiring-steps', body: { a1: 'IN_PERSON' } },
       { path: '/jobs/j1/insights', body: noInsights },
       { path: '/jobs/j1/tests', body: [] },
       { path: '/google/status', body: { available: true, calendarConnected: false, mailConnected: false, redirectUri: '' } },

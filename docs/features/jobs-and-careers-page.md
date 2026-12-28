@@ -48,6 +48,7 @@ pushed to job boards. Confidential client jobs hide the client's name.
 | JOB-10 | Google for Jobs structured data on job detail pages. | MVP |
 | JOB-11 | Push jobs to LinkedIn, Naukri, Indeed and import applicants back. | v1 |
 | JOB-12 | AI-assisted JD drafting from the requisition (see [ai-assistance.md](ai-assistance.md)). | v1 |
+| JOB-13 | **Openings page shows open positions first**: only open ones until someone chooses *All, with closed*; as cards (client, type, candidates, how many needed, how many at each hiring step, INT-56) or as a list. The choice of cards or list is remembered in the browser. | shipped |
 
 ## Business rules
 
@@ -93,3 +94,4 @@ public: `GET /careers`, `GET /careers/{slug}`, `POST /public/apply`.
 | --- | --- |
 | 2026-09-25 | Created from SPEC.md |
 | 2026-09-29 | A first cut ships as shareable job links (SPA page per opening, Google sign-in to apply) — see [job-links.md](job-links.md) |
+| 2026-12-28 | Openings page: open positions only by default, as cards or a list (JOB-13) |

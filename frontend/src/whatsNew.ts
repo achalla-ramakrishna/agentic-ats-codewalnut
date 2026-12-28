@@ -16,6 +16,58 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-28-code-review',
+    date: '2026-12-28',
+    title: '📋 AI code review with a score sheet',
+    summary: 'When a candidate hands in their coding assignment, the AI reads all of their code and fills in a score sheet out of 100. You open it or download it as a PDF, check it and decide.',
+    steps: [
+      'Open Hiring steps, then Coding assignments. New work is scored a few minutes after it comes in.',
+      'Click Preview score sheet or Download PDF. Every point links to the line of code it is about.',
+      'For work that was already there, click Review with AI, or Review everyone waiting with AI at the top.',
+      'If someone was asked for something else, such as a four-hour task, say so before you start, so it is scored for what they were asked.',
+      'The score decides nothing: click Accept or reject and give your reason, as before.',
+    ],
+    link: { to: '/coding-assignments', label: 'Open Coding assignments' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
+    id: '2026-12-28-hiring-steps',
+    date: '2026-12-28',
+    title: '🔢 Interviews is now Hiring steps',
+    summary: 'Choose an opening and go through its candidates step by step, from Step 1 - 15 min call to Step 6 - Offer. An opening’s own list uses the same steps and the same numbers.',
+    steps: [
+      'Open Hiring steps and choose the opening at the top.',
+      'Click a step to see everyone who is at it. Those you can do something for now come first, with one button.',
+      'On an opening, the other filters are under More filters and columns.',
+    ],
+    link: { to: '/interviews', label: 'Open Hiring steps' },
+    capability: 'VIEW_CANDIDATES',
+  },
+  {
+    id: '2026-12-28-open-positions',
+    date: '2026-12-28',
+    title: '🗂️ Only open positions, as cards or a list',
+    summary: 'Openings now starts with the positions you are hiring for today. Closed ones are one click away.',
+    steps: [
+      'Open Openings. Each card shows how many candidates it has, how many you need, and how many are at each hiring step.',
+      'Click List for the table, or All, with closed to see every opening. Your choice of cards or list is remembered.',
+    ],
+    link: { to: '/jobs', label: 'Open Openings' },
+    capability: 'VIEW_CANDIDATES',
+  },
+  {
+    id: '2026-12-28-step-notes',
+    date: '2026-12-28',
+    title: '💬 What was said, at every hiring step',
+    summary: 'A candidate’s page now shows the emails, WhatsApps, calls, meeting recaps and notes under the hiring step they belong to. If Gmail is allowed, emails you and the candidate write each other are added by themselves.',
+    steps: [
+      'Open a candidate. On Hiring steps, the newest notes stand under each step; click Show all to see the rest.',
+      'After a call, click Add note on the step, choose how you spoke, and write what was said. The candidate isn’t told.',
+    ],
+    link: { to: '/interviews', label: 'Open Hiring steps' },
+    capability: 'VIEW_CANDIDATES',
+  },
+  {
     id: '2026-12-28-hiring-sync',
     date: '2026-12-28',
     title: '🔄 The ATS updates itself from your emails and meetings',

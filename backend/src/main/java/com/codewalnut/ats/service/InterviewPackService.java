@@ -78,6 +78,7 @@ public class InterviewPackService {
     private final AccessPolicy accessPolicy;
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
+    private final CodeReviewService codeReviews;
 
     @Transactional(readOnly = true)
     public Pack pack(AppUser actor, UUID interviewId) {
@@ -199,6 +200,12 @@ public class InterviewPackService {
         }).toList();
     }
 
+    /** ASMT-58: the coding work of the candidate of an interview the viewer may open; null when there is none. */
+    @Transactional(readOnly = true)
+    public TakeHome codingWork(AppUser actor, UUID interviewId) {
+        return latestCoding(visible(actor, interviewId).getApplication());
+    }
+
     private TakeHome latestCoding(Application app) {
         return TakeHome.current(takeHomeRepository.findByApplicationIdIn(List.of(app.getId())));
     }
@@ -219,7 +226,8 @@ public class InterviewPackService {
         return new Coding(TakeHomeTemplates.of(h.getTemplate()).title(),
                 reviewed ? "Reviewed" : h.getSubmittedAt() != null ? "Handed in, not reviewed yet" : "Sent, not handed in yet", h.getPrUrl(), h.verdictLabel(),
                 scores, written == null ? h.getReviewNotes() : null, h.getReviewedBy(), h.getSubmittedAt(), h.getCandidateNotes(),
-                text(written, "reason"), text(written, "good"), text(written, "improve"), text(written, "ask"));
+                text(written, "reason"), text(written, "good"), text(written, "improve"), text(written, "ask"),
+                codeReviews.summary(codeReviews.of(List.of(h)).get(h.getId()), h));
     }
 
     private static String text(JsonNode node, String field) {

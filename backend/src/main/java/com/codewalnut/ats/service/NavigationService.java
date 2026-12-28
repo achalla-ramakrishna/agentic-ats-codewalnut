@@ -47,7 +47,7 @@ public class NavigationService {
         }
         if (can.contains(Capability.VIEW_INTERVIEWS)) {
             // Interviewers see the interviews they are on; HR also every HR round (INT-51).
-            String label = team ? "Interviews" : can.contains(Capability.RUN_HR_ROUNDS) ? "HR interviews" : "My interviews";
+            String label = team ? "Hiring steps" : can.contains(Capability.RUN_HR_ROUNDS) ? "HR interviews" : "My interviews";
             items.add(new NavItem("interviews", label, "/interviews", HIRING, null));
             items.add(new NavItem("interview-questions", "Interview questions", "/interview-questions", HIRING, "interviews"));
         }

@@ -66,7 +66,7 @@ describe('Start your day (PIPE-59)', () => {
     expect(fresh).toHaveTextContent('added 1 day ago')
     fireEvent.click(screen.getByRole('button', { name: 'Show more: New people who fit best' }))
     expect(within(fresh).getAllByRole('listitem')).toHaveLength(7)
-    expect(screen.getByRole('link', { name: 'See everyone on Interviews' })).toHaveAttribute('href', '/interviews')
+    expect(screen.getByRole('link', { name: 'See everyone on Hiring steps' })).toHaveAttribute('href', '/interviews')
   })
 
   it('says when we last emailed a new person, and nothing when we never did', async () => {

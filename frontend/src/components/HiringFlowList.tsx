@@ -6,35 +6,38 @@ import {
   type FlowRow,
   type HiringFlow,
   type JourneyStep,
+  type PlaceKey,
   type StartKey,
 } from '../api/openingDashboard'
-import { getApplication, listJobs, type ApplicationRow, type Job } from '../api/tracker'
+import { getApplication, type ApplicationRow } from '../api/tracker'
 import { CandidateSteps, START, StartStep } from './CandidateSteps'
+import { HIRING_STEPS } from './hiringSteps'
 import { useSyncVersion } from './HiringSync'
 import { Button, Card } from './ui'
-
-const STEPS: [StartKey, string][] = [
-  ['CALL', '15 min call'],
-  ['AI_INTERVIEW', 'AI interview'],
-  ['CODING', 'Coding assignment'],
-  ['IN_PERSON', 'In person interview'],
-  ['HR', 'HR round'],
-]
 
 const failed = (e: unknown, text: string) => (e instanceof Error ? e.message : text)
 
 /**
- * INT-54: the hiring flow on the Interviews page: pick a step, see who is ready for it, and start it with one button. The
- * search finds anyone in the open openings; All steps shows one candidate's whole flow in place.
+ * INT-54, INT-56: the hiring steps, of one opening or all open ones: pick a step, see everyone who is at it, and start it with one
+ * button. The search finds anyone in the open openings; All steps shows one candidate's whole flow in place.
  */
-export function HiringFlowList({ onStarted }: { onStarted: () => void }) {
+export function HiringFlowList({
+  jobId,
+  canStart,
+  canMessage,
+  onStarted,
+}: {
+  /** Empty: all open openings. */
+  jobId: string
+  canStart: boolean
+  canMessage: boolean
+  onStarted: () => void
+}) {
   const [flow, setFlow] = useState<HiringFlow | null>(null)
-  /** How many are ready for each step; a search only counts whom it found, so it doesn't change these. */
+  /** How many are at each step; a search only counts whom it found, so it doesn't change these. */
   const [counts, setCounts] = useState<HiringFlow['counts'] | null>(null)
   const [coding, setCoding] = useState<HiringFlow['coding']>()
-  const [need, setNeed] = useState<StartKey | null>(null)
-  const [jobId, setJobId] = useState('')
-  const [jobs, setJobs] = useState<Job[]>([])
+  const [need, setNeed] = useState<PlaceKey | null>(null)
   const [typed, setTyped] = useState('')
   const [q, setQ] = useState('')
   const [page, setPage] = useState(0)
@@ -45,11 +48,7 @@ export function HiringFlowList({ onStarted }: { onStarted: () => void }) {
   const asked = useRef(0)
   const synced = useSyncVersion()
 
-  useEffect(() => {
-    listJobs()
-      .then((all) => setJobs(all.filter((j) => j.status === 'OPEN')))
-      .catch(() => undefined)
-  }, [])
+  useEffect(() => setPage(0), [jobId])
 
   // Search a moment after typing stops.
   useEffect(() => {
@@ -95,12 +94,8 @@ export function HiringFlowList({ onStarted }: { onStarted: () => void }) {
 
   return (
     <Card>
-      <h2 className="list-title">Start the next step</h2>
-      <p className="muted" style={{ margin: '0 0 10px' }}>
-        Choose a step to see who is ready for it. Nothing goes to a candidate until you send it.
-      </p>
-      <div className="stage-chips" role="group" aria-label="Ready for">
-        {STEPS.map(([key, label]) => (
+      <div className="stage-chips" role="group" aria-label="Steps">
+        {HIRING_STEPS.map(({ key, name }) => (
           <button
             key={key}
             type="button"
@@ -113,13 +108,13 @@ export function HiringFlowList({ onStarted }: { onStarted: () => void }) {
               setPage(0)
             }}
           >
-            {label} <strong>{counts ? counts[key] : '…'}</strong>
+            {name} <strong>{counts ? counts[key] : '…'}</strong>
           </button>
         ))}
       </div>
-      {!!coding?.sent && (
+      {chosen === 'CODING' && !!coding?.sent && (
         <p style={{ margin: '10px 0 0' }}>
-          Coding assignments: <strong>{coding.sent}</strong> sent · <strong>{coding.handedIn}</strong> handed in · <strong>{coding.toReview}</strong> to review
+          <strong>{coding.sent}</strong> sent · <strong>{coding.handedIn}</strong> handed in · <strong>{coding.toReview}</strong> to review
           {coding.toReview > 0 && (
             <>
               {' '}
@@ -133,27 +128,11 @@ export function HiringFlowList({ onStarted }: { onStarted: () => void }) {
           className="input"
           type="search"
           aria-label="Find a candidate"
-          placeholder="Or find anyone by name, email or phone"
+          placeholder="Find anyone by name, email or phone"
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
-          style={{ minWidth: 340, maxWidth: '100%' }}
+          style={{ width: 'min(100%, 340px)' }}
         />
-        <select
-          className="select"
-          aria-label="Opening"
-          value={jobId}
-          onChange={(e) => {
-            setJobId(e.target.value)
-            setPage(0)
-          }}
-        >
-          <option value="">All open openings</option>
-          {jobs.map((j) => (
-            <option key={j.id} value={j.id}>
-              {j.title}
-            </option>
-          ))}
-        </select>
       </div>
       {notice && (
         <div role="status" className="alert alert-info">
@@ -165,10 +144,10 @@ export function HiringFlowList({ onStarted }: { onStarted: () => void }) {
           {error}
         </div>
       )}
-      <ul className="list-rows" aria-label="Start the next step">
+      <ul className="list-rows" aria-label="Candidates">
         {!flow && !error && <li className="muted">Loading…</li>}
         {flow?.rows.length === 0 && (
-          <li className="muted">{flow.need ? 'Nobody is ready for this step yet.' : 'No candidates found in the open openings.'}</li>
+          <li className="muted">{flow.need ? 'Nobody is at this step.' : jobId ? 'No candidates found in this opening.' : 'No candidates found in the open openings.'}</li>
         )}
         {flow?.rows.map((r) => (
           <li key={r.applicationId} className="list-row">
@@ -177,7 +156,7 @@ export function HiringFlowList({ onStarted }: { onStarted: () => void }) {
                 {r.name}
               </Link>
               <div className="muted">
-                {[r.jobTitle, r.step, r.fit === null ? null : `Résumé match ${r.fit}%`, r.next || r.waitingOn === '—' ? null : `waiting on ${r.waitingOn}`]
+                {[jobId ? null : r.jobTitle, r.step, r.fit === null ? null : `Résumé match ${r.fit}%`, r.next || r.waitingOn === '—' ? null : `waiting on ${r.waitingOn}`]
                   .filter(Boolean)
                   .join(' · ')}
               </div>
@@ -195,7 +174,7 @@ export function HiringFlowList({ onStarted }: { onStarted: () => void }) {
               >
                 All steps
               </Button>
-              {r.next && (
+              {canStart && r.next && (
                 <Button size="sm" aria-label={`${START[r.next].button}: ${r.name}`} onClick={() => void start(r, r.next!)}>
                   {START[r.next].button}
                 </Button>
@@ -204,7 +183,7 @@ export function HiringFlowList({ onStarted }: { onStarted: () => void }) {
             {expanded === r.applicationId && (
               <div className="list-row-wide">
                 {/* The list itself is read again when this closes, so the candidate doesn't vanish from under the result. */}
-                <AllSteps applicationId={r.applicationId} onChanged={onStarted} />
+                <AllSteps canEdit={canStart} canMessage={canMessage} applicationId={r.applicationId} onChanged={onStarted} />
               </div>
             )}
           </li>
@@ -243,7 +222,17 @@ export function HiringFlowList({ onStarted }: { onStarted: () => void }) {
 }
 
 /** The same steps and buttons as the candidate's page, opened in the list. */
-function AllSteps({ applicationId, onChanged }: { applicationId: string; onChanged: () => void }) {
+function AllSteps({
+  applicationId,
+  canEdit,
+  canMessage,
+  onChanged,
+}: {
+  applicationId: string
+  canEdit: boolean
+  canMessage: boolean
+  onChanged: () => void
+}) {
   const [shown, setShown] = useState<{ row: ApplicationRow; steps: JourneyStep[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -265,7 +254,8 @@ function AllSteps({ applicationId, onChanged }: { applicationId: string; onChang
     <CandidateSteps
       row={shown.row}
       steps={shown.steps}
-      canEdit
+      canEdit={canEdit}
+      canMessage={canMessage}
       onChanged={() => {
         load()
         onChanged()

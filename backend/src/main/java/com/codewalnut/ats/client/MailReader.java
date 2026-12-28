@@ -23,8 +23,8 @@ public interface MailReader {
 
     /**
      * internetId: the RFC Message-ID header, the same in every mailbox that got the email (blank if missing). to: everyone it was
-     * sent to, as in its To and Bcc headers. at: when it was sent.
+     * sent to, as in its To and Bcc headers. at: when it was sent. fromApp: this app sent it, nobody wrote it by hand.
      */
     record InboxMessage(String id, String internetId, String from, String to, String subject, String text, Instant at,
-            List<Attachment> attachments) {}
+            List<Attachment> attachments, boolean fromApp) {}
 }

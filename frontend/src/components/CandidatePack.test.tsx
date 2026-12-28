@@ -39,6 +39,9 @@ const pack = {
     reviewNotes: 'Clean commits',
     reviewer: 'Dev Lead',
     candidateNotes: null,
+    codeReview: {
+      status: 'DONE', problem: null, score: 74, summary: 'Strong search, thin tests.', scores: [], warnings: 0, finishedAt: null, note: null, outdated: false,
+    },
   },
   earlier: [
     {
@@ -78,6 +81,9 @@ describe('CandidatePack (INT-46, INT-48, INT-49)', () => {
     const coding = screen.getByRole('region', { name: 'Coding assignment' })
     expect(within(coding).getByRole('link', { name: 'Open the pull request' })).toHaveAttribute('href', 'https://github.com/example/repo/pull/7')
     expect(within(coding).getByText('Clean commits')).toBeInTheDocument()
+    // ASMT-58: the AI's score sheet, by the interview's own address.
+    expect(coding).toHaveTextContent('74/100')
+    expect(within(coding).getByRole('link', { name: "Preview the candidate's score sheet" })).toHaveAttribute('href', '/api/v1/interviews/i2/score-sheet.pdf')
     const earlier = screen.getByRole('region', { name: 'Earlier interviews' })
     expect(within(earlier).getByText('Accepted')).toBeInTheDocument()
     expect(within(earlier).getByRole('link', { name: 'Watch the recording' })).toHaveAttribute('href', 'https://fathom.video/share/x')

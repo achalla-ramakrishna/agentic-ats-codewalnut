@@ -121,6 +121,35 @@ describe('InterviewsPage (INT-34, INT-53)', () => {
     expect(JSON.parse(String(put?.[1]?.body))).toMatchObject({ status: 'PASSED' })
   })
 
+  it('shows the steps and interviews of the opening you choose (INT-56)', async () => {
+    const flow = (names: string[]) => ({
+      counts: { CALL: names.length, AI_INTERVIEW: 0, CODING: 0, IN_PERSON: 0, HR: 0, OFFER: 0 }, need: 'CALL', total: names.length, page: 0, pages: 1,
+      rows: names.map((name) => ({ applicationId: name, name, jobId: 'j1', jobTitle: 'Java Intern', fit: 80, step: 'New', waitingOn: 'You', next: 'CALL', lastActivity: null })),
+    })
+    fakeFetch([
+      { path: '/auth/session', body: { type: 'STAFF' } },
+      { path: '/me', body: { ...interviewer, roles: ['RECRUITER'], capabilities: ['VIEW_INTERVIEWS', 'MANAGE_JOBS', 'VIEW_CANDIDATES'], navigation: [{ key: 'interviews', label: 'Hiring steps', path: '/interviews' }] } },
+      { path: '/jobs', body: [{ id: 'j1', title: 'Java Intern', status: 'OPEN' }, { id: 'j2', title: 'React Lead', status: 'OPEN' }, { id: 'j3', title: 'Old role', status: 'CLOSED' }] },
+      { path: '/hiring-flow?jobId=j2', body: flow(['Ravi Kumar']) },
+      { path: '/hiring-flow', body: flow(['Asha Rao', 'Ravi Kumar']) },
+      { path: '/interviews/feedback-due', body: [] },
+      { path: '/interviews/recent', body: [] },
+      { path: '/interviews', body: [interview('i1', 'Meera Iyer'), { ...interview('i2', 'Kiran Das'), jobId: 'j2' }] },
+    ])
+    page()
+    expect(await screen.findByRole('heading', { name: 'Hiring steps' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Step 1 - 15 min call 2' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(await group('Coming up')).getAllByRole('listitem')).toHaveLength(2)
+    const opening = screen.getByLabelText('Opening')
+    expect(within(opening).getAllByRole('option').map((o) => o.textContent)).toEqual(['All open positions', 'Java Intern', 'React Lead'])
+
+    await userEvent.selectOptions(opening, 'React Lead')
+    expect(await screen.findByRole('button', { name: 'Step 1 - 15 min call 1' })).toBeInTheDocument()
+    expect(within(await group('Candidates')).queryByText('Asha Rao')).not.toBeInTheDocument()
+    expect(within(await group('Coming up')).getByText('Kiran Das')).toBeInTheDocument()
+    expect(within(await group('Coming up')).queryByText('Meera Iyer')).not.toBeInTheDocument()
+  })
+
   it('lets the hiring team ask for missing feedback, and says how to connect Gmail (INT-41)', async () => {
     fakeFetch([
       { path: '/auth/session', body: { type: 'STAFF' } },

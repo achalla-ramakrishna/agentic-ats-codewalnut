@@ -110,7 +110,7 @@ export function CandidatePage() {
       {tab === 'steps' && (
         <>
           <Card>
-            {journey ? <CandidateSteps row={row} steps={journey.steps} canEdit={canEdit} onChanged={() => { load(); setVersion((v) => v + 1) }} /> : waiting}
+            {journey ? <CandidateSteps row={row} steps={journey.steps} canEdit={canEdit} canMessage={canMessage} onChanged={() => { load(); setVersion((v) => v + 1) }} /> : waiting}
           </Card>
           <Card>
             <InterviewsPanel
@@ -334,7 +334,7 @@ function NoteForm({ applicationId, onSaved }: { applicationId: string; onSaved: 
     try {
       await addNote(applicationId, note.trim())
       setNote('')
-      setMessage({ text: 'Note saved. It is in the history.', failed: false })
+      setMessage({ text: 'Note saved. It is under the step they are at, and in the history.', failed: false })
       onSaved()
     } catch (e) {
       setMessage({ text: e instanceof Error ? e.message : 'Could not save the note', failed: true })

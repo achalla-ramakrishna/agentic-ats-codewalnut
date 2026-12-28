@@ -21,6 +21,8 @@ public interface MessageRepository extends JpaRepository<Message, UUID> {
 
     long countByApplicationIdAndChannelAndAuthorType(UUID applicationId, MessageChannel channel, MessageAuthorType authorType);
 
+    boolean existsByEmailMessageId(String emailMessageId);
+
     boolean existsByWhatsappMessageId(String whatsappMessageId);
 
     /** The candidate's latest WhatsApp message on this application, for WhatsApp's 24-hour reply window. */

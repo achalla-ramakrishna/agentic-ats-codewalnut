@@ -256,7 +256,7 @@ public class AskActionService {
                 yield new Done("Note added", null);
             }
             case "LOG_CONTACT" -> {
-                workflow.logContact(actor, id, p.get("how"), p.get("note"));
+                workflow.logContact(actor, id, p.get("how"), p.get("note"), null);
                 yield new Done("Logged", null);
             }
             case "REMIND_TEST" -> {

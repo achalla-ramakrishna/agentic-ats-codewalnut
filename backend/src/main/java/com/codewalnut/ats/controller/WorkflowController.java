@@ -35,6 +35,6 @@ public class WorkflowController {
 
     @PostMapping("/api/v1/applications/{id}/contacts")
     public Timeline logContact(@PathVariable UUID id, @Valid @RequestBody LogContactRequest request) {
-        return workflowService.logContact(currentUserService.require(), id, request.how(), request.note());
+        return workflowService.logContact(currentUserService.require(), id, request.how(), request.note(), request.step());
     }
 }

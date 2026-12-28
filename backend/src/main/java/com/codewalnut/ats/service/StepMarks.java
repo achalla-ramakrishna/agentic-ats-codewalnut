@@ -74,7 +74,7 @@ public class StepMarks {
         m.setMarkedByName(actor.getName());
         m.setMarkedAt(Instant.now().truncatedTo(ChronoUnit.MICROS));
         marks.saveAndFlush(m);
-        history(actor, a, step.getLabel() + ": " + status.getLabel() + (StringUtils.hasText(note) ? "\n" + note.strip() : ""));
+        history(actor, a, step, step.getLabel() + ": " + status.getLabel() + (StringUtils.hasText(note) ? "\n" + note.strip() : ""));
     }
 
     /** Back to what the app recorded itself. */
@@ -83,7 +83,7 @@ public class StepMarks {
         Application a = changeable(actor, applicationId);
         marks.findByApplicationIdAndStep(applicationId, step).ifPresent(m -> {
             marks.delete(m);
-            history(actor, a, step.getLabel() + ": status cleared");
+            history(actor, a, step, step.getLabel() + ": status cleared");
         });
     }
 
@@ -100,9 +100,9 @@ public class StepMarks {
         return a;
     }
 
-    private void history(AppUser actor, Application a, String text) {
+    private void history(AppUser actor, Application a, HiringStep step, String text) {
         a.setUpdatedAt(Instant.now());
-        events.save(ApplicationEvent.builder().application(a).type(ApplicationEventType.STEP_MARKED).note(text)
+        events.save(ApplicationEvent.builder().application(a).type(ApplicationEventType.STEP_MARKED).step(step).note(text)
                 .actorEmail(actor.getEmail()).build());
     }
 

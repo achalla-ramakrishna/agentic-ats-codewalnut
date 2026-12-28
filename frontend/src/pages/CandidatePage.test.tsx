@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -26,7 +26,7 @@ const row = {
   phone: null, stage: 'SOURCED', stageLabel: 'Applied / Sourced', updatedAt: '2026-12-24T10:00:00Z', lastNote: null, documents: [],
 }
 const step = (s: Partial<JourneyStep> & Pick<JourneyStep, 'key' | 'label'>): JourneyStep => ({
-  state: 'NEXT', result: null, who: null, at: null, links: [], mark: null, ...s,
+  state: 'NEXT', result: null, who: null, at: null, links: [], mark: null, notes: [], ...s,
 })
 const steps: JourneyStep[] = [
   step({ key: 'CALL', label: '15 min call' }),
@@ -105,7 +105,7 @@ describe('CandidatePage (PIPE-54)', () => {
     ])
     const list = await screen.findByRole('list', { name: 'Hiring steps' })
     expect(within(list).getByText('With Finance')).toBeInTheDocument()
-    expect(within(list).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(list).getAllByRole('button').every((b) => b.textContent === 'Add note')).toBe(true)
   })
 
   it('arranges the 15 min call with the AI or with a person (INT-52)', async () => {
@@ -122,6 +122,62 @@ describe('CandidatePage (PIPE-54)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Send the Coffee Chat' }))
     expect(await screen.findByText(/Sent the AI Coffee Chat to Asha Example/)).toBeInTheDocument()
     expect(sent(mock, '/ai-interviews/coffee-chats')).toEqual([{ applicationIds: ['a1'], dueDays: 2, sendEmail: true }])
+  })
+
+  it('shows what was said and sent at each step, newest first (PIPE-61)', async () => {
+    const long = `Please find my work. ${'It covers search and paging. '.repeat(20)}Thank you.`
+    open(recruiter, [
+      ...steps.slice(0, 2),
+      step({ key: 'CODING', label: 'Coding assignment', state: 'NOW', result: 'Handed in', notes: [
+        { at: '2026-12-28T05:00:00Z', how: 'Email', in: true, who: 'Asha Example', text: long },
+        { at: '2026-12-27T05:00:00Z', how: 'Email', in: false, who: 'recruiter@codewalnut.test', text: '“Your assignment” How is it going?' },
+        { at: '2026-12-26T05:00:00Z', how: 'Call', in: false, who: 'recruiter@codewalnut.test', text: null },
+      ] }),
+      ...steps.slice(3),
+    ])
+    const notes = await screen.findByRole('list', { name: 'Notes: Coding assignment' })
+    const items = within(notes).getAllByRole('listitem')
+    expect(items).toHaveLength(2)
+    expect(items[0]).toHaveTextContent('Email from Asha')
+    expect(items[0]).not.toHaveTextContent('Thank you.')
+    expect(items[1]).toHaveTextContent('Email to Asha · recruiter@codewalnut.test')
+    await userEvent.click(within(items[0]).getByRole('button', { name: 'Read all' }))
+    expect(items[0]).toHaveTextContent('Thank you.')
+    await userEvent.click(screen.getByRole('button', { name: 'Show all 3 notes' }))
+    expect(within(notes).getAllByRole('listitem')[2]).toHaveTextContent('Call · recruiter@codewalnut.test')
+    expect(screen.queryByRole('list', { name: 'Notes: 15 min call' })).not.toBeInTheDocument()
+  })
+
+  it('adds a call or a plain note to one step (PIPE-61)', async () => {
+    const mock = open(recruiter, steps, [
+      { method: 'POST', path: '/applications/a1/contacts', body: {} },
+      { method: 'POST', path: '/applications/a1/notes', body: {} },
+    ])
+    await userEvent.click(await screen.findByRole('button', { name: 'Add note: HR round' }))
+    let dialog = screen.getByRole('dialog', { name: 'HR round: note about Asha Example' })
+    await userEvent.type(within(dialog).getByLabelText(/What was said/), 'Can join in January')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Saved under HR round.')).toBeInTheDocument()
+    expect(sent(mock, '/contacts')).toEqual([{ how: 'CALL', note: 'Can join in January', step: 'HR' }])
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add note: 15 min call' }))
+    dialog = screen.getByRole('dialog')
+    await userEvent.selectOptions(within(dialog).getByLabelText('How'), 'NOTE')
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled()
+    await userEvent.type(within(dialog).getByLabelText('Note'), 'Prefers mornings')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Saved under 15 min call.')).toBeInTheDocument()
+    expect(sent(mock, '/notes')).toEqual([{ text: 'Prefers mornings', step: 'CALL' }])
+  })
+
+  it('offers no notes to people who may only look, and only contacts to those who may not edit openings (PIPE-61)', async () => {
+    open(manager, steps)
+    await screen.findByRole('list', { name: 'Hiring steps' })
+    expect(screen.queryByRole('button', { name: /Add note/ })).not.toBeInTheDocument()
+    cleanup()
+    open({ ...manager, capabilities: [...manager.capabilities, 'MESSAGE_CANDIDATES'] }, steps)
+    await userEvent.click(await screen.findByRole('button', { name: 'Add note: HR round' }))
+    expect(screen.queryByRole('option', { name: 'Just a note' })).not.toBeInTheDocument()
   })
 
   it('says how a step went and goes on to the next one (PIPE-58)', async () => {

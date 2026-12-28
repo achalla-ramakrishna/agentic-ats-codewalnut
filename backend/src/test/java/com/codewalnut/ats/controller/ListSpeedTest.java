@@ -87,7 +87,7 @@ class ListSpeedTest {
 
     @Test
     void listsDoNotAskOncePerCandidate() throws Exception {
-        List<String> paths = List.of("/api/v1/candidates", "/api/v1/messages/inbox", "/api/v1/hiring-brief", "/api/v1/home", "/api/v1/home/start-of-day", "/api/v1/hiring-flow",
+        List<String> paths = List.of("/api/v1/candidates", "/api/v1/messages/inbox", "/api/v1/hiring-brief", "/api/v1/home", "/api/v1/home/start-of-day", "/api/v1/hiring-flow", "/api/v1/hiring-flow/openings",
                 "/api/v1/jobs/" + job + "/dashboard");
         Map<String, Long> before = new HashMap<>();
         for (String path : paths) {

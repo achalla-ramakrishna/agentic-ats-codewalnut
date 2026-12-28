@@ -28,9 +28,9 @@ class NavigationServiceTest {
     /** ADM-18: a short menu for each role. */
     @Test
     void eachRoleHasAShortMenu() {
-        assertThat(menuFor(Role.ADMIN)).containsExactly("Home", "Openings", "Candidates", "Interviews", "Clients", "Reports", "Settings");
-        assertThat(menuFor(Role.RECRUITER)).containsExactly("Home", "Openings", "Candidates", "Interviews", "Clients", "Reports");
-        assertThat(menuFor(Role.HIRING_MANAGER)).containsExactly("Home", "Openings", "Candidates", "Interviews", "Reports");
+        assertThat(menuFor(Role.ADMIN)).containsExactly("Home", "Openings", "Candidates", "Hiring steps", "Clients", "Reports", "Settings");
+        assertThat(menuFor(Role.RECRUITER)).containsExactly("Home", "Openings", "Candidates", "Hiring steps", "Clients", "Reports");
+        assertThat(menuFor(Role.HIRING_MANAGER)).containsExactly("Home", "Openings", "Candidates", "Hiring steps", "Reports");
         assertThat(menuFor(Role.ACCOUNT_MANAGER)).startsWith("Home", "Openings", "Candidates").contains("Clients").doesNotContain("Settings");
         assertThat(menuFor(Role.INTERVIEWER)).containsExactly("Home", "My interviews");
         assertThat(menuFor(Role.AI_INTERVIEW_REVIEWER)).containsExactly("My reviews");

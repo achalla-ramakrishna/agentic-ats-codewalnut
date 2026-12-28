@@ -1,8 +1,8 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { TakeHome } from '../api/takeHome'
+import type { CodeReview, TakeHome } from '../api/takeHome'
 import { AuthProvider } from '../auth/AuthContext'
 import { TakeHomeCandidatePage } from '../pages/TakeHomeCandidatePage'
 import { fakeFetch } from '../test/fakeFetch'
@@ -70,6 +70,98 @@ describe('Take-home coding assignments (ASMT-52)', () => {
     expect(screen.queryByRole('button', { name: /Copy candidate's link/ })).not.toBeInTheDocument()
   })
 
+  describe('the AI code review (ASMT-58)', () => {
+    const areas = [
+      { label: 'Functional correctness', points: 25, most: 30, reason: 'The main path is right' },
+      { label: 'Backend engineering', points: 16, most: 20, reason: 'Clear layers' },
+    ]
+    const done: CodeReview = {
+      status: 'DONE', problem: null, score: 74, summary: 'Strong search, thin tests.', scores: areas, warnings: 0, finishedAt: '2026-12-16T11:00:00Z', note: null, outdated: false,
+    }
+    const list = () =>
+      render(
+        <MemoryRouter>
+          <AuthProvider>
+            <TakeHomeList />
+          </AuthProvider>
+        </MemoryRouter>,
+      )
+
+    it('shows the score with its sheet to preview or download', async () => {
+      fakeFetch([...signedIn, { path: '/take-homes', body: [row({ codeReview: done })] }])
+      list()
+      const one = await screen.findByLabelText('Coding assignment for Ravi Sample')
+      expect(one).toHaveTextContent('74/100')
+      expect(one).toHaveTextContent('Strong search, thin tests.')
+      expect(one).toHaveTextContent('Functional correctness 25/30')
+      expect(screen.getByRole('link', { name: "Preview Ravi Sample's score sheet" })).toHaveAttribute('href', '/api/v1/take-homes/t1/score-sheet.pdf')
+      expect(screen.getByRole('link', { name: "Download Ravi Sample's score sheet" })).toHaveAttribute('href', '/api/v1/take-homes/t1/score-sheet.pdf?download=true')
+      // Deciding stays a person's.
+      expect(screen.getByRole('button', { name: 'Accept or reject' })).toBeInTheDocument()
+      // Only the hiring team starts it for everyone.
+      expect(screen.queryByRole('button', { name: /everyone waiting/ })).not.toBeInTheDocument()
+    })
+
+    it('starts one with what the candidate was asked for', async () => {
+      const fetchMock = fakeFetch([
+        ...signedIn,
+        { path: '/take-homes/t1/code-review', method: 'POST', body: { ...done, status: 'RUNNING', score: null, summary: null, scores: [] } },
+        { path: '/take-homes', body: [row()] },
+      ])
+      list()
+      await userEvent.click(await screen.findByRole('button', { name: 'Review with AI: Ravi Sample' }))
+      await userEvent.type(screen.getByRole('textbox', { name: /What were they asked to do/ }), 'Four hours, no sign-in')
+      await userEvent.click(screen.getByRole('button', { name: 'Start the review' }))
+      expect(await screen.findByText(/The AI is reading Ravi Sample's code/)).toBeInTheDocument()
+      const call = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/code-review'))
+      expect(JSON.parse(String(call?.[1]?.body))).toEqual({ note: 'Four hours, no sign-in' })
+    })
+
+    it('says why there is no review, and warns when the sheet needs a look first or is of older work', async () => {
+      fakeFetch([
+        ...signedIn,
+        {
+          path: '/take-homes',
+          body: [
+            row({ codeReview: { ...done, status: 'FAILED', score: null, summary: null, scores: [], problem: 'The repository is private.' } }),
+            row({ id: 't2', candidateName: 'Mira Sample', codeReview: { ...done, warnings: 1, outdated: true } }),
+            row({ id: 't3', candidateName: 'Omar Sample', codeReview: { ...done, status: 'RUNNING', score: null, summary: null, scores: [] } }),
+          ],
+        },
+      ])
+      list()
+      const first = await screen.findByLabelText('Coding assignment for Ravi Sample')
+      expect(first).toHaveTextContent('No AI review: The repository is private.')
+      expect(within(first).queryByRole('link', { name: /score sheet/ })).not.toBeInTheDocument()
+      const second = screen.getByLabelText('Coding assignment for Mira Sample')
+      expect(second).toHaveTextContent('Look at the warnings on the sheet first')
+      expect(second).toHaveTextContent('They sent another link since')
+      const third = screen.getByLabelText('Coding assignment for Omar Sample')
+      expect(third).toHaveTextContent('The AI is reading the code')
+      expect(within(third).queryByRole('button', { name: /with AI/ })).not.toBeInTheDocument()
+    })
+
+    it('lets the hiring team have everyone who waits reviewed, after a look at the cost', async () => {
+      const fetchMock = fakeFetch([
+        { path: '/auth/session', body: { type: 'STAFF' } },
+        { path: '/me', body: { id: 'r1', email: 'r@x', name: 'Rita', roles: ['RECRUITER'], capabilities: ['VIEW_JOBS', 'MANAGE_JOBS'], navigation: [] } },
+        { path: '/take-homes/code-reviews', method: 'POST', body: { started: 1, waiting: 1 } },
+        { path: '/take-homes', body: [row(), row({ id: 't2', candidateName: 'Mira Sample', codeReview: done })] },
+      ])
+      const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+      vi.stubGlobal('confirm', confirm)
+      list()
+      const all = await screen.findByRole('button', { name: 'Review everyone waiting with AI (1)' })
+      const asked = () => fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/code-reviews'))
+      await userEvent.click(all)
+      expect(confirm.mock.calls[0][0]).toContain('about a dollar')
+      expect(asked()).toHaveLength(0)
+      await userEvent.click(all)
+      expect(await screen.findByText(/reading 1 person's code/)).toBeInTheDocument()
+      expect(asked()).toHaveLength(1)
+    })
+  })
+
   it('lets the reviewer score the pull request', async () => {
     const fetchMock = fakeFetch([
       ...signedIn,
@@ -85,7 +177,7 @@ describe('Take-home coding assignments (ASMT-52)', () => {
       </MemoryRouter>,
     )
     expect(await screen.findByText('ravi/repair/pull/1')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Review' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Accept or reject' }))
     // ASMT-55: the JD and the pull request are beside the form.
     await userEvent.click(screen.getByRole('button', { name: 'Open JD' }))
     expect(await screen.findByText('Kafka at scale')).toBeInTheDocument()
