@@ -166,7 +166,8 @@ class CodeReviewFlowTest {
         assertThat((String) JsonPath.read(card, "$.workUrl")).isEqualTo("https://github.com/asha/repo/pull/6");
         assertThat((Integer) JsonPath.read(card, "$.versions.length()")).isEqualTo(1);
         assertThat((Integer) JsonPath.read(card, "$.versions[0].number")).isEqualTo(1);
-        assertThat((String) JsonPath.read(card, "$.versions[0].evidence")).isEqualTo("Source read, nothing run");
+        assertThat((String) JsonPath.read(card, "$.versions[0].evidence")).isEqualTo("The AI read the code, nobody ran it");
+        assertThat((List<String>) JsonPath.read(card, "$.versions[0].toCheck[*].title")).containsExactly("Example warning");
         assertThat((String) JsonPath.read(card, "$.versions[0].commitUrl")).endsWith("/tree/0123456789abcdef0123456789abcdef01234567");
         assertThat((List<Integer>) JsonPath.read(card, "$.versions[0].scores[*].points")).containsExactly(21, 16, 13, 16, 12);
         assertThat((List<String>) JsonPath.read(card, "$.versions[0].gaps[*].title")).containsExactly("Example gap");

@@ -31,7 +31,7 @@ public class BuiltInCodeReviewer implements CodeReviewer {
                 List.of(new Gap(Severity.HIGH, "Example gap", "Wrong input is never tested, so a broken check would go unseen.", List.of(first))), points, points,
                 List.of(new TestEvidence("3 example tests", "The main search.", "Wrong input and paging.", Proof.REPORTED)),
                 "Example: the work log names two suggestions they changed.",
-                List.of(), List.of(new Action(Priority.P1, "Test wrong input over HTTP.", "A test that fails without the check."),
+                List.of(new Point("Example warning", "One commit removes a test. See whether anything useful was lost.", List.of(first))), List.of(new Action(Priority.P1, "Test wrong input over HTTP.", "A test that fails without the check."),
                         new Action(Priority.P2, "Measure the search.", "Database statistics for a common word.")),
                 "Have the candidate run the tests while you watch.",
                 List.of(new Talk(10, "What was done and what was left out, and why."), new Talk(35, "Change the search together and test it.")),

@@ -66,7 +66,8 @@ export interface ScorecardVersion {
   strengths: ScorecardLine[]
   gaps: ScorecardLine[]
   nextStep: string | null
-  warnings: number
+  /** What a person has to look at before they trust the score. */
+  toCheck: ScorecardLine[]
   testsRun: { by: string; at: string; passed: boolean; note: string } | null
 }
 

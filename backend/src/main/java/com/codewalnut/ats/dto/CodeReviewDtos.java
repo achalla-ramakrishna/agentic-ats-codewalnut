@@ -93,10 +93,10 @@ public final class CodeReviewDtos {
     /** severity: for gaps. */
     public record Line(String title, String text, Severity severity) {}
 
-    /** One finished sheet. evidence: what the review rests on; corrected: how many things the independent check changed. */
+    /** One finished sheet. evidence: what the review rests on; corrected: how many things the independent check changed; toCheck: its warnings. */
     public record Version(UUID id, int number, Instant finishedAt, int score, int most, boolean outdated, String evidence, String standard, String workLabel,
             String workUrl, String commit, String commitUrl, boolean checked, int corrected, String note, String summary, List<Score> scores, List<Line> strengths,
-            List<Line> gaps, String nextStep, int warnings, TestsRun testsRun) {}
+            List<Line> gaps, String nextStep, List<Line> toCheck, TestsRun testsRun) {}
 
     /** pending: a finished review, and nobody accepted or rejected the work yet. versions: newest first. */
     public record Scorecard(UUID takeHomeId, State state, String problem, String workLabel, String workUrl, boolean pending, List<Version> versions) {}

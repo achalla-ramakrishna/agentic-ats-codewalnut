@@ -16,6 +16,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-29-scorecard-words',
+    date: '2026-12-29',
+    title: '💬 Clearer words on the coding score',
+    summary:
+      'Step 3 now shows what to check before you decide, in full, instead of telling you to look for warnings on the sheet. “Feedback pending” now reads “Your team hasn’t decided yet”.',
+    steps: ['Open a candidate who handed in their coding assignment and look under Step 3.', 'To decide, open Coding assignments under Hiring steps and accept or reject the work.'],
+    link: { to: '/interviews', label: 'Open Hiring steps' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-29-cheaper-code-reviews',
     date: '2026-12-29',
     title: '💰 AI code reviews cost a few cents',

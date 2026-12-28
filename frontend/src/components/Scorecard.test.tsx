@@ -10,12 +10,12 @@ import { CandidateSteps } from './CandidateSteps'
 import { Scorecard } from './Scorecard'
 
 const version = (over: Partial<ScorecardVersion> = {}): ScorecardVersion => ({
-  id: 'v2', number: 2, finishedAt: '2026-12-28T10:00:00Z', score: 78, most: 100, outdated: false, evidence: 'Source read, nothing run', standard: 'December 2026',
+  id: 'v2', number: 2, finishedAt: '2026-12-28T10:00:00Z', score: 78, most: 100, outdated: false, evidence: 'The AI read the code, nobody ran it', standard: 'December 2026',
   workLabel: 'Pull request 3', workUrl: 'https://github.com/ravi/repo/pull/3', commit: '0123456789abcdef', commitUrl: 'https://github.com/ravi/repo/tree/0123456789abcdef',
   checked: true, corrected: 2, note: null, summary: 'Strong search, thin tests.',
   scores: [{ label: 'Requirements and correctness', points: 26, most: 30, reason: 'The main path is right.' }],
   strengths: [{ title: 'Queries', text: 'The database pages.', severity: null }], gaps: [{ title: 'Tests', text: 'None for wrong input.', severity: 'HIGH' }],
-  nextStep: 'Have them run the tests while you watch.', warnings: 0, testsRun: null, ...over,
+  nextStep: 'Have them run the tests while you watch.', toCheck: [], testsRun: null, ...over,
 })
 
 const card = (over: Partial<Card> = {}): Card => ({
@@ -56,12 +56,22 @@ describe('The scorecard under the coding step (ASMT-59)', () => {
     fakeFetch([{ path: '/take-homes/t1/scorecard', body: card() }])
     show()
     const one = await screen.findByRole('group', { name: 'Scorecard: Ravi Sample' })
-    expect(one).toHaveTextContent('Static review')
-    expect(one).toHaveTextContent('Feedback pending')
+    expect(one).toHaveTextContent('Scored by the AI')
+    expect(one).toHaveTextContent('Your team hasn’t decided yet')
     expect(one).toHaveTextContent('Version 2 · 28 Dec 2026')
-    expect(one).toHaveTextContent('Source read, nothing run')
+    expect(one).toHaveTextContent('The AI read the code, nobody ran it')
+    expect(one).not.toHaveTextContent('Check this before you decide')
     expect(within(one).getByRole('link', { name: 'Pull request 3, version 0123456' })).toHaveAttribute('href', 'https://github.com/ravi/repo/tree/0123456789abcdef')
     expect(within(one).getByRole('link', { name: 'View scorecard' })).toHaveAttribute('href', '/api/v1/code-reviews/v2/score-sheet.pdf')
+  })
+
+  it('says what to check first in full, without opening the sheet', async () => {
+    const toCheck = [{ title: 'Tests removed', text: 'One commit removes three tests.', severity: null }]
+    fakeFetch([{ path: '/take-homes/t1/scorecard', body: card({ versions: [version({ toCheck })] }) }])
+    show()
+    const one = await screen.findByRole('group', { name: 'Scorecard: Ravi Sample' })
+    expect(one).toHaveTextContent('Check this before you decide')
+    expect(one).toHaveTextContent('Tests removed: One commit removes three tests.')
   })
 
   it('previews areas, strengths, gaps, the next step and the earlier scorecards', async () => {
