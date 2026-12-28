@@ -24,6 +24,13 @@ public interface SubmittedCode {
         }
     }
 
+    /** The candidate has to open their repository, or send another link, before anyone can read it. */
+    class NoAccess extends NotReadable {
+        public NoAccess(String message) {
+            super(message);
+        }
+    }
+
     /** The repository candidates start from, at the version they were given. */
     List<CodeFile> starter(String repoUrl, String revision);
 

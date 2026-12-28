@@ -16,6 +16,7 @@ import com.codewalnut.ats.domain.InterviewFeedback;
 import com.codewalnut.ats.domain.InterviewRound;
 import com.codewalnut.ats.domain.InterviewStatus;
 import com.codewalnut.ats.domain.TakeHome;
+import com.codewalnut.ats.dto.CodeReviewDtos;
 import com.codewalnut.ats.dto.InterviewPackDtos.AiInterview;
 import com.codewalnut.ats.dto.InterviewPackDtos.Coding;
 import com.codewalnut.ats.dto.InterviewPackDtos.EarlierInterview;
@@ -55,8 +56,9 @@ import org.springframework.util.StringUtils;
 /**
  * INT-46: the candidate pack for one interview: the résumé, the AI interviews and their reviews, the coding pull request
  * and its review, and earlier interviews with their recordings. Open to the people on that interview and to staff who
- * see candidates; for everyone else, the candidate included, it doesn't exist. It never carries the candidate's phone,
- * email or salary (INT-08), so nothing is copied here from the team's notes, which may hold them.
+ * see candidates; for everyone else, the candidate included, it doesn't exist. The page never carries the candidate's phone,
+ * email or salary (INT-08; the interviewers' email has the address, INT-58), so nothing is copied here from the team's notes,
+ * which may hold them.
  */
 @Service
 @RequiredArgsConstructor
@@ -79,6 +81,7 @@ public class InterviewPackService {
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
     private final CodeReviewService codeReviews;
+    private final InterviewCopies copies;
 
     @Transactional(readOnly = true)
     public Pack pack(AppUser actor, UUID interviewId) {
@@ -111,8 +114,9 @@ public class InterviewPackService {
         if (applicationIds.size() > 200) {
             throw new IllegalArgumentException("applicationIds: at most 200 at a time");
         }
+        List<String> copied = copies.of(actor).stream().map(u -> StringUtils.hasText(u.getName()) ? u.getName() : u.getEmail()).toList();
         return applicationRepository.findAllById(applicationIds).stream()
-                .map(a -> new Readiness(a.getId(), a.getCandidate().getName(), missing(a, round))).toList();
+                .map(a -> new Readiness(a.getId(), a.getCandidate().getName(), has(a), missing(a, round), copied)).toList();
     }
 
     /** INT-48: the recording link and transcript of an interview; anyone on it or the hiring team adds them. */
@@ -149,13 +153,53 @@ public class InterviewPackService {
         TakeHome coding = latestCoding(app);
         if (coding == null || !StringUtils.hasText(coding.getPrUrl())) {
             out.add("Coding pull request");
-        } else if (!TakeHome.REVIEWED.equals(coding.getStatus())) {
+        } else if (!TakeHome.REVIEWED.equals(coding.getStatus()) && codeReview(coding) == null) {
             out.add("Coding review");
         }
         if (round == InterviewRound.HR && !hasInPersonFeedback(app)) {
             out.add("In person interview feedback");
         }
         return out;
+    }
+
+    /** INT-57: what the interviewers' email carries, in words. */
+    private List<String> has(Application app) {
+        List<String> out = new ArrayList<>();
+        if (hasResume(app)) {
+            out.add("Résumé");
+        }
+        if (!submitted(app).isEmpty()) {
+            out.add("AI interview");
+        }
+        TakeHome coding = latestCoding(app);
+        if (coding != null && StringUtils.hasText(coding.getPrUrl())) {
+            out.add("Coding pull request");
+            if (codeReview(coding) != null) {
+                out.add("AI code review");
+            }
+        }
+        return out;
+    }
+
+    /** The AI's finished reading of the work; null when there is no score sheet yet. */
+    private CodeReviewDtos.Summary codeReview(TakeHome h) {
+        CodeReviewDtos.Summary s = codeReviews.summaries(List.of(h)).get(h.getId());
+        return s == null || s.score() == null ? null : s;
+    }
+
+    /**
+     * INT-57: what one interviewer is sent about the candidate: only what that person may also open on the interview's page.
+     * file, work: null when there is none; codeReview: only when the score sheet is finished.
+     */
+    record Brief(CandidateDocument file, List<AiInterview> aiInterviews, Coding coding, TakeHome work, CodeReviewDtos.Summary codeReview) {}
+
+    /** The caller made sure that this person is on the interview. */
+    Brief brief(AppUser interviewer, Interview i) {
+        Application app = i.getApplication();
+        var info = resumeInfo(app.getCandidate().getId());
+        TakeHome work = latestCoding(app);
+        return new Brief(info == null ? null : documentRepository.findById(info.getId()).orElse(null), aiInterviews(interviewer, app), coding(app), work,
+                work == null ? null : codeReview(work));
     }
 
     boolean hasResume(Application app) {
@@ -227,7 +271,7 @@ public class InterviewPackService {
                 reviewed ? "Reviewed" : h.getSubmittedAt() != null ? "Handed in, not reviewed yet" : "Sent, not handed in yet", h.getPrUrl(), h.verdictLabel(),
                 scores, written == null ? h.getReviewNotes() : null, h.getReviewedBy(), h.getSubmittedAt(), h.getCandidateNotes(),
                 text(written, "reason"), text(written, "good"), text(written, "improve"), text(written, "ask"),
-                codeReviews.summary(codeReviews.of(List.of(h)).get(h.getId()), h));
+                codeReviews.summaries(List.of(h)).get(h.getId()));
     }
 
     private static String text(JsonNode node, String field) {

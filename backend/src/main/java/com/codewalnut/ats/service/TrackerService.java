@@ -28,6 +28,7 @@ import com.codewalnut.ats.dto.TrackerDtos.ImportResult;
 import com.codewalnut.ats.dto.TrackerDtos.ImportRow;
 import com.codewalnut.ats.dto.TrackerDtos.JobResponse;
 import com.codewalnut.ats.dto.TrackerDtos.MoveStageRequest;
+import com.codewalnut.ats.dto.TrackerDtos.MoveToOpeningRequest;
 import com.codewalnut.ats.dto.TrackerDtos.UpdateClientRequest;
 import com.codewalnut.ats.dto.TrackerDtos.UpdateJobRequest;
 import com.codewalnut.ats.repository.ApplicationEventRepository;
@@ -446,6 +447,39 @@ public class TrackerService {
         auditService.record(actor, AuditAction.CANDIDATE_ADDED_TO_OPENING, "Application", added.getId(),
                 Map.of("fromApplication", applicationId.toString(), "job", target.getId().toString()));
         return ApplicationResponse.from(added, "Added from " + describe(from.getJob()) + extra);
+    }
+
+    /**
+     * PIPE-11: the candidate was in the wrong opening. The same application goes to the other one with everything on it: stage,
+     * history, notes, tests, assignments and interviews (nothing changes in the calendar, and nobody is emailed). Not once a
+     * client sees them or there is an offer: those are for the opening they were made for.
+     */
+    @Transactional
+    public ApplicationResponse moveToOpening(AppUser actor, UUID applicationId, MoveToOpeningRequest request) {
+        accessPolicy.require(actor, Capability.MANAGE_JOBS);
+        Application application = application(applicationId);
+        JobOpening from = application.getJob();
+        JobOpening target = openJob(request.jobId());
+        String name = application.getCandidate().getName();
+        if (applicationRepository.existsByJobIdAndCandidateId(target.getId(), application.getCandidate().getId())) {
+            throw new ConflictException(name + " is already in " + target.getTitle());
+        }
+        if (shareRepository.findByApplicationId(applicationId).filter(s -> s.getRevokedAt() == null).isPresent()) {
+            throw new ConflictException("Stop sharing " + name + " with the client first, then move them.");
+        }
+        if (offerRepository.existsByApplicationIdAndStatusNotIn(applicationId, com.codewalnut.ats.domain.OfferStatus.OVER)) {
+            throw new ConflictException(name + " has an offer for " + from.getTitle() + ". Withdraw it first, or add them to the other opening instead.");
+        }
+        application.setJob(target);
+        applicationRepository.save(application);
+        String note = "Moved from " + describe(from) + " to " + describe(target)
+                + (StringUtils.hasText(request.note()) ? ": " + request.note().trim() : "");
+        eventRepository.save(ApplicationEvent.builder().application(application).type(ApplicationEventType.NOTE).note(note)
+                .actorEmail(actor.getEmail()).build());
+        auditService.record(actor, AuditAction.CANDIDATE_MOVED_TO_OPENING, "Application", applicationId,
+                Map.of("from", from.getId().toString(), "to", target.getId().toString()));
+        events.publishEvent(new MovedToOpening(applicationId));
+        return ApplicationResponse.from(application, note);
     }
 
     /**

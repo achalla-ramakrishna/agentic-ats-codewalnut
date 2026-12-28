@@ -8,4 +8,5 @@ import java.util.Set;
 public record UpdateUserRequest(
         @Size(max = 200) String name,
         @Size(min = 1, message = "must contain at least one role") Set<Role> roles,
-        Boolean active) {}
+        Boolean active,
+        Boolean interviewCopies) {}

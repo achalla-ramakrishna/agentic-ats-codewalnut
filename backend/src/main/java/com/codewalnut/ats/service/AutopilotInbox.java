@@ -44,6 +44,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -217,7 +218,8 @@ public class AutopilotInbox {
                 String outcome;
                 String kind;
                 try {
-                    String[] r = from.equals(self) ? new String[] {"OTHER", "Sent by the Autopilot's own account; skipped."}
+                    // A copy of an email the app sent for a colleague (INT-58) has a résumé attached that is no new application.
+                    String[] r = from.equals(self) || m.fromApp() ? new String[] {"OTHER", "Sent by the Autopilot's own account or by this app; skipped."}
                             : handle(m, from, hiring, link, m.at().isAfter(answerable), changes);
                     kind = r[0];
                     outcome = r[1];
@@ -471,7 +473,7 @@ public class AutopilotInbox {
         if (hiring == null) {
             return new String[] {"RESUME", "A résumé arrived, but the hiring Autopilot is off, so it wasn't imported."};
         }
-        JobOpening job = jobFor(m.subject() + " " + (m.text() == null ? "" : m.text().substring(0, Math.min(500, m.text().length()))));
+        JobOpening job = jobFor(m.subject(), m.text());
         if (job == null) {
             return new String[] {"RESUME", "A résumé arrived but its subject doesn't name an open opening; upload it by hand."};
         }
@@ -492,30 +494,38 @@ public class AutopilotInbox {
         return new String[] {"RESUME", "Imported " + files.size() + " file" + (files.size() == 1 ? "" : "s") + " into " + job.getTitle() + "."};
     }
 
-    /** The open opening the subject names: its whole title, or most of its longer words. */
-    JobOpening jobFor(String text) {
-        String t = text.toLowerCase(Locale.ROOT);
+    /** The open opening the subject names; the start of the email only when the subject names none. */
+    private JobOpening jobFor(String subject, String text) {
+        List<JobOpening> open = jobs.findAllByOrderByCreatedAtDesc().stream().filter(j -> j.getStatus() == JobStatus.OPEN).toList();
+        JobOpening named = jobFor(subject, open);
+        return named != null || text == null ? named : jobFor(text.substring(0, Math.min(500, text.length())), open);
+    }
+
+    /**
+     * The opening whose title the text gives, or most of its longer words; what a title has in brackets doesn't count, e.g.
+     * "Java Full Stack Developer (Spring Boot)" for "Java Full Stack Engineer, 3-4 years". Of two as good, the one with more words.
+     */
+    static JobOpening jobFor(String text, List<JobOpening> open) {
+        Set<String> said = words(text == null ? "" : text);
         JobOpening best = null;
         double bestScore = 0;
-        for (JobOpening j : jobs.findAllByOrderByCreatedAtDesc()) {
-            if (j.getStatus() != JobStatus.OPEN) {
-                continue;
-            }
-            String title = j.getTitle().toLowerCase(Locale.ROOT);
-            if (t.contains(title)) {
-                return j;
-            }
-            List<String> words = List.of(title.split("[^\\p{L}\\p{N}]+")).stream().filter(w -> w.length() >= 4).toList();
-            if (words.isEmpty()) {
-                continue;
-            }
-            double score = (double) words.stream().filter(t::contains).count() / words.size();
-            if (score > bestScore) {
+        long bestFound = 0;
+        for (JobOpening j : open) {
+            Set<String> words = words(j.getTitle().replaceAll("\\([^)]*\\)", " "));
+            long found = words.stream().filter(said::contains).count();
+            double score = words.isEmpty() ? 0 : (double) found / words.size();
+            if (score > bestScore || score == bestScore && found > bestFound) {
                 bestScore = score;
+                bestFound = found;
                 best = j;
             }
         }
         return bestScore >= 0.6 ? best : null;
+    }
+
+    private static Set<String> words(String text) {
+        return java.util.Arrays.stream(text.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")).filter(w -> w.length() >= 4)
+                .collect(java.util.stream.Collectors.toSet());
     }
 
     static boolean named(String hay, String name) {

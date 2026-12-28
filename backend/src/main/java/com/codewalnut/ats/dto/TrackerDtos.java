@@ -161,6 +161,9 @@ public final class TrackerDtos {
     /** Put an existing candidate forward for another opening (PIPE-14): same candidate, new application. */
     public record AddToOpeningRequest(@NotNull UUID jobId, Stage stage, @Size(max = 5000) String note) {}
 
+    /** Move an application to another opening (PIPE-11): its history, interviews, tests and notes go with it. */
+    public record MoveToOpeningRequest(@NotNull UUID jobId, @Size(max = 5000) String note) {}
+
     /** One opening a candidate is in. current: the application the request was made from. */
     public record CandidateOpening(UUID applicationId, UUID jobId, String jobTitle, String clientName, JobStatus jobStatus,
             Stage stage, String stageLabel, boolean current, Instant addedAt) {}

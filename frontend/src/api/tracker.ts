@@ -336,6 +336,10 @@ export const listCandidateOpenings = (applicationId: string) =>
 export const addToOpening = (applicationId: string, input: { jobId: string; stage: Stage; note: string }) =>
   api<ApplicationRow>(`/applications/${applicationId}/openings`, { method: 'POST', body: json(input) })
 
+/** PIPE-11: the same application in another opening, with its history, interviews and tests. */
+export const moveToOpening = (applicationId: string, input: { jobId: string; note: string }) =>
+  api<ApplicationRow>(`/applications/${applicationId}/move`, { method: 'POST', body: json(input) })
+
 /** The opening's candidate contacts as a file: VCF opens in iPhone/Android Contacts (Add all), CSV in a spreadsheet. */
 export const exportContacts = (jobId: string, format: 'VCF' | 'CSV', applicationIds: string[]) =>
   download(`/jobs/${jobId}/contacts/export`, { format, applicationIds }, `contacts.${format.toLowerCase()}`)

@@ -8,6 +8,7 @@ import { ContactForm } from './ContactForm'
 import { Dialog } from './Dialog'
 import { ScheduleForm } from './InterviewsPanel'
 import { RequestInterview } from './RequestInterview'
+import { Scorecard } from './Scorecard'
 import { SendAiInterview } from './SendAiInterview'
 import { SendTakeHome } from './SendTakeHome'
 import { StepNotes } from './StepNotes'
@@ -93,6 +94,7 @@ export function CandidateSteps({
               {s.result && <div>{s.result}</div>}
               {(s.who || s.at) && <div className="muted">{[s.who, s.at && day(s.at)].filter(Boolean).join(' · ')}</div>}
               {s.key === 'OFFER' && s.state === 'NEXT' && <div className="muted">HR makes it once the HR round is accepted; Finance approves it.</div>}
+              {s.scorecard && <Scorecard takeHomeId={s.scorecard} name={row.name} />}
               <StepNotes label={s.label} name={row.name} notes={s.notes} />
             </div>
             <div className="row hiring-step-links">

@@ -15,6 +15,8 @@ public interface CompanyMemberRepository extends JpaRepository<CompanyMember, UU
 
     List<CompanyMember> findByActiveTrue();
 
+    List<CompanyMember> findByActiveTrueAndInterviewCopiesTrue();
+
     /** Across companies only when run as {@code CompanyContext.ROOT}. */
     List<CompanyMember> findByUserIdAndActiveTrue(UUID userId);
 

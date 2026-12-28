@@ -213,6 +213,22 @@ class ResumeIntelligenceFlowTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.hasDescription").value(false));
     }
+    /** PIPE-11: the match was with the opening they came from. */
+    @Test
+    void movingToAnotherOpeningScoresTheResumeForThatOne() throws Exception {
+        String wrong = opening();
+        upload(wrong, asha()).andExpect(status().is2xxSuccessful());
+        String app = JsonPath.read(mockMvc.perform(get("/api/v1/jobs/" + wrong + "/applications").with(RECRUITER))
+                .andReturn().getResponse().getContentAsString(), "$[0].id");
+        String right = openingWithDescription();
+        json("/api/v1/applications/" + app + "/move", "{\"jobId\":\"" + right + "\"}").andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/jobs/" + right + "/insights").with(RECRUITER))
+                .andExpect(jsonPath("$.insights[0].applicationId").value(app))
+                .andExpect(jsonPath("$.insights[0].stale").value(false))
+                .andExpect(jsonPath("$.insights[0].fitPercent").value(100));
+        mockMvc.perform(get("/api/v1/jobs/" + wrong + "/insights").with(RECRUITER)).andExpect(jsonPath("$.insights.length()").value(0));
+    }
+
     @Test
     void addingTheDescriptionScoresEveryoneAgainAutomatically() throws Exception {
         String job = opening(); // no description yet

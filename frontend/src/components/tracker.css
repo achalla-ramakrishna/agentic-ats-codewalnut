@@ -1202,6 +1202,46 @@
 .code-review-score {
   font-size: 20px;
 }
+/* ASMT-59: the scorecard under the coding step */
+.scorecard {
+  gap: 8px;
+  margin-top: 8px;
+}
+.scorecard-areas {
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.scorecard-areas th,
+.scorecard-areas td {
+  padding: 4px 12px 4px 0;
+  text-align: left;
+  vertical-align: top;
+}
+.scorecard-areas th {
+  font-weight: 500;
+}
+.scorecard-points {
+  font-weight: 600;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .scorecard-areas tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    padding: 4px 0;
+  }
+  .scorecard-areas th,
+  .scorecard-areas td {
+    padding: 0;
+  }
+  .scorecard-areas td:last-child {
+    grid-column: 1 / -1;
+  }
+}
+.plain-list {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
 .code-review-areas {
   gap: 4px 14px;
   flex-wrap: wrap;

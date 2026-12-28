@@ -15,7 +15,10 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** ASMT-58: the AI's review of the code handed in for one assignment. People decide; this only prepares scores and evidence. */
+/**
+ * ASMT-58, ASMT-59: one review by the AI of the code handed in for an assignment. A finished one never changes, apart from who ran the
+ * tests: reading the work again makes the next version. People decide; this only prepares scores and evidence.
+ */
 @Entity
 @Table(name = "code_review")
 @Getter
@@ -28,8 +31,10 @@ public class CodeReview extends CompanyOwned {
     /** Waiting for its turn, or being read now. */
     public static final String RUNNING = "RUNNING";
     public static final String DONE = "DONE";
-    /** problem says why; the sheet of an earlier run stays. */
+    /** problem says why; the next try uses the same row. */
     public static final String FAILED = "FAILED";
+    /** Like FAILED, but the candidate has to do something first: their repository can't be opened. */
+    public static final String BLOCKED = "BLOCKED";
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -37,6 +42,10 @@ public class CodeReview extends CompanyOwned {
 
     @Column(name = "take_home_id", nullable = false)
     private UUID takeHomeId;
+
+    /** 1 for the first review of this assignment. */
+    @Column(nullable = false)
+    private int version;
 
     @Column(nullable = false, length = 20)
     private String status;
@@ -59,9 +68,13 @@ public class CodeReview extends CompanyOwned {
     @Column(name = "sheet_json", columnDefinition = "MEDIUMTEXT")
     private String sheetJson;
 
-    /** Out of 100. */
+    /** The points it got, out of most. */
     @Column
     private Integer score;
+
+    /** The points that could be judged: 100 for a full score. */
+    @Column
+    private Integer most;
 
     @Column(name = "finished_at")
     private Instant finishedAt;
@@ -74,4 +87,27 @@ public class CodeReview extends CompanyOwned {
 
     @Column(name = "output_tokens")
     private Long outputTokens;
+
+    /** Someone on our side who ran the candidate's tests on their own computer; null when nobody did. */
+    @Column(name = "tests_run_by", length = 254)
+    private String testsRunBy;
+
+    @Column(name = "tests_run_at")
+    private Instant testsRunAt;
+
+    @Column(name = "tests_passed")
+    private Boolean testsPassed;
+
+    /** What they ran and what happened. */
+    @Column(name = "tests_note", length = 1000)
+    private String testsNote;
+
+    public boolean isFinished() {
+        return sheetJson != null;
+    }
+
+    /** It ended without a sheet. */
+    public boolean isStuck() {
+        return FAILED.equals(status) || BLOCKED.equals(status);
+    }
 }

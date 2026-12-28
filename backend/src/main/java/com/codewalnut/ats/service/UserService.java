@@ -13,6 +13,7 @@ import com.codewalnut.ats.repository.ClientContactRepository;
 import com.codewalnut.ats.repository.CompanyMemberRepository;
 import com.codewalnut.ats.security.AccessPolicy;
 import com.codewalnut.ats.security.Capability;
+import com.codewalnut.ats.security.RolePermissions;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -107,6 +108,15 @@ public class UserService {
             member.getRoles().clear();
             member.getRoles().addAll(roles);
         }
+        boolean seesCandidates = RolePermissions.capabilitiesFor(member.getRoles()).contains(Capability.VIEW_CANDIDATES);
+        if (Boolean.TRUE.equals(request.interviewCopies()) && !seesCandidates) {
+            throw new IllegalArgumentException("interviewCopies: only someone whose roles let them see candidates can be copied");
+        }
+        boolean copies = seesCandidates && (request.interviewCopies() == null ? member.isInterviewCopies() : request.interviewCopies());
+        if (copies != member.isInterviewCopies()) {
+            changes.put("interviewCopies", Map.of("from", member.isInterviewCopies(), "to", copies));
+            member.setInterviewCopies(copies);
+        }
         if (request.active() != null && request.active() != member.isActive()) {
             if (self && !request.active()) {
                 throw new IllegalArgumentException("active: you cannot deactivate yourself");
@@ -127,6 +137,6 @@ public class UserService {
     private static UserResponse response(CompanyMember member) {
         AppUser user = member.getUser();
         return new UserResponse(user.getId(), user.getEmail(), user.getName(), member.rolesView(),
-                member.isActive() && user.isActive(), user.getLastLoginAt(), member.getCreatedAt());
+                member.isActive() && user.isActive(), user.getLastLoginAt(), member.getCreatedAt(), member.isInterviewCopies());
     }
 }

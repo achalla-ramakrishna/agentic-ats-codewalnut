@@ -12,4 +12,9 @@ public class DisabledCodeReviewer implements CodeReviewer {
     public Result review(Work work) {
         throw new CalendarException("The AI isn't set up: add ANTHROPIC_API_KEY on Railway.");
     }
+
+    @Override
+    public Checked check(Work work, Sheet sheet) {
+        throw new CalendarException("The AI isn't set up: add ANTHROPIC_API_KEY on Railway.");
+    }
 }

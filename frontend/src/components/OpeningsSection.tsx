@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { addToOpening, listCandidateOpenings, listJobs, type CandidateOpening, type Job, type Stage } from '../api/tracker'
+import { addToOpening, listCandidateOpenings, listJobs, moveToOpening, type CandidateOpening, type Job, type Stage } from '../api/tracker'
 import { Badge, Button } from './ui'
 import { useStages } from './useStages'
 
 /**
  * The openings this candidate is in, across clients, and "Add to another opening" (PIPE-13, PIPE-14).
  * Same candidate record, so profile, résumés and documents carry over; stage and notes stay per opening.
+ * Taking them out of this one moves the application with everything on it (PIPE-11).
  */
 export function OpeningsSection({
   applicationId,
@@ -28,6 +29,7 @@ export function OpeningsSection({
   const [jobId, setJobId] = useState('')
   const [stage, setStage] = useState<Stage>('SOURCED')
   const [note, setNote] = useState('')
+  const [move, setMove] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ text: string; jobId: string; applicationId: string } | null>(null)
@@ -61,10 +63,12 @@ export function OpeningsSection({
     setBusy(true)
     setError(null)
     try {
-      const added = await addToOpening(applicationId, { jobId, stage, note: note.trim() })
+      const added = move
+        ? await moveToOpening(applicationId, { jobId, note: note.trim() })
+        : await addToOpening(applicationId, { jobId, stage, note: note.trim() })
       const job = jobs?.find((j) => j.id === jobId)
       setNotice({
-        text: `${candidateName} added to ${added.jobTitle}${job?.client ? ` (${job.client.name})` : ''}.`,
+        text: `${candidateName} ${move ? 'moved' : 'added'} to ${added.jobTitle}${job?.client ? ` (${job.client.name})` : ''}.`,
         jobId: added.jobId,
         applicationId: added.id,
       })
@@ -72,6 +76,7 @@ export function OpeningsSection({
       setJobId('')
       setNote('')
       setStage('SOURCED')
+      setMove(false)
       load()
       onAdded()
     } catch (e) {
@@ -94,7 +99,7 @@ export function OpeningsSection({
       {notice && (
         <div className="alert alert-info">
           {notice.text}{' '}
-          {canOpenJobs && <Link to={`/candidates/${notice.applicationId}`}>Open it</Link>}
+          {canOpenJobs && notice.applicationId !== applicationId && <Link to={`/candidates/${notice.applicationId}`}>Open it</Link>}
         </div>
       )}
       {openings.length > 0 && (
@@ -137,28 +142,36 @@ export function OpeningsSection({
               ))}
             </select>
           </label>
-          <label className="field">
-            Starting stage
-            <select className="select" value={stage} onChange={(e) => setStage(e.target.value as Stage)}>
-              {stages
-                .filter((s) => !s.exit)
-                .map((s) => (
-                  <option key={s.key} value={s.key}>
-                    {s.label}
-                  </option>
-                ))}
-            </select>
+          <label className="row" style={{ gap: 8 }}>
+            <input type="checkbox" checked={move} onChange={(e) => setMove(e.target.checked)} />
+            Take them out of {openings.find((o) => o.current)?.jobTitle ?? 'this opening'}
           </label>
+          {!move && (
+            <label className="field">
+              Starting stage
+              <select className="select" value={stage} onChange={(e) => setStage(e.target.value as Stage)}>
+                {stages
+                  .filter((s) => !s.exit)
+                  .map((s) => (
+                    <option key={s.key} value={s.key}>
+                      {s.label}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
           <label className="field">
             Why they fit (optional, internal)
             <input className="input" value={note} maxLength={5000} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Strong Spring Boot, open to Pune" />
           </label>
           <span className="muted" style={{ fontSize: 12 }}>
-            Same candidate: profile, résumés and documents carry over. Stage, notes, tests and interviews are kept per opening.
+            {move
+              ? 'Everything goes with them: stage, notes, tests and interviews. Nobody is emailed.'
+              : 'Same candidate: profile, résumés and documents carry over. Stage, notes, tests and interviews are kept per opening.'}
           </span>
           <div className="row">
             <Button type="submit" size="sm" disabled={busy || !jobId}>
-              {busy ? 'Adding…' : 'Add to opening'}
+              {move ? (busy ? 'Moving…' : 'Move to opening') : busy ? 'Adding…' : 'Add to opening'}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>
               Cancel

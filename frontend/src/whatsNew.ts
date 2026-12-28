@@ -16,6 +16,57 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-28-scorecard',
+    date: '2026-12-28',
+    title: '📊 The coding scorecard, under Step 3',
+    summary:
+      'A candidate’s Step 3 shows the score of their code, how it was checked and a preview. The AI scores each of the 23 points of our standard with its evidence, and a second check corrects the first.',
+    steps: [
+      'Open a candidate who handed in their coding assignment. Under Step 3, Preview shows the five areas, strengths, gaps and the next step.',
+      'View scorecard opens the full report. Its link keeps working: reviewing the work again makes a new version.',
+      'If you ran their tests yourself, click I ran the tests and say what happened.',
+      'The score never passes or rejects anyone. That stays with you.',
+    ],
+    link: { to: '/interviews', label: 'Open Hiring steps' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
+    id: '2026-12-28-interview-copies',
+    date: '2026-12-28',
+    title: '📨 You and your colleagues are copied on interviewers’ emails',
+    summary: 'The email to the interviewer now also has the candidate’s email address. Whoever books is in Cc, and so is everyone an admin chooses.',
+    steps: [
+      'An admin opens Users, clicks Edit on a person, ticks Copy them on every email to interviewers, and saves.',
+      'Book an interview as before. The form shows who is copied.',
+      'The candidate still gets only the Google Meet invite.',
+    ],
+    capability: 'MANAGE_JOBS',
+  },
+  {
+    id: '2026-12-28-move-opening',
+    date: '2026-12-28',
+    title: '↪️ Move a candidate to another opening',
+    summary: 'Someone landed in the wrong opening? Move them, with their calls, notes, tests and assignments. Résumés that come by email now go to the opening the email’s subject names.',
+    steps: [
+      'Open the candidate, then Profile and documents, and click Add to another opening.',
+      'Choose the opening, tick Take them out of the one they are in, and click Move to opening.',
+      'Nobody is emailed, and what is booked stays booked.',
+    ],
+    capability: 'MANAGE_JOBS',
+  },
+  {
+    id: '2026-12-28-interviewer-attachments',
+    date: '2026-12-28',
+    title: '📎 Interviewers get the candidate’s work by email',
+    summary: 'When you book an interview, each interviewer’s own email now has the résumé and the AI score sheet attached, with the pull request and the AI interview’s result in the text. The candidate gets only the Google Meet invite.',
+    steps: [
+      'Book an interview as before. The form shows what the interviewers are emailed and what isn’t there yet.',
+      'Something missing, such as an AI interview? You can still book; the email says so.',
+      'For an interview that is already booked, click Email the interviewers.',
+    ],
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-28-code-review',
     date: '2026-12-28',
     title: '📋 AI code review with a score sheet',

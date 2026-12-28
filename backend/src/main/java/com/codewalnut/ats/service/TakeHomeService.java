@@ -322,7 +322,7 @@ public class TakeHomeService {
         List<TakeHome> all = repository.findAllByOrderBySentAtDesc().stream()
                 .filter(h -> !h.isUnanswered())
                 .filter(h -> team || actor.getEmail().equalsIgnoreCase(h.getReviewerEmail())).toList();
-        Map<UUID, com.codewalnut.ats.domain.CodeReview> read = codeReviews.of(all);
+        Map<UUID, com.codewalnut.ats.dto.CodeReviewDtos.Summary> read = codeReviews.summaries(all);
         return all.stream()
                 .map(h -> view(actor, h, baseUrl, read.get(h.getId())))
                 .filter(v -> jobId == null || jobId.equals(v.jobId()))
@@ -535,10 +535,10 @@ public class TakeHomeService {
     }
 
     private View view(AppUser actor, TakeHome h, String baseUrl) {
-        return view(actor, h, baseUrl, codeReviews.of(List.of(h)).get(h.getId()));
+        return view(actor, h, baseUrl, codeReviews.summaries(List.of(h)).get(h.getId()));
     }
 
-    private View view(AppUser actor, TakeHome h, String baseUrl, com.codewalnut.ats.domain.CodeReview read) {
+    private View view(AppUser actor, TakeHome h, String baseUrl, com.codewalnut.ats.dto.CodeReviewDtos.Summary read) {
         Application app = applicationRepository.findById(h.getApplicationId()).orElseThrow();
         TakeHomeTemplates.Template t = TakeHomeTemplates.of(h.getTemplate());
         boolean team = accessPolicy.has(actor, Capability.MANAGE_JOBS);
@@ -554,7 +554,7 @@ public class TakeHomeService {
                 canReview(actor, h) && h.getSubmittedAt() != null && !TakeHome.CANCELLED.equals(h.getStatus()),
                 read(h.getReviewDetailJson(), ReviewDetail.class),
                 actor.getEmail().equalsIgnoreCase(h.getReviewerEmail()) ? read(h.getReviewDraftJson(), ReviewRequest.class) : null, h.isOutside(),
-                codeReviews.summary(read, h));
+                read);
     }
 
     private static String label(TakeHome h) {

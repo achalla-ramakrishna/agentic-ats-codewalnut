@@ -14,7 +14,7 @@ public class FakeSubmittedCode implements SubmittedCode {
     @Override
     public Submission read(String url, List<CodeFile> starter) {
         if (url.contains("private")) {
-            throw new NotReadable("The repository is private or doesn't exist any more. Ask the candidate to make it public, then try again.");
+            throw new NoAccess("The repository is private or doesn't exist any more. Ask the candidate to make it public, then try again.");
         }
         return new Submission(url.replaceAll("/pull/\\d+/?$", ""), url.contains("/pull/") ? "Pull request " + url.replaceAll(".*/pull/(\\d+)/?$", "$1") : "Branch main",
                 "0123456789abcdef0123456789abcdef01234567",
