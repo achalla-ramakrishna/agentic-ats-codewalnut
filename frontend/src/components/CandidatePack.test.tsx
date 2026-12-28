@@ -111,6 +111,16 @@ describe('CandidatePack (INT-46, INT-48, INT-49)', () => {
     expect(screen.queryByRole('link', { name: 'Open the pull request' })).not.toBeInTheDocument()
   })
 
+  it('says an emailed assignment was sent, though nothing came back (INT-46)', async () => {
+    const coding = { ...pack.coding, status: 'Sent by email on 5 Jan, nothing handed in yet', prUrl: null, verdict: null, scores: [], codeReview: null }
+    fakeFetch([{ path: '/interviews/i2/pack', body: { ...pack, missing: ['Coding pull request'], coding } }])
+    show()
+    const section = await screen.findByRole('region', { name: 'Coding assignment' })
+    expect(section).toHaveTextContent('Sent by email on 5 Jan, nothing handed in yet')
+    expect(section).not.toHaveTextContent('Not sent.')
+    expect(within(section).queryByRole('link')).not.toBeInTheDocument()
+  })
+
   it('saves the Fathom link and transcript for the next interviewer', async () => {
     const fetch = fakeFetch([
       { path: '/interviews/i2/pack', body: pack },

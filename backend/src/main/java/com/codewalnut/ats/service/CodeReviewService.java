@@ -136,7 +136,7 @@ public class CodeReviewService {
                 : CodeReview.builder().takeHomeId(h.getId()).version(last == null ? 1 : last.getVersion() + 1).build();
         r.setStatus(CodeReview.RUNNING);
         r.setProblem(null);
-        r.setScopeNote(note);
+        r.setScopeNote(note != null || !h.isOutside() ? note : TakeHomeTemplates.of(h.getTemplate()).emailedScope());
         r.setRequestedBy(by);
         r.setRequestedAt(Instant.now());
         repository.saveAndFlush(r);

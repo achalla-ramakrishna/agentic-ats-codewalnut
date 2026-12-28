@@ -40,6 +40,8 @@ import com.codewalnut.ats.security.Capability;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -63,6 +65,8 @@ import org.springframework.util.StringUtils;
 @Service
 @RequiredArgsConstructor
 public class InterviewPackService {
+
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH).withZone(ZoneId.of("Asia/Kolkata"));
 
     private final InterviewRepository interviewRepository;
     private final InterviewFeedbackRepository feedbackRepository;
@@ -257,7 +261,7 @@ public class InterviewPackService {
     private Coding coding(Application app) {
         TakeHome h = latestCoding(app);
         if (h == null) {
-            return null;
+            return emailed(app);
         }
         boolean reviewed = TakeHome.REVIEWED.equals(h.getStatus());
         JsonNode written = json(h.getReviewDetailJson());
@@ -272,6 +276,15 @@ public class InterviewPackService {
                 scores, written == null ? h.getReviewNotes() : null, h.getReviewedBy(), h.getSubmittedAt(), h.getCandidateNotes(),
                 text(written, "reason"), text(written, "good"), text(written, "improve"), text(written, "ask"),
                 codeReviews.summaries(List.of(h)).get(h.getId()));
+    }
+
+    /** ASMT-56: sent from someone's own mailbox and not answered yet. That isn't "not sent", but there is nothing to open or score. */
+    private Coding emailed(Application app) {
+        return takeHomeRepository.findByApplicationIdIn(List.of(app.getId())).stream()
+                .filter(h -> h.isUnanswered() && !TakeHome.CANCELLED.equals(h.getStatus())).max(Comparator.comparing(TakeHome::getSentAt))
+                .map(h -> new Coding(TakeHomeTemplates.of(h.getTemplate()).title(), "Sent by email on " + DAY.format(h.getSentAt()) + ", nothing handed in yet",
+                        null, null, List.of(), null, null, null, null, null, null, null, null, null))
+                .orElse(null);
     }
 
     private static String text(JsonNode node, String field) {

@@ -16,6 +16,19 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-28-emailed-scope',
+    date: '2026-12-28',
+    title: '✉️ Emailed coding assignments, scored for what we asked',
+    summary:
+      'Our Greenfield emails told candidates to skip login, admin features and deployment. New AI reviews of that work no longer take points off for them. The interviewer’s page also says when an assignment was sent by email and nothing came back yet.',
+    steps: [
+      'Scores from before this change stay as they are. To score someone again, open Coding assignments and click Review again with AI.',
+      'Asked someone for something else? Write it in the box before you start the review; it comes first.',
+    ],
+    link: { to: '/interviews', label: 'Open Hiring steps' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-28-scorecard',
     date: '2026-12-28',
     title: '📊 The coding scorecard, under Step 3',
