@@ -139,11 +139,11 @@ class StartOfDayFlowTest {
     @Test
     void newPeopleAreListedByHowWellTheirResumeFits() throws Exception {
         String fair = candidate("Fair");
-        fit(fair, 45);
+        fit(fair, 49);
         String strong = candidate("Strong");
         fit(strong, 91);
         String ok = candidate("Okay");
-        fit(ok, 74);
+        fit(ok, 50);
         String day = day();
         assertThat(names(day, "fresh")).containsExactly("Strong", "Okay");
         assertThat((List<String>) JsonPath.read(day, "$.fresh.people[0].why")).containsExactly("Résumé match 91%");

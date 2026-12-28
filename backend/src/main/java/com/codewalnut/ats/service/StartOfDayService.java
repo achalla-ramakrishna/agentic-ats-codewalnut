@@ -7,7 +7,6 @@ import com.codewalnut.ats.domain.Application;
 import com.codewalnut.ats.domain.ApplicationEventType;
 import com.codewalnut.ats.domain.AssessmentInvite;
 import com.codewalnut.ats.domain.AutopilotAction;
-import com.codewalnut.ats.domain.AutopilotSetting;
 import com.codewalnut.ats.domain.HiringStep;
 import com.codewalnut.ats.domain.InterviewFeedback;
 import com.codewalnut.ats.domain.InterviewRequest;
@@ -21,7 +20,6 @@ import com.codewalnut.ats.dto.HomeDtos.StartOfDay;
 import com.codewalnut.ats.repository.ApplicationEventRepository;
 import com.codewalnut.ats.repository.ApplicationRepository;
 import com.codewalnut.ats.repository.AutopilotActionRepository;
-import com.codewalnut.ats.repository.AutopilotSettingRepository;
 import com.codewalnut.ats.security.AccessPolicy;
 import com.codewalnut.ats.security.Capability;
 import com.codewalnut.ats.service.OpeningDashboardService.Data;
@@ -51,9 +49,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class StartOfDayService {
 
     private static final int SHOWN = 20;
-    /** From this score on someone is worth a person's time, unless the opening has its own bar (PIPE-43). */
+    /**
+     * From this score on someone is worth a person's time. Not the Autopilot's bars (PIPE-43): it goes on by itself above those, so
+     * the people just below them are the ones who need a person to look.
+     */
     static final int GOOD_AI = 60;
-    static final int GOOD_RESUME = 70;
+    static final int GOOD_RESUME = 50;
     /** Someone spoken to isn't listed again for this long. */
     static final Duration QUIET = Duration.ofDays(2);
     private static final List<ApplicationEventType> CONTACT = List.of(ApplicationEventType.CONTACT_LOGGED, ApplicationEventType.EMAIL_SENT,
@@ -64,7 +65,6 @@ public class StartOfDayService {
     private final ApplicationRepository applications;
     private final ApplicationEventRepository events;
     private final AutopilotActionRepository actions;
-    private final AutopilotSettingRepository settings;
     private final InterviewReviews reviews;
 
     /** Why someone is on the list, nearest to an offer first. contact: the next move is to speak to them. */
@@ -92,7 +92,6 @@ public class StartOfDayService {
         accessPolicy.require(actor, Capability.MANAGE_JOBS);
         List<Application> all = applications.inOpenings(JobStatus.OPEN, jobId, null);
         Data d = dashboards.load(all.stream().map(Application::getId).collect(Collectors.toSet()));
-        Map<UUID, AutopilotSetting> bars = settings.findAll().stream().collect(Collectors.toMap(AutopilotSetting::getJobId, s -> s));
         // Someone decides on these first (PIPE-43): calling them now would cross that.
         Set<UUID> maybeOut = actions.findByKindAndStatus("REJECT", AutopilotAction.PROPOSED).stream().map(AutopilotAction::getApplicationId)
                 .collect(Collectors.toSet());
@@ -100,7 +99,7 @@ public class StartOfDayService {
         String codingPage = accessPolicy.has(actor, Capability.REVIEW_AI_INTERVIEWS) ? "/reviews?show=coding" : "/coding-assignments";
 
         return ranked(all.stream().filter(a -> !a.getStage().isExit() && !maybeOut.contains(a.getId()))
-                .map(a -> find(a, d, bars.get(a.getJob().getId()), codingPage)).filter(Objects::nonNull).toList(), spokenTo);
+                .map(a -> find(a, d, codingPage)).filter(Objects::nonNull).toList(), spokenTo);
     }
 
     static StartOfDay ranked(List<Found> found, Set<UUID> spokenTo) {
@@ -127,7 +126,7 @@ public class StartOfDayService {
     }
 
     /** Null: nothing for the hiring team to do now, or not strong enough to start the day with. */
-    private Found find(Application a, Data d, AutopilotSetting bar, String codingPage) {
+    private Found find(Application a, Data d, String codingPage) {
         for (InterviewRound round : List.of(InterviewRound.HR, InterviewRound.IN_PERSON, InterviewRound.SCREENING)) {
             InterviewRequest r = OpeningDashboardService.request(d, a, round);
             if (r != null && r.getInterviewId() == null && InterviewRequest.WINDOWS_GIVEN.equals(r.getStatus())
@@ -138,7 +137,7 @@ public class StartOfDayService {
         }
         String next = OpeningDashboardService.nextStep(a, d);
         if (next != null) {
-            return ready(a, d, HiringStep.valueOf(next), bar);
+            return ready(a, d, HiringStep.valueOf(next));
         }
         TakeHome h = OpeningDashboardService.coding(d, a);
         if (h != null && OpeningDashboardService.decided(d, a, HiringStep.CODING) == null) {
@@ -147,8 +146,7 @@ public class StartOfDayService {
                     + reviewedBy(h.getReviewerEmail()), "Open the review", codingPage);
         }
         AssessmentInvite ai = OpeningDashboardService.ai(d, a);
-        int good = bar == null ? GOOD_AI : bar.getInterviewMin();
-        if (OpeningDashboardService.taken(ai) && ai.getAiScore() != null && ai.getAiScore() >= good && verdicts(d, ai).isEmpty()
+        if (OpeningDashboardService.taken(ai) && ai.getAiScore() != null && ai.getAiScore() >= GOOD_AI && verdicts(d, ai).isEmpty()
                 && !later(a, d, HiringStep.AI_INTERVIEW)) {
             return page(a, d, Reason.AI_REVIEW, ai.getAiScore(), ai.getSubmittedAt(), "Did well in the AI interview, "
                     + reviewedBy(ai.getAssignedReviewerEmail()), "See the answers", "/ai-reviews/" + ai.getId());
@@ -157,7 +155,7 @@ public class StartOfDayService {
     }
 
     /** The hiring team can start this step now. */
-    private Found ready(Application a, Data d, HiringStep next, AutopilotSetting bar) {
+    private Found ready(Application a, Data d, HiringStep next) {
         AssessmentInvite chat = OpeningDashboardService.chat(d, a);
         AssessmentInvite ai = OpeningDashboardService.ai(d, a);
         Integer fit = d.fit().get(a.getId());
@@ -173,14 +171,13 @@ public class StartOfDayService {
             case CODING -> start(a, d, Reason.CODING, 0, passed(d, a, HiringStep.AI_INTERVIEW, "the AI interview", ai == null ? null : chosen(d, ai)),
                     next, "Send assignment");
             case AI_INTERVIEW -> {
-                int good = bar == null ? GOOD_AI : bar.getChatMin();
                 Said said = passed(d, a, HiringStep.CALL, "the 15 min call", chat == null ? given(d, a, InterviewRound.SCREENING)
                         : new Said("Took the AI Coffee Chat" + (chat.getAiScore() == null ? "" : " (" + chat.getAiScore() + ")"), chat.getSubmittedAt()));
                 boolean weak = OpeningDashboardService.decided(d, a, HiringStep.CALL) == null && chat != null && chat.getAiScore() != null
-                        && chat.getAiScore() < good;
+                        && chat.getAiScore() < GOOD_AI;
                 yield weak ? null : start(a, d, Reason.AI_INTERVIEW, 0, said, next, "Send AI interview");
             }
-            case CALL -> fit == null || fit < (bar == null ? GOOD_RESUME : bar.getResumeMin()) ? null
+            case CALL -> fit == null || fit < GOOD_RESUME ? null
                     : start(a, d, Reason.CALL, fit, new Said(fitText(fit), a.getCreatedAt()), next, "Arrange the call");
         };
     }
