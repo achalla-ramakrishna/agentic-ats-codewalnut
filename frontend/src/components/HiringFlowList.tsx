@@ -30,6 +30,7 @@ export function HiringFlowList({ onStarted }: { onStarted: () => void }) {
   const [flow, setFlow] = useState<HiringFlow | null>(null)
   /** How many are ready for each step; a search only counts whom it found, so it doesn't change these. */
   const [counts, setCounts] = useState<HiringFlow['counts'] | null>(null)
+  const [coding, setCoding] = useState<HiringFlow['coding']>()
   const [need, setNeed] = useState<StartKey | null>(null)
   const [jobId, setJobId] = useState('')
   const [jobs, setJobs] = useState<Job[]>([])
@@ -64,7 +65,10 @@ export function HiringFlowList({ onStarted }: { onStarted: () => void }) {
       .then((f) => {
         if (mine !== asked.current) return
         setFlow(f)
-        if (!q) setCounts(f.counts)
+        if (!q) {
+          setCounts(f.counts)
+          setCoding(f.coding)
+        }
         setError(null)
       })
       .catch((e: unknown) => mine === asked.current && setError(failed(e, 'Could not load the candidates')))
@@ -111,6 +115,17 @@ export function HiringFlowList({ onStarted }: { onStarted: () => void }) {
           </button>
         ))}
       </div>
+      {!!coding?.sent && (
+        <p style={{ margin: '10px 0 0' }}>
+          Coding assignments: <strong>{coding.sent}</strong> sent · <strong>{coding.handedIn}</strong> handed in · <strong>{coding.toReview}</strong> to review
+          {coding.toReview > 0 && (
+            <>
+              {' '}
+              <Link to="/coding-assignments">Review them</Link>
+            </>
+          )}
+        </p>
+      )}
       <div className="row" style={{ margin: '10px 0', flexWrap: 'wrap' }}>
         <input
           className="input"

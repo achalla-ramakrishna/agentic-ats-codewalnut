@@ -131,6 +131,8 @@ export interface HiringFlow {
   total: number
   page: number
   pages: number
+  /** ASMT-56: candidates sent a coding assignment (in the app or by email), who handed one in, and who waits for its review. */
+  coding?: { sent: number; handedIn: number; toReview: number }
 }
 
 export const getHiringFlow = (ask: { need?: StartKey | null; jobId?: string; q?: string; page?: number }) => {

@@ -86,6 +86,12 @@ class StartOfDayFlowTest {
                 + "\"skills\":[],\"noticePeriod\":\"15 Days or less\",\"matchPercent\":" + percent + "}", app);
     }
 
+    private void emailed(String app, int daysAgo, boolean email, String author) {
+        jdbc.update("INSERT INTO message (id, application_id, channel, author_type, author_email, body, emailed, created_at, company_id) SELECT "
+                + "UUID_TO_BIN(UUID()), id, 'CANDIDATE', ?, 'recruiter@codewalnut.test', 'Hello', ?, ?, company_id FROM application WHERE id = UUID_TO_BIN(?)",
+                author, email, java.sql.Timestamp.from(Instant.now().minus(Duration.ofDays(daysAgo))), app);
+    }
+
     /** Took the AI interview that many days ago and got this score; nobody has reviewed it. */
     private void tookAiInterview(String app, int score, int daysAgo, String reviewer) throws Exception {
         if (aiInterview == null) {
@@ -169,6 +175,37 @@ class StartOfDayFlowTest {
         assertThat(names(day, "fresh")).containsExactly("Imported", "Both");
         assertThat((List<String>) JsonPath.read(day, "$.fresh.people[0].why")).containsExactly("Naukri match 85%", "6 Years", "Notice: 15 Days or less");
         assertThat((List<String>) JsonPath.read(day, "$.fresh.people[1].why")).first().isEqualTo("Résumé match 60%"); // the résumé says more
+    }
+
+    /** Whoever calls them knows we wrote before, also about another opening; the candidate's own messages don't count. */
+    @Test
+    void newPeopleSayWhenWeLastEmailedThem() throws Exception {
+        String here = candidate("Here");
+        profile(here, 90);
+        emailed(here, 9, true, "STAFF");
+        emailed(here, 5, true, "STAFF");
+        emailed(here, 3, false, "STAFF"); // written in the app only
+        emailed(here, 3, true, "CANDIDATE");
+        String elsewhere = candidate("Elsewhere");
+        profile(elsewhere, 80);
+        String other = JsonPath.read(ok(RECRUITER, post("/api/v1/jobs"), "{\"title\":\"Other " + tag + "\",\"hiringType\":\"INTERNAL\"}"), "$.id");
+        String second = JsonPath.read(ok(RECRUITER, post("/api/v1/jobs/" + other + "/applications"), "{\"name\":\"Elsewhere\",\"email\":\"elsewhere.day."
+                + tag + "@gmail.com\",\"phone\":\"" + phone("Elsewhere") + "\",\"stage\":\"SOURCED\"}"), "$.id");
+        emailed(second, 7, true, "STAFF");
+        String never = candidate("Never");
+        profile(never, 70);
+
+        String day = day();
+        assertThat(names(day, "fresh")).containsExactly("Here", "Elsewhere", "Never");
+        List<String> at = JsonPath.read(day, "$.fresh.people[*].emailedAt");
+        assertThat(Math.round(Duration.between(Instant.parse(at.get(0)), Instant.now()).toHours() / 24.0)).isEqualTo(5);
+        assertThat(Math.round(Duration.between(Instant.parse(at.get(1)), Instant.now()).toHours() / 24.0)).isEqualTo(7);
+        assertThat(at.get(2)).isNull();
+        // A coding assignment sent from someone's own mailbox counts too (ASMT-56).
+        ok(RECRUITER, post("/api/v1/take-homes/recorded"), "{\"template\":\"GREENFIELD\",\"assignments\":[{\"applicationId\":\"" + never
+                + "\",\"sentAt\":\"" + Instant.now().minus(Duration.ofDays(4)) + "\"}]}");
+        at = JsonPath.read(day(), "$.fresh.people[*].emailedAt");
+        assertThat(Duration.between(Instant.parse(at.get(2)), Instant.now()).toDays()).isEqualTo(4);
     }
 
     @Test

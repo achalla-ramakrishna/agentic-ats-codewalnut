@@ -196,6 +196,8 @@ export interface DayPerson {
   next: StartKey | null
   action: string
   link: string | null
+  /** New people only: when we last emailed them from the app, about any opening. */
+  emailedAt?: string | null
 }
 /** total: how many there are; people: the first ones. */
 export interface DayPeople {

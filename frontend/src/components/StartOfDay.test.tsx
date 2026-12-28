@@ -69,6 +69,15 @@ describe('Start your day (PIPE-59)', () => {
     expect(screen.getByRole('link', { name: 'See everyone on Interviews' })).toHaveAttribute('href', '/interviews')
   })
 
+  it('says when we last emailed a new person, and nothing when we never did', async () => {
+    const people = [person('Emailed Example', { emailedAt: ago(5) }), person('Today Example', { emailedAt: ago(0) }), person('Never Example', { emailedAt: null })]
+    open({ ...day, fresh: { total: 3, people } })
+    const [first, second, third] = within(await screen.findByRole('list', { name: 'New people who fit best' })).getAllByRole('listitem')
+    expect(first).toHaveTextContent('Résumé match 91% · emailed 5 days ago')
+    expect(second).toHaveTextContent('emailed today')
+    expect(third).not.toHaveTextContent('emailed')
+  })
+
   it('records that you spoke to someone and reads the list again', async () => {
     const mock = open(day, [{ method: 'POST', path: '/applications/a-Asha Example/contacts', body: {} }])
     fireEvent.click(await screen.findByRole('button', { name: 'Spoke to them: Asha Example' }))

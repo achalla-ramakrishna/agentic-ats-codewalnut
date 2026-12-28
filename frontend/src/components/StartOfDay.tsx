@@ -11,13 +11,16 @@ import { Button, Card } from './ui'
 const SHOWN = 5
 const failed = (e: unknown, text: string) => (e instanceof Error ? e.message : text)
 
+const daysSince = (at: string) => Math.max(0, Math.floor((Date.now() - new Date(at).getTime()) / 86_400_000))
+const long = (days: number) => (days === 1 ? '1 day' : `${days} days`)
+const ago = (days: number) => (days === 0 ? 'today' : `${long(days)} ago`)
+
 /** "waiting 12 days"; someone new isn't waiting for an answer, they were added. */
-function wait(p: DayPerson, now = Date.now()): string | null {
+function wait(p: DayPerson): string | null {
   if (!p.since) return null
-  const days = Math.max(0, Math.floor((now - new Date(p.since).getTime()) / 86_400_000))
-  const long = days === 1 ? '1 day' : `${days} days`
-  if (p.next === 'CALL') return days === 0 ? 'added today' : `added ${long} ago`
-  return days === 0 ? 'since today' : `waiting ${long}`
+  const days = daysSince(p.since)
+  if (p.next === 'CALL') return `added ${ago(days)}`
+  return days === 0 ? 'since today' : `waiting ${long(days)}`
 }
 
 /**
@@ -165,7 +168,10 @@ function PeopleList({
                   {p.name}
                 </Link>
                 <span className="muted"> · {p.jobTitle}</span>
-                <div>{p.why[0]}</div>
+                <div>
+                  {p.why[0]}
+                  {p.emailedAt && <span title={new Date(p.emailedAt).toLocaleString()}> · emailed {ago(daysSince(p.emailedAt))}</span>}
+                </div>
                 <div className="muted">
                   {[...p.why.slice(1), wait(p)].filter(Boolean).join(' · ')}
                   {p.phone && (

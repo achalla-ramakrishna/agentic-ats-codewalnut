@@ -21,6 +21,7 @@ import com.codewalnut.ats.dto.OpeningDashboardDtos.CandidateList;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Dashboard;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Event;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Flow;
+import com.codewalnut.ats.dto.OpeningDashboardDtos.FlowCoding;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.FlowRow;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.FunnelStep;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Journey;
@@ -172,7 +173,7 @@ public class OpeningDashboardService {
                 new FunnelStep("ai", "AI interview sent", count.applyAsInt(a -> held(d, a, HiringStep.AI_INTERVIEW) || ai(d, a) != null)),
                 new FunnelStep("aiDone", "AI interview taken", count.applyAsInt(a -> held(d, a, HiringStep.AI_INTERVIEW) || taken(ai(d, a)))),
                 new FunnelStep("select", "AI interview passed", count.applyAsInt(a -> passed(d, a, HiringStep.AI_INTERVIEW, selected(d, a)))),
-                new FunnelStep("coding", "Coding assignment sent", count.applyAsInt(a -> held(d, a, HiringStep.CODING) || coding(d, a) != null)),
+                new FunnelStep("coding", "Coding assignment sent", count.applyAsInt(a -> held(d, a, HiringStep.CODING) || d.coding().containsKey(a.getId()))),
                 new FunnelStep("codingHire", "Coding review: Accepted", count.applyAsInt(a -> passed(d, a, HiringStep.CODING,
                         coding(d, a) != null && "HIRE".equals(coding(d, a).getVerdict())))),
                 new FunnelStep("interview", "In person interview booked", count.applyAsInt(a -> held(d, a, HiringStep.IN_PERSON)
@@ -214,7 +215,7 @@ public class OpeningDashboardService {
     }
 
     static TakeHome coding(Data d, Application a) {
-        return d.coding().getOrDefault(a.getId(), List.of()).stream().max(Comparator.comparing(TakeHome::getSentAt)).orElse(null);
+        return TakeHome.current(d.coding().getOrDefault(a.getId(), List.of()));
     }
 
     /** IN_PERSON also covers an unnamed personal interview. */
@@ -523,7 +524,17 @@ public class OpeningDashboardService {
             Row r = row(a, d);
             return new FlowRow(a.getId(), r.name(), a.getJob().getId(), a.getJob().getTitle(), r.fit(), r.step(), r.waitingOn(), next.get(a.getId()),
                     r.lastActivity());
-        }).toList(), found.size(), at, pages);
+        }).toList(), found.size(), at, pages, codingSoFar(all, d));
+    }
+
+    /** How the coding assignments stand: to review leaves out people who are out or further on already. */
+    private static FlowCoding codingSoFar(List<Application> all, Data d) {
+        List<Application> sent = all.stream().filter(a -> d.coding().containsKey(a.getId())).toList();
+        return new FlowCoding(sent.size(),
+                (int) sent.stream().filter(a -> d.coding().get(a.getId()).stream().anyMatch(h -> h.getSubmittedAt() != null)).count(),
+                (int) sent.stream().filter(a -> !a.getStage().isExit() && coding(d, a) != null && TakeHome.SUBMITTED.equals(coding(d, a).getStatus())
+                        && Stream.of(HiringStep.CODING, HiringStep.IN_PERSON, HiringStep.HR).allMatch(s -> decided(d, a, s) == null)
+                        && !started(d, a, InterviewRound.IN_PERSON) && !started(d, a, InterviewRound.HR) && !d.offers().containsKey(a.getId())).count());
     }
 
     // ---- PIPE-54: the candidate's steps ----
@@ -579,12 +590,15 @@ public class OpeningDashboardService {
         steps.add(ai == null ? next("AI_INTERVIEW", "AI interview")
                 : aiStep("AI_INTERVIEW", "AI interview", ai, d.verdicts().getOrDefault(ai.getId(), List.of()), now));
         if (h == null) {
-            steps.add(next("CODING", "Coding assignment"));
+            // ASMT-56: sent from someone's mailbox and never answered: said here, but it holds nobody up.
+            steps.add(d.coding().getOrDefault(a.getId(), List.of()).stream().max(Comparator.comparing(TakeHome::getSentAt))
+                    .map(b -> new Step("CODING", "Coding assignment", "NEXT", "Sent by email, nothing handed in yet", null, b.getSentAt(), List.of()))
+                    .orElseGet(() -> next("CODING", "Coding assignment")));
         } else {
             boolean reviewed = TakeHome.REVIEWED.equals(h.getStatus());
             steps.add(new Step("CODING", "Coding assignment", reviewed ? "DONE" : "NOW", codingText(h, now), h.getReviewerEmail(),
                     reviewed && h.getReviewedAt() != null ? h.getReviewedAt() : h.getSubmittedAt() != null ? h.getSubmittedAt() : h.getSentAt(),
-                    h.getPrUrl() == null ? List.of() : List.of(new StepLink("Pull request", h.getPrUrl(), true))));
+                    h.getPrUrl() == null ? List.of() : List.of(new StepLink(h.workLabel(), h.getPrUrl(), true))));
         }
         Step inPerson = round(d, a, InterviewRound.IN_PERSON, "IN_PERSON", now);
         steps.add(inPerson != null ? inPerson : next("IN_PERSON", InterviewRound.IN_PERSON.getLabel()));
@@ -660,9 +674,10 @@ public class OpeningDashboardService {
         }
         for (TakeHome h : d.coding().getOrDefault(applicationId, List.of())) {
             String t = com.codewalnut.ats.bank.TakeHomeTemplates.of(h.getTemplate()).title();
-            ev.add(new Event(h.getSentAt(), "💻", "Coding assignment sent", t + " · due " + WHEN.format(h.getDueAt().atZone(INDIA))));
+            ev.add(new Event(h.getSentAt(), "💻", "Coding assignment sent" + (h.isOutside() ? " by email" : ""),
+                    h.isOutside() ? t : t + " · due " + WHEN.format(h.getDueAt().atZone(INDIA))));
             if (h.getSubmittedAt() != null) {
-                ev.add(new Event(h.getSubmittedAt(), "📬", "Pull request handed in", h.getPrUrl()));
+                ev.add(new Event(h.getSubmittedAt(), "📬", h.workLabel() + " handed in", h.getPrUrl()));
             }
             if (h.getReviewedAt() != null) {
                 ev.add(new Event(h.getReviewedAt(), "🧪", "Coding review: " + (h.getVerdict() == null ? "reviewed" : h.verdictLabel()), h.getReviewNotes()));

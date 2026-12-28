@@ -53,6 +53,23 @@ describe('Take-home coding assignments (ASMT-52)', () => {
     })
   })
 
+  // ASMT-56
+  it('shows a repository that came by email, with no link to copy', async () => {
+    fakeFetch([...signedIn, { path: '/take-homes', body: [row({ outside: true, link: null, prUrl: 'https://github.com/ravi/repair', statusLabel: 'Repository handed in · to review' })] }])
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <TakeHomeList jobId="j1" />
+        </AuthProvider>
+      </MemoryRouter>,
+    )
+    const one = await screen.findByLabelText('Coding assignment for Ravi Sample')
+    expect(one).toHaveTextContent(/Sent by email/)
+    expect(one).toHaveTextContent(/Repository: ravi\/repair/)
+    expect(one).not.toHaveTextContent(/Up to|due/)
+    expect(screen.queryByRole('button', { name: /Copy candidate's link/ })).not.toBeInTheDocument()
+  })
+
   it('lets the reviewer score the pull request', async () => {
     const fetchMock = fakeFetch([
       ...signedIn,

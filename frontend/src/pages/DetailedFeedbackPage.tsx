@@ -10,6 +10,7 @@ import {
   type FeedbackPage,
   type InterviewPack,
 } from '../api/interviews'
+import { workLabel } from '../api/takeHome'
 import { AttendanceField, DecisionField, RatingRows, SaveFeedback, TextField } from '../components/FeedbackFields'
 import { Badge, Card, PageHeader } from '../components/ui'
 import { useFeedbackForm } from '../components/useFeedbackForm'
@@ -61,7 +62,7 @@ function CodingResult({ coding }: { coding: NonNullable<InterviewPack['coding']>
       ))}
       {isLink(coding.prUrl) && (
         <a href={coding.prUrl} target="_blank" rel="noreferrer">
-          Open pull request
+          Open {workLabel(coding.prUrl).toLowerCase()}
         </a>
       )}
     </div>

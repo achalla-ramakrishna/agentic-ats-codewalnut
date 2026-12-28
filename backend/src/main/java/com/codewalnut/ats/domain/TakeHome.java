@@ -7,6 +7,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
@@ -105,6 +107,26 @@ public class TakeHome extends CompanyOwned {
 
     @Column(name = "reviewed_at")
     private Instant reviewedAt;
+
+    /** ASMT-56: sent outside the app, from someone's own mailbox, and recorded here later. */
+    @Column(nullable = false)
+    private boolean outside;
+
+    /** Recorded from someone's mailbox, and nothing came back: good to know, but it doesn't hold the candidate at this step. */
+    public boolean isUnanswered() {
+        return outside && submittedAt == null;
+    }
+
+    /** The one that counts for a candidate: work that waits for its review first, then the latest sent. Null: none. */
+    public static TakeHome current(Collection<TakeHome> all) {
+        return all.stream().filter(h -> !CANCELLED.equals(h.getStatus()) && !h.isUnanswered())
+                .max(Comparator.comparing((TakeHome h) -> SUBMITTED.equals(h.getStatus())).thenComparing(TakeHome::getSentAt)).orElse(null);
+    }
+
+    /** What the link in prUrl opens: some people sent their repository by email instead of a pull request. */
+    public String workLabel() {
+        return prUrl == null || prUrl.matches(".*/pull/\\d+/?") ? "Pull request" : "Repository";
+    }
 
     /** The reviewer's decision in the same words interviewers use; null while there is none. */
     public String verdictLabel() {

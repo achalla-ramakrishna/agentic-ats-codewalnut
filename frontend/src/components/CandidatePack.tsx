@@ -8,6 +8,7 @@ import {
   type InterviewPack,
   type PackInterview,
 } from '../api/interviews'
+import { workLabel } from '../api/takeHome'
 import { Badge, Button, Card } from './ui'
 import './tracker.css'
 
@@ -233,7 +234,7 @@ export function CandidatePack({ interviewId: id }: { interviewId: string }) {
             </div>
             {isLink(coding.prUrl) && (
               <a href={coding.prUrl} target="_blank" rel="noreferrer">
-                Open the pull request
+                Open the {workLabel(coding.prUrl).toLowerCase()}
               </a>
             )}
             {coding.reason && <Line label={`Reason${coding.reviewer ? ` (${coding.reviewer})` : ''}`}>{coding.reason}</Line>}

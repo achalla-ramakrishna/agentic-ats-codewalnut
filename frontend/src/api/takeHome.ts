@@ -44,10 +44,15 @@ export interface TakeHome {
   /** The candidate's link; only for the hiring team. */
   link: string | null
   canReview: boolean
+  /** ASMT-56: sent outside the app and recorded here. */
+  outside?: boolean
   review?: TakeHomeReview | null
   /** Your own unfinished review. */
   draft?: Partial<TakeHomeReviewInput> | null
 }
+
+/** Some people sent their repository by email instead of a pull request. */
+export const workLabel = (url: string) => (/\/pull\/\d+\/?$/.test(url) ? 'Pull request' : 'Repository')
 
 export type TakeHomeVerdict = 'HIRE' | 'MAYBE' | 'NO_HIRE'
 

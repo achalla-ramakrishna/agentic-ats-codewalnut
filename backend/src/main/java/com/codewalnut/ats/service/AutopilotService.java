@@ -344,6 +344,10 @@ public class AutopilotService {
                 || marks.values().stream().anyMatch(m -> !m.getStatus().opensNext())) {
             return null;
         }
+        // ASMT-56: they handed in work by email, outside this flow: a person takes them on, not another automatic email.
+        if (coding.stream().anyMatch(h -> h.isOutside() && !h.isUnanswered())) {
+            return null;
+        }
         boolean codingOver = marks.containsKey(com.codewalnut.ats.domain.HiringStep.CODING);
         boolean aiOver = codingOver || marks.containsKey(com.codewalnut.ats.domain.HiringStep.AI_INTERVIEW);
         boolean callOver = aiOver || marks.containsKey(com.codewalnut.ats.domain.HiringStep.CALL);
@@ -472,7 +476,7 @@ public class AutopilotService {
             return null;
         }
         if (s.getCodingTemplate() != null && !codingOver) {
-            TakeHome h = coding.stream().max(Comparator.comparing(TakeHome::getSentAt)).orElse(null);
+            TakeHome h = TakeHome.current(coding);
             if (h == null) {
                 return new Step(id, name, "SEND_CODING", "coding", "Sent the coding assignment", null, null);
             }

@@ -21,7 +21,7 @@ const steps = [
   { key: 'OFFER', label: 'Offer', state: 'NEXT', result: null, who: null, at: null, links: [] },
 ]
 
-const list = (over: object) => ({ counts, need: 'IN_PERSON', rows: [asha], total: 1, page: 0, pages: 1, ...over })
+const list = (over: object) => ({ counts, coding: { sent: 719, handedIn: 53, toReview: 45 }, need: 'IN_PERSON', rows: [asha], total: 1, page: 0, pages: 1, ...over })
 
 function show(onStarted = vi.fn()) {
   const fetch = fakeFetch([
@@ -53,6 +53,9 @@ describe('HiringFlowList (INT-54)', () => {
     expect(await within(people).findByRole('link', { name: 'Asha Sample' })).toHaveAttribute('href', '/candidates/a1')
     expect(screen.getByRole('button', { name: '15 min call 40' })).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByRole('button', { name: 'In person interview 1' })).toHaveAttribute('aria-pressed', 'true')
+    // ASMT-56: how the coding assignments stand, those sent by email included.
+    expect(screen.getByText(/Coding assignments:/)).toHaveTextContent('Coding assignments: 719 sent · 53 handed in · 45 to review Review them')
+    expect(screen.getByRole('link', { name: 'Review them' })).toHaveAttribute('href', '/coding-assignments')
 
     await userEvent.click(screen.getByRole('button', { name: 'Book interview: Asha Sample' }))
     const window = await screen.findByRole('dialog')

@@ -33,7 +33,10 @@ public final class OpeningDashboardDtos {
             Instant lastActivity) {}
 
     /** counts: how many candidates are ready for each step (in the chosen opening; with a search, of those found), in the order of the flow. */
-    public record Flow(java.util.Map<String, Integer> counts, String need, List<FlowRow> rows, int total, int page, int pages) {}
+    public record Flow(java.util.Map<String, Integer> counts, String need, List<FlowRow> rows, int total, int page, int pages, FlowCoding coding) {}
+
+    /** Candidates in these openings who were sent a coding assignment, in the app or outside it, handed one in, and wait for its review. */
+    public record FlowCoding(int sent, int handedIn, int toReview) {}
 
     /** One thing that happened to the candidate (newest last). */
     public record Event(Instant at, String icon, String title, String detail) {}

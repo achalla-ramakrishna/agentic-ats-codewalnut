@@ -21,6 +21,8 @@ import com.codewalnut.ats.dto.TrackerDtos.PortalProfile;
 import com.codewalnut.ats.repository.ApplicationEventRepository;
 import com.codewalnut.ats.repository.ApplicationRepository;
 import com.codewalnut.ats.repository.AutopilotActionRepository;
+import com.codewalnut.ats.repository.MessageRepository;
+import com.codewalnut.ats.repository.TakeHomeRepository;
 import com.codewalnut.ats.security.AccessPolicy;
 import com.codewalnut.ats.security.Capability;
 import com.codewalnut.ats.service.OpeningDashboardService.Data;
@@ -66,6 +68,8 @@ public class StartOfDayService {
     private final ApplicationRepository applications;
     private final ApplicationEventRepository events;
     private final AutopilotActionRepository actions;
+    private final MessageRepository messages;
+    private final TakeHomeRepository takeHomes;
     private final InterviewReviews reviews;
 
     /** Why someone is on the list, nearest to an offer first. contact: the next move is to speak to them. */
@@ -99,8 +103,20 @@ public class StartOfDayService {
         Set<UUID> spokenTo = events.happenedTo(CONTACT, Instant.now().minus(QUIET));
         String codingPage = accessPolicy.has(actor, Capability.REVIEW_AI_INTERVIEWS) ? "/reviews?show=coding" : "/coding-assignments";
 
-        return ranked(all.stream().filter(a -> !a.getStage().isExit() && !maybeOut.contains(a.getId()))
+        StartOfDay day = ranked(all.stream().filter(a -> !a.getStage().isExit() && !maybeOut.contains(a.getId()))
                 .map(a -> find(a, d, codingPage)).filter(Objects::nonNull).toList(), spokenTo);
+        return new StartOfDay(day.closest(), withLastEmail(day.fresh()), day.contacted());
+    }
+
+    /** Most new people got a first email already: whoever calls them should know. */
+    private People withLastEmail(People people) {
+        if (people.people().isEmpty()) {
+            return people;
+        }
+        List<UUID> ids = people.people().stream().map(Person::applicationId).toList();
+        Map<UUID, Instant> at = Stream.concat(messages.lastEmailed(ids).stream(), takeHomes.lastEmailed(ids).stream())
+                .collect(Collectors.toMap(r -> (UUID) r[0], r -> (Instant) r[1], (a, b) -> a.isAfter(b) ? a : b));
+        return new People(people.total(), people.people().stream().map(p -> p.emailed(at.get(p.applicationId()))).toList());
     }
 
     static StartOfDay ranked(List<Found> found, Set<UUID> spokenTo) {
@@ -269,7 +285,7 @@ public class StartOfDayService {
                         Stream.ofNullable(portal).map(p -> few(p.noticePeriod()))).filter(Objects::nonNull)
                 .findFirst().ifPresent(n -> facts.add("Notice: " + n));
         return new Person(a.getId(), a.getCandidate().getName(), a.getCandidate().getPhone(), a.getJob().getId(), a.getJob().getTitle(), facts, since,
-                next, action, link);
+                next, action, link, null);
     }
 
     /** How well they fit the opening: from their résumé, else from the job portal's profile they were imported with (PIPE-16). */
