@@ -203,6 +203,8 @@ class HiringSyncFlowTest {
     void interviewsBookedInTheCalendarAreBookedMovedDeclinedAndCancelledHereToo() throws Exception {
         String app = candidate("Tara");
         int invites = calendar.created().size();
+        int changed = calendar.updated().size();
+        int removed = calendar.cancelled().size();
         int mails = outbox.sent().size();
         Instant start = now.plus(Duration.ofDays(2));
         calendar.put(meeting("tech", "CodeWalnut | Technical interview with Tara", start, 45, "needsAction", email("Tara"), "interviewer@codewalnut.test"));
@@ -229,7 +231,8 @@ class HiringSyncFlowTest {
         assertThat(texts(check())).anyMatch(t -> t.contains("was cancelled"));
         assertThat(JsonPath.<List<String>>read(interviews(app), "$[*].status")).containsExactly("CANCELLED");
         assertThat(calendar.created()).hasSize(invites); // it only reads the calendar
-        assertThat(calendar.updated()).isEmpty();
+        assertThat(calendar.updated()).hasSize(changed);
+        assertThat(calendar.cancelled()).hasSize(removed);
         assertThat(outbox.sent()).hasSize(mails);
     }
 
