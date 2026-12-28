@@ -16,6 +16,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-28-move-opening',
+    date: '2026-12-28',
+    title: '↪️ Move a candidate to another opening',
+    summary: 'Someone landed in the wrong opening? Move them, with their calls, notes, tests and assignments. Résumés that come by email now go to the opening the email’s subject names.',
+    steps: [
+      'Open the candidate, then Profile and documents, and click Add to another opening.',
+      'Choose the opening, tick Take them out of the one they are in, and click Move to opening.',
+      'Nobody is emailed, and what is booked stays booked.',
+    ],
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-28-interviewer-attachments',
     date: '2026-12-28',
     title: '📎 Interviewers get the candidate’s work by email',

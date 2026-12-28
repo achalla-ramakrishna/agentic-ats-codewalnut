@@ -17,6 +17,7 @@ import com.codewalnut.ats.dto.TrackerDtos.ImportRequest;
 import com.codewalnut.ats.dto.TrackerDtos.ImportResult;
 import com.codewalnut.ats.dto.TrackerDtos.JobResponse;
 import com.codewalnut.ats.dto.TrackerDtos.MoveStageRequest;
+import com.codewalnut.ats.dto.TrackerDtos.MoveToOpeningRequest;
 import com.codewalnut.ats.dto.TrackerDtos.NoteRequest;
 import com.codewalnut.ats.dto.TrackerDtos.StageOption;
 import com.codewalnut.ats.dto.TrackerDtos.UpdateClientRequest;
@@ -161,6 +162,12 @@ public class TrackerController {
     @ResponseStatus(HttpStatus.CREATED)
     public ApplicationResponse addToOpening(@PathVariable UUID id, @Valid @RequestBody AddToOpeningRequest request) {
         return trackerService.addToOpening(currentUserService.require(), id, request);
+    }
+
+    /** PIPE-11: the same application, in another opening. */
+    @PostMapping("/applications/{id}/move")
+    public ApplicationResponse moveToOpening(@PathVariable UUID id, @Valid @RequestBody MoveToOpeningRequest request) {
+        return trackerService.moveToOpening(currentUserService.require(), id, request);
     }
 
     @PostMapping("/applications/{id}/notes")
