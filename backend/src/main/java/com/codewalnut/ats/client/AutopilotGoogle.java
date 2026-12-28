@@ -43,7 +43,8 @@ public class AutopilotGoogle {
     private final String secretKey;
     private final Map<String, Cached> cache = new ConcurrentHashMap<>();
 
-    private record Cached(String token, Instant expiresAt) {}
+    /** connection: the stored refresh token it came from. After connecting again, the old access token must not be used: it lacks what was newly allowed. */
+    private record Cached(String connection, String token, Instant expiresAt) {}
 
     public AutopilotGoogle(AutopilotAccountRepository accounts, ObjectProvider<ClientRegistrationRepository> registrations,
             RestClient.Builder builder, @Value("${ats.secret-key:}") String secretKey) {
@@ -115,7 +116,7 @@ public class AutopilotGoogle {
     public String accessToken() {
         AutopilotAccount account = accounts.findFirstByOrderByConnectedAtDesc().orElseThrow(CalendarNotConnectedException::new);
         Cached c = cache.get(account.getId().toString());
-        if (c != null && c.expiresAt().isAfter(Instant.now().plusSeconds(120))) {
+        if (c != null && c.connection().equals(account.getRefreshToken()) && c.expiresAt().isAfter(Instant.now().plusSeconds(120))) {
             return c.token();
         }
         ClientRegistration reg = registration();
@@ -135,7 +136,7 @@ public class AutopilotGoogle {
                 throw new CalendarException("Google didn't return an access token.");
             }
             long seconds = body.get("expires_in") instanceof Number n ? n.longValue() : 3000;
-            cache.put(account.getId().toString(), new Cached(token, Instant.now().plusSeconds(seconds)));
+            cache.put(account.getId().toString(), new Cached(account.getRefreshToken(), token, Instant.now().plusSeconds(seconds)));
             return token;
         } catch (RestClientResponseException e) {
             log.warn("Autopilot token refresh failed with HTTP {}: {}", e.getStatusCode().value(), e.getResponseBodyAsString());
