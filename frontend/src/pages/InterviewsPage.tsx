@@ -55,8 +55,10 @@ export function InterviewsPage() {
   const [notice, setNotice] = useState<string | null>(null)
   const [telling, setTelling] = useState<Interview | null>(null)
   const [params, setParams] = useSearchParams()
-  const jobId = team ? (params.get('opening') ?? '') : ''
-  const [jobs, setJobs] = useState<Job[]>([])
+  const [jobs, setJobs] = useState<Job[] | null>(null)
+  const asked = params.get('opening') ?? ''
+  // An old link to an opening that has closed since shows them all.
+  const jobId = team && (!jobs || jobs.some((j) => j.id === asked)) ? asked : ''
   useEffect(() => {
     if (!team) return
     listJobs()
@@ -121,6 +123,27 @@ export function InterviewsPage() {
       )}
       {notice && <div className="alert alert-info">{notice}</div>}
 
+      {team && (
+        <>
+          <label className="field choose-opening">
+            Opening
+            <select
+              className="input"
+              value={jobs ? jobId : ''}
+              onChange={(e) => setParams(e.target.value ? { opening: e.target.value } : {}, { replace: true })}
+            >
+              <option value="">All open positions</option>
+              {jobs?.map((j) => (
+                <option key={j.id} value={j.id}>
+                  {j.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <HiringFlowList jobId={jobId} canStart={canAsk} canMessage={me.capabilities.includes('MESSAGE_CANDIDATES')} onStarted={load} />
+        </>
+      )}
+
       {due.length > 0 && (
         <Section title="Waiting for your feedback">
           {due.map((i) => (
@@ -144,27 +167,6 @@ export function InterviewsPage() {
             />
           ))}
         </Section>
-      )}
-
-      {team && (
-        <>
-          <label className="field choose-opening">
-            Opening
-            <select
-              className="input"
-              value={jobs.some((j) => j.id === jobId) ? jobId : ''}
-              onChange={(e) => setParams(e.target.value ? { opening: e.target.value } : {}, { replace: true })}
-            >
-              <option value="">All open positions</option>
-              {jobs.map((j) => (
-                <option key={j.id} value={j.id}>
-                  {j.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          <HiringFlowList jobId={jobId} canStart={canAsk} canMessage={me.capabilities.includes('MESSAGE_CANDIDATES')} onStarted={load} />
-        </>
       )}
 
       {gaveTimes.length > 0 && (

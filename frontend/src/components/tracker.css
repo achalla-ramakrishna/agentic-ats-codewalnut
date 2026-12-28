@@ -555,6 +555,9 @@
 .cand-table {
   font-size: 13px;
 }
+.cand-table .cand-step {
+  min-width: 136px;
+}
 .cand-table th,
 .cand-table td {
   padding: 8px 10px;

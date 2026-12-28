@@ -756,8 +756,8 @@ export function JobDetailPage() {
         <ResumeUpload jobId={job.id} onProgress={load} onClose={() => setPanel('none')} />
       )}
       {insights && aiMatch && (rows?.length ?? 0) > 0 && (
-        // Folded away until it has someone to suggest, so the list is the first thing you see.
-        <details className="insights-fold" open={insights.contactNext.length > 0 || insights.closestToSelection.length > 0}>
+        // Folded away, so the list is the first thing you see (INT-56).
+        <details className="insights-fold">
           <summary>✨ AI suggestions</summary>
           <InsightsPanel jobId={job.id} data={insights} canEdit={canEdit} onOpen={openById} onChanged={load} />
         </details>
@@ -1064,7 +1064,7 @@ export function JobDetailPage() {
                           )}
                         </td>
                       )}
-                      <td>{placeName(placeOf(r))}</td>
+                      <td className="cand-step">{placeName(placeOf(r))}</td>
                       {canEdit && show('stage') && (
                         <td>
                           <StageSelect label={`Stage for ${r.name}`} value={r.stage} onChange={(s) => void onStage(r, s)} />
