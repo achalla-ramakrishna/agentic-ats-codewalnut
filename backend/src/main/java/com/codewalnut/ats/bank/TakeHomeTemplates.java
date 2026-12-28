@@ -26,6 +26,17 @@ public final class TakeHomeTemplates {
             return "4–8 hours (the README suggests a 6-hour plan); stop at the timebox and mark what's done";
         }
 
+        /**
+         * What the emails that carried this assignment asked for, when that is less than the repository's brief; null when it is the same.
+         * An AI review of emailed work goes by this unless someone says otherwise (ASMT-58).
+         */
+        public String emailedScope() {
+            return !"GREENFIELD".equals(key) ? null
+                    : "Search only, two to three hours, in a repository of their own without the starter: a small Spring Boot search API and a React "
+                            + "search page, with a few tests, a short README with run instructions, and a note on how AI was used and checked. "
+                            + "Login, admin features and deployment were not asked for. The linked specification asks for MongoDB.";
+        }
+
         /** What the candidate hands in, from the repository's README. */
         public List<String> handIn() {
             return List.of("A pull request from candidate/solution with small commits",

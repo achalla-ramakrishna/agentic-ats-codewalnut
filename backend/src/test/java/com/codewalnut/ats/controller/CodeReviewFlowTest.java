@@ -179,6 +179,7 @@ class CodeReviewFlowTest {
         String at = "/api/v1/take-homes/" + row(app, "id");
         String first = JsonPath.read(ok(RECRUITER, get(at + "/scorecard"), null), "$.versions[0].id");
 
+        assertThat((Object) row(app, "codeReview.note")).isNull(); // sent by the app: the starter's own brief
         call(RECRUITER, post(at + "/code-review"), "{\"note\":\"No frontend, two hours\"}", 200);
 
         String card = ok(RECRUITER, get(at + "/scorecard"), null);
@@ -295,9 +296,16 @@ class CodeReviewFlowTest {
 
         assertThat((Integer) JsonPath.read(ok(RECRUITER, post("/api/v1/take-homes/code-reviews"), null), "$.started")).isPositive();
         assertThat((String) row(app, "codeReview.status")).isEqualTo("DONE");
+        // The emails asked for less than the starter's brief, so it is marked for that; someone's own words come first.
+        assertThat((String) row(app, "codeReview.note")).contains("Search only", "Login, admin features and deployment were not asked for");
         // Asking again starts nothing that has a sheet already.
         Instant finished = Instant.parse(row(app, "codeReview.finishedAt"));
         ok(RECRUITER, post("/api/v1/take-homes/code-reviews"), null);
         assertThat(Instant.parse(row(app, "codeReview.finishedAt"))).isEqualTo(finished);
+        String again = "/api/v1/take-homes/" + row(app, "id") + "/code-review";
+        ok(RECRUITER, post(again), "{\"note\":\"With login, four hours\"}");
+        assertThat((String) row(app, "codeReview.note")).isEqualTo("With login, four hours");
+        ok(RECRUITER, post(again), "{\"note\":\" \"}");
+        assertThat((String) row(app, "codeReview.note")).startsWith("Search only");
     }
 }

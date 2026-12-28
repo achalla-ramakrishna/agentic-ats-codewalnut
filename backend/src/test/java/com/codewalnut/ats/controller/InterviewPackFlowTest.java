@@ -320,6 +320,26 @@ class InterviewPackFlowTest {
         assertThat(mail.body()).contains("Not there yet: AI interview, Coding pull request").doesNotContain("AI code review");
     }
 
+    /** INT-46, ASMT-56: sent from someone's own mailbox and not answered yet is not the same as never sent. */
+    @Test
+    void anAssignmentSentByEmailShowsAsSentUntilTheWorkComesIn() throws Exception {
+        String pack = "/api/v1/interviews/" + JsonPath.read(book("IN_PERSON", "interviewer@codewalnut.test", 3), "$.id") + "/pack";
+        assertThat((Object) JsonPath.read(ok(INTERVIEWER, get(pack), null), "$.coding")).isNull();
+
+        String sent = "{\"template\":\"GREENFIELD\",\"assignments\":[{\"applicationId\":\"" + app + "\",\"sentAt\":\"2026-01-05T04:00:00Z\"";
+        ok(RECRUITER, post("/api/v1/take-homes/recorded"), sent + "}]}");
+        String waiting = ok(INTERVIEWER, get(pack), null);
+        assertThat((String) JsonPath.read(waiting, "$.coding.status")).isEqualTo("Sent by email on 5 Jan, nothing handed in yet");
+        assertThat((Object) JsonPath.read(waiting, "$.coding.prUrl")).isNull();
+        assertThat((Object) JsonPath.read(waiting, "$.coding.codeReview")).isNull();
+        assertThat((List<String>) JsonPath.read(waiting, "$.missing")).contains("Coding pull request"); // still nothing to look at
+
+        ok(RECRUITER, post("/api/v1/take-homes/recorded"), sent + ",\"handedInAt\":\"2026-01-07T04:00:00Z\",\"url\":\"https://github.com/example/search/pull/1\"}]}");
+        String in = ok(INTERVIEWER, get(pack), null);
+        assertThat((String) JsonPath.read(in, "$.coding.status")).isEqualTo("Handed in, not reviewed yet");
+        assertThat((String) JsonPath.read(in, "$.coding.prUrl")).isEqualTo("https://github.com/example/search/pull/1");
+    }
+
     @Test
     void nobodyElseCanOpenIt() throws Exception {
         earlierRounds();
