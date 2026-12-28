@@ -19,7 +19,7 @@ export function StepStatusForm({
   onClose,
 }: {
   applicationId: string
-  step: JourneyStep
+  step: Pick<JourneyStep, 'key' | 'label' | 'mark'>
   name: string
   onDone: (message: string) => void
   onClose: () => void

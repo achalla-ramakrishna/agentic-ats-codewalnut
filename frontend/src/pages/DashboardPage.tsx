@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getDashboard, getHome, type Dashboard, type HomeGroup } from '../api/tracker'
 import { useMe } from '../auth/AuthContext'
+import { HiringSyncLine, useSyncVersion } from '../components/HiringSync'
 import { StageBar } from '../components/StageBar'
 import { StartOfDay } from '../components/StartOfDay'
 import { Card, PageHeader } from '../components/ui'
@@ -20,17 +21,19 @@ export function DashboardPage() {
   const [error, setError] = useState<string | null>(null)
   const [data, setData] = useState<Dashboard | null>(null)
   const { unseen, markAllSeen } = useWhatsNew()
+  const synced = useSyncVersion()
 
   useEffect(() => {
     getHome()
       .then((h) => setGroups(h.groups))
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not load what needs you'))
     if (hires) getDashboard().then(setData).catch(() => undefined)
-  }, [hires])
+  }, [hires, synced])
 
   return (
     <div className="stack">
       <PageHeader title={`Welcome${me.name ? `, ${me.name.split(' ')[0]}` : ''}`} description="What needs you today." />
+      <HiringSyncLine />
       {unseen.length > 0 && (
         <div className="alert alert-info row" role="status" style={{ justifyContent: 'space-between' }}>
           <span>

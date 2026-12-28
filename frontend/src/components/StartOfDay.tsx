@@ -6,6 +6,7 @@ import { logContact, type ContactHow } from '../api/workflow'
 import { useCan } from '../auth/AuthContext'
 import { StartStep } from './CandidateSteps'
 import { Dialog } from './Dialog'
+import { useSyncVersion } from './HiringSync'
 import { Button, Card } from './ui'
 
 const SHOWN = 5
@@ -36,6 +37,7 @@ export function StartOfDay({ openings }: { openings: { id: string; title: string
   const [error, setError] = useState<string | null>(null)
   const canLog = useCan('MESSAGE_CANDIDATES')
   const asked = useRef(0)
+  const synced = useSyncVersion()
 
   const load = useCallback(() => {
     const mine = ++asked.current
@@ -47,7 +49,7 @@ export function StartOfDay({ openings }: { openings: { id: string; title: string
       })
       .catch((e: unknown) => mine === asked.current && setError(failed(e, 'Could not load who to contact')))
   }, [jobId])
-  useEffect(load, [load])
+  useEffect(load, [load, synced])
 
   async function start(p: DayPerson) {
     setError(null)
