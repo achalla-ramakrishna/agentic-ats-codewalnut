@@ -56,8 +56,9 @@ import org.springframework.util.StringUtils;
 /**
  * INT-46: the candidate pack for one interview: the résumé, the AI interviews and their reviews, the coding pull request
  * and its review, and earlier interviews with their recordings. Open to the people on that interview and to staff who
- * see candidates; for everyone else, the candidate included, it doesn't exist. It never carries the candidate's phone,
- * email or salary (INT-08), so nothing is copied here from the team's notes, which may hold them.
+ * see candidates; for everyone else, the candidate included, it doesn't exist. The page never carries the candidate's phone,
+ * email or salary (INT-08; the interviewers' email has the address, INT-58), so nothing is copied here from the team's notes,
+ * which may hold them.
  */
 @Service
 @RequiredArgsConstructor
@@ -80,6 +81,7 @@ public class InterviewPackService {
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
     private final CodeReviewService codeReviews;
+    private final InterviewCopies copies;
 
     @Transactional(readOnly = true)
     public Pack pack(AppUser actor, UUID interviewId) {
@@ -112,8 +114,9 @@ public class InterviewPackService {
         if (applicationIds.size() > 200) {
             throw new IllegalArgumentException("applicationIds: at most 200 at a time");
         }
+        List<String> copied = copies.of(actor).stream().map(u -> StringUtils.hasText(u.getName()) ? u.getName() : u.getEmail()).toList();
         return applicationRepository.findAllById(applicationIds).stream()
-                .map(a -> new Readiness(a.getId(), a.getCandidate().getName(), has(a), missing(a, round))).toList();
+                .map(a -> new Readiness(a.getId(), a.getCandidate().getName(), has(a), missing(a, round), copied)).toList();
     }
 
     /** INT-48: the recording link and transcript of an interview; anyone on it or the hiring team adds them. */

@@ -90,6 +90,18 @@ class UserControllerTest {
                 .anyMatch(entry -> entry.getDetails().contains(email));
     }
 
+    /** INT-58 */
+    @Test
+    void losingSightOfCandidatesAlsoEndsTheCopiesOfInterviewEmails() throws Exception {
+        String id = createUser(uniqueEmail(), "[\"RECRUITER\"]");
+        mockMvc.perform(patch("/api/v1/users/" + id).with(ADMIN).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"interviewCopies\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.interviewCopies").value(true));
+        mockMvc.perform(patch("/api/v1/users/" + id).with(ADMIN).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Still copied\"}"))
+                .andExpect(jsonPath("$.interviewCopies").value(true));
+        mockMvc.perform(patch("/api/v1/users/" + id).with(ADMIN).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"INTERVIEWER\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.interviewCopies").value(false));
+    }
+
     @Test
     void duplicateEmailIsAConflict() throws Exception {
         String email = uniqueEmail();

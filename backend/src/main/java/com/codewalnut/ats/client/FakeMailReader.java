@@ -57,6 +57,13 @@ public class FakeMailReader implements MailReader {
         messages.put(id, new InboxMessage(id, "<" + id + ">", "", to, subject, text, at, List.of(), true));
     }
 
+    /** One the app sent through a colleague's account, with this mailbox copied (INT-58). */
+    public synchronized void addCopyFromApp(String id, String from, String subject, String text, Map<String, byte[]> attachments) {
+        add(id, from, subject, text, attachments);
+        InboxMessage m = messages.get(id);
+        messages.put(id, new InboxMessage(id, m.internetId(), from, m.to(), subject, text, m.at(), m.attachments(), true));
+    }
+
     public synchronized void add(String id, String from, String subject, String text, Instant at, Map<String, byte[]> attachments) {
         List<Attachment> list = new ArrayList<>();
         int i = 0;

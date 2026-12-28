@@ -31,6 +31,18 @@ class MimeMessagesTest {
         }
     }
 
+    /** INT-58 */
+    @Test
+    void peopleAreCopiedAndOnlySafeAddresses() {
+        String mime = MimeMessages.of(new MailClient.Email("a@example.com", "s", "b", java.util.List.of(), java.util.List.of("b@example.com", "c@example.com")));
+        assertThat(mime.substring(0, mime.indexOf("\r\n\r\n")).lines()).contains("To: a@example.com", "Cc: b@example.com, c@example.com");
+        assertThat(MimeMessages.of(new MailClient.Email("a@example.com", "s", "b"))).doesNotContain("Cc:");
+        for (String bad : new String[] {"b@example.com, x@y.z", "b@example.com\r\nBcc: x@y.z", "nope"}) {
+            assertThatThrownBy(() -> MimeMessages.of(new MailClient.Email("a@example.com", "s", "b", java.util.List.of(), java.util.List.of(bad))))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
     @Test
     void filesGoWithTheTextAndTheirNamesCannotInjectHeaders() {
         String mime = MimeMessages.of(new MailClient.Email("a@example.com", "s", "Hello", java.util.List.of(

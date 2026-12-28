@@ -57,6 +57,11 @@ public class CompanyMember extends CompanyOwned {
     @Column(name = "role", nullable = false, length = 30)
     private Set<Role> roles = new HashSet<>();
 
+    /** INT-58: copied on every email to the interviewers, as long as their roles let them see candidates. */
+    @Builder.Default
+    @Column(name = "interview_copies", nullable = false)
+    private boolean interviewCopies = false;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

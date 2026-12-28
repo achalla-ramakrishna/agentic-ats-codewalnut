@@ -22,6 +22,9 @@ final class MimeMessages {
         if (email.to() == null || !SAFE_ADDRESS.matcher(email.to()).matches()) {
             throw new IllegalArgumentException("email: the candidate's email address isn't valid");
         }
+        if (email.cc().stream().anyMatch(c -> !SAFE_ADDRESS.matcher(c).matches())) {
+            throw new IllegalArgumentException("cc: one of the addresses to copy isn't valid");
+        }
         String subject = email.subject() == null ? "" : email.subject().replaceAll("[\\r\\n\\t]+", " ").trim();
         String body = email.body() == null ? "" : email.body().replace("\r\n", "\n").replace("\n", "\r\n");
         String text = "Content-Type: text/plain; charset=UTF-8\r\n"
@@ -29,6 +32,7 @@ final class MimeMessages {
                 + "\r\n"
                 + lines(body.getBytes(StandardCharsets.UTF_8));
         String head = "To: " + email.to() + "\r\n"
+                + (email.cc().isEmpty() ? "" : "Cc: " + String.join(", ", email.cc()) + "\r\n")
                 + "Subject: =?UTF-8?B?" + base64(subject) + "?=\r\n"
                 + FROM_THE_APP + ": 1\r\n"
                 + "MIME-Version: 1.0\r\n";

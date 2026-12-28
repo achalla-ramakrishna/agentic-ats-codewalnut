@@ -218,7 +218,8 @@ public class AutopilotInbox {
                 String outcome;
                 String kind;
                 try {
-                    String[] r = from.equals(self) ? new String[] {"OTHER", "Sent by the Autopilot's own account; skipped."}
+                    // A copy of an email the app sent for a colleague (INT-58) has a résumé attached that is no new application.
+                    String[] r = from.equals(self) || m.fromApp() ? new String[] {"OTHER", "Sent by the Autopilot's own account or by this app; skipped."}
                             : handle(m, from, hiring, link, m.at().isAfter(answerable), changes);
                     kind = r[0];
                     outcome = r[1];

@@ -33,7 +33,8 @@ import org.springframework.util.StringUtils;
 /**
  * INT-47, INT-57: once an interview is booked, each interviewer gets their own email with the Google Meet link, the candidate's work
  * (résumé and AI score sheet attached, the pull request and the AI interview's result) and one link to their screen: the same
- * details and the feedback form. The Meet invite, which the candidate is on too, never mentions any of it.
+ * details and the feedback form. INT-58: whoever books, and the people chosen under Users, are copied. The Meet invite, which the
+ * candidate is on too, never mentions any of it.
  */
 @Slf4j
 @Service
@@ -48,6 +49,7 @@ public class InterviewBriefingService {
     private final InterviewPackService packs;
     private final CodeReviewSheets sheets;
     private final Members members;
+    private final InterviewCopies copies;
     private final MailClient mailClient;
     private final AccessPolicy accessPolicy;
     private final AuditService auditService;
@@ -84,6 +86,7 @@ public class InterviewBriefingService {
     private SendResult email(AppUser actor, Interview interview, Collection<String> interviewers, String baseUrl, boolean askToConnect) {
         Map<String, AppUser> staff = members.activeUsers().stream().filter(u -> u.isActive() && accessPolicy.has(u, Capability.VIEW_INTERVIEWS))
                 .collect(Collectors.toMap(u -> u.getEmail().toLowerCase(Locale.ROOT), u -> u, (a, b) -> a));
+        List<AppUser> copied = copies.of(actor);
         List<String> missing = packs.missing(interview.getApplication(), interview.getRound());
         List<String> sent = new ArrayList<>();
         List<String> notSent = new ArrayList<>();
@@ -101,9 +104,10 @@ public class InterviewBriefingService {
             }
             List<MailClient.Attachment> attachments = attachments(brief, sheet);
             files = attachments.stream().map(MailClient.Attachment::fileName).toList();
+            List<String> cc = copied.stream().map(AppUser::getEmail).filter(e -> !e.equalsIgnoreCase(to.getEmail())).toList();
             try {
                 mailClient.send(new MailClient.Email(to.getEmail(), "Your interview with " + interview.getApplication().getCandidate().getName()
-                        + ": " + interview.getApplication().getJob().getTitle(), body(actor, to, interview, brief, sheet != null, missing, baseUrl), attachments));
+                        + ": " + interview.getApplication().getJob().getTitle(), body(actor, to, interview, brief, sheet != null, missing, baseUrl), attachments, cc));
                 sent.add(name(to));
             } catch (CalendarNotConnectedException e) {
                 if (askToConnect && sent.isEmpty()) {
@@ -120,7 +124,8 @@ public class InterviewBriefingService {
         }
         String message = (sent.isEmpty() ? "No interviewer was emailed the candidate's details."
                 : "Emailed the link to the candidate's details and feedback form to " + String.join(", ", sent)
-                        + (files.isEmpty() ? "" : ", with " + files.size() + (files.size() == 1 ? " file" : " files") + " attached") + ".")
+                        + (files.isEmpty() ? "" : ", with " + files.size() + (files.size() == 1 ? " file" : " files") + " attached") + "."
+                        + (copied.isEmpty() ? "" : " Copied: " + String.join(", ", copied.stream().map(InterviewBriefingService::name).toList()) + "."))
                 + (notSent.isEmpty() ? "" : " Not emailed: " + String.join("; ", notSent) + ".");
         return new SendResult(sent, notSent, message);
     }
@@ -182,13 +187,15 @@ public class InterviewBriefingService {
                 + "When: " + WHEN.format(i.getStartAt().atZone(INDIA)) + " India time, "
                 + Duration.between(i.getStartAt(), i.getEndAt()).toMinutes() + " minutes\n"
                 + (i.getMeetLink() == null ? "" : "Google Meet: " + i.getMeetLink() + "\n")
+                + (StringUtils.hasText(i.getApplication().getCandidate().getEmail())
+                        ? "Candidate's email: " + i.getApplication().getCandidate().getEmail() + "\n" : "")
                 + work(brief, sheetAttached, baseUrl)
                 + "\nCandidate details and feedback form: " + baseUrl + "interviews/" + i.getId() + "/feedback\n"
                 + "Sign in with Google as " + to.getEmail() + ".\n\n"
                 + "Before: read their work and, on that page, any earlier interviews and recordings.\n"
                 + (missing.isEmpty() ? "" : "Not there yet: " + String.join(", ", missing) + ".\n")
                 + "After: rate the skills this role needs and choose Accepted or Rejected.\n\n"
-                + "This email and that page are for the interviewers only, so please don't forward them. The candidate gets just the "
+                + "This email and that page are for the interviewers and the hiring team only, so please don't forward them. The candidate gets just the "
                 + "Google Meet invite.\n\nThanks,\n" + name(actor);
     }
 

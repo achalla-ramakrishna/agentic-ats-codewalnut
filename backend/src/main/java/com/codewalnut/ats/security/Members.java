@@ -66,7 +66,16 @@ public class Members {
 
     /** Active members of the current company, each user's roles filled in. */
     public List<AppUser> activeUsers() {
-        return memberRepository.findByActiveTrue().stream()
+        return users(memberRepository.findByActiveTrue());
+    }
+
+    /** INT-58: the active members an admin chose to be copied on the emails to interviewers. */
+    public List<AppUser> copiedOnInterviews() {
+        return users(memberRepository.findByActiveTrueAndInterviewCopiesTrue());
+    }
+
+    private static List<AppUser> users(List<CompanyMember> members) {
+        return members.stream()
                 .map(member -> {
                     AppUser user = member.getUser();
                     user.setRoles(member.rolesView());

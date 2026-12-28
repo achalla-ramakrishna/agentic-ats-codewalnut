@@ -5,6 +5,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -50,6 +51,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 @AutoConfigureMockMvc
 class InterviewPackFlowTest {
 
+    private static final RequestPostProcessor ADMIN = user("admin@codewalnut.test");
     private static final RequestPostProcessor RECRUITER = user("recruiter@codewalnut.test");
     private static final RequestPostProcessor HM = user("hiring.manager@codewalnut.test");
     private static final RequestPostProcessor INTERVIEWER = user("interviewer@codewalnut.test");
@@ -214,7 +216,7 @@ class InterviewPackFlowTest {
         assertThat(withPage).extracting(MailClient.Email::to).containsExactly("interviewer@codewalnut.test");
         assertThat(withPage.get(0).subject()).contains("Asha Pack");
         assertThat(withPage.get(0).body()).contains("https://example.com/fake-meet/", "Not there yet: Résumé, AI interview, Coding pull request",
-                "Sign in with Google as interviewer@codewalnut.test").doesNotContain(email, phone);
+                "Sign in with Google as interviewer@codewalnut.test", "Candidate's email: " + email + "\n").doesNotContain(phone);
         // INT-43: both are on the Meet invite, so it says nothing of the page.
         var invite = calendar.created().stream().filter(i -> i.attendees().contains(email)).findFirst().orElseThrow();
         assertThat(invite.attendees()).contains("interviewer@codewalnut.test");
@@ -257,7 +259,7 @@ class InterviewPackFlowTest {
                 && new String(a.content(), StandardCharsets.ISO_8859_1).startsWith("%PDF"));
         assertThat(mail.attachments().get(0).fileName()).isEqualTo("asha.pdf");
         assertThat(mail.body()).contains("Résumé: attached", "78/100. Clear on transactions.", "/ai-reviews/", "https://github.com/example/repo/pull/7 (Accepted)",
-                "AI code review: 71/100, score sheet attached. Careful fixes, few tests.").doesNotContain("LPA", "Not there yet", email, phone);
+                "AI code review: 71/100, score sheet attached. Careful fixes, few tests.").doesNotContain("LPA", "Not there yet", phone);
         // The candidate gets the Meet invite, with none of it.
         assertThat(sent.stream().filter(m -> !m.to().endsWith("@codewalnut.test"))).allMatch(m -> m.attachments().isEmpty()
                 && !m.body().contains("score") && !m.body().contains("ai-reviews"));
@@ -267,6 +269,40 @@ class InterviewPackFlowTest {
         int next = mails().size();
         book("IN_PERSON", "stranger." + tag + "@example.com", 2);
         assertThat(mails().subList(next, mails().size())).noneMatch(m -> !m.attachments().isEmpty());
+    }
+
+    private String userId(String of) throws Exception {
+        return JsonPath.<List<String>>read(ok(ADMIN, get("/api/v1/users"), null), "$[?(@.email=='" + of + "')].id").get(0);
+    }
+
+    /** INT-58: whoever books, and the people an admin ticked under Users, are copied; never the candidate. */
+    @Test
+    void whoeverBooksAndTheChosenPeopleAreCopied() throws Exception {
+        String chosen = "/api/v1/users/" + userId("hiring.manager@codewalnut.test");
+        String interviewer = "/api/v1/users/" + userId("interviewer@codewalnut.test");
+        // Only for someone who may see candidates, and only an admin decides.
+        call(patch(interviewer).with(ADMIN), "{\"interviewCopies\":true}").andExpect(status().isBadRequest());
+        call(patch(chosen).with(RECRUITER), "{\"interviewCopies\":true}").andExpect(status().isForbidden());
+        assertThat((Boolean) JsonPath.read(ok(ADMIN, patch(chosen), "{\"interviewCopies\":true}"), "$.interviewCopies")).isTrue();
+        try {
+            assertThat((List<String>) JsonPath.read(ok(RECRUITER, get("/api/v1/interview-readiness?round=IN_PERSON&applicationIds=" + app), null),
+                    "$[0].copied")).containsExactly("Dev Recruiter", "Dev Hiring Manager");
+            int before = mails().size();
+            assertThat((String) JsonPath.read(book("IN_PERSON", "interviewer@codewalnut.test", 1), "$.notice"))
+                    .contains("Copied: Dev Recruiter, Dev Hiring Manager.");
+            List<MailClient.Email> sent = List.copyOf(mails().subList(before, mails().size()));
+            assertThat(sent.stream().filter(m -> m.to().equals("interviewer@codewalnut.test")).findFirst().orElseThrow().cc())
+                    .containsExactly("recruiter@codewalnut.test", "hiring.manager@codewalnut.test");
+            assertThat(sent).noneMatch(m -> m.cc().contains(email));
+            assertThat(sent.stream().filter(m -> m.to().equals(email))).allMatch(m -> m.cc().isEmpty());
+            // Someone who interviews isn't copied on their own email.
+            int next = mails().size();
+            book("IN_PERSON", "hiring.manager@codewalnut.test", 2);
+            assertThat(mails().subList(next, mails().size()).stream().filter(m -> m.to().equals("hiring.manager@codewalnut.test")).findFirst()
+                    .orElseThrow().cc()).containsExactly("recruiter@codewalnut.test");
+        } finally {
+            ok(ADMIN, patch(chosen), "{\"interviewCopies\":false}");
+        }
     }
 
     @Test

@@ -16,6 +16,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-28-interview-copies',
+    date: '2026-12-28',
+    title: '📨 You and your colleagues are copied on interviewers’ emails',
+    summary: 'The email to the interviewer now also has the candidate’s email address. Whoever books is in Cc, and so is everyone an admin chooses.',
+    steps: [
+      'An admin opens Users, clicks Edit on a person, ticks Copy them on every email to interviewers, and saves.',
+      'Book an interview as before. The form shows who is copied.',
+      'The candidate still gets only the Google Meet invite.',
+    ],
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-28-move-opening',
     date: '2026-12-28',
     title: '↪️ Move a candidate to another opening',

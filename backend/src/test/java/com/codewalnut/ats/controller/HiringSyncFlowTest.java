@@ -64,6 +64,8 @@ class HiringSyncFlowTest {
     private AutopilotAccountRepository accounts;
     @Autowired
     private HiringCheckRepository checks;
+    @Autowired
+    private com.codewalnut.ats.repository.AutopilotMailRepository mails;
 
     private final String tag = UUID.randomUUID().toString().substring(0, 6);
     private final Instant now = Instant.now().truncatedTo(ChronoUnit.MINUTES);
@@ -319,6 +321,18 @@ class HiringSyncFlowTest {
         } finally {
             calendar.setConnected(true);
         }
+    }
+
+    /** INT-58: the copy of an interviewer's email a colleague had the app send carries a résumé, but nobody applied. */
+    @Test
+    void aCopyOfTheAppsOwnEmailIsNotAnApplication() throws Exception {
+        String id = "copy-" + tag;
+        inbox.addCopyFromApp(id, "hiring.manager@codewalnut.test", "Your interview with Asha Sync: Sync " + tag, "Résumé: attached",
+                java.util.Map.of("asha.pdf", "%PDF-1.4 résumé".getBytes(StandardCharsets.UTF_8)));
+        assertThat(texts(check())).noneMatch(t -> t.contains("Asha"));
+        assertThat(mails.findAll()).filteredOn(m -> m.getMessageId().equals(id)).singleElement()
+                .satisfies(m -> assertThat(m.getOutcome()).endsWith("by this app; skipped."));
+        assertThat((List<?>) JsonPath.read(ok(get("/api/v1/jobs/" + job + "/applications"), null), "$")).isEmpty();
     }
 
     @Test

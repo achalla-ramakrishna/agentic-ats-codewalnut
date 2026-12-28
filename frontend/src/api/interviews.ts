@@ -364,6 +364,8 @@ export interface PackReadinessRow {
   /** What the interviewers are emailed about this candidate. */
   has: string[]
   missing: string[]
+  /** Who is copied on that email when you book it. */
+  copied: string[]
 }
 
 export const getPack = (interviewId: string) => api<InterviewPack>(`/interviews/${interviewId}/pack`)
