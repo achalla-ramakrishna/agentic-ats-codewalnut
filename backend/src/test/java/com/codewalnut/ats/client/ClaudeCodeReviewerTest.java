@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.anthropic.client.okhttp.AnthropicOkHttpClient;
+import com.codewalnut.ats.bank.CodeReviewGuide;
 import com.codewalnut.ats.client.CodeReviewer.Sheet;
 import com.codewalnut.ats.client.CodeReviewer.Work;
 import com.codewalnut.ats.client.SubmittedCode.CodeFile;
@@ -18,12 +19,11 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** ASMT-58: the code review's question and answer, against a local stand-in for the Messages API (no network, no key). */
+/** ASMT-58, ASMT-59: the code review's question and answer, against a local stand-in for the Messages API (no network, no key). */
 class ClaudeCodeReviewerTest {
 
     private static final Work WORK = new Work("GREENFIELD", "Four hours, no sign-in", 8,
@@ -95,7 +95,27 @@ class ClaudeCodeReviewerTest {
         assertThat(q.at("/output_config/format/schema/properties/checks").isMissingNode()).isFalse();
         // The rules and the starter are the same for everyone with this assignment, so they are kept between reviews.
         assertThat(q.at("/system/1/cache_control/type").asText()).isEqualTo("ephemeral");
-        assertThat(q.at("/system/1/text").asText()).contains("The task", "A10: Admin page and failures", "at most 30 points");
+        assertThat(q.at("/system/1/text").asText()).contains("The task", "A10: Admin page and failures",
+                "REQUIREMENTS: Requirements and correctness, 30 points in all", "1.4 Ordering, paging and total, at most 7 points");
+        assertThat(q.at("/output_config/format/schema/properties/marks").isMissingNode()).isFalse();
+    }
+
+    @Test
+    void asksAgainToCheckTheFinishedSheetAgainstTheSameCode() throws Exception {
+        Sheet sheet = new BuiltInCodeReviewer().review(WORK).sheet();
+        reply = answer("end_turn", json.writeValueAsString(new CodeReviewer.Corrections(List.of(new CodeReviewer.Correction("2.2", CodeReviewer.Judged.YES, 3, "", "It sorts in memory.",
+                List.of(new CodeReviewer.Ref("src/Search.java", 1)))))));
+
+        CodeReviewer.Checked c = reviewer.check(WORK, sheet);
+
+        assertThat(c.corrections()).singleElement().satisfies(x -> assertThat(x.points()).isEqualTo(3));
+        assertThat(c.inputTokens()).isEqualTo(110);
+        JsonNode q = requests.getFirst();
+        assertThat(q.at("/system/0/text").asText()).contains("You are Aegis, the independent checker", "An empty list is the right answer");
+        assertThat(q.at("/output_config/effort").asText()).isEqualTo("medium");
+        assertThat(q.at("/messages/0/content").asText()).contains("<file path=\"src/Search.java\" is=\"new\">", "<sheet>", "Example gap").doesNotContain("asha-example");
+        reply = answer("max_tokens", "{\"corrections\":[");
+        assertThatThrownBy(() -> reviewer.check(WORK, sheet)).isInstanceOf(CalendarException.class);
     }
 
     @Test
@@ -123,8 +143,13 @@ class ClaudeCodeReviewerTest {
     }
 
     @Test
-    void theAreasAddUpToAHundred() {
-        assertThat(Map.of("REPAIR", 100, "GREENFIELD", 100)).allSatisfy((template, all) ->
-                assertThat(com.codewalnut.ats.bank.CodeReviewGuide.areas(template).stream().mapToInt(com.codewalnut.ats.bank.CodeReviewGuide.Area::points).sum()).isEqualTo(all));
+    void theStandardHasFiveAreasThatAddUpToAHundred() {
+        for (String template : List.of("REPAIR", "GREENFIELD")) {
+            assertThat(CodeReviewGuide.areas(template)).extracting(CodeReviewGuide.Area::points).as(template).containsExactly(30, 20, 15, 20, 15);
+            List<String> ids = CodeReviewGuide.areas(template).stream().flatMap(a -> a.parts().stream()).map(CodeReviewGuide.Part::id).toList();
+            assertThat(ids).doesNotHaveDuplicates();
+        }
+        assertThat(CodeReviewGuide.areas("GREENFIELD")).extracting(a -> a.parts().stream().map(CodeReviewGuide.Part::points).toList())
+                .containsExactly(List.of(8, 6, 6, 7, 3), List.of(5, 5, 4, 4, 2), List.of(6, 4, 3, 2), List.of(5, 6, 3, 4, 2), List.of(5, 4, 3, 3));
     }
 }

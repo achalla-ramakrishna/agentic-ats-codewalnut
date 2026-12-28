@@ -1,14 +1,22 @@
 package com.codewalnut.ats.service;
 
 import com.codewalnut.ats.client.CodeReviewer.Action;
+import com.codewalnut.ats.client.CodeReviewer.Proof;
+import com.codewalnut.ats.client.CodeReviewer.Severity;
 import com.codewalnut.ats.client.CodeReviewer.Status;
 import com.codewalnut.ats.client.CodeReviewer.Talk;
 import com.codewalnut.ats.client.CodeReviewer.TestEvidence;
+import com.codewalnut.ats.dto.CodeReviewDtos;
 import com.codewalnut.ats.dto.CodeReviewDtos.Check;
+import com.codewalnut.ats.dto.CodeReviewDtos.Correction;
+import com.codewalnut.ats.dto.CodeReviewDtos.Gap;
+import com.codewalnut.ats.dto.CodeReviewDtos.Mark;
+import com.codewalnut.ats.dto.CodeReviewDtos.MarkStatus;
 import com.codewalnut.ats.dto.CodeReviewDtos.Place;
 import com.codewalnut.ats.dto.CodeReviewDtos.Point;
 import com.codewalnut.ats.dto.CodeReviewDtos.Score;
 import com.codewalnut.ats.dto.CodeReviewDtos.ScoreSheet;
+import com.codewalnut.ats.dto.CodeReviewDtos.TestsRun;
 import com.openhtmltopdf.outputdevice.helper.BaseRendererBuilder.FontStyle;
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
 import java.io.ByteArrayInputStream;
@@ -25,7 +33,7 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
-/** ASMT-58: the score sheet as a PDF, laid out like the ones CodeWalnut's reviewers write by hand. */
+/** ASMT-58, ASMT-59: the score sheet as a PDF, laid out like the ones CodeWalnut's reviewers write by hand. */
 @Component
 public class ScoreSheetRenderer {
 
@@ -37,7 +45,7 @@ public class ScoreSheetRenderer {
     private final byte[] bold = resource("branding/LiberationSans-Bold.ttf");
 
     /** Who the sheet is about; no contact details, as interviewers open it too. */
-    public record About(String candidate, String opening, Instant reviewed) {}
+    public record About(String candidate, String opening, Instant reviewed, int version, TestsRun testsRun) {}
 
     public byte[] pdf(ScoreSheet s, About about) {
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
@@ -74,6 +82,8 @@ public class ScoreSheetRenderer {
             .grid tr { page-break-inside: avoid; }
             .even td { background: #f1f4f7; }
             .total td { font-weight: bold; }
+            .area td { background: #e8f2f3; font-weight: bold; }
+            .fixed { color: #8a4b00; }
             .point { margin: 0 0 5pt 0; }
             .footer { position: running(footer); border-top: 0.8pt solid #b9c5d0; padding-top: 5pt; font-size: 7.5pt; color: #5a6b7b; }
             .footer table { width: 100%; border-collapse: collapse; } .footer td { padding: 0; }
@@ -90,8 +100,12 @@ public class ScoreSheetRenderer {
 
         h.append("<h1>").append(esc(kind)).append(" coding assessment</h1><p class=\"sub\">").append(esc(String.join(" | ",
                 java.util.stream.Stream.of(about.candidate(), about.opening(), day).filter(StringUtils::hasText).toList()))).append("</p>");
-        h.append("<table class=\"band\"><tr><td class=\"score\">").append(s.score()).append("/100</td><td><b>Provisional score, prepared by AI from the source</b><br/>")
-                .append(esc(s.summary())).append("</td></tr></table>");
+        boolean full = s.most() == 100;
+        h.append("<table class=\"band\"><tr><td class=\"score\">").append(full ? s.score() + "/100" : s.score() + " of " + s.most()).append("</td><td><b>")
+                .append(about.testsRun() != null && about.testsRun().passed() ? "Provisional score from the source, tests run by a person" : "Provisional static score")
+                .append("</b><br/>").append(esc(s.summary()))
+                .append(full ? "" : "<br/><b>No full score:</b> " + (100 - s.most()) + " points weren't asked for or couldn't be judged. Don't compare it with a score out of 100.")
+                .append("</td></tr></table>");
         if (!s.warnings().isEmpty()) {
             h.append("<div class=\"warn\"><b>Look at this first</b>");
             s.warnings().forEach(w -> h.append("<div>").append(point(w)).append("</div>"));
@@ -105,17 +119,40 @@ public class ScoreSheetRenderer {
         h.append("<h2>Score breakdown</h2><table class=\"grid\"><tr><th style=\"width: 29%;\">Assessment area</th><th style=\"width: 11%;\">Score</th><th>Reason</th></tr>");
         int row = 0;
         for (Score x : s.scores()) {
-            h.append(tr(row++)).append("<td>").append(esc(x.label())).append("</td><td>").append(x.points()).append('/').append(x.most()).append("</td><td>")
+            h.append(tr(row++)).append("<td>").append(esc(x.label())).append("</td><td>").append(x.most() == 0 ? "None" : x.points() + "/" + x.most()).append("</td><td>")
                     .append(esc(x.reason())).append("</td></tr>");
         }
-        h.append("<tr class=\"total\"><td>TOTAL</td><td>").append(s.score()).append("/100</td><td>Provisional. A person checks it and decides.</td></tr></table>");
-        h.append("<p class=\"small\" style=\"margin-top: 6pt;\"><b>Evidence:</b> ").append(s.filesRead()).append(" files read. ")
+        h.append("<tr class=\"total\"><td>TOTAL</td><td>").append(full ? s.score() + "/100" : s.score() + " of " + s.most())
+                .append("</td><td>Provisional. A person checks it and decides.</td></tr></table>");
+        h.append("<p class=\"small\" style=\"margin-top: 6pt;\"><b>Review:</b> version ").append(about.version()).append(day.isEmpty() ? "" : " of " + day)
+                .append(s.standard() == null ? ". " : ", by CodeWalnut's scoring standard of " + esc(s.standard()) + ". ").append(independentCheck(s)).append("<br/><b>Evidence:</b> ")
+                .append(testsRun(about.testsRun())).append(s.filesRead()).append(" files read. ")
                 .append(s.checksOnGitHub() == null ? "No checks on GitHub were seen. " : "Checks on GitHub: " + esc(s.checksOnGitHub()) + ". ")
-                .append("Nothing was built, run or measured for this sheet.")
+                .append("Nothing was built, run or measured by the AI.")
                 .append(s.notRead().isEmpty() ? "" : " Not read: " + esc(String.join("; ", s.notRead().stream().limit(12).toList()))
                         + (s.notRead().size() > 12 ? " and " + (s.notRead().size() - 12) + " more" : "") + ".").append("</p>");
+        points(h, "What was done well", s.strengths());
+        if (!s.gaps().isEmpty()) {
+            h.append("<h2>Gaps that matter most</h2>");
+            s.gaps().forEach(g -> h.append("<div class=\"point\">&#8226; ").append(gap(g)).append("</div>"));
+        }
+        if (StringUtils.hasText(s.nextStep())) {
+            h.append("<h2>Next step</h2><p>").append(esc(s.nextStep())).append("</p>");
+        }
 
-        h.append("<div class=\"page\"><h1>1 | Functional acceptance</h1><p class=\"sub\">What the source and its tests show for each point of the specification.</p>")
+        int page = 1;
+        if (!s.marks().isEmpty()) {
+            h.append("<div class=\"page\"><h1>").append(page++).append(" | Scorecard in detail</h1><p class=\"sub\">Every point of the score, with what earned or cost it.</p>");
+            marks(h, s);
+            if (!s.corrections().isEmpty()) {
+                h.append("<h2>What the independent check corrected on this sheet</h2>");
+                for (Correction c : s.corrections()) {
+                    h.append("<div class=\"point\">&#8226; <b>").append(esc(c.about().replaceAll("[.:]+$", ""))).append(":</b> ").append(esc(c.why())).append(places(c.places())).append("</div>");
+                }
+            }
+            h.append("</div>");
+        }
+        h.append("<div class=\"page\"><h1>").append(page++).append(" | Functional acceptance</h1><p class=\"sub\">What the source and its tests show for each point of the specification.</p>")
                 .append("<table class=\"grid\"><tr><th style=\"width: 27%;\">Criterion</th><th style=\"width: 17%;\">Status</th><th>Evidence and remaining gap</th></tr>");
         row = 0;
         for (Check c : s.checks()) {
@@ -126,9 +163,8 @@ public class ScoreSheetRenderer {
             h.append(places(c.places())).append("</td></tr>");
         }
         h.append("</table>");
-        points(h, "What was done well", s.strengths());
 
-        h.append("</div><div class=\"page\"><h1>2 | Engineering quality and verification</h1><p class=\"sub\">Observations from the source: what was written, not what was proven.</p>");
+        h.append("</div><div class=\"page\"><h1>").append(page++).append(" | Engineering quality and verification</h1><p class=\"sub\">Observations from the source: what was written, not what was proven.</p>");
         points(h, "Backend and data", s.backend());
         points(h, "Frontend", s.frontend());
         h.append("<h2>Tests and evidence</h2>");
@@ -138,7 +174,7 @@ public class ScoreSheetRenderer {
             h.append("<table class=\"grid\"><tr><th style=\"width: 27%;\">Written evidence</th><th style=\"width: 36%;\">Covers</th><th>How to improve</th></tr>");
             row = 0;
             for (TestEvidence t : s.tests()) {
-                h.append(tr(row++)).append("<td>").append(esc(t.tests())).append("</td><td>").append(esc(t.covers())).append("</td><td>").append(esc(t.improve())).append("</td></tr>");
+                h.append(tr(row++)).append("<td>").append(esc(t.tests())).append(proof(t.proof())).append("</td><td>").append(esc(t.covers())).append("</td><td>").append(esc(t.improve())).append("</td></tr>");
             }
             h.append("</table>");
         }
@@ -146,7 +182,7 @@ public class ScoreSheetRenderer {
             h.append("<h2>Use of AI tools</h2><p>").append(esc(s.aiUse())).append("</p>");
         }
 
-        h.append("</div><div class=\"page\"><h1>3 | Pairing and improvement plan</h1><p class=\"sub\">Recommended next discussion, based on the exact submitted work.</p>")
+        h.append("</div><div class=\"page\"><h1>").append(page).append(" | Pairing and improvement plan</h1><p class=\"sub\">Recommended next discussion, based on the exact submitted work.</p>")
                 .append("<table class=\"grid\"><tr><th style=\"width: 10%;\">Priority</th><th style=\"width: 40%;\">Action</th><th>Evidence to request</th></tr>");
         row = 0;
         for (Action a : s.plan()) {
@@ -158,7 +194,65 @@ public class ScoreSheetRenderer {
             s.pairing().forEach(t -> h.append("<div class=\"point\">&#8226; <b>").append(t.minutes()).append(" min:</b> ").append(esc(t.topic())).append("</div>"));
         }
         return h.append("<h2>How to use this sheet</h2><p>The score is a starting point. Use the pairing session to check that the work is their own, to see the tests ")
-                .append("run and to make a small change together. No final hiring decision should be made on this score alone.</p></div></body></html>").toString();
+                .append("run and to make a small change together. Compare scores only between people who had the same task. No final hiring decision should be made on this score alone.</p></div></body></html>").toString();
+    }
+
+    private static void marks(StringBuilder h, ScoreSheet s) {
+        h.append("<table class=\"grid\"><tr><th style=\"width: 27%;\">Sub-point</th><th style=\"width: 14%;\">Points</th><th>Evidence and gap</th></tr>");
+        String area = null;
+        for (Mark m : s.marks()) {
+            String number = m.id().split("[.]")[0];
+            if (!number.equals(area)) {
+                area = number;
+                CodeReviewDtos.Score x = s.scores().get(Integer.parseInt(number) - 1);
+                h.append("<tr class=\"area\"><td>").append(esc(number + " | " + x.label())).append("</td><td>").append(x.most() == 0 ? "None" : x.points() + "/" + x.most()).append("</td><td></td></tr>");
+            }
+            h.append("<tr><td>").append(esc(m.id() + " " + m.label())).append("</td><td>").append(judged(m)).append("</td><td>").append(esc(m.finding()));
+            if (StringUtils.hasText(m.gap())) {
+                h.append(" <b>Gap:</b> ").append(esc(m.gap()));
+            }
+            if (StringUtils.hasText(m.correction())) {
+                h.append(" <span class=\"fixed\"><b>").append(m.was() != null && m.was() != m.points() ? "Independent check, was " + m.was() + ":" : "Independent check:").append("</b> ")
+                        .append(esc(m.correction())).append("</span>");
+            }
+            h.append(places(m.places())).append("</td></tr>");
+        }
+        h.append("</table>");
+    }
+
+    private static String judged(Mark m) {
+        return m.status() == MarkStatus.NOT_ASKED ? "Not asked for" : m.status() == MarkStatus.CANT_TELL ? "Can't tell" : m.points() + "/" + m.most();
+    }
+
+    private static String independentCheck(ScoreSheet s) {
+        long fixed = s.corrections().size() + s.marks().stream().filter(m -> m.correction() != null).count();
+        return s.standard() == null ? "" : !s.checked() ? "The independent check (Aegis) couldn't be done, so check the facts with extra care."
+                : "The independent check (Aegis) compared the sheet with the code" + (fixed == 0 ? " and found nothing to correct." : " and corrected " + fixed + (fixed == 1 ? " thing." : " things."));
+    }
+
+    private static String testsRun(TestsRun t) {
+        return t == null ? "" : "Tests run by " + esc(t.by()) + " on " + SHORT_DAY.format(t.at().atZone(INDIA)) + (t.passed() ? ", they passed: " : ", not all passed: ")
+                + esc(t.note()) + (t.note().endsWith(".") ? " " : ". ");
+    }
+
+    private static String proof(Proof p) {
+        return p == null ? "" : "<br/><span class=\"small\">" + switch (p) {
+            case WRITTEN -> "Written, no run shown";
+            case REPORTED -> "Reported by the candidate";
+            case RUN_ON_GITHUB -> "Run by GitHub's checks";
+        } + "</span>";
+    }
+
+    private static String gap(Gap g) {
+        return (g.severity() == null ? "" : "<b>" + severity(g.severity()) + ":</b> ") + point(new Point(g.title(), g.text(), g.places()));
+    }
+
+    static String severity(Severity s) {
+        return switch (s) {
+            case HIGH -> "High";
+            case MEDIUM -> "Medium";
+            case LOW -> "Low";
+        };
     }
 
     private static void points(StringBuilder h, String title, List<Point> all) {

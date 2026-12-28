@@ -16,6 +16,21 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-28-scorecard',
+    date: '2026-12-28',
+    title: '📊 The coding scorecard, under Step 3',
+    summary:
+      'A candidate’s Step 3 shows the score of their code, how it was checked and a preview. The AI scores each of the 23 points of our standard with its evidence, and a second check corrects the first.',
+    steps: [
+      'Open a candidate who handed in their coding assignment. Under Step 3, Preview shows the five areas, strengths, gaps and the next step.',
+      'View scorecard opens the full report. Its link keeps working: reviewing the work again makes a new version.',
+      'If you ran their tests yourself, click I ran the tests and say what happened.',
+      'The score never passes or rejects anyone. That stays with you.',
+    ],
+    link: { to: '/interviews', label: 'Open Hiring steps' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-28-interview-copies',
     date: '2026-12-28',
     title: '📨 You and your colleagues are copied on interviewers’ emails',

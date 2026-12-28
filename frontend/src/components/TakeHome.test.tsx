@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { CodeReview, TakeHome } from '../api/takeHome'
+import type { CodeReview, Scorecard, TakeHome } from '../api/takeHome'
 import { AuthProvider } from '../auth/AuthContext'
 import { TakeHomeCandidatePage } from '../pages/TakeHomeCandidatePage'
 import { fakeFetch } from '../test/fakeFetch'
@@ -76,7 +76,7 @@ describe('Take-home coding assignments (ASMT-52)', () => {
       { label: 'Backend engineering', points: 16, most: 20, reason: 'Clear layers' },
     ]
     const done: CodeReview = {
-      status: 'DONE', problem: null, score: 74, summary: 'Strong search, thin tests.', scores: areas, warnings: 0, finishedAt: '2026-12-16T11:00:00Z', note: null, outdated: false,
+      status: 'DONE', problem: null, score: 74, most: 100, summary: 'Strong search, thin tests.', scores: areas, warnings: 0, finishedAt: '2026-12-16T11:00:00Z', note: null, outdated: false, version: 1,
     }
     const list = () =>
       render(
@@ -94,12 +94,39 @@ describe('Take-home coding assignments (ASMT-52)', () => {
       expect(one).toHaveTextContent('74/100')
       expect(one).toHaveTextContent('Strong search, thin tests.')
       expect(one).toHaveTextContent('Functional correctness 25/30')
-      expect(screen.getByRole('link', { name: "Preview Ravi Sample's score sheet" })).toHaveAttribute('href', '/api/v1/take-homes/t1/score-sheet.pdf')
-      expect(screen.getByRole('link', { name: "Download Ravi Sample's score sheet" })).toHaveAttribute('href', '/api/v1/take-homes/t1/score-sheet.pdf?download=true')
+      expect(screen.getByRole('link', { name: "View Ravi Sample's scorecard" })).toHaveAttribute('href', '/api/v1/take-homes/t1/score-sheet.pdf')
+      expect(screen.getByRole('link', { name: "Download Ravi Sample's scorecard" })).toHaveAttribute('href', '/api/v1/take-homes/t1/score-sheet.pdf?download=true')
       // Deciding stays a person's.
       expect(screen.getByRole('button', { name: 'Accept or reject' })).toBeInTheDocument()
       // Only the hiring team starts it for everyone.
       expect(screen.queryByRole('button', { name: /everyone waiting/ })).not.toBeInTheDocument()
+    })
+
+    it('previews it in place, and never makes a partial score look full (ASMT-59)', async () => {
+      const card: Scorecard = {
+        takeHomeId: 't1', state: 'REVIEWED', problem: null, workLabel: 'Pull request', workUrl: 'https://github.com/ravi/repair/pull/1', pending: true,
+        versions: [
+          {
+            id: 'v1', number: 1, finishedAt: '2026-12-16T11:00:00Z', score: 61, most: 85, outdated: false, evidence: 'Source read, nothing run', standard: 'December 2026',
+            workLabel: 'Pull request 1', workUrl: 'https://github.com/ravi/repair/pull/1', commit: '0123456789ab', commitUrl: 'https://github.com/ravi/repair/tree/0123456789ab',
+            checked: true, corrected: 0, note: 'No frontend', summary: 'Strong search.', scores: [{ ...areas[0] }, { label: 'Frontend', points: 0, most: 0, reason: '' }],
+            strengths: [{ title: 'Queries', text: 'The database pages.', severity: null }], gaps: [{ title: 'Tests', text: 'None for wrong input.', severity: 'HIGH' }],
+            nextStep: 'Have them run the tests.', warnings: 0, testsRun: null,
+          },
+        ],
+      }
+      const fetchMock = fakeFetch([...signedIn, { path: '/take-homes/t1/scorecard', body: card }, { path: '/take-homes', body: [row({ codeReview: { ...done, score: 61, most: 85 } })] }])
+      list()
+      const one = await screen.findByLabelText('Coding assignment for Ravi Sample')
+      expect(one).toHaveTextContent('61 of 85 points')
+      expect(one).toHaveTextContent('No full score')
+      expect(one).not.toHaveTextContent('61/100')
+      expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/scorecard'))).toBe(false)
+      await userEvent.click(within(one).getByRole('button', { name: "Preview Ravi Sample's scorecard" }))
+      expect(await within(one).findByText('Have them run the tests.', { exact: false })).toBeInTheDocument()
+      expect(one).toHaveTextContent('High: Tests: None for wrong input.')
+      expect(one).toHaveTextContent('Not asked')
+      expect(one).toHaveTextContent("15 points weren't asked for or couldn't be judged")
     })
 
     it('starts one with what the candidate was asked for', async () => {
@@ -123,7 +150,7 @@ describe('Take-home coding assignments (ASMT-52)', () => {
         {
           path: '/take-homes',
           body: [
-            row({ codeReview: { ...done, status: 'FAILED', score: null, summary: null, scores: [], problem: 'The repository is private.' } }),
+            row({ codeReview: { ...done, status: 'BLOCKED', score: null, most: null, summary: null, scores: [], problem: 'The repository is private.' } }),
             row({ id: 't2', candidateName: 'Mira Sample', codeReview: { ...done, warnings: 1, outdated: true } }),
             row({ id: 't3', candidateName: 'Omar Sample', codeReview: { ...done, status: 'RUNNING', score: null, summary: null, scores: [] } }),
           ],
@@ -132,7 +159,7 @@ describe('Take-home coding assignments (ASMT-52)', () => {
       list()
       const first = await screen.findByLabelText('Coding assignment for Ravi Sample')
       expect(first).toHaveTextContent('No AI review: The repository is private.')
-      expect(within(first).queryByRole('link', { name: /score sheet/ })).not.toBeInTheDocument()
+      expect(within(first).queryByRole('link', { name: /scorecard/ })).not.toBeInTheDocument()
       const second = screen.getByLabelText('Coding assignment for Mira Sample')
       expect(second).toHaveTextContent('Look at the warnings on the sheet first')
       expect(second).toHaveTextContent('They sent another link since')
@@ -154,7 +181,7 @@ describe('Take-home coding assignments (ASMT-52)', () => {
       const all = await screen.findByRole('button', { name: 'Review everyone waiting with AI (1)' })
       const asked = () => fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/code-reviews'))
       await userEvent.click(all)
-      expect(confirm.mock.calls[0][0]).toContain('about a dollar')
+      expect(confirm.mock.calls[0][0]).toContain('one to one and a half dollars')
       expect(asked()).toHaveLength(0)
       await userEvent.click(all)
       expect(await screen.findByText(/reading 1 person's code/)).toBeInTheDocument()

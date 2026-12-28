@@ -63,6 +63,8 @@ export interface JourneyStep {
   links: { label: string; href: string; external: boolean }[]
   /** PIPE-58: the status the hiring team gave it; null when it follows what happened in the app. */
   mark: StepStatus | null
+  /** ASMT-59: the coding assignment that was handed in, when you may see its reviews. */
+  scorecard?: string | null
   /** PIPE-61: what was said, sent and noted at this step, newest first. */
   notes: StepNote[]
 }

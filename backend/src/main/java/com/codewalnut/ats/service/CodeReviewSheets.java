@@ -30,6 +30,11 @@ public class CodeReviewSheets {
     }
 
     @Transactional(readOnly = true)
+    public Pdf ofVersion(AppUser actor, UUID reviewId) {
+        return pdf(actor, reviews.version(actor, reviewId));
+    }
+
+    @Transactional(readOnly = true)
     public Pdf ofInterview(AppUser actor, UUID interviewId) {
         return pdf(actor, reviews.finished(packs.codingWork(actor, interviewId)));
     }
@@ -40,14 +45,16 @@ public class CodeReviewSheets {
     }
 
     private Pdf pdf(AppUser actor, CodeReviewService.Finished f) {
-        auditService.record(actor, AuditAction.DOCUMENT_DOWNLOADED, "Application", f.takeHome().getApplicationId(), Map.of("kind", "SCORE_SHEET", "takeHomeId", f.takeHome().getId()));
+        auditService.record(actor, AuditAction.DOCUMENT_DOWNLOADED, "Application", f.takeHome().getApplicationId(), Map.of("kind", "SCORE_SHEET", "takeHomeId", f.takeHome().getId(),
+                "version", f.version()));
         return draw(f);
     }
 
     private Pdf draw(CodeReviewService.Finished f) {
         Application a = applicationRepository.findById(f.takeHome().getApplicationId()).orElseThrow(() -> new NotFoundException("Candidate not found"));
         String name = a.getCandidate().getName();
-        return new Pdf("CodeWalnut_" + name.strip().replaceAll("[^\\p{L}\\p{N}]+", "_") + "_" + f.sheet().assignment().split(":")[0] + "_Scorecard.pdf",
-                renderer.pdf(f.sheet(), new ScoreSheetRenderer.About(name, a.getJob().getTitle(), f.at())));
+        return new Pdf("CodeWalnut_" + name.strip().replaceAll("[^\\p{L}\\p{N}]+", "_") + "_" + f.sheet().assignment().split(":")[0] + "_Scorecard"
+                + (f.version() > 1 ? "_v" + f.version() : "") + ".pdf",
+                renderer.pdf(f.sheet(), new ScoreSheetRenderer.About(name, a.getJob().getTitle(), f.at(), f.version(), f.testsRun())));
     }
 }

@@ -1,8 +1,10 @@
 package com.codewalnut.ats.controller;
 
 import com.codewalnut.ats.dto.CodeReviewDtos.RunRequest;
+import com.codewalnut.ats.dto.CodeReviewDtos.Scorecard;
 import com.codewalnut.ats.dto.CodeReviewDtos.StartedAll;
 import com.codewalnut.ats.dto.CodeReviewDtos.Summary;
+import com.codewalnut.ats.dto.CodeReviewDtos.TestsRunRequest;
 import com.codewalnut.ats.security.CurrentUserService;
 import com.codewalnut.ats.service.CodeReviewSheets;
 import com.codewalnut.ats.service.CodeReviewService;
@@ -44,6 +46,23 @@ public class CodeReviewController {
     @GetMapping("/api/v1/take-homes/{id}/score-sheet.pdf")
     public ResponseEntity<byte[]> sheet(@PathVariable UUID id, @RequestParam(defaultValue = "false") boolean download) {
         return file(sheets.ofAssignment(currentUserService.require(), id), download);
+    }
+
+    /** ASMT-59: where the review of this assignment stands, with every finished sheet. */
+    @GetMapping("/api/v1/take-homes/{id}/scorecard")
+    public Scorecard scorecard(@PathVariable UUID id) {
+        return reviews.scorecard(currentUserService.require(), id);
+    }
+
+    /** ASMT-59: one version of the sheet; this address keeps opening it when the work is reviewed again. */
+    @GetMapping("/api/v1/code-reviews/{id}/score-sheet.pdf")
+    public ResponseEntity<byte[]> version(@PathVariable UUID id, @RequestParam(defaultValue = "false") boolean download) {
+        return file(sheets.ofVersion(currentUserService.require(), id), download);
+    }
+
+    @PostMapping("/api/v1/code-reviews/{id}/tests-run")
+    public Scorecard testsRun(@PathVariable UUID id, @Valid @RequestBody TestsRunRequest request) {
+        return reviews.testsRun(currentUserService.require(), id, request);
     }
 
     /** INT-46: the same sheet for the people on an interview with this candidate. */

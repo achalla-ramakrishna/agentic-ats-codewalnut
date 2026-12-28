@@ -30,7 +30,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
-/** ASMT-58: the AI's score sheet for a coding assignment: when it is made, who gets it, and as a PDF. Made-up people and code only. */
+/**
+ * ASMT-58, ASMT-59: the AI's score sheets for a coding assignment: when they are made, that each one stays, who gets them, and as a PDF.
+ * Made-up people and code only.
+ */
 @SpringBootTest
 @AutoConfigureMockMvc
 class CodeReviewFlowTest {
@@ -115,8 +118,9 @@ class CodeReviewFlowTest {
         String review = "$[?(@.id=='" + id + "')].codeReview.";
         String list = ok(RECRUITER, get("/api/v1/take-homes?jobId=" + job), null);
         assertThat((List<String>) JsonPath.read(list, review + "status")).containsExactly("DONE");
-        // The areas' points, added up by the app: 21 + 14 + 10 + 14 + 10.
-        assertThat((List<Integer>) JsonPath.read(list, review + "score")).containsExactly(69);
+        // The sub-points, added up by the app: 21 + 16 + 13 + 16 + 12.
+        assertThat((List<Integer>) JsonPath.read(list, review + "score")).containsExactly(78);
+        assertThat((List<Integer>) JsonPath.read(list, review + "most")).containsExactly(100);
         assertThat((List<Integer>) JsonPath.read(list, review + "scores[*].most")).containsExactly(30, 20, 15, 20, 15);
         // It prepares; the assignment still waits for a person, and nobody was emailed.
         assertThat((String) row(app, "status")).isEqualTo("SUBMITTED");
@@ -129,13 +133,90 @@ class CodeReviewFlowTest {
         assertThat(preview.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         assertThat(call(RECRUITER, get(url + "?download=true"), null, 200).getHeader("Content-Disposition")).startsWith("attachment");
         String pdf = text(preview.getContentAsByteArray());
-        assertThat(pdf).contains("Greenfield coding assessment", "Asha Sheet | Reviewed " + tag, "69/100", "Score breakdown", "21/30", "A10 | Admin page and failures",
+        assertThat(pdf).contains("Greenfield coding assessment", "Asha Sheet | Reviewed " + tag, "78/100", "Score breakdown", "21/30", "A10 | Admin page and failures",
+                "CodeWalnut's scoring standard of December 2026", "1.1 Literal prefix and normalisation 6/8", "Independent check, was 8:", "5 | Performance, decisions and AI engineering 12/15",
+                "Gaps that matter most", "Next step", "Reported by the candidate",
                 "Pull request 3", "README.md:1", "Suggested 45-minute technical pairing", "No final hiring decision should be made on this score alone")
                 // A file the AI made up is taken out, and contact details aren't on a sheet interviewers open.
                 .doesNotContain("NotThere", tag + "@gmail.com");
 
         String steps = ok(RECRUITER, get("/api/v1/applications/" + app + "/journey"), null);
-        assertThat((List<String>) JsonPath.read(steps, "$.steps[?(@.key=='CODING')].links[*].label")).containsExactly("Pull request", "Score sheet: 69/100");
+        assertThat((List<String>) JsonPath.read(steps, "$.steps[?(@.key=='CODING')].links[*].label")).containsExactly("Pull request");
+        assertThat((List<String>) JsonPath.read(steps, "$.steps[?(@.key=='CODING')].scorecard")).containsExactly(id);
+    }
+
+    @Test
+    void theStepShowsWhereTheReviewStandsAndAPreview() throws Exception {
+        String app = candidate("Step Card");
+        String token = send(app);
+        String id = row(app, "id");
+        assertThat((List<String>) JsonPath.read(ok(RECRUITER, get("/api/v1/applications/" + app + "/journey"), null), "$.steps[?(@.key=='CODING')].scorecard"))
+                .containsExactly((String) null); // nothing handed in yet
+        handIn(token, "https://github.com/asha/repo/pull/6");
+
+        String card = ok(RECRUITER, get("/api/v1/take-homes/" + id + "/scorecard"), null);
+        assertThat((String) JsonPath.read(card, "$.state")).isEqualTo("REVIEWED");
+        assertThat((Boolean) JsonPath.read(card, "$.pending")).isTrue();
+        assertThat((String) JsonPath.read(card, "$.workUrl")).isEqualTo("https://github.com/asha/repo/pull/6");
+        assertThat((Integer) JsonPath.read(card, "$.versions.length()")).isEqualTo(1);
+        assertThat((Integer) JsonPath.read(card, "$.versions[0].number")).isEqualTo(1);
+        assertThat((String) JsonPath.read(card, "$.versions[0].evidence")).isEqualTo("Source read, nothing run");
+        assertThat((String) JsonPath.read(card, "$.versions[0].commitUrl")).endsWith("/tree/0123456789abcdef0123456789abcdef01234567");
+        assertThat((List<Integer>) JsonPath.read(card, "$.versions[0].scores[*].points")).containsExactly(21, 16, 13, 16, 12);
+        assertThat((List<String>) JsonPath.read(card, "$.versions[0].gaps[*].title")).containsExactly("Example gap");
+        assertThat((List<String>) JsonPath.read(card, "$.versions[0].strengths[*].title")).containsExactly("Example observation");
+        assertThat((String) JsonPath.read(card, "$.versions[0].nextStep")).isEqualTo("Have the candidate run the tests while you watch.");
+        assertThat((Boolean) JsonPath.read(card, "$.versions[0].checked")).isTrue();
+        assertThat((Integer) JsonPath.read(card, "$.versions[0].corrected")).isEqualTo(1);
+        // The score alone never moves anyone.
+        assertThat((List<String>) JsonPath.read(ok(RECRUITER, get("/api/v1/applications/" + app + "/journey"), null), "$.steps[?(@.key=='CODING')].state")).containsExactly("NOW");
+    }
+
+    @Test
+    void readingTheWorkAgainKeepsTheEarlierSheetAndItsLink() throws Exception {
+        String app = candidate("Two Versions");
+        handIn(send(app), "https://github.com/asha/repo/pull/7");
+        String at = "/api/v1/take-homes/" + row(app, "id");
+        String first = JsonPath.read(ok(RECRUITER, get(at + "/scorecard"), null), "$.versions[0].id");
+
+        call(RECRUITER, post(at + "/code-review"), "{\"note\":\"No frontend, two hours\"}", 200);
+
+        String card = ok(RECRUITER, get(at + "/scorecard"), null);
+        assertThat((List<Integer>) JsonPath.read(card, "$.versions[*].number")).containsExactly(2, 1);
+        assertThat((List<Integer>) JsonPath.read(card, "$.versions[*].score")).containsExactly(65, 78);
+        // What wasn't asked for costs nothing, and the score doesn't look like a full one.
+        assertThat((List<Integer>) JsonPath.read(card, "$.versions[*].most")).containsExactly(85, 100);
+        assertThat((String) JsonPath.read(card, "$.versions[1].id")).isEqualTo(first);
+        assertThat((Integer) row(app, "codeReview.version")).isEqualTo(2);
+
+        MockHttpServletResponse old = call(RECRUITER, get("/api/v1/code-reviews/" + first + "/score-sheet.pdf"), null, 200);
+        assertThat(old.getHeader("Content-Disposition")).contains("CodeWalnut_Two_Versions_Greenfield_Scorecard.pdf");
+        assertThat(text(old.getContentAsByteArray())).contains("78/100", "version 1");
+        MockHttpServletResponse newest = call(RECRUITER, get(at + "/score-sheet.pdf"), null, 200);
+        assertThat(newest.getHeader("Content-Disposition")).contains("Scorecard_v2.pdf");
+        assertThat(text(newest.getContentAsByteArray())).contains("65 of 85", "No full score", "version 2", "Not asked for").doesNotContain("65/100");
+    }
+
+    @Test
+    void someoneWhoRanTheTestsSaysSoAndNothingElseChanges() throws Exception {
+        String app = candidate("Tests Run");
+        handIn(send(app), "https://github.com/asha/repo/pull/8");
+        String at = "/api/v1/take-homes/" + row(app, "id") + "/scorecard";
+        String run = "/api/v1/code-reviews/" + JsonPath.read(ok(RECRUITER, get(at), null), "$.versions[0].id") + "/tests-run";
+        call(LEAD, post(run), "{\"passed\":true,\"note\":\"mvn verify\"}", 403);
+        call(RECRUITER, post(run), "{\"passed\":true,\"note\":\" \"}", 400);
+        call(RECRUITER, post(run), "{\"note\":\"mvn verify\"}", 400);
+
+        assertThat((String) JsonPath.read(ok(HM, post(run), "{\"passed\":false,\"note\":\"2 of 9 fail\"}"), "$.state")).isEqualTo("REVIEWED");
+        String card = ok(HM, post(run), "{\"passed\":true,\"note\":\"mvn verify: 9 tests pass\"}");
+        assertThat((String) JsonPath.read(card, "$.state")).isEqualTo("VERIFIED");
+        assertThat((String) JsonPath.read(card, "$.versions[0].testsRun.note")).isEqualTo("mvn verify: 9 tests pass");
+        assertThat((Integer) JsonPath.read(card, "$.versions[0].score")).isEqualTo(78);
+        assertThat((Boolean) JsonPath.read(card, "$.pending")).isTrue();
+        assertThat((String) row(app, "status")).isEqualTo("SUBMITTED");
+        assertThat(text(call(RECRUITER, get(at.replace("/scorecard", "/score-sheet.pdf")), null, 200).getContentAsByteArray()))
+                .contains("they passed: mvn verify: 9 tests pass.");
+        call(HM, post("/api/v1/code-reviews/" + UUID.randomUUID() + "/tests-run"), "{\"passed\":true,\"note\":\"x\"}", 404);
     }
 
     @Test
@@ -149,6 +230,14 @@ class CodeReviewFlowTest {
         call(LEAD, get(at + "/score-sheet.pdf"), null, 403);
         call(LEAD, post(at + "/code-review"), "{}", 403);
         call(null, get(at + "/score-sheet.pdf"), null, 401);
+        String version = "/api/v1/code-reviews/" + JsonPath.read(ok(HM, get(at + "/scorecard"), null), "$.versions[0].id") + "/score-sheet.pdf";
+        call(HM, get(version), null, 200);
+        for (RequestPostProcessor other : List.of(LEAD, INTERVIEWER)) {
+            call(other, get(at + "/scorecard"), null, 403);
+            call(other, get(version), null, 403);
+        }
+        call(null, get(at + "/scorecard"), null, 401);
+        call(null, get(version), null, 401);
         call(HM, post("/api/v1/take-homes/code-reviews"), null, 403);
         // What was asked instead is on the sheet, so the points can be understood.
         assertThat(text(call(HM, get(at + "/score-sheet.pdf"), null, 200).getContentAsByteArray())).contains("Assessment scope: Four hours, no sign-in");
@@ -161,7 +250,7 @@ class CodeReviewFlowTest {
         handIn(send(app), "https://github.com/asha/repo/pull/5");
         String interview = book(app, "interviewer@codewalnut.test", 1);
         String others = book(app, "hiring.manager@codewalnut.test", 2);
-        assertThat((Integer) JsonPath.read(ok(INTERVIEWER, get("/api/v1/interviews/" + interview + "/pack"), null), "$.coding.codeReview.score")).isEqualTo(69);
+        assertThat((Integer) JsonPath.read(ok(INTERVIEWER, get("/api/v1/interviews/" + interview + "/pack"), null), "$.coding.codeReview.score")).isEqualTo(78);
         call(INTERVIEWER, get("/api/v1/interviews/" + interview + "/score-sheet.pdf"), null, 200);
         call(INTERVIEWER, get("/api/v1/interviews/" + others + "/score-sheet.pdf"), null, 404);
         call(user("reviewer@codewalnut.test"), get("/api/v1/interviews/" + interview + "/score-sheet.pdf"), null, 403);
@@ -174,8 +263,11 @@ class CodeReviewFlowTest {
         String app = candidate("Closed Repo");
         String token = send(app);
         handIn(token, "https://github.com/asha/private-repo/pull/1");
-        assertThat((String) row(app, "codeReview.status")).isEqualTo("FAILED");
+        assertThat((String) row(app, "codeReview.status")).isEqualTo("BLOCKED");
         assertThat((String) row(app, "codeReview.problem")).contains("private");
+        String blocked = ok(RECRUITER, get("/api/v1/take-homes/" + row(app, "id") + "/scorecard"), null);
+        assertThat((String) JsonPath.read(blocked, "$.state")).isEqualTo("BLOCKED");
+        assertThat((Integer) JsonPath.read(blocked, "$.versions.length()")).isZero();
         call(RECRUITER, get("/api/v1/take-homes/" + row(app, "id") + "/score-sheet.pdf"), null, 404);
 
         handIn(token, "https://github.com/asha/repo/pull/2");
@@ -186,8 +278,9 @@ class CodeReviewFlowTest {
         assertThat((Boolean) row(app, "codeReview.outdated")).isTrue();
         // Asked for by hand, and it can't be read: the earlier sheet stays.
         call(RECRUITER, post("/api/v1/take-homes/" + row(app, "id") + "/code-review"), "{}", 200);
-        assertThat((String) row(app, "codeReview.status")).isEqualTo("FAILED");
-        assertThat((Integer) row(app, "codeReview.score")).isEqualTo(69);
+        assertThat((String) row(app, "codeReview.status")).isEqualTo("BLOCKED");
+        assertThat((Integer) row(app, "codeReview.score")).isEqualTo(78);
+        assertThat((Integer) row(app, "codeReview.version")).isEqualTo(1);
         call(RECRUITER, get("/api/v1/take-homes/" + row(app, "id") + "/score-sheet.pdf"), null, 200);
     }
 

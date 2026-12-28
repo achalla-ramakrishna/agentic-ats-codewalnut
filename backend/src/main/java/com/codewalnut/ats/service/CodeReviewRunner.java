@@ -80,14 +80,28 @@ public class CodeReviewRunner {
             }
             List<CodeFile> starter = starter(job.starterUrl(), job.revision());
             Submission submission = code.read(job.workUrl(), starter);
-            CodeReviewer.Result result = reviewer.review(new CodeReviewer.Work(job.template(), job.note(), job.hours(), starter, submission));
-            reviews.finished(reviewId, job, submission, result);
+            CodeReviewer.Work work = new CodeReviewer.Work(job.template(), job.note(), job.hours(), starter, submission);
+            CodeReviewer.Result result = reviewer.review(work);
+            reviews.finished(reviewId, job, submission, result, check(reviewId, work, result.sheet()));
         } catch (SubmittedCode.NotReadable | CalendarException e) {
             log.info("Code review {} didn't finish: {}", reviewId, e.getMessage());
-            reviews.failed(reviewId, e.getMessage());
+            reviews.failed(reviewId, e.getMessage(), e instanceof SubmittedCode.NoAccess);
         } catch (RuntimeException e) {
             log.error("Code review {} failed", reviewId, e);
-            reviews.failed(reviewId, "Something went wrong while reviewing this code. Try again.");
+            reviews.failed(reviewId, "Something went wrong while reviewing this code. Try again.", false);
+        }
+    }
+
+    /** ASMT-59: the independent check. Null when it couldn't be done: the sheet is still worth having, and says so. */
+    private CodeReviewer.Checked check(UUID reviewId, CodeReviewer.Work work, CodeReviewer.Sheet sheet) {
+        try {
+            return reviewer.check(work, sheet);
+        } catch (CalendarException e) {
+            log.info("Code review {} wasn't checked: {}", reviewId, e.getMessage());
+            return null;
+        } catch (RuntimeException e) {
+            log.error("The check of code review {} failed", reviewId, e);
+            return null;
         }
     }
 

@@ -237,8 +237,8 @@ class InterviewPackFlowTest {
         TakeHome work = takeHomes.findByApplicationIdIn(List.of(UUID.fromString(app))).get(0);
         var sheet = new com.codewalnut.ats.dto.CodeReviewDtos.ScoreSheet("Repair", work.getRepoUrl(), work.getPrUrl(), "Pull request", "0123456789abcdef0123456789abcdef01234567", 3, "passed", 12,
                 List.of(), null, 71, "Careful fixes, few tests.", List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null, List.of(), List.of(),
-                List.of());
-        codeReviews.save(com.codewalnut.ats.domain.CodeReview.builder().takeHomeId(work.getId())
+                List.of(), 100, null, null, null, null, false, null);
+        codeReviews.save(com.codewalnut.ats.domain.CodeReview.builder().takeHomeId(work.getId()).version(1)
                 .status(com.codewalnut.ats.domain.CodeReview.DONE).requestedAt(Instant.now()).finishedAt(Instant.now()).score(71)
                 .sheetJson(objectMapper.writeValueAsString(sheet)).build());
     }

@@ -167,7 +167,7 @@ public class InterviewBriefingService {
                     .append('\n');
         }
         if (brief.codeReview() != null) {
-            out.append("- AI code review: ").append(brief.codeReview().score()).append("/100").append(sheetAttached ? ", score sheet attached." : ".")
+            out.append("- AI code review: ").append(brief.codeReview().total()).append(sheetAttached ? ", score sheet attached." : ".")
                     .append(sentence(brief.codeReview().summary())).append(brief.codeReview().outdated() ? " They sent another link after this review." : "")
                     .append('\n');
         }

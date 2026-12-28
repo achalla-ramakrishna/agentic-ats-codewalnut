@@ -1,6 +1,6 @@
 # ADR-0054: The AI prepares a score sheet for coding assignments
 
-- **Status**: accepted
+- **Status**: accepted; the points, repeated reviews and the cost changed with ADR-0056
 - **Date**: 2026-12-28
 - **Relates to**: ADR-0050 (one hiring flow, reviewers), ADR-0053 (work handed in by email), ADR-0030 (AI interview reviews)
 

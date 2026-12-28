@@ -12,12 +12,22 @@ import com.codewalnut.ats.domain.AuditAction;
 import com.codewalnut.ats.domain.CodeReview;
 import com.codewalnut.ats.domain.TakeHome;
 import com.codewalnut.ats.dto.CodeReviewDtos.Check;
+import com.codewalnut.ats.dto.CodeReviewDtos.Correction;
+import com.codewalnut.ats.dto.CodeReviewDtos.Gap;
+import com.codewalnut.ats.dto.CodeReviewDtos.Line;
+import com.codewalnut.ats.dto.CodeReviewDtos.Mark;
+import com.codewalnut.ats.dto.CodeReviewDtos.MarkStatus;
 import com.codewalnut.ats.dto.CodeReviewDtos.Place;
 import com.codewalnut.ats.dto.CodeReviewDtos.Point;
 import com.codewalnut.ats.dto.CodeReviewDtos.Score;
 import com.codewalnut.ats.dto.CodeReviewDtos.ScoreSheet;
+import com.codewalnut.ats.dto.CodeReviewDtos.Scorecard;
 import com.codewalnut.ats.dto.CodeReviewDtos.StartedAll;
+import com.codewalnut.ats.dto.CodeReviewDtos.State;
 import com.codewalnut.ats.dto.CodeReviewDtos.Summary;
+import com.codewalnut.ats.dto.CodeReviewDtos.TestsRun;
+import com.codewalnut.ats.dto.CodeReviewDtos.TestsRunRequest;
+import com.codewalnut.ats.dto.CodeReviewDtos.Version;
 import com.codewalnut.ats.repository.CodeReviewRepository;
 import com.codewalnut.ats.repository.TakeHomeRepository;
 import com.codewalnut.ats.security.AccessPolicy;
@@ -28,6 +38,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -42,10 +53,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 /**
- * ASMT-58 (ADR-0054): the AI reads the code a candidate handed in and fills in a score sheet for the people who decide. It starts by
- * itself when work comes in, and by hand for work that was already there. {@link CodeReviewRunner} does the reading, outside a
- * transaction. The AI's own numbers are never trusted as they are: points are kept inside each area's limit, the total is added up here,
- * and places in the code that don't exist are taken out.
+ * ASMT-58, ASMT-59 (ADR-0054, ADR-0056): the AI reads the code a candidate handed in and fills in a score sheet for the people who decide.
+ * It starts by itself when work comes in, and by hand for work that was already there. {@link CodeReviewRunner} does the reading, outside
+ * a transaction. The AI's own numbers are never trusted as they are: points are kept inside each sub-point's limit, the areas and the
+ * total are added up here, and places in the code that don't exist are taken out. Every finished sheet stays; reading the work again
+ * makes the next version.
  */
 @Service
 @RequiredArgsConstructor
@@ -70,17 +82,18 @@ public class CodeReviewService {
         if (!reviewer.enabled()) {
             return;
         }
-        CodeReview r = repository.findByTakeHomeId(h.getId()).orElse(null);
-        if (r == null || needsOne(r)) {
-            begin(h, null, r == null ? null : r.getScopeNote());
+        List<CodeReview> had = repository.findByTakeHomeIdOrderByVersionDesc(h.getId());
+        if (needsOne(had)) {
+            begin(h, had, null, had.isEmpty() ? null : had.getFirst().getScopeNote());
         }
     }
 
-    private static boolean needsOne(CodeReview r) {
-        return CodeReview.FAILED.equals(r.getStatus()) && r.getSheetJson() == null;
+    /** No sheet yet, and none on its way. */
+    private static boolean needsOne(List<CodeReview> had) {
+        return had.isEmpty() || had.size() == 1 && had.getFirst().isStuck();
     }
 
-    /** The hiring team or the assignment's reviewer: read the work as it is now; the last sheet stays until the new one is ready. */
+    /** The hiring team or the assignment's reviewer: read the work as it is now, as the next version; the sheets there are stay. */
     @Transactional
     public Summary run(AppUser actor, UUID takeHomeId, String note) {
         TakeHome h = mine(actor, takeHomeId);
@@ -88,13 +101,13 @@ public class CodeReviewService {
         if (h.getSubmittedAt() == null || TakeHome.CANCELLED.equals(h.getStatus())) {
             throw new IllegalArgumentException("The candidate hasn't handed in any code yet");
         }
-        CodeReview r = repository.findByTakeHomeId(takeHomeId).orElse(null);
-        if (r != null && CodeReview.RUNNING.equals(r.getStatus())) {
-            return summary(r, h);
+        List<CodeReview> had = repository.findByTakeHomeIdOrderByVersionDesc(takeHomeId);
+        if (!had.isEmpty() && CodeReview.RUNNING.equals(had.getFirst().getStatus())) {
+            return summary(had, h);
         }
         auditService.record(actor, AuditAction.CODE_REVIEW_STARTED, "Application", h.getApplicationId(), Map.of("takeHomeId", takeHomeId));
-        begin(h, actor.getEmail(), StringUtils.hasText(note) ? note.strip() : null);
-        return summary(repository.findByTakeHomeId(takeHomeId).orElseThrow(), h);
+        begin(h, had, actor.getEmail(), StringUtils.hasText(note) ? note.strip() : null);
+        return summary(repository.findByTakeHomeIdOrderByVersionDesc(takeHomeId), h);
     }
 
     /** Everyone whose work waits for a review and has no sheet yet, those that failed included. */
@@ -103,12 +116,12 @@ public class CodeReviewService {
         accessPolicy.require(actor, Capability.MANAGE_JOBS);
         requireAi();
         List<TakeHome> waiting = takeHomeRepository.findAllByOrderBySentAtDesc().stream().filter(h -> TakeHome.SUBMITTED.equals(h.getStatus())).toList();
-        Map<UUID, CodeReview> had = of(waiting);
+        Map<UUID, List<CodeReview>> all = versions(waiting);
         int started = 0;
         for (TakeHome h : waiting) {
-            CodeReview r = had.get(h.getId());
-            if (r == null || needsOne(r)) {
-                begin(h, actor.getEmail(), r == null ? null : r.getScopeNote());
+            List<CodeReview> had = all.getOrDefault(h.getId(), List.of());
+            if (needsOne(had)) {
+                begin(h, had, actor.getEmail(), had.isEmpty() ? null : had.getFirst().getScopeNote());
                 started++;
             }
         }
@@ -116,8 +129,11 @@ public class CodeReviewService {
         return new StartedAll(started, waiting.size() - started);
     }
 
-    private void begin(TakeHome h, String by, String note) {
-        CodeReview r = repository.findByTakeHomeId(h.getId()).orElseGet(() -> CodeReview.builder().takeHomeId(h.getId()).build());
+    /** A review without a sheet is tried again as itself; a finished one is left alone. Two at once can't both get the next number. */
+    private void begin(TakeHome h, List<CodeReview> had, String by, String note) {
+        CodeReview last = had.isEmpty() ? null : had.getFirst();
+        CodeReview r = last != null && !last.isFinished() ? last
+                : CodeReview.builder().takeHomeId(h.getId()).version(last == null ? 1 : last.getVersion() + 1).build();
         r.setStatus(CodeReview.RUNNING);
         r.setProblem(null);
         r.setScopeNote(note);
@@ -153,38 +169,56 @@ public class CodeReviewService {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void finished(UUID reviewId, Job job, Submission s, CodeReviewer.Result result) {
-        ScoreSheet sheet = sheet(job, s, result.sheet());
+    public void finished(UUID reviewId, Job job, Submission s, CodeReviewer.Result result, CodeReviewer.Checked checked) {
+        ScoreSheet sheet = sheet(job, s, result.sheet(), checked);
         repository.findById(reviewId).ifPresent(r -> {
             r.setStatus(CodeReview.DONE);
             r.setProblem(null);
             r.setSheetJson(write(sheet));
             r.setScore(sheet.score());
+            r.setMost(sheet.most());
             r.setFinishedAt(Instant.now());
             r.setModel(result.model());
-            r.setInputTokens(result.inputTokens());
-            r.setOutputTokens(result.outputTokens());
+            r.setInputTokens(result.inputTokens() + (checked == null ? 0 : checked.inputTokens()));
+            r.setOutputTokens(result.outputTokens() + (checked == null ? 0 : checked.outputTokens()));
             repository.save(r);
         });
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void failed(UUID reviewId, String why) {
+    public void failed(UUID reviewId, String why, boolean blocked) {
         repository.findById(reviewId).ifPresent(r -> {
-            r.setStatus(CodeReview.FAILED);
+            r.setStatus(blocked ? CodeReview.BLOCKED : CodeReview.FAILED);
             r.setProblem(why.length() > 500 ? why.substring(0, 500) : why);
             repository.save(r);
         });
     }
 
-    /** The AI's sheet, checked against the code it is about. */
-    static ScoreSheet sheet(Job job, Submission s, Sheet ai) {
+    /** The AI's sheet, checked against the code it is about; checked: the independent check, null when it wasn't done. */
+    static ScoreSheet sheet(Job job, Submission s, Sheet ai, CodeReviewer.Checked checked) {
         Map<String, Integer> lines = s.files().stream().collect(Collectors.toMap(CodeFile::path, f -> f.text().split("\n", -1).length, (a, b) -> a));
+        List<CodeReviewer.Correction> corrections = checked == null ? List.of() : list(checked.corrections());
+        Map<String, CodeReviewer.Mark> given = new HashMap<>();
+        list(ai.marks()).forEach(m -> given.putIfAbsent(m.id() == null ? "" : m.id().strip(), m));
+        // The first correction of a sub-point changes its mark; every other one is listed as it is.
+        Map<String, CodeReviewer.Correction> fixes = new LinkedHashMap<>();
+        List<CodeReviewer.Correction> others = new ArrayList<>();
+        for (CodeReviewer.Correction c : corrections) {
+            if (!StringUtils.hasText(c.mark()) || fixes.putIfAbsent(c.mark().strip(), c) != null) {
+                others.add(c);
+            }
+        }
+        List<Mark> marks = new ArrayList<>();
         List<Score> scores = new ArrayList<>();
         for (CodeReviewGuide.Area a : CodeReviewGuide.areas(job.template())) {
-            CodeReviewer.AreaScore given = list(ai.scores()).stream().filter(x -> a.key().equalsIgnoreCase(x.area())).findFirst()
-                    .orElseThrow(() -> new IllegalStateException("No score for " + a.key()));
-            scores.add(new Score(a.label(), Math.clamp(given.points(), 0, a.points()), a.points(), given.reason()));
+            List<Mark> parts = a.parts().stream().map(p -> mark(s, lines, p, given.get(p.id()), fixes.remove(p.id()))).toList();
+            marks.addAll(parts);
+            scores.add(new Score(a.label(), parts.stream().mapToInt(Mark::points).sum(), parts.stream().filter(CodeReviewService::judged).mapToInt(Mark::most).sum(),
+                    list(ai.areas()).stream().filter(x -> a.key().equalsIgnoreCase(x.area())).map(CodeReviewer.AreaReason::reason).findFirst().orElse("")));
+        }
+        others.addAll(fixes.values()); // numbers that don't exist
+        if (marks.stream().noneMatch(CodeReviewService::judged)) {
+            throw new IllegalStateException("The AI judged nothing");
         }
         Map<String, CodeReviewer.Check> checks = new HashMap<>();
         list(ai.checks()).forEach(c -> checks.putIfAbsent(c.id() == null ? "" : c.id().strip().toUpperCase(Locale.ROOT), c));
@@ -196,7 +230,33 @@ public class CodeReviewService {
         return new ScoreSheet(TakeHomeTemplates.of(job.template()).title(), s.repoUrl(), job.workUrl(), s.what(), s.commit(),
                 s.history() == null ? null : s.history().size(), s.checks(), s.files().size(), s.notRead(), job.note(),
                 scores.stream().mapToInt(Score::points).sum(), ai.summary(), scores, all, points(s, lines, ai.strengths()), points(s, lines, ai.backend()),
-                points(s, lines, ai.frontend()), list(ai.tests()), ai.aiUse(), points(s, lines, ai.warnings()), list(ai.plan()), list(ai.pairing()));
+                points(s, lines, ai.frontend()), list(ai.tests()), ai.aiUse(), points(s, lines, ai.warnings()), list(ai.plan()), list(ai.pairing()),
+                scores.stream().mapToInt(Score::most).sum(), marks,
+                list(ai.gaps()).stream().map(g -> new Gap(g.severity(), g.title(), g.text(), places(s, lines, g.refs()))).toList(), ai.nextStep(), CodeReviewGuide.STANDARD,
+                checked != null, others.stream().map(c -> new Correction(StringUtils.hasText(c.about()) ? c.about()
+                        : StringUtils.hasText(c.mark()) ? c.mark().strip() : "The sheet", c.why(), places(s, lines, c.refs()))).toList());
+    }
+
+    private static boolean judged(Mark m) {
+        return m.status() != MarkStatus.NOT_ASKED && m.status() != MarkStatus.CANT_TELL;
+    }
+
+    /** The status follows from the points, so the two can't disagree. What the independent check says goes before the first reading. */
+    private static Mark mark(Submission s, Map<String, Integer> lines, CodeReviewGuide.Part p, CodeReviewer.Mark m, CodeReviewer.Correction fix) {
+        if (m == null) {
+            return new Mark(p.id(), p.label(), MarkStatus.CANT_TELL, 0, p.points(), "", "The AI said nothing about this one. Check it by hand.", List.of(), null, null);
+        }
+        CodeReviewer.Judged can = fix != null && fix.judged() != null ? fix.judged() : m.judged();
+        boolean judged = can == null || can == CodeReviewer.Judged.YES;
+        int before = Math.clamp(m.points(), 0, p.points());
+        int points = !judged ? 0 : fix == null ? before : Math.clamp(fix.points(), 0, p.points());
+        MarkStatus status = !judged ? can == CodeReviewer.Judged.NOT_ASKED ? MarkStatus.NOT_ASKED : MarkStatus.CANT_TELL
+                : points == p.points() ? MarkStatus.MET : points == 0 ? MarkStatus.NOT_MET : MarkStatus.PARTIAL;
+        List<Ref> refs = new ArrayList<>(list(m.refs()));
+        if (fix != null) {
+            refs.addAll(list(fix.refs()));
+        }
+        return new Mark(p.id(), p.label(), status, points, p.points(), m.finding(), m.gap(), places(s, lines, refs), fix == null ? null : before, fix == null ? null : fix.why());
     }
 
     private static List<Point> points(Submission s, Map<String, Integer> lines, List<CodeReviewer.Point> all) {
@@ -220,25 +280,90 @@ public class CodeReviewService {
 
     // ---- reading them ----
 
-    /** By assignment; asked once for a whole list. */
+    private Map<UUID, List<CodeReview>> versions(Collection<TakeHome> all) {
+        return all.isEmpty() ? Map.of() : repository.findByTakeHomeIdInOrderByVersionDesc(all.stream().map(TakeHome::getId).toList()).stream()
+                .collect(Collectors.groupingBy(CodeReview::getTakeHomeId));
+    }
+
+    /** By assignment, without those that have no review; asked once for a whole list. */
     @Transactional(readOnly = true)
-    public Map<UUID, CodeReview> of(Collection<TakeHome> all) {
-        return all.isEmpty() ? Map.of() : repository.findByTakeHomeIdIn(all.stream().map(TakeHome::getId).toList()).stream()
-                .collect(Collectors.toMap(CodeReview::getTakeHomeId, r -> r));
+    public Map<UUID, Summary> summaries(Collection<TakeHome> all) {
+        Map<UUID, List<CodeReview>> had = versions(all);
+        return all.stream().filter(h -> had.containsKey(h.getId())).collect(Collectors.toMap(TakeHome::getId, h -> summary(had.get(h.getId()), h), (a, b) -> a));
     }
 
-    /** Null when there is no review. */
-    public Summary summary(CodeReview r, TakeHome h) {
-        if (r == null) {
-            return null;
-        }
-        ScoreSheet s = read(r);
-        return new Summary(r.getStatus(), r.getProblem(), s == null ? null : s.score(), s == null ? null : s.summary(), s == null ? List.of() : s.scores(),
-                s == null ? 0 : s.warnings().size(), r.getFinishedAt(), r.getScopeNote(),
-                s != null && !s.workUrl().equalsIgnoreCase(h.getPrUrl()));
+    private Summary summary(List<CodeReview> had, TakeHome h) {
+        CodeReview last = had.getFirst();
+        CodeReview r = newestSheet(had);
+        ScoreSheet s = r == null ? null : read(r);
+        return new Summary(last.getStatus(), last.getProblem(), s == null ? null : s.score(), s == null ? null : s.most(), s == null ? null : s.summary(),
+                s == null ? List.of() : s.scores(), s == null ? 0 : s.warnings().size(), r == null ? null : r.getFinishedAt(), last.getScopeNote(),
+                s != null && outdated(s, h), r == null ? 0 : r.getVersion());
     }
 
-    public record Finished(ScoreSheet sheet, Instant at, TakeHome takeHome) {}
+    private static CodeReview newestSheet(List<CodeReview> had) {
+        return had.stream().filter(CodeReview::isFinished).findFirst().orElse(null);
+    }
+
+    private static boolean outdated(ScoreSheet s, TakeHome h) {
+        return !s.workUrl().equalsIgnoreCase(h.getPrUrl());
+    }
+
+    /** ASMT-59: what the coding step shows: where the review stands and every finished sheet. For the hiring team and the assignment's reviewer. */
+    @Transactional(readOnly = true)
+    public Scorecard scorecard(AppUser actor, UUID takeHomeId) {
+        return scorecard(mine(actor, takeHomeId));
+    }
+
+    private Scorecard scorecard(TakeHome h) {
+        List<CodeReview> had = repository.findByTakeHomeIdOrderByVersionDesc(h.getId());
+        CodeReview last = had.isEmpty() ? null : had.getFirst();
+        List<Version> sheets = had.stream().filter(CodeReview::isFinished).map(r -> version(r, read(r), h)).toList();
+        State state = last == null ? State.SUBMITTED : switch (last.getStatus()) {
+            case CodeReview.RUNNING -> State.READING;
+            case CodeReview.BLOCKED -> State.BLOCKED;
+            case CodeReview.FAILED -> State.FAILED;
+            default -> Boolean.TRUE.equals(last.getTestsPassed()) ? State.VERIFIED : State.REVIEWED;
+        };
+        return new Scorecard(h.getId(), state, last == null ? null : last.getProblem(), h.workLabel(), h.getPrUrl(),
+                TakeHome.SUBMITTED.equals(h.getStatus()) && !sheets.isEmpty(), sheets);
+    }
+
+    private static Version version(CodeReview r, ScoreSheet s, TakeHome h) {
+        // Sheets from before the sub-points named no gaps: their criteria and their plan did.
+        List<Line> gaps = s.standard() != null ? s.gaps().stream().map(g -> new Line(g.title(), g.text(), g.severity())).toList()
+                : s.checks().stream().filter(c -> (c.status() == CodeReviewer.Status.PARTIAL || c.status() == CodeReviewer.Status.MISSING) && StringUtils.hasText(c.gap()))
+                        .limit(4).map(c -> new Line(c.label(), c.gap(), null)).toList();
+        return new Version(r.getId(), r.getVersion(), r.getFinishedAt(), s.score(), s.most(), outdated(s, h), evidence(s), s.standard(), s.what(), s.workUrl(), s.commit(),
+                s.repoUrl() + "/tree/" + s.commit(), s.checked(), s.corrections().size() + (int) s.marks().stream().filter(m -> m.correction() != null).count(), s.note(),
+                s.summary(), s.scores(), s.strengths().stream().map(p -> new Line(p.title(), p.text(), null)).toList(), gaps,
+                StringUtils.hasText(s.nextStep()) ? s.nextStep() : s.plan().isEmpty() ? null : s.plan().getFirst().action(), s.warnings().size(), testsRun(r));
+    }
+
+    /** What the AI's review rests on; that a person ran the tests is said next to it. */
+    static String evidence(ScoreSheet s) {
+        return s.checksOnGitHub() == null ? "Source read, nothing run" : "Source read; GitHub's own checks: " + s.checksOnGitHub();
+    }
+
+    private static TestsRun testsRun(CodeReview r) {
+        return r.getTestsRunAt() == null ? null : new TestsRun(r.getTestsRunBy(), r.getTestsRunAt(), Boolean.TRUE.equals(r.getTestsPassed()), r.getTestsNote());
+    }
+
+    /** ASMT-59: someone ran the candidate's tests for the version on this sheet. It changes neither the score nor the candidate's status. */
+    @Transactional
+    public Scorecard testsRun(AppUser actor, UUID reviewId, TestsRunRequest request) {
+        CodeReview r = repository.findById(reviewId).filter(CodeReview::isFinished).orElseThrow(() -> new NotFoundException("Score sheet not found"));
+        TakeHome h = mine(actor, r.getTakeHomeId());
+        r.setTestsRunBy(StringUtils.hasText(actor.getName()) ? actor.getName() : actor.getEmail());
+        r.setTestsRunAt(Instant.now());
+        r.setTestsPassed(request.passed());
+        r.setTestsNote(request.note().strip());
+        repository.save(r);
+        auditService.record(actor, AuditAction.CODE_TESTS_RUN, "Application", h.getApplicationId(), Map.of("codeReviewId", reviewId, "passed", request.passed()));
+        return scorecard(h);
+    }
+
+    public record Finished(ScoreSheet sheet, Instant at, TakeHome takeHome, int version, TestsRun testsRun) {}
 
     /** The finished sheet, for the hiring team and the assignment's reviewer. */
     @Transactional(readOnly = true)
@@ -249,12 +374,22 @@ public class CodeReviewService {
     /** The caller has checked that the viewer may see this candidate's coding work (INT-46). */
     @Transactional(readOnly = true)
     public Finished finished(TakeHome h) {
-        CodeReview r = h == null ? null : repository.findByTakeHomeId(h.getId()).orElse(null);
-        ScoreSheet s = r == null ? null : read(r);
-        if (s == null) {
+        CodeReview r = h == null ? null : newestSheet(repository.findByTakeHomeIdOrderByVersionDesc(h.getId()));
+        if (r == null) {
             throw new NotFoundException("There is no score sheet for this assignment yet");
         }
-        return new Finished(s, r.getFinishedAt(), h);
+        return finished(r, h);
+    }
+
+    /** ASMT-59: exactly this version, for the hiring team and the assignment's reviewer: its address keeps opening the same sheet. */
+    @Transactional(readOnly = true)
+    public Finished version(AppUser actor, UUID reviewId) {
+        CodeReview r = repository.findById(reviewId).filter(CodeReview::isFinished).orElseThrow(() -> new NotFoundException("Score sheet not found"));
+        return finished(r, mine(actor, r.getTakeHomeId()));
+    }
+
+    private Finished finished(CodeReview r, TakeHome h) {
+        return new Finished(read(r), r.getFinishedAt(), h, r.getVersion(), testsRun(r));
     }
 
     private TakeHome mine(AppUser actor, UUID takeHomeId) {
@@ -266,9 +401,6 @@ public class CodeReviewService {
     }
 
     private ScoreSheet read(CodeReview r) {
-        if (r.getSheetJson() == null) {
-            return null;
-        }
         try {
             return objectMapper.readValue(r.getSheetJson(), ScoreSheet.class);
         } catch (JsonProcessingException e) {

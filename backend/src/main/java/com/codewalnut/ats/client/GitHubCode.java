@@ -97,7 +97,7 @@ public class GitHubCode implements SubmittedCode {
         if (link.group(3) != null) {
             String commit = all.get("refs/pull/" + link.group(3) + "/head");
             if (commit == null) {
-                throw new NotReadable("There is no pull request " + link.group(3) + " in this repository. Check the link with the candidate.");
+                throw new NoAccess("There is no pull request " + link.group(3) + " in this repository. Check the link with the candidate.");
             }
             return submission(repo, "Pull request " + link.group(3), commit, download(repo, commit));
         }
@@ -146,7 +146,7 @@ public class GitHubCode implements SubmittedCode {
     private static Matcher match(String url) {
         Matcher m = LINK.matcher(url == null ? "" : url.strip());
         if (!m.matches()) {
-            throw new NotReadable("Only a pull request or repository on GitHub can be read. Ask the candidate for that link.");
+            throw new NoAccess("Only a pull request or repository on GitHub can be read. Ask the candidate for that link.");
         }
         return m;
     }
@@ -168,11 +168,11 @@ public class GitHubCode implements SubmittedCode {
 
     private static void refuse(HttpStatusCode status) {
         if (status.value() == 401 || status.value() == 403 || status.value() == 404) {
-            throw new NotReadable("The repository is private or doesn't exist any more. Ask the candidate to make it public, then try again.");
+            throw new NoAccess("The repository is private or doesn't exist any more. Ask the candidate to make it public, then try again.");
         }
         // Not followed: only the address that was handed in is read.
         if (status.is3xxRedirection()) {
-            throw new NotReadable("The repository was renamed or moved. Open the link to see its new address, and ask the candidate to send that one.");
+            throw new NoAccess("The repository was renamed or moved. Open the link to see its new address, and ask the candidate to send that one.");
         }
         if (!status.is2xxSuccessful()) {
             throw new NotReadable("GitHub didn't answer (HTTP " + status.value() + "). Try again in a few minutes.");

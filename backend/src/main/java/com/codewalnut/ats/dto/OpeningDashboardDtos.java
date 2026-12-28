@@ -47,21 +47,26 @@ public final class OpeningDashboardDtos {
     /**
      * PIPE-54: one step of the hiring flow for a candidate. state: DONE, NOW (being arranged or waited for), NEXT (not started) or
      * SKIPPED (a later step started without it). result: in a few words; who: the people who did it. mark: the status the hiring
-     * team gave it (PIPE-58), null when it follows what happened in the app.
+     * team gave it (PIPE-58), null when it follows what happened in the app. scorecard: the coding assignment that was handed in, when the
+     * viewer may see its reviews (ASMT-59).
      */
     public record Step(String key, String label, String state, String result, String who, Instant at, List<StepLink> links, StepStatus mark,
-            List<StepNote> notes) {
+            List<StepNote> notes, UUID scorecard) {
 
         public Step(String key, String label, String state, String result, String who, Instant at, List<StepLink> links) {
-            this(key, label, state, result, who, at, links, null, List.of());
+            this(key, label, state, result, who, at, links, null, List.of(), null);
         }
 
         public Step(String key, String label, String state, String result, String who, Instant at, List<StepLink> links, StepStatus mark) {
-            this(key, label, state, result, who, at, links, mark, List.of());
+            this(key, label, state, result, who, at, links, mark, List.of(), null);
+        }
+
+        public Step withScorecard(UUID takeHomeId) {
+            return new Step(key, label, state, result, who, at, links, mark, notes, takeHomeId);
         }
 
         public Step with(List<StepNote> notes) {
-            return new Step(key, label, state, result, who, at, links, mark, notes);
+            return new Step(key, label, state, result, who, at, links, mark, notes, scorecard);
         }
     }
 

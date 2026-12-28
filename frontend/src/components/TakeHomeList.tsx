@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useCan } from '../auth/AuthContext'
-import { cancelTakeHome, listTakeHomes, runAllCodeReviews, TAKE_HOME_VERDICT, workLabel, type TakeHome } from '../api/takeHome'
+import { cancelTakeHome, listTakeHomes, reviewStuck, runAllCodeReviews, TAKE_HOME_VERDICT, workLabel, type TakeHome } from '../api/takeHome'
 import { CodeReviewPanel } from './CodeReviewPanel'
 import { CodingReviewForm } from './CodingReviewForm'
 import { Badge, Button, Card } from './ui'
@@ -40,10 +40,10 @@ export function TakeHomeList({ jobId }: { jobId?: string }) {
   if (!rows) return <p className="muted">Loading…</p>
   const waiting = rows.filter((r) => r.status === 'SUBMITTED')
   const toReview = waiting.length
-  const unread = waiting.filter((r) => !r.codeReview || (r.codeReview.status === 'FAILED' && r.codeReview.score === null)).length
+  const unread = waiting.filter((r) => !r.codeReview || (reviewStuck(r.codeReview) && r.codeReview.score === null)).length
 
   function readAll() {
-    if (!window.confirm(`Have the AI review the code of everyone waiting (${unread}${jobId ? ' on this opening, and those on other openings' : ''})? Each review costs about a dollar and takes a few minutes. Nothing is sent to the candidates.`)) return
+    if (!window.confirm(`Have the AI review the code of everyone waiting (${unread}${jobId ? ' on this opening, and those on other openings' : ''})? Each review costs about one to one and a half dollars and takes a few minutes. Nothing is sent to the candidates.`)) return
     runAllCodeReviews()
       .then((x) => {
         setNotice(`The AI is reading ${x.started} ${x.started === 1 ? "person's" : "people's"} code, two at a time. The scores show here as they are done.`)

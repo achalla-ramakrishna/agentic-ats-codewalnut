@@ -183,7 +183,7 @@ public class InterviewPackService {
 
     /** The AI's finished reading of the work; null when there is no score sheet yet. */
     private CodeReviewDtos.Summary codeReview(TakeHome h) {
-        CodeReviewDtos.Summary s = codeReviews.summary(codeReviews.of(List.of(h)).get(h.getId()), h);
+        CodeReviewDtos.Summary s = codeReviews.summaries(List.of(h)).get(h.getId());
         return s == null || s.score() == null ? null : s;
     }
 
@@ -271,7 +271,7 @@ public class InterviewPackService {
                 reviewed ? "Reviewed" : h.getSubmittedAt() != null ? "Handed in, not reviewed yet" : "Sent, not handed in yet", h.getPrUrl(), h.verdictLabel(),
                 scores, written == null ? h.getReviewNotes() : null, h.getReviewedBy(), h.getSubmittedAt(), h.getCandidateNotes(),
                 text(written, "reason"), text(written, "good"), text(written, "improve"), text(written, "ask"),
-                codeReviews.summary(codeReviews.of(List.of(h)).get(h.getId()), h));
+                codeReviews.summaries(List.of(h)).get(h.getId()));
     }
 
     private static String text(JsonNode node, String field) {
