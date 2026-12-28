@@ -14,6 +14,21 @@ export interface TakeHomeTemplate {
   defaultHours: number
 }
 
+/** ASMT-58: the AI's reading of the code. score and summary are of the last finished sheet; null before there is one. */
+export interface CodeReview {
+  status: 'RUNNING' | 'DONE' | 'FAILED'
+  problem: string | null
+  score: number | null
+  summary: string | null
+  scores: { label: string; points: number; most: number; reason: string }[]
+  warnings: number
+  finishedAt: string | null
+  /** What this candidate was asked for, when it wasn't the usual task. */
+  note: string | null
+  /** The candidate handed in another link since. */
+  outdated: boolean
+}
+
 export interface TakeHome {
   id: string
   applicationId: string
@@ -49,6 +64,7 @@ export interface TakeHome {
   review?: TakeHomeReview | null
   /** Your own unfinished review. */
   draft?: Partial<TakeHomeReviewInput> | null
+  codeReview?: CodeReview | null
 }
 
 /** Some people sent their repository by email instead of a pull request. */
@@ -117,6 +133,12 @@ export const reviewTakeHome = (id: string, input: TakeHomeReviewInput, draft: bo
   api<TakeHome>(`/take-homes/${id}/review`, json('POST', { ...input, draft }))
 /** The opening's JD, for the reviewer. */
 export const takeHomeJob = (id: string) => api<{ title: string; description: string | null }>(`/take-homes/${id}/job`)
+/** ASMT-58: the AI reads the code; note: what they were asked for, if not the usual task. */
+export const runCodeReview = (id: string, note: string) => api<CodeReview>(`/take-homes/${id}/code-review`, json('POST', { note: note.trim() || null }))
+/** Everyone whose work waits and has no sheet yet. */
+export const runAllCodeReviews = () => api<{ started: number; waiting: number }>('/take-homes/code-reviews', { method: 'POST' })
+/** Opens in the browser; the download saves it. */
+export const scoreSheetUrl = (id: string, of: 'take-homes' | 'interviews' = 'take-homes') => `/api/v1/${of}/${id}/score-sheet.pdf`
 export const cancelTakeHome = (id: string) => api<TakeHome>(`/take-homes/${id}/cancel`, { method: 'POST' })
 export const openTakeHome = (token: string) => api<TakeHomePublic>(`/public/assignment/${token}`)
 export const submitTakeHome = (token: string, prUrl: string, notes: string) =>

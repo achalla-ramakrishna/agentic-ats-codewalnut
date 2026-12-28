@@ -274,13 +274,45 @@ public class IntegrationsConfig {
                 .orElseGet(com.codewalnut.ats.client.BuiltInInterviewAgent::new);
     }
 
+    /** ASMT-58: made-up code in dev and demo, so nothing is fetched there. */
+    @Bean
+    public com.codewalnut.ats.client.SubmittedCode submittedCode(RestClient.Builder restClientBuilder, @Value("${ats.code-review.github-token:}") String token,
+            Environment environment) {
+        if (environment.acceptsProfiles(org.springframework.core.env.Profiles.of("dev", "demo"))) {
+            return new com.codewalnut.ats.client.FakeSubmittedCode();
+        }
+        RestClient.Builder http = restClientBuilder.clone().defaultHeader("User-Agent", "code-review");
+        RestClient.Builder api = http.clone().baseUrl("https://api.github.com").defaultHeader("Accept", "application/vnd.github+json");
+        if (!token.isBlank()) {
+            api.defaultHeader("Authorization", "Bearer " + token.strip());
+        }
+        return new com.codewalnut.ats.client.GitHubCode(http.clone().baseUrl("https://github.com").build(), http.clone().baseUrl("https://codeload.github.com").build(),
+                api.build());
+    }
+
+    /** ASMT-58 (ADR-0054): Claude reads the code when ANTHROPIC_API_KEY is set; otherwise only people review it. */
+    @Bean
+    public com.codewalnut.ats.client.CodeReviewer codeReviewer(@Value("${ANTHROPIC_API_KEY:}") String apiKey, @Value("${ats.ai.models.code-review}") String model,
+            Environment environment) {
+        if (environment.acceptsProfiles(org.springframework.core.env.Profiles.of("dev", "demo"))) {
+            return new com.codewalnut.ats.client.BuiltInCodeReviewer();
+        }
+        // A review of a whole repository takes minutes.
+        return anthropic(apiKey, Duration.ofMinutes(20)).<com.codewalnut.ats.client.CodeReviewer>map(c -> new com.codewalnut.ats.client.ClaudeCodeReviewer(c, model))
+                .orElseGet(com.codewalnut.ats.client.DisabledCodeReviewer::new);
+    }
+
     private static Optional<AnthropicClient> anthropic(String apiKey) {
+        return anthropic(apiKey, Duration.ofSeconds(120));
+    }
+
+    private static Optional<AnthropicClient> anthropic(String apiKey, Duration timeout) {
         if (apiKey == null || apiKey.isBlank()) {
             return Optional.empty();
         }
         return Optional.of(AnthropicOkHttpClient.builder()
                 .apiKey(apiKey.trim())
-                .timeout(Duration.ofSeconds(120))
+                .timeout(timeout)
                 .maxRetries(2)
                 .build());
     }

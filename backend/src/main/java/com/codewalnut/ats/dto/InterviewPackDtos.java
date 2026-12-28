@@ -28,7 +28,9 @@ public final class InterviewPackDtos {
 
     /** reviewNotes: only for reviews from before the reason, good, improve and ask were asked separately (ASMT-55). */
     public record Coding(String title, String status, String prUrl, String verdict, List<Score> scores, String reviewNotes, String reviewer,
-            Instant submittedAt, String candidateNotes, String reason, String good, String improve, String ask) {}
+            Instant submittedAt, String candidateNotes, String reason, String good, String improve, String ask,
+            /** ASMT-58: the AI's reading of the code; null when there is none. */
+            CodeReviewDtos.Summary codeReview) {}
 
     /** Someone's feedback on an earlier interview: their decision and why. forHr: what HR should check, for HR and the hiring team. */
     public record Opinion(String author, String decision, String strengths, String concerns, String questionsAsked, String notes,

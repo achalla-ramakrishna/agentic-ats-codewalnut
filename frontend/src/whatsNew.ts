@@ -16,6 +16,21 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-28-code-review',
+    date: '2026-12-28',
+    title: '📋 AI code review with a score sheet',
+    summary: 'When a candidate hands in their coding assignment, the AI reads all of their code and fills in a score sheet out of 100. You open it or download it as a PDF, check it and decide.',
+    steps: [
+      'Open Hiring steps, then Coding assignments. New work is scored a few minutes after it comes in.',
+      'Click Preview score sheet or Download PDF. Every point links to the line of code it is about.',
+      'For work that was already there, click Review with AI, or Review everyone waiting with AI at the top.',
+      'If someone was asked for something else, such as a four-hour task, say so before you start, so it is scored for what they were asked.',
+      'The score decides nothing: click Accept or reject and give your reason, as before.',
+    ],
+    link: { to: '/coding-assignments', label: 'Open Coding assignments' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-28-hiring-steps',
     date: '2026-12-28',
     title: '🔢 Interviews is now Hiring steps',

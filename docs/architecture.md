@@ -170,6 +170,13 @@ hand-ins to `EmailedCoding`, `CalendarInterviews` keeps the calendar's interview
 and `MeetRecords` says who joined a call. `CandidateMatch` finds whose they are by
 email address. They record what happened and leave results to people.
 
+AI code reviews (ADR-0054): `CodeReviewService` keeps one `code_review` (V75) per
+`take_home` and checks what the AI says; `CodeReviewRunner` does the slow part after
+the commit, two at a time, and starts again what a restart interrupted.
+`client/GitHubCode` reads a public repository into memory, `client/ClaudeCodeReviewer`
+asks for the sheet, `ScoreSheetRenderer` prints it. Dev, demo and tests use made-up
+code and an example sheet.
+
 Admin updates (ADR-0018): `InterviewFeedbackService` (first submission) and
 `TrackerService.moveStage` (key stages only) call `AdminUpdateService`, which
 saves an `admin_update` row in the same transaction and publishes an event. An

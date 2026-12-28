@@ -22,6 +22,9 @@ ats:
     dir: ${java.io.tmpdir}/ats-test-media
   interview:
     async: false
+  # The AI's code reviews run inline too.
+  code-review:
+    async: false
   # Tests call the induction reminder job themselves, with their own clock.
   induction:
     reminders: false

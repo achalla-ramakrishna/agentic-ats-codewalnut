@@ -79,6 +79,7 @@ public class OpeningDashboardService {
     private final AssessmentInviteRepository inviteRepository;
     private final AiInterviewVerdictRepository verdictRepository;
     private final TakeHomeRepository takeHomeRepository;
+    private final com.codewalnut.ats.repository.CodeReviewRepository codeReviewRepository;
     private final InterviewRequestRepository requestRepository;
     private final InterviewRepository interviewRepository;
     private final StepNotes stepNotes;
@@ -683,7 +684,7 @@ public class OpeningDashboardService {
             boolean reviewed = TakeHome.REVIEWED.equals(h.getStatus());
             steps.add(new Step("CODING", "Coding assignment", reviewed ? "DONE" : "NOW", codingText(h, now), h.getReviewerEmail(),
                     reviewed && h.getReviewedAt() != null ? h.getReviewedAt() : h.getSubmittedAt() != null ? h.getSubmittedAt() : h.getSentAt(),
-                    h.getPrUrl() == null ? List.of() : List.of(new StepLink(h.workLabel(), h.getPrUrl(), true))));
+                    codingLinks(actor, h)));
         }
         Step inPerson = round(d, a, InterviewRound.IN_PERSON, "IN_PERSON", now);
         steps.add(inPerson != null ? inPerson : next("IN_PERSON", InterviewRound.IN_PERSON.getLabel()));
@@ -716,6 +717,19 @@ public class OpeningDashboardService {
             }
         }
         return steps;
+    }
+
+    /** The work itself, and the AI's score sheet once there is one (ASMT-58). */
+    private List<StepLink> codingLinks(AppUser actor, TakeHome h) {
+        List<StepLink> links = new ArrayList<>();
+        if (h.getPrUrl() != null) {
+            links.add(new StepLink(h.workLabel(), h.getPrUrl(), true));
+        }
+        if (accessPolicy.has(actor, Capability.MANAGE_JOBS)) {
+            codeReviewRepository.findByTakeHomeId(h.getId()).filter(r -> r.getSheetJson() != null)
+                    .ifPresent(r -> links.add(new StepLink("Score sheet: " + r.getScore() + "/100", "/api/v1/take-homes/" + h.getId() + "/score-sheet.pdf", true)));
+        }
+        return links;
     }
 
     private static Step next(String key, String label) {

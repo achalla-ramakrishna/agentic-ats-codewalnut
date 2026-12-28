@@ -95,11 +95,16 @@ appear. Set `ATS_AI_WORKERS` (default 3) to read more résumés at a time.
 | `ATS_MODEL_RANKING` | Ranking a Naukri import | `CLAUDE_MODEL` |
 | `ATS_MODEL_ASK` | Ask ATS and the assistant | `CLAUDE_MODEL` |
 | `ATS_MODEL_CALL` | The 15-minute AI call: the next question after each answer (keep it fast) | `CLAUDE_MODEL` |
+| `ATS_MODEL_CODE_REVIEW` | The AI's review of a candidate's code (ASMT-58) | `claude-opus-5-6`, not `CLAUDE_MODEL`: about $0.50–1 a review; needs 30-day data retention at Anthropic |
 | `ATS_ASSISTANT_MODEL` | Everything else: AI interview reviews, drafting questions, tests and kits, client résumés | `CLAUDE_MODEL` |
 
 Set any of them to `claude-haiku-5-5`, `claude-sonnet-5-5` or `claude-opus-5-5` and redeploy. A feature's own
 variable wins over `CLAUDE_MODEL`, so remove it to let `CLAUDE_MODEL` apply. Haiku calls go without
 server-side fallbacks (Haiku doesn't offer them).
+
+**Reading candidates' code** (ASMT-58) needs no key: public repositories on GitHub are read as anyone can. `ATS_GITHUB_TOKEN` is
+optional: a fine-grained token with no permissions at all raises GitHub's limit for commit messages and check results from
+60 to 5,000 an hour. Without it a score sheet may say that commits aren't known.
 
 ### AI interview videos (needed for AI interviews)
 
