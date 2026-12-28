@@ -939,6 +939,33 @@
   flex: 1 1 100%;
 }
 
+/* Who to contact first (PIPE-59) */
+.day-list {
+  margin-top: 20px;
+}
+.day-list > .btn {
+  margin-top: 4px;
+}
+.day-title {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+.day-hint {
+  font-size: 14px;
+  font-weight: 400;
+}
+.day-no {
+  min-width: 20px;
+  align-self: flex-start;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.day-who {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* Feedback and review forms (INT-50, ASMT-55) */
 .scale-row {
   display: grid;

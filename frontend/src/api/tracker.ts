@@ -1,4 +1,5 @@
 import { api, download } from './client'
+import type { StartKey } from './openingDashboard'
 
 export type Stage =
   // In use: SOURCED, SELECTED_FOR_INTERVIEW (PIPE-40), INTERVIEWED, SHORTLISTED, OFFER_SENT, JOINED, ON_HOLD and
@@ -180,6 +181,34 @@ export interface HomeGroup {
   more: string
 }
 export const getHome = () => api<{ groups: HomeGroup[] }>('/home')
+
+/** PIPE-59: someone the hiring team takes forward today. */
+export interface DayPerson {
+  applicationId: string
+  name: string
+  phone: string | null
+  jobId: string
+  jobTitle: string
+  /** The reasons, most important first. */
+  why: string[]
+  since: string | null
+  /** The step to start now; null when the action opens a page (link). */
+  next: StartKey | null
+  action: string
+  link: string | null
+}
+/** total: how many there are; people: the first ones. */
+export interface DayPeople {
+  total: number
+  people: DayPerson[]
+}
+export interface StartOfDay {
+  closest: DayPeople
+  fresh: DayPeople
+  /** Left out because someone spoke to them in the last two days. */
+  contacted: number
+}
+export const getStartOfDay = (jobId?: string) => api<StartOfDay>(`/home/start-of-day${jobId ? `?jobId=${jobId}` : ''}`)
 export const listClients = () => api<Client[]>('/clients')
 /** How an opening is hired for, in menu order. */
 export const HIRING_TYPES: { key: HiringType; label: string }[] = [

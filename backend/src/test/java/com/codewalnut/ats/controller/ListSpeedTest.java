@@ -28,7 +28,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 /**
- * PIPE-55, PIPE-56, INT-54: Home, the candidates list and the Interviews page ask the database a few questions, not one for each candidate. Each question
+ * PIPE-55, PIPE-56, PIPE-59, INT-54: Home, the candidates list and the Interviews page ask the database a few questions, not one for each candidate. Each question
  * is a round trip, so with over a thousand candidates that took seconds. Fake people only.
  */
 @SpringBootTest
@@ -87,7 +87,7 @@ class ListSpeedTest {
 
     @Test
     void listsDoNotAskOncePerCandidate() throws Exception {
-        List<String> paths = List.of("/api/v1/candidates", "/api/v1/messages/inbox", "/api/v1/hiring-brief", "/api/v1/home", "/api/v1/hiring-flow",
+        List<String> paths = List.of("/api/v1/candidates", "/api/v1/messages/inbox", "/api/v1/hiring-brief", "/api/v1/home", "/api/v1/home/start-of-day", "/api/v1/hiring-flow",
                 "/api/v1/jobs/" + job + "/dashboard");
         Map<String, Long> before = new HashMap<>();
         for (String path : paths) {
