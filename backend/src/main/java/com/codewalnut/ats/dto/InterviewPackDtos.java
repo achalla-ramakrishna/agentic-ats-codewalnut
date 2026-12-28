@@ -45,8 +45,8 @@ public final class InterviewPackDtos {
             Instant startAt, Instant endAt, String meetLink, List<String> missing, Resume resume, List<AiInterview> aiInterviews,
             Coding coding, List<EarlierInterview> earlier, String recordingUrl, String transcript, boolean canEditRecording) {}
 
-    /** What the pack would lack if this candidate were interviewed now. */
-    public record Readiness(UUID applicationId, String candidateName, List<String> missing) {}
+    /** What the interviewers would be sent about this candidate if the interview were booked now, and what isn't there. */
+    public record Readiness(UUID applicationId, String candidateName, List<String> has, List<String> missing) {}
 
     /** INT-48: a Fathom (or other) recording link and the transcript; blank clears it. */
     public record RecordingRequest(@Size(max = 1000) String recordingUrl, @Size(max = 300_000) String transcript) {}

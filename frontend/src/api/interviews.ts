@@ -361,6 +361,8 @@ export interface InterviewPack {
 export interface PackReadinessRow {
   applicationId: string
   candidateName: string
+  /** What the interviewers are emailed about this candidate. */
+  has: string[]
   missing: string[]
 }
 

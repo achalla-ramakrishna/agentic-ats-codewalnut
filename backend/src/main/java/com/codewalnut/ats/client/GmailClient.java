@@ -5,6 +5,7 @@ import java.util.Base64;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -14,6 +15,8 @@ import org.springframework.web.client.RestClientResponseException;
 public class GmailClient implements MailClient {
 
     public static final String BASE_URL = "https://gmail.googleapis.com/gmail/v1";
+    /** Emails with files go here: the address above takes small ones only. */
+    static final String UPLOAD_URL = "https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media";
 
     private final GoogleAccess google;
     private final RestClient rest;
@@ -37,14 +40,14 @@ public class GmailClient implements MailClient {
         if (token == null) {
             throw new CalendarNotConnectedException();
         }
-        String raw = Base64.getUrlEncoder().withoutPadding()
-                .encodeToString(MimeMessages.plainText(email).getBytes(StandardCharsets.UTF_8));
+        byte[] message = MimeMessages.of(email).getBytes(StandardCharsets.UTF_8);
         try {
             @SuppressWarnings("unchecked")
-            Map<String, Object> sent = rest.post()
-                    .uri("/users/me/messages/send")
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                    .body(Map.of("raw", raw))
+            Map<String, Object> sent = (email.attachments().isEmpty()
+                    ? rest.post().uri("/users/me/messages/send").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                            .body(Map.of("raw", Base64.getUrlEncoder().withoutPadding().encodeToString(message)))
+                    : rest.post().uri(UPLOAD_URL).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                            .contentType(MediaType.parseMediaType("message/rfc822")).body(message))
                     .retrieve()
                     .body(Map.class);
             return sent == null ? null : (String) sent.get("id");

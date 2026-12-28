@@ -91,6 +91,23 @@ class GmailClientTest {
         google.verify();
     }
 
+    /** INT-57: Gmail takes a message with files at its upload address, as it is. */
+    @Test
+    void sendsFilesThroughTheUploadAddress() {
+        connect(Set.of(GoogleAccess.CALENDAR_SCOPE, GoogleAccess.GMAIL_SEND_SCOPE));
+        google.expect(requestTo(GmailClient.UPLOAD_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("Authorization", "Bearer tok-9"))
+                .andExpect(header("Content-Type", "message/rfc822"))
+                .andExpect(r -> assertThat(((MockClientHttpRequest) r).getBodyAsString()).startsWith("To: a@example.com\r\n")
+                        .contains("multipart/mixed", "filename=\"cv.pdf\""))
+                .andRespond(withSuccess("{\"id\":\"msg-2\"}", MediaType.APPLICATION_JSON));
+
+        assertThat(client.send(new MailClient.Email("a@example.com", "s", "b", java.util.List.of(
+                new MailClient.Attachment("cv.pdf", "application/pdf", new byte[] {1}))))).isEqualTo("msg-2");
+        google.verify();
+    }
+
     @Test
     void notConnectedOrGmailPermissionUntickedMeansConnect() {
         assertThat(client.status()).isEqualTo(new MailClient.Status(true, false));

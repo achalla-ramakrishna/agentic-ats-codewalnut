@@ -16,6 +16,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-28-interviewer-attachments',
+    date: '2026-12-28',
+    title: '📎 Interviewers get the candidate’s work by email',
+    summary: 'When you book an interview, each interviewer’s own email now has the résumé and the AI score sheet attached, with the pull request and the AI interview’s result in the text. The candidate gets only the Google Meet invite.',
+    steps: [
+      'Book an interview as before. The form shows what the interviewers are emailed and what isn’t there yet.',
+      'Something missing, such as an AI interview? You can still book; the email says so.',
+      'For an interview that is already booked, click Email the interviewers.',
+    ],
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-28-code-review',
     date: '2026-12-28',
     title: '📋 AI code review with a score sheet',

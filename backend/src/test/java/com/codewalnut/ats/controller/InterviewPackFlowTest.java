@@ -43,7 +43,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 /**
- * INT-46 to INT-49: the interviewer gets one page with everything the earlier rounds produced; the candidate gets only
+ * INT-46 to INT-49, INT-57: the interviewer gets one page with everything the earlier rounds produced; the candidate gets only
  * the Google Meet invite. Fake people only.
  */
 @SpringBootTest
@@ -78,6 +78,12 @@ class InterviewPackFlowTest {
 
     @Autowired
     private TakeHomeRepository takeHomes;
+
+    @Autowired
+    private com.codewalnut.ats.repository.CodeReviewRepository codeReviews;
+
+    @Autowired
+    private com.fasterxml.jackson.databind.ObjectMapper objectMapper;
 
     private final String tag = UUID.randomUUID().toString().substring(0, 6);
     private final String email = "asha.p." + tag + "@gmail.com";
@@ -222,6 +228,60 @@ class InterviewPackFlowTest {
         // Someone who isn't on the team can't open it, so they aren't sent it, and the recruiter is told.
         assertThat((String) JsonPath.read(book("IN_PERSON", "stranger." + tag + "@example.com", 2), "$.notice"))
                 .contains("No interviewer was emailed", "stranger." + tag + "@example.com can't open the page");
+    }
+
+    /** The AI's finished score sheet for the handed in pull request. */
+    private void scoreSheet() throws Exception {
+        TakeHome work = takeHomes.findByApplicationIdIn(List.of(UUID.fromString(app))).get(0);
+        var sheet = new com.codewalnut.ats.dto.CodeReviewDtos.ScoreSheet("Repair", work.getRepoUrl(), work.getPrUrl(), "Pull request", "0123456789abcdef0123456789abcdef01234567", 3, "passed", 12,
+                List.of(), null, 71, "Careful fixes, few tests.", List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null, List.of(), List.of(),
+                List.of());
+        codeReviews.save(com.codewalnut.ats.domain.CodeReview.builder().takeHomeId(work.getId())
+                .status(com.codewalnut.ats.domain.CodeReview.DONE).requestedAt(Instant.now()).finishedAt(Instant.now()).score(71)
+                .sheetJson(objectMapper.writeValueAsString(sheet)).build());
+    }
+
+    @Test
+    void theInterviewersEmailCarriesTheWorkAndTheCandidateGetsNoneOfIt() throws Exception {
+        earlierRounds();
+        scoreSheet();
+        assertThat((List<String>) JsonPath.read(ok(RECRUITER, get("/api/v1/interview-readiness?round=IN_PERSON&applicationIds=" + app), null), "$[0].has"))
+                .containsExactly("Résumé", "AI interview", "Coding pull request", "AI code review");
+        int before = mails().size();
+        String booked = book("IN_PERSON", "interviewer@codewalnut.test", 1);
+        assertThat((String) JsonPath.read(booked, "$.notice")).contains("with 2 files attached");
+
+        List<MailClient.Email> sent = List.copyOf(mails().subList(before, mails().size()));
+        MailClient.Email mail = sent.stream().filter(m -> m.to().equals("interviewer@codewalnut.test")).findFirst().orElseThrow();
+        assertThat(mail.attachments()).hasSize(2).allMatch(a -> a.contentType().equals("application/pdf")
+                && new String(a.content(), StandardCharsets.ISO_8859_1).startsWith("%PDF"));
+        assertThat(mail.attachments().get(0).fileName()).isEqualTo("asha.pdf");
+        assertThat(mail.body()).contains("Résumé: attached", "78/100. Clear on transactions.", "/ai-reviews/", "https://github.com/example/repo/pull/7 (Accepted)",
+                "AI code review: 71/100, score sheet attached. Careful fixes, few tests.").doesNotContain("LPA", "Not there yet", email, phone);
+        // The candidate gets the Meet invite, with none of it.
+        assertThat(sent.stream().filter(m -> !m.to().endsWith("@codewalnut.test"))).allMatch(m -> m.attachments().isEmpty()
+                && !m.body().contains("score") && !m.body().contains("ai-reviews"));
+        var invite = calendar.created().stream().filter(i -> i.attendees().contains(email)).findFirst().orElseThrow();
+        assertThat(invite.title() + invite.description()).doesNotContain("pull/7", "71/100", "78/100", "asha.pdf");
+        // Nobody who can't open the page is sent the files.
+        int next = mails().size();
+        book("IN_PERSON", "stranger." + tag + "@example.com", 2);
+        assertThat(mails().subList(next, mails().size())).noneMatch(m -> !m.attachments().isEmpty());
+    }
+
+    @Test
+    void withoutAnAiInterviewTheEmailStillGoesAndSaysSo() throws Exception {
+        String candidate = JsonPath.<List<String>>read(ok(RECRUITER, get("/api/v1/jobs/" + job() + "/applications"), null),
+                "$[?(@.id=='" + app + "')].candidateId").get(0);
+        mockMvc.perform(multipart("/api/v1/candidates/" + candidate + "/documents")
+                .file(new MockMultipartFile("file", "asha.pdf", "application/pdf", "%PDF-1.4 resume".getBytes()))
+                .param("kind", "ORIGINAL_RESUME").with(RECRUITER).with(csrf())).andExpect(status().is2xxSuccessful());
+        int before = mails().size();
+        assertThat((String) JsonPath.read(book("IN_PERSON", "interviewer@codewalnut.test", 1), "$.notice")).contains("with 1 file attached");
+        MailClient.Email mail = mails().subList(before, mails().size()).stream().filter(m -> m.to().equals("interviewer@codewalnut.test")).findFirst()
+                .orElseThrow();
+        assertThat(mail.attachments()).extracting(MailClient.Attachment::fileName).containsExactly("asha.pdf");
+        assertThat(mail.body()).contains("Not there yet: AI interview, Coding pull request").doesNotContain("AI code review");
     }
 
     @Test

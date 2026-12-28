@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { packReadiness, type InterviewRound, type PackReadinessRow } from '../api/interviews'
 
-/** INT-47: before booking, what the interviewer won't find in the candidate pack. Says so; doesn't block. */
+/** INT-47, INT-57: before booking, what of the candidate's work the interviewers are emailed and what isn't there yet. It never blocks. */
 export function PackReadiness({ applicationIds, round }: { applicationIds: string[]; round: InterviewRound | null }) {
   const [rows, setRows] = useState<PackReadinessRow[] | null>(null)
   const ids = applicationIds.join(',')
@@ -17,25 +17,19 @@ export function PackReadiness({ applicationIds, round }: { applicationIds: strin
   }, [ids, round])
 
   if (!rows || rows.length === 0) return null
-  const lacking = rows.filter((r) => r.missing.length > 0)
-  if (lacking.length === 0) {
-    return (
-      <span className="muted" role="status" style={{ fontSize: 13 }}>
-        ✓ The interviewers will have everything from the earlier rounds.
-      </span>
-    )
-  }
   return (
     <div className="alert alert-info" role="status">
-      <strong>Not ready yet.</strong> The interviewers would go in without:
+      <strong>Emailed to the interviewers only</strong>
       <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
-        {lacking.map((r) => (
+        {rows.map((r) => (
           <li key={r.applicationId}>
             {rows.length > 1 && `${r.candidateName}: `}
-            {r.missing.join(', ')}
+            {r.has.length > 0 ? r.has.join(', ') : 'Nothing from the earlier steps yet'}
+            {r.missing.length > 0 && <span className="muted"> (not there yet: {r.missing.join(', ')})</span>}
           </li>
         ))}
       </ul>
+      {rows.some((r) => r.missing.length > 0) && <div style={{ marginTop: 4 }}>You can still book.</div>}
     </div>
   )
 }

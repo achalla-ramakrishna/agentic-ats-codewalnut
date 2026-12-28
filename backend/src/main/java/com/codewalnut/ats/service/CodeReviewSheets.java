@@ -3,6 +3,7 @@ package com.codewalnut.ats.service;
 import com.codewalnut.ats.domain.AppUser;
 import com.codewalnut.ats.domain.Application;
 import com.codewalnut.ats.domain.AuditAction;
+import com.codewalnut.ats.domain.TakeHome;
 import com.codewalnut.ats.repository.ApplicationRepository;
 import java.util.Map;
 import java.util.UUID;
@@ -33,10 +34,19 @@ public class CodeReviewSheets {
         return pdf(actor, reviews.finished(packs.codingWork(actor, interviewId)));
     }
 
+    /** INT-57: to go with an email to the interviewers; the sending itself is audited. The caller knows that the sheet is finished. */
+    Pdf toSend(TakeHome work) {
+        return draw(reviews.finished(work));
+    }
+
     private Pdf pdf(AppUser actor, CodeReviewService.Finished f) {
+        auditService.record(actor, AuditAction.DOCUMENT_DOWNLOADED, "Application", f.takeHome().getApplicationId(), Map.of("kind", "SCORE_SHEET", "takeHomeId", f.takeHome().getId()));
+        return draw(f);
+    }
+
+    private Pdf draw(CodeReviewService.Finished f) {
         Application a = applicationRepository.findById(f.takeHome().getApplicationId()).orElseThrow(() -> new NotFoundException("Candidate not found"));
         String name = a.getCandidate().getName();
-        auditService.record(actor, AuditAction.DOCUMENT_DOWNLOADED, "Application", a.getId(), Map.of("kind", "SCORE_SHEET", "takeHomeId", f.takeHome().getId()));
         return new Pdf("CodeWalnut_" + name.strip().replaceAll("[^\\p{L}\\p{N}]+", "_") + "_" + f.sheet().assignment().split(":")[0] + "_Scorecard.pdf",
                 renderer.pdf(f.sheet(), new ScoreSheetRenderer.About(name, a.getJob().getTitle(), f.at())));
     }
