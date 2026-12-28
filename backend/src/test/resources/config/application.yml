@@ -25,6 +25,9 @@ ats:
   # Tests call the induction reminder job themselves, with their own clock.
   induction:
     reminders: false
+  # Checks of the connected account run inline, so tests see the results straight away.
+  hiring-sync:
+    async: false
   # Tests run the Autopilot themselves (Run now), not on its timer.
   autopilot:
     schedule: false

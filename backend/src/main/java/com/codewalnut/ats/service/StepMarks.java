@@ -149,11 +149,13 @@ public class StepMarks {
         requests.findByApplicationIdIn(ids).stream().filter(r -> !InterviewRequest.CANCELLED.equals(r.getStatus()))
                 .forEach(r -> latest(out, r.getApplicationId(), step(r.getRound()), r.getCreatedAt()));
         interviews.findByApplicationIdIn(ids).stream().filter(i -> i.getRound() != null && i.getStatus() != InterviewStatus.CANCELLED)
-                .forEach(i -> latest(out, i.getApplication().getId(), step(i.getRound()), i.getCreatedAt()));
+                // One found in the calendar after it took place (INT-55) counts from that day, so it doesn't undo what the team said since.
+                .forEach(i -> latest(out, i.getApplication().getId(), step(i.getRound()),
+                        i.isFromCalendar() && i.getStartAt().isBefore(i.getCreatedAt()) ? i.getStartAt() : i.getCreatedAt()));
         return out;
     }
 
-    private static HiringStep step(InterviewRound round) {
+    static HiringStep step(InterviewRound round) {
         return round == InterviewRound.SCREENING ? HiringStep.CALL : round == InterviewRound.HR ? HiringStep.HR : HiringStep.IN_PERSON;
     }
 

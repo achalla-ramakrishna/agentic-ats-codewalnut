@@ -92,6 +92,18 @@ public class Interview extends CompanyOwned {
     @Column(columnDefinition = "MEDIUMTEXT")
     private String transcript;
 
+    /** INT-55: found in the connected account's Google Calendar, not booked here. */
+    @Column(name = "from_calendar", nullable = false)
+    private boolean fromCalendar;
+
+    /** INT-55: accepted, declined, tentative or needsAction: the candidate's answer to the calendar invitation; null: not known. */
+    @Column(name = "candidate_reply", length = 20)
+    private String candidateReply;
+
+    /** INT-55: who joined the Google Meet and for how long, as Google recorded it; null: not known (yet). */
+    @Column(length = 1000)
+    private String joined;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

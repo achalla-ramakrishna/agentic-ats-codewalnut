@@ -1,5 +1,6 @@
 package com.codewalnut.ats.client;
 
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -20,6 +21,10 @@ public interface MailReader {
 
     record Attachment(String fileName, String mimeType, String attachmentId, long size) {}
 
-    /** internetId: the RFC Message-ID header, the same in every mailbox that got the email (blank if missing). */
-    record InboxMessage(String id, String internetId, String from, String subject, String text, List<Attachment> attachments) {}
+    /**
+     * internetId: the RFC Message-ID header, the same in every mailbox that got the email (blank if missing). to: everyone it was
+     * sent to, as in its To and Bcc headers. at: when it was sent.
+     */
+    record InboxMessage(String id, String internetId, String from, String to, String subject, String text, Instant at,
+            List<Attachment> attachments) {}
 }

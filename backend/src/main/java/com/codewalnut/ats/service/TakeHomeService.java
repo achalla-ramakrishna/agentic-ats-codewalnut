@@ -214,6 +214,56 @@ public class TakeHomeService {
         return new RecordResult(recorded, handedIn, skipped);
     }
 
+    /**
+     * ASMT-57: an assignment found among the connected account's sent emails. False when this candidate has one already, whichever
+     * opening it is for.
+     */
+    @Transactional
+    boolean sentByEmail(AppUser actor, Application app, List<Application> theirs, String template, Instant at) {
+        if (current(theirs).findAny().isPresent()) {
+            return false;
+        }
+        record(actor, new RecordRequest(template, List.of(new Recorded(app.getId(), at, null, null))));
+        return true;
+    }
+
+    /**
+     * ASMT-57: work a candidate handed in by email, for the assignment they have open (one the app sent counts too). While it waits
+     * for its review a later link replaces it, but never a pull request by a repository. The application it is for; null: nothing new.
+     */
+    @Transactional
+    Application handedInByEmail(AppUser actor, List<Application> theirs, String url, Instant at) {
+        TakeHome open = current(theirs).filter(h -> h.getSubmittedAt() == null && !h.getSentAt().isAfter(at))
+                .max(java.util.Comparator.comparing(TakeHome::getSentAt)).orElse(null);
+        boolean pull = url.contains("/pull/");
+        TakeHome h = open != null ? open : current(theirs)
+                .filter(x -> TakeHome.SUBMITTED.equals(x.getStatus()) && !url.equalsIgnoreCase(x.getPrUrl()) && at.isAfter(x.getSubmittedAt())
+                        && (pull || "Repository".equals(x.workLabel())))
+                .max(java.util.Comparator.comparing(TakeHome::getSubmittedAt)).orElse(null);
+        if (h == null) {
+            return null;
+        }
+        Application app = theirs.stream().filter(a -> a.getId().equals(h.getApplicationId())).findFirst().orElseThrow();
+        h.setPrUrl(url);
+        if (open != null) {
+            h.setSubmittedAt(at);
+            h.setStatus(TakeHome.SUBMITTED);
+            if (h.getReviewerEmail() == null) {
+                h.setReviewerEmail(app.getJob().getCodeReviewerEmail()); // ASMT-54
+            }
+            auditService.record(actor, AuditAction.TAKE_HOME_SUBMITTED, "Application", app.getId(), Map.of("recorded", true));
+        }
+        repository.save(h);
+        note(actor, app, "💻 " + app.getCandidate().getName() + (open != null ? " handed in the coding assignment by email on " : " emailed a new link to their work on ")
+                + DUE.format(at.atZone(INDIA)) + ": " + url);
+        return app;
+    }
+
+    private java.util.stream.Stream<TakeHome> current(List<Application> theirs) {
+        return repository.findByApplicationIdIn(theirs.stream().map(Application::getId).toList()).stream()
+                .filter(h -> !TakeHome.CANCELLED.equals(h.getStatus()));
+    }
+
     private static void check(Recorded x) {
         Instant now = Instant.now();
         if (x.sentAt().isAfter(now)) {

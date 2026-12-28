@@ -232,6 +232,7 @@ public class AutopilotService {
         account.setConnectedBy(actor.getEmail());
         account.setConnectedAt(Instant.now());
         account.setCanRead(client.getAccessToken().getScopes().contains(GoogleAccess.GMAIL_READ_SCOPE));
+        account.setCanSeeMeets(client.getAccessToken().getScopes().contains(GoogleAccess.MEET_READ_SCOPE));
         accounts.save(account);
         // Don't leave the signed-in person sending as the Autopilot's account for the rest of their session.
         repo.removeAuthorizedClient(GoogleAccess.REGISTRATION_ID, auth, request, response);

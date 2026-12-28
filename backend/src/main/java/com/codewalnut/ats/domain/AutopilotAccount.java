@@ -45,4 +45,9 @@ public class AutopilotAccount extends CompanyOwned {
     @Column(name = "can_read", nullable = false)
     @lombok.Builder.Default
     private boolean canRead = false;
+
+    /** INT-55: granted meetings.space.readonly, so the app may see who joined its Google Meet calls. */
+    @Column(name = "can_see_meets", nullable = false)
+    @lombok.Builder.Default
+    private boolean canSeeMeets = false;
 }

@@ -118,6 +118,20 @@ public class IntegrationsConfig {
     }
 
     @Bean
+    @Profile({"dev", "demo"})
+    public com.codewalnut.ats.client.FakeMeetRecords fakeMeetRecords() {
+        return new com.codewalnut.ats.client.FakeMeetRecords();
+    }
+
+    /** INT-55: who joined the connected account's Google Meet calls. */
+    @Bean
+    @Profile("!dev & !demo")
+    public com.codewalnut.ats.client.MeetRecords googleMeetRecords(GoogleAccess google, RestClient.Builder restClientBuilder) {
+        return new com.codewalnut.ats.client.GoogleMeetRecords(google,
+                restClientBuilder.clone().baseUrl(com.codewalnut.ats.client.GoogleMeetRecords.BASE_URL).build());
+    }
+
+    @Bean
     @Profile("!dev & !demo")
     public MailClient gmailClient(GoogleAccess google, RestClient.Builder restClientBuilder) {
         return new GmailClient(google, restClientBuilder.clone().baseUrl(GmailClient.BASE_URL).build());
