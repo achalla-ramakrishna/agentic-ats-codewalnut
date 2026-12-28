@@ -56,6 +56,12 @@ class CodeReviewFlowTest {
         job = JsonPath.read(ok(RECRUITER, post("/api/v1/jobs"), "{\"title\":\"Reviewed " + tag + "\",\"hiringType\":\"INTERNAL\"}"), "$.id");
     }
 
+    /** AI-33 (ADR-0057): the model every other AI feature uses, not a dearer one of its own. */
+    @Test
+    void usesTheSameModelAsTheOtherAiFeatures(@Autowired org.springframework.core.env.Environment settings) {
+        assertThat(settings.getRequiredProperty("ats.ai.models.code-review")).isEqualTo(settings.getRequiredProperty("ats.ai.models.resumes"));
+    }
+
     private MockHttpServletResponse call(RequestPostProcessor who, MockHttpServletRequestBuilder request, String body, int expected) throws Exception {
         if (body != null) {
             request = request.contentType(MediaType.APPLICATION_JSON).content(body);

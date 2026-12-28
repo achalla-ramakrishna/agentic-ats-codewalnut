@@ -43,7 +43,7 @@ export function TakeHomeList({ jobId }: { jobId?: string }) {
   const unread = waiting.filter((r) => !r.codeReview || (reviewStuck(r.codeReview) && r.codeReview.score === null)).length
 
   function readAll() {
-    if (!window.confirm(`Have the AI review the code of everyone waiting (${unread}${jobId ? ' on this opening, and those on other openings' : ''})? Each review costs about one to one and a half dollars and takes a few minutes. Nothing is sent to the candidates.`)) return
+    if (!window.confirm(`Have the AI review the code of everyone waiting (${unread}${jobId ? ' on this opening, and those on other openings' : ''})? Each review costs a few cents and takes a few minutes. Nothing is sent to the candidates.`)) return
     runAllCodeReviews()
       .then((x) => {
         setNotice(`The AI is reading ${x.started} ${x.started === 1 ? "person's" : "people's"} code, two at a time. The scores show here as they are done.`)

@@ -16,6 +16,19 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-29-cheaper-code-reviews',
+    date: '2026-12-29',
+    title: '💰 AI code reviews cost a few cents',
+    summary:
+      'A smaller AI now reads the coding assignments, so a review costs a few cents instead of more than a dollar. The scorecard, the 23 points and the second check stay the same.',
+    steps: [
+      'The smaller AI can miss more. Open the code behind a finding before you decide on someone.',
+      'Scorecards from before stay as they are. Scores made by the two AIs are not exactly comparable.',
+    ],
+    link: { to: '/interviews', label: 'Open Hiring steps' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-29-hourly-checks',
     date: '2026-12-29',
     title: '⏱️ Emails and meetings are checked every hour',
