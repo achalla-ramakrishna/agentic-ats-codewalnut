@@ -114,6 +114,7 @@ view, and every move is recorded for reporting.
 
 | Date | Change |
 | --- | --- |
+| 2026-12-28 | PIPE-60: after connecting the Google account again, the next check uses what was just allowed (it kept the old permission for up to an hour) |
 | 2026-12-28 | PIPE-61: what was said and sent stands at each hiring step, with notes for a step; PIPE-50: a candidate's email is kept in their own words, older ones and what we wrote are kept too |
 | 2026-12-28 | PIPE-60: the app brings itself up to date from the connected Google account; PIPE-50: the inbox is read with it instead of every 30 minutes, and without an Autopilot (ADR-0053) |
 | 2026-12-28 | PIPE-59: new people say when we last emailed them |
