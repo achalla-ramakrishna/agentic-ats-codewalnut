@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface TakeHomeRepository extends JpaRepository<TakeHome, UUID> {
 
@@ -14,4 +16,9 @@ public interface TakeHomeRepository extends JpaRepository<TakeHome, UUID> {
     List<TakeHome> findAllByOrderBySentAtDesc();
 
     List<TakeHome> findByApplicationIdIn(Collection<UUID> applicationIds);
+
+    /** When each of these candidates was last emailed an assignment outside the app (ASMT-56), for any opening: [applicationId, Instant]. */
+    @Query("select a.id, max(h.sentAt) from Application a, Application b, TakeHome h where a.id in :applicationIds and b.candidate = a.candidate"
+            + " and h.applicationId = b.id and h.outside = true group by a.id")
+    List<Object[]> lastEmailed(@Param("applicationIds") Collection<UUID> applicationIds);
 }

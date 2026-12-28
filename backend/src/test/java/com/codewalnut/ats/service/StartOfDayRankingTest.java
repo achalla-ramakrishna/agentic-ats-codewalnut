@@ -23,7 +23,7 @@ class StartOfDayRankingTest {
     private static Found found(Candidate who, String name, Reason reason, int score, int daysAgo) {
         Application a = Application.builder().id(UUID.randomUUID()).candidate(who).build();
         return new Found(a, reason, score, new Person(a.getId(), name, null, null, "Java Developer", List.of("why"), NOW.minusSeconds(86400L * daysAgo),
-                null, "Open", null));
+                null, "Open", null, null));
     }
 
     private static Candidate someone() {

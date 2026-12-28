@@ -200,8 +200,7 @@ public class InterviewPackService {
     }
 
     private TakeHome latestCoding(Application app) {
-        return takeHomeRepository.findByApplicationIdIn(List.of(app.getId())).stream().filter(h -> !TakeHome.CANCELLED.equals(h.getStatus()))
-                .max(Comparator.comparing(TakeHome::getSentAt)).orElse(null);
+        return TakeHome.current(takeHomeRepository.findByApplicationIdIn(List.of(app.getId())));
     }
 
     private Coding coding(Application app) {

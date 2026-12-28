@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useCan } from '../auth/AuthContext'
-import { cancelTakeHome, listTakeHomes, TAKE_HOME_VERDICT, type TakeHome } from '../api/takeHome'
+import { cancelTakeHome, listTakeHomes, TAKE_HOME_VERDICT, workLabel, type TakeHome } from '../api/takeHome'
 import { CodingReviewForm } from './CodingReviewForm'
 import { Badge, Button, Card } from './ui'
 
@@ -45,7 +45,7 @@ export function TakeHomeList({ jobId }: { jobId?: string }) {
           )}
         </p>
       ) : (
-        toReview > 0 && <p style={{ margin: 0 }}>{toReview} pull request{toReview === 1 ? '' : 's'} waiting for a review.</p>
+        toReview > 0 && <p style={{ margin: 0 }}>{toReview} coding assignment{toReview === 1 ? '' : 's'} waiting for a review.</p>
       )}
       {rows.map((r) => (
         <Row
@@ -86,13 +86,20 @@ function Row({ r, showJob, opensJobs, onChange }: { r: TakeHome; showJob: boolea
           </Badge>
         </div>
         <div className="muted" style={{ fontSize: 13 }}>
-          Up to {r.effortHours} h · due {when(r.dueAt)} · from <code>{r.revision}</code>
-          {r.reviewerName && <> · reviewer {r.reviewerName}</>} · sent {when(r.sentAt)}
+          {r.outside ? (
+            <>Sent by email {when(r.sentAt)}</>
+          ) : (
+            <>
+              Up to {r.effortHours} h · due {when(r.dueAt)} · from <code>{r.revision}</code>
+            </>
+          )}
+          {r.reviewerName && <> · reviewer {r.reviewerName}</>}
+          {!r.outside && <> · sent {when(r.sentAt)}</>}
           {r.openedAt && <> · opened {when(r.openedAt)}</>}
         </div>
         {r.prUrl && (
           <div>
-            Pull request:{' '}
+            {workLabel(r.prUrl)}:{' '}
             <a href={r.prUrl} target="_blank" rel="noreferrer">
               {r.prUrl.replace('https://github.com/', '')}
             </a>{' '}

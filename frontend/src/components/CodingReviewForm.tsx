@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { reviewTakeHome, TAKE_HOME_VERDICT, takeHomeJob, type TakeHome, type TakeHomeReviewInput, type TakeHomeVerdict } from '../api/takeHome'
+import { reviewTakeHome, TAKE_HOME_VERDICT, takeHomeJob, workLabel, type TakeHome, type TakeHomeReviewInput, type TakeHomeVerdict } from '../api/takeHome'
 import { JobDescription } from './JobDescription'
 import { ScaleRow } from './ScaleRow'
 import { Button } from './ui'
@@ -90,7 +90,7 @@ export function CodingReviewForm({ r, onDraft, onSaved }: { r: TakeHome; onDraft
         </Button>
         {r.prUrl && (
           <a className="btn btn-secondary btn-sm" href={r.prUrl} target="_blank" rel="noreferrer">
-            Open pull request
+            Open {workLabel(r.prUrl).toLowerCase()}
           </a>
         )}
       </div>

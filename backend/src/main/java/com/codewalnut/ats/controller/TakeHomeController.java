@@ -2,6 +2,8 @@ package com.codewalnut.ats.controller;
 
 import com.codewalnut.ats.dto.TakeHomeDtos.JobText;
 import com.codewalnut.ats.dto.TakeHomeDtos.PublicView;
+import com.codewalnut.ats.dto.TakeHomeDtos.RecordRequest;
+import com.codewalnut.ats.dto.TakeHomeDtos.RecordResult;
 import com.codewalnut.ats.dto.TakeHomeDtos.ReviewRequest;
 import com.codewalnut.ats.dto.TakeHomeDtos.SendRequest;
 import com.codewalnut.ats.dto.TakeHomeDtos.SendResult;
@@ -43,6 +45,11 @@ public class TakeHomeController {
     @PostMapping("/api/v1/take-homes")
     public SendResult send(@Valid @RequestBody SendRequest request) {
         return takeHomes.send(currentUserService.require(), request, base());
+    }
+
+    @PostMapping("/api/v1/take-homes/recorded")
+    public RecordResult record(@Valid @RequestBody RecordRequest request) {
+        return takeHomes.record(currentUserService.require(), request);
     }
 
     @GetMapping("/api/v1/take-homes")

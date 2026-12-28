@@ -16,6 +16,28 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-28-coding-by-email',
+    date: '2026-12-28',
+    title: '📬 Coding assignments sent by email count too',
+    summary: 'Interviews now says how many coding assignments were sent, handed in and wait for a review, with those sent and handed in by email included.',
+    steps: [
+      'Open Interviews. The line under the steps has the numbers; click Review them to see the work.',
+      'Home lists who handed in work and waits for a review, longest wait first.',
+      'Who never answered stays under 15 min call, so you can still call them.',
+    ],
+    link: { to: '/interviews', label: 'Open Interviews' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
+    id: '2026-12-28-last-emailed',
+    date: '2026-12-28',
+    title: '✉️ See when we last emailed new people',
+    summary: 'On Home, each person under New people who fit best now says when we last emailed them, so you know before you call.',
+    steps: ['Open Home and look under New people who fit best: “emailed 5 days ago”. Emails sent from Gmail aren’t counted.'],
+    link: { to: '/', label: 'Open Home' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-28-start-your-day',
     date: '2026-12-28',
     title: '🌅 Start your day with who to contact first',

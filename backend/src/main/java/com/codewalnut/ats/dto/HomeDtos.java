@@ -20,9 +20,15 @@ public final class HomeDtos {
     /**
      * PIPE-59: someone to take forward today. why: the reasons, most important first; since: when they started to wait. next: the
      * step the hiring team starts now; null when the action is a page to open (link).
+     * emailedAt: new people only, when we last emailed them from the app.
      */
     public record Person(UUID applicationId, String name, String phone, UUID jobId, String jobTitle, List<String> why, Instant since,
-            String next, String action, String link) {}
+            String next, String action, String link, Instant emailedAt) {
+
+        public Person emailed(Instant at) {
+            return new Person(applicationId, name, phone, jobId, jobTitle, why, since, next, action, link, at);
+        }
+    }
 
     /** total: how many there are; people: the first ones. */
     public record People(int total, List<Person> people) {}

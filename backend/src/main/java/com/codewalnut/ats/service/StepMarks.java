@@ -144,7 +144,7 @@ public class StepMarks {
                 .filter(i -> i.getAssessment().getCategory() == Assessment.Category.INTERVIEW && i.getStatus() != AssessmentInvite.Status.CANCELLED)
                 .forEach(i -> latest(out, i.getApplication().getId(),
                         i.getAssessment().getFormat() == Assessment.Format.CALL ? HiringStep.CALL : HiringStep.AI_INTERVIEW, i.getSentAt()));
-        takeHomes.findByApplicationIdIn(ids).stream().filter(h -> !TakeHome.CANCELLED.equals(h.getStatus()))
+        takeHomes.findByApplicationIdIn(ids).stream().filter(h -> !TakeHome.CANCELLED.equals(h.getStatus()) && !h.isUnanswered())
                 .forEach(h -> latest(out, h.getApplicationId(), HiringStep.CODING, h.getSentAt()));
         requests.findByApplicationIdIn(ids).stream().filter(r -> !InterviewRequest.CANCELLED.equals(r.getStatus()))
                 .forEach(r -> latest(out, r.getApplicationId(), step(r.getRound()), r.getCreatedAt()));
