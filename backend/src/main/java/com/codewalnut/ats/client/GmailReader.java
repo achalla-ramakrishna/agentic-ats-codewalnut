@@ -1,5 +1,6 @@
 package com.codewalnut.ats.client;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -9,17 +10,27 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.context.request.RequestContextHolder;
 
 /** Gmail API reads ({@code users.messages.list/get}, attachments) as the Autopilot account (PIPE-50). */
 @Slf4j
 public class GmailReader implements MailReader {
 
+    /** Gmail counts what is read per minute, so this many pauses outlast its limit. */
+    private static final int PAUSES = 5;
+
     private final GoogleAccess google;
     private final RestClient rest;
+    private final Duration pause;
 
     public GmailReader(GoogleAccess google, RestClient rest) {
+        this(google, rest, Duration.ofSeconds(15));
+    }
+
+    GmailReader(GoogleAccess google, RestClient rest, Duration pause) {
         this.google = google;
         this.rest = rest;
+        this.pause = pause;
     }
 
     @Override
@@ -135,7 +146,32 @@ public class GmailReader implements MailReader {
         return Base64.getUrlDecoder().decode((String) body.get("data"));
     }
 
+    /** Too fast for Gmail: waits and asks again, unless someone is waiting for the page. */
     private <T> T call(java.util.function.Supplier<T> request) {
+        for (int paused = 0; ; paused++) {
+            try {
+                return once(request);
+            } catch (TooFast e) {
+                if (paused == PAUSES || RequestContextHolder.getRequestAttributes() != null) {
+                    throw e;
+                }
+                try {
+                    Thread.sleep(pause.toMillis());
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+            }
+        }
+    }
+
+    private static final class TooFast extends CalendarException {
+        TooFast() {
+            super("Gmail limits how many emails can be read in a minute. The rest is read at the next check.");
+        }
+    }
+
+    private <T> T once(java.util.function.Supplier<T> request) {
         try {
             T result = request.get();
             if (result == null) {
@@ -152,6 +188,9 @@ public class GmailReader implements MailReader {
             }
             if (details.kind() == GoogleErrors.Kind.API_DISABLED) {
                 throw new CalendarException("The Gmail API isn't turned on for this app's Google project. Ask an admin.");
+            }
+            if (details.kind() == GoogleErrors.Kind.TOO_FAST) {
+                throw new TooFast();
             }
             throw new CalendarException("Couldn't read Gmail just now. Please try again.");
         }
