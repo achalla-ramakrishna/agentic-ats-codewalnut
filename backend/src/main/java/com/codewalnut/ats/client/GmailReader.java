@@ -74,6 +74,7 @@ public class GmailReader implements MailReader {
         String from = "";
         String subject = "";
         String internetId = "";
+        boolean fromApp = false;
         StringBuilder to = new StringBuilder();
         for (Object h : (List<Object>) payload.getOrDefault("headers", List.of())) {
             Map<String, Object> header = (Map<String, Object>) h;
@@ -85,6 +86,8 @@ public class GmailReader implements MailReader {
                 to.append(to.isEmpty() ? "" : ", ").append(header.get("value"));
             } else if ("Message-ID".equalsIgnoreCase((String) header.get("name"))) {
                 internetId = (String) header.get("value");
+            } else if (MimeMessages.FROM_THE_APP.equalsIgnoreCase((String) header.get("name"))) {
+                fromApp = true;
             }
         }
         List<Attachment> attachments = new ArrayList<>();
@@ -94,7 +97,7 @@ public class GmailReader implements MailReader {
         String plain = !text.isEmpty() ? text.toString() : !html.isEmpty() ? plain(html.toString()) : String.valueOf(msg.getOrDefault("snippet", ""));
         Instant at = msg.get("internalDate") instanceof String ms ? Instant.ofEpochMilli(Long.parseLong(ms)) : Instant.now();
         return new InboxMessage(id, internetId, from, to.toString(), subject, plain.length() > 4000 ? plain.substring(0, 4000) : plain, at,
-                attachments);
+                attachments, fromApp);
     }
 
     /** The words and link addresses of an email that only has an HTML version. */

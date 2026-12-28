@@ -63,6 +63,18 @@ export interface JourneyStep {
   links: { label: string; href: string; external: boolean }[]
   /** PIPE-58: the status the hiring team gave it; null when it follows what happened in the app. */
   mark: StepStatus | null
+  /** PIPE-61: what was said, sent and noted at this step, newest first. */
+  notes: StepNote[]
+}
+
+export interface StepNote {
+  at: string
+  /** Email, WhatsApp, Call, Note, Meeting recap… */
+  how: string
+  /** The candidate said or sent it. */
+  in: boolean
+  who: string | null
+  text: string | null
 }
 
 export interface Journey {

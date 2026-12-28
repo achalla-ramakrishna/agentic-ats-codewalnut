@@ -49,12 +49,24 @@ public final class OpeningDashboardDtos {
      * SKIPPED (a later step started without it). result: in a few words; who: the people who did it. mark: the status the hiring
      * team gave it (PIPE-58), null when it follows what happened in the app.
      */
-    public record Step(String key, String label, String state, String result, String who, Instant at, List<StepLink> links, StepStatus mark) {
+    public record Step(String key, String label, String state, String result, String who, Instant at, List<StepLink> links, StepStatus mark,
+            List<StepNote> notes) {
 
         public Step(String key, String label, String state, String result, String who, Instant at, List<StepLink> links) {
-            this(key, label, state, result, who, at, links, null);
+            this(key, label, state, result, who, at, links, null, List.of());
+        }
+
+        public Step(String key, String label, String state, String result, String who, Instant at, List<StepLink> links, StepStatus mark) {
+            this(key, label, state, result, who, at, links, mark, List.of());
+        }
+
+        public Step with(List<StepNote> notes) {
+            return new Step(key, label, state, result, who, at, links, mark, notes);
         }
     }
+
+    /** PIPE-61: something said, sent or noted at a step, newest first. how: Email, Call, Note…; in: the candidate said or sent it. */
+    public record StepNote(Instant at, String how, boolean in, String who, String text) {}
 
     /** PIPE-58: note is for the team, in the candidate's history. */
     public record StepStatusRequest(@NotNull StepStatus status, @Size(max = 2000) String note) {}

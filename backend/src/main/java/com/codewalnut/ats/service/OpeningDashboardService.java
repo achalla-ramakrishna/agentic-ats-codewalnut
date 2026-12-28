@@ -81,6 +81,7 @@ public class OpeningDashboardService {
     private final TakeHomeRepository takeHomeRepository;
     private final InterviewRequestRepository requestRepository;
     private final InterviewRepository interviewRepository;
+    private final StepNotes stepNotes;
     private final InterviewFeedbackRepository feedbackRepository;
     private final AutopilotActionRepository actionRepository;
     private final AutopilotSettingRepository settingRepository;
@@ -698,7 +699,8 @@ public class OpeningDashboardService {
         // INT-40: rounds scheduled straight from the candidate's panel.
         d.interviews().values().stream().filter(i -> i.getRound() != null && !fromRequests.contains(i.getId())
                 && i.getStatus() != com.codewalnut.ats.domain.InterviewStatus.CANCELLED).forEach(i -> interviewEvents(ev, d, i));
-        for (ApplicationEvent e : eventRepository.findByApplicationIdOrderByCreatedAtDesc(applicationId)) {
+        List<ApplicationEvent> history = eventRepository.findByApplicationIdOrderByCreatedAtDesc(applicationId);
+        for (ApplicationEvent e : history) {
             if (e.getToStage() != null) {
                 ev.add(new Event(e.getCreatedAt(), "➡", "Moved to " + e.getToStage().current().getLabel(), e.getNote()));
                 continue;
@@ -730,6 +732,6 @@ public class OpeningDashboardService {
         ev.removeIf(e -> e.at() == null);
         ev.sort(Comparator.comparing(Event::at));
         return new Journey(a.getId(), a.getJob().getId(), a.getCandidate().getName(), a.getCandidate().getEmail(), a.getJob().getTitle(),
-                a.getStage().current().getLabel(), row.step(), row.waitingOn(), steps(actor, a, d), ev);
+                a.getStage().current().getLabel(), row.step(), row.waitingOn(), stepNotes.on(steps(actor, a, d), a, d, history), ev);
     }
 }

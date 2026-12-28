@@ -4,11 +4,13 @@ import { sendCoffeeChats } from '../api/aiInterviews'
 import { formatWhen, type InterviewRound } from '../api/interviews'
 import type { JourneyStep, StartKey, StepKey } from '../api/openingDashboard'
 import type { ApplicationRow } from '../api/tracker'
+import { ContactForm } from './ContactForm'
 import { Dialog } from './Dialog'
 import { ScheduleForm } from './InterviewsPanel'
 import { RequestInterview } from './RequestInterview'
 import { SendAiInterview } from './SendAiInterview'
 import { SendTakeHome } from './SendTakeHome'
+import { StepNotes } from './StepNotes'
 import { STEP_STATUS, StepStatusForm } from './StepStatusForm'
 import { Badge, Button } from './ui'
 
@@ -30,20 +32,27 @@ const startOf = (key: StepKey): StartKey | null => (key in START ? (key as Start
 const day = (iso: string) =>
   new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 
-/** PIPE-54: the hiring flow for one candidate: what each step gave, who did it, and the button that starts the next one. */
+/**
+ * PIPE-54: the hiring flow for one candidate: what each step gave, who did it, what was said and sent (PIPE-61), and the button that
+ * starts the next one.
+ */
 export function CandidateSteps({
   row,
   steps,
   canEdit,
+  canMessage,
   onChanged,
 }: {
   row: ApplicationRow
   steps: JourneyStep[]
   canEdit: boolean
+  /** May note a call or message with the candidate. */
+  canMessage: boolean
   onChanged: () => void
 }) {
   const [open, setOpen] = useState<StartKey | null>(null)
   const [updating, setUpdating] = useState<JourneyStep | null>(null)
+  const [noting, setNoting] = useState<JourneyStep | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   // The next step stands out only when nothing is under way or waiting for a decision.
   const stuck = steps.some((s) => s.state === 'NOW') || steps.findLast((s) => s.state === 'DONE')?.mark === 'NOT_PASSED'
@@ -54,6 +63,7 @@ export function CandidateSteps({
   function done(message: string) {
     setOpen(null)
     setUpdating(null)
+    setNoting(null)
     setNotice(message)
     onChanged()
   }
@@ -81,6 +91,7 @@ export function CandidateSteps({
               {s.result && <div>{s.result}</div>}
               {(s.who || s.at) && <div className="muted">{[s.who, s.at && day(s.at)].filter(Boolean).join(' · ')}</div>}
               {s.key === 'OFFER' && s.state === 'NEXT' && <div className="muted">HR makes it once the HR round is accepted; Finance approves it.</div>}
+              <StepNotes label={s.label} name={row.name} notes={s.notes} />
             </div>
             <div className="row hiring-step-links">
               {s.links.map((l) =>
@@ -93,6 +104,11 @@ export function CandidateSteps({
                     {l.label}
                   </Link>
                 ),
+              )}
+              {canMessage && startOf(s.key) && (
+                <Button size="sm" variant="ghost" aria-label={`Add note: ${s.label}`} onClick={() => setNoting(s)}>
+                  Add note
+                </Button>
               )}
               {startable && startOf(s.key) && beforeOffer && (
                 <Button size="sm" variant="secondary" aria-label={`Update status: ${s.label}`} onClick={() => setUpdating(s)}>
@@ -111,6 +127,17 @@ export function CandidateSteps({
       {updating && (
         <Dialog title={`${updating.label}: ${row.name}`} onClose={() => setUpdating(null)}>
           <StepStatusForm applicationId={row.id} step={updating} name={row.name} onDone={done} onClose={() => setUpdating(null)} />
+        </Dialog>
+      )}
+      {noting && (
+        <Dialog title={`${noting.label}: note about ${row.name}`} onClose={() => setNoting(null)}>
+          <ContactForm
+            applicationId={row.id}
+            step={startOf(noting.key) ?? undefined}
+            plainNote={canEdit}
+            onSaved={() => done(`Saved under ${noting.label}.`)}
+            onClose={() => setNoting(null)}
+          />
         </Dialog>
       )}
       {open && <StartStep row={row} step={open} onDone={done} onSent={onChanged} onClose={() => setOpen(null)} />}

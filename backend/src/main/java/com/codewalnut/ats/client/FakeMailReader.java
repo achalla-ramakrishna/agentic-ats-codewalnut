@@ -48,7 +48,13 @@ public class FakeMailReader implements MailReader {
     /** One the connected account sent itself. */
     public synchronized void addSent(String id, String to, String subject, String text, Instant at) {
         sent.add(id);
-        messages.put(id, new InboxMessage(id, "<" + id + ">", "", to, subject, text, at, List.of()));
+        messages.put(id, new InboxMessage(id, "<" + id + ">", "", to, subject, text, at, List.of(), false));
+    }
+
+    /** One the app sent through the connected account. */
+    public synchronized void addSentByApp(String id, String to, String subject, String text, Instant at) {
+        sent.add(id);
+        messages.put(id, new InboxMessage(id, "<" + id + ">", "", to, subject, text, at, List.of(), true));
     }
 
     public synchronized void add(String id, String from, String subject, String text, Instant at, Map<String, byte[]> attachments) {
@@ -60,7 +66,7 @@ public class FakeMailReader implements MailReader {
             String name = e.getKey();
             list.add(new Attachment(name, name.endsWith(".pdf") ? "application/pdf" : "application/octet-stream", att, e.getValue().length));
         }
-        messages.put(id, new InboxMessage(id, "<" + subject.hashCode() + "." + from + ">", from, "", subject, text, at, list));
+        messages.put(id, new InboxMessage(id, "<" + subject.hashCode() + "." + from + ">", from, "", subject, text, at, list, false));
     }
 
     public synchronized void clear() {

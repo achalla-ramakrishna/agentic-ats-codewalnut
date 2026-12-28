@@ -1058,6 +1058,22 @@
   color: var(--color-text-muted);
   font-weight: 500;
 }
+/* What was said and sent at a step (PIPE-61) */
+.step-notes {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0 0 0 12px;
+  border-left: 2px solid var(--color-border);
+  display: grid;
+  gap: 8px;
+}
+.step-note-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.hiring-step-body .link-button {
+  margin-top: 4px;
+}
 .hiring-step-links {
   justify-content: flex-end;
   flex-wrap: wrap;
@@ -1106,4 +1122,60 @@
 }
 .fold > .stack[hidden] {
   display: none;
+}
+
+/* JOB-13: openings as cards or a list */
+.openings-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.opening-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.opening-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+}
+.opening-card p {
+  margin: 0;
+}
+.opening-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.opening-card-top a {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.opening-card-count strong {
+  font-size: var(--text-xl);
+}
+.opening-card-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.opening-card-stages strong {
+  color: var(--color-text);
 }

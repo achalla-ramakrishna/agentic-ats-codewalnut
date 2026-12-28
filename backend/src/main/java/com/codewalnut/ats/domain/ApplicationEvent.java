@@ -56,11 +56,19 @@ public class ApplicationEvent extends CompanyOwned {
     @Column(name = "actor_email", length = 254)
     private String actorEmail;
 
+    /** PIPE-61: the hiring step it is about; null: whichever was under way at the time. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private HiringStep step;
+
+    /** When it happened: now, unless it was found later, as an email is. */
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
     @PrePersist
     void onCreate() {
-        createdAt = Instant.now();
+        if (createdAt == null) {
+            createdAt = Instant.now();
+        }
     }
 }

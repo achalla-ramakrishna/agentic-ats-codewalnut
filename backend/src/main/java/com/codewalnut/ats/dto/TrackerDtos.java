@@ -167,7 +167,8 @@ public final class TrackerDtos {
 
     public record MoveStageRequest(@NotNull Stage stage, @Size(max = 5000) String note) {}
 
-    public record NoteRequest(@NotBlank @Size(max = 5000) String text) {}
+    /** step: the hiring step it is about (PIPE-61), optional. */
+    public record NoteRequest(@NotBlank @Size(max = 5000) String text, com.codewalnut.ats.domain.HiringStep step) {}
 
     public record EventResponse(
             UUID id, UUID applicationId, String candidateName, String jobTitle, ApplicationEventType type,

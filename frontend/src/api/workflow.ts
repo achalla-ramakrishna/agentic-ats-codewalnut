@@ -87,5 +87,6 @@ export const HOW_LABEL: Record<ContactHow, string> = {
 
 export const getWorkflow = (jobId?: string) => api<WorkflowBoard>(`/workflow${jobId ? `?jobId=${jobId}` : ''}`)
 export const getTimeline = (applicationId: string) => api<Timeline>(`/applications/${applicationId}/timeline`)
-export const logContact = (applicationId: string, how: ContactHow, note: string) =>
-  api<Timeline>(`/applications/${applicationId}/contacts`, { method: 'POST', body: JSON.stringify({ how, note }) })
+/** step: the hiring step it was about (PIPE-61). */
+export const logContact = (applicationId: string, how: ContactHow, note: string, step?: string) =>
+  api<Timeline>(`/applications/${applicationId}/contacts`, { method: 'POST', body: JSON.stringify({ how, note, step }) })

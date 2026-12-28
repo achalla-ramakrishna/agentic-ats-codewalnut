@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getApplication, getStartOfDay, type ApplicationRow, type DayPeople, type DayPerson, type StartOfDay as Day } from '../api/tracker'
 import type { StartKey } from '../api/openingDashboard'
-import { logContact, type ContactHow } from '../api/workflow'
+import { ContactForm } from './ContactForm'
 import { useCan } from '../auth/AuthContext'
 import { StartStep } from './CandidateSteps'
 import { Dialog } from './Dialog'
@@ -116,8 +116,8 @@ export function StartOfDay({ openings }: { openings: { id: string; title: string
       )}
       {spoke && (
         <Dialog title={`Spoke to ${spoke.name}`} onClose={() => setSpoke(null)}>
-          <SpokeForm
-            person={spoke}
+          <ContactForm
+            applicationId={spoke.applicationId}
             onClose={() => setSpoke(null)}
             onSaved={() => {
               setNotice(`${spoke.name}: saved in their history. They come back to this list in two days if the next step hasn’t started.`)
@@ -211,66 +211,5 @@ function PeopleList({
       )}
       {all && people.total > people.people.length && <Link to="/interviews">See everyone on Interviews</Link>}
     </section>
-  )
-}
-
-const HOW: [ContactHow, string][] = [
-  ['CALL', 'Call'],
-  ['WHATSAPP', 'WhatsApp'],
-  ['EMAIL', 'Email'],
-  ['MEETING', 'In person'],
-  ['OTHER', 'Other'],
-]
-
-function SpokeForm({ person, onSaved, onClose }: { person: DayPerson; onSaved: () => void; onClose: () => void }) {
-  const [how, setHow] = useState<ContactHow>('CALL')
-  const [note, setNote] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  async function save(e: FormEvent) {
-    e.preventDefault()
-    setBusy(true)
-    setError(null)
-    try {
-      await logContact(person.applicationId, how, note)
-      onSaved()
-    } catch (x) {
-      setError(failed(x, 'Could not save it'))
-      setBusy(false)
-    }
-  }
-
-  return (
-    <form className="stack" onSubmit={(e) => void save(e)}>
-      <p style={{ margin: 0 }}>For a call or message outside the app. The candidate isn’t told.</p>
-      <label className="field">
-        How
-        <select className="select" value={how} onChange={(e) => setHow(e.target.value as ContactHow)}>
-          {HOW.map(([key, label]) => (
-            <option key={key} value={key}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="field">
-        What was said (optional, kept in History)
-        <textarea className="textarea form-text" rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
-      </label>
-      {error && (
-        <div role="alert" className="alert alert-error">
-          {error}
-        </div>
-      )}
-      <div className="row">
-        <Button type="submit" disabled={busy}>
-          Save
-        </Button>
-        <Button type="button" variant="ghost" onClick={onClose}>
-          Cancel
-        </Button>
-      </div>
-    </form>
   )
 }

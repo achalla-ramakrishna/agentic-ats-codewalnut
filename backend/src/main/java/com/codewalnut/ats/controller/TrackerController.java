@@ -166,7 +166,7 @@ public class TrackerController {
     @PostMapping("/applications/{id}/notes")
     @ResponseStatus(HttpStatus.CREATED)
     public EventResponse addNote(@PathVariable UUID id, @Valid @RequestBody NoteRequest request) {
-        return trackerService.addNote(currentUserService.require(), id, request.text());
+        return trackerService.addNote(currentUserService.require(), id, request.text(), request.step());
     }
 
     @GetMapping("/applications/{id}/history")

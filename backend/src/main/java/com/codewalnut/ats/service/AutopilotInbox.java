@@ -57,7 +57,8 @@ import org.springframework.web.multipart.MultipartFile;
  * PIPE-50 (ADR-0047): the Autopilot reads its connected account's inbox (only when that account granted
  * {@code gmail.readonly}) with every hiring check (PIPE-60) and acts on what is safe:
  * <ul>
- *   <li>a candidate's reply goes onto their candidate page as a team note; asking for more time extends their open
+ *   <li>what somebody wrote to a candidate from this mailbox, and what the candidate answered, go onto their candidate page as
+ *       communication notes (PIPE-61); asking for more time extends their open
  *       Coffee Chat / AI interview by 2 days (once) and tells them, if the Autopilot is on for their opening; wanting to
  *       withdraw is flagged, never acted on;</li>
  *   <li>coding assignments sent from this mailbox, and work handed in by email, are recorded (ASMT-57);</li>
@@ -81,8 +82,8 @@ public class AutopilotInbox {
     private static final int LONGEST = 14;
     /** The rest waits for the next check. */
     private static final int AT_ONCE = 200;
-    /** What our own emails are kept as, so each is read once; not shown. */
-    private static final String SENT = "SENT";
+    /** Our own emails, and older ones that weren't about hiring: only remembered so each is read once; not shown. */
+    private static final String QUIET = "SENT";
 
     private final AutopilotGoogle google;
     private final MailReader reader;
@@ -108,6 +109,7 @@ public class AutopilotInbox {
     private final AccessPolicy accessPolicy;
     private final com.codewalnut.ats.repository.InterviewRepository interviews;
     private final EmailedCoding coding;
+    private final EmailNotes notes;
     private final java.util.Set<UUID> reading = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public AutopilotInbox(AutopilotGoogle google, MailReader reader, MailClient mail, InterviewAgent agent, AutopilotEngine engine,
@@ -116,7 +118,8 @@ public class AutopilotInbox {
             OnboardingPacketRepository packets, CandidateRepository candidates, ApplicationRepository applications,
             AssessmentInviteRepository invites, AssessmentInviteService inviteService, JobOpeningRepository jobs, TrackerService tracker,
             ResumeIntelligenceService resumes, AppUserRepository users, Members members, AccessPolicy accessPolicy,
-            com.codewalnut.ats.repository.InterviewRepository interviews, EmailedCoding coding) {
+            com.codewalnut.ats.repository.InterviewRepository interviews, EmailedCoding coding, EmailNotes notes) {
+        this.notes = notes;
         this.interviews = interviews;
         this.coding = coding;
         this.google = google;
@@ -149,7 +152,7 @@ public class AutopilotInbox {
 
     public List<Item> recent(AppUser actor) {
         requireAny(actor);
-        return mails.findTop50ByKindNotOrderByCreatedAtDesc(SENT).stream()
+        return mails.findTop50ByKindNotOrderByCreatedAtDesc(QUIET).stream()
                 .map(m -> new Item(m.getFromEmail(), m.getSubject(), m.getKind(), m.getOutcome(), m.getCreatedAt())).toList();
     }
 
@@ -199,8 +202,10 @@ public class AutopilotInbox {
         Instant answerable = Instant.now().minus(Duration.ofDays(DAYS));
         engine.asAccount(() -> {
             if (hiring != null) {
-                sent(hiring, changes);
-                olderWork(hiring, days, changes);
+                sent(hiring, EmailedCoding.SENT, changes);
+                sent(hiring, "in:sent -in:chats", changes);
+                older(hiring, "github -from:github.com ", days, changes);
+                older(hiring, "", days, changes);
             }
             for (String id : unread("newer_than:" + days + "d" + INBOX)) {
                 MailReader.InboxMessage m = reader.message(id);
@@ -255,41 +260,72 @@ public class AutopilotInbox {
         mails.save(row);
     }
 
-    /** ASMT-57: the coding assignments somebody sent from this mailbox by hand. */
-    private void sent(AppUser hiring, List<Change> changes) {
-        for (String id : unread(EmailedCoding.SENT + " newer_than:" + LONGEST + "d")) {
+    /** ASMT-57, PIPE-61: the coding assignments, and everything else somebody wrote to a candidate from this mailbox. */
+    private void sent(AppUser hiring, String query, List<Change> changes) {
+        for (String id : unread(query + " newer_than:" + LONGEST + "d")) {
             MailReader.InboxMessage m = reader.message(id);
             if (m == null) {
                 continue;
             }
-            List<Change> found = List.of();
+            int to = 0;
             try {
-                found = coding.sent(hiring, m);
-                changes.addAll(found);
+                if (EmailedCoding.template(m.subject(), m.text()) != null) {
+                    List<Change> found = coding.sent(hiring, m); // the coding step itself says it was sent
+                    changes.addAll(found);
+                    to = found.size();
+                } else {
+                    to = notes.sent(hiring, m);
+                }
             } catch (RuntimeException e) {
                 log.warn("Couldn't record sent email {}: {}", id, e.getMessage());
             }
-            keep(m, "", SENT, "Recorded for " + found.size() + ".");
+            quietly(m, "Recorded for " + to + ".");
         }
     }
 
-    /** ASMT-57: work handed in before the days that are read in full; everything else in those emails is left alone. */
-    private void olderWork(AppUser hiring, int days, List<Change> changes) {
+    /**
+     * ASMT-57, PIPE-61: candidates' emails from before the days that are read in full: work they handed in, and what they wrote.
+     * Nothing else is done about them, no AI reads them, and anyone else's are left alone.
+     */
+    private void older(AppUser hiring, String query, int days, List<Change> changes) {
         if (days >= LONGEST) {
             return;
         }
-        for (String id : unread("github -from:github.com newer_than:" + LONGEST + "d older_than:" + days + "d" + INBOX)) {
+        for (String id : unread(query + "newer_than:" + LONGEST + "d older_than:" + days + "d" + INBOX)) {
             MailReader.InboxMessage m = reader.message(id);
             Candidate c = m == null ? null : candidates.findByEmail(address(m.from())).orElse(null);
             if (m == null || m.at().isAfter(Instant.now().minus(Duration.ofDays(days)))) {
                 continue;
             }
-            Change work = c == null ? null : coding.handedIn(hiring, m, c);
+            Application app = c == null ? null : theirs(c);
+            if (app == null) {
+                quietly(m, "An older email; left alone.");
+                continue;
+            }
+            Change work = coding.handedIn(hiring, m, c);
             if (work != null) {
                 changes.add(work);
             }
-            keep(m, address(m.from()), work == null ? "OTHER" : "CANDIDATE_REPLY", work == null ? "An older email; left alone." : work.text());
+            notes.received(hiring, m, c, app, "(no text)", "");
+            keep(m, address(m.from()), "CANDIDATE_REPLY", (work == null ? "" : work.text() + " ") + "Saved as a note on " + c.getName() + ".");
         }
+    }
+
+    /** Remembers that it was read, not what it was about. */
+    private void quietly(MailReader.InboxMessage m, String outcome) {
+        AutopilotMail row = new AutopilotMail();
+        row.setMessageId(m.id());
+        row.setFromEmail("");
+        row.setKind(QUIET);
+        row.setOutcome(outcome);
+        row.setCreatedAt(Instant.now());
+        mails.save(row);
+    }
+
+    /** The application a candidate's email is about: the latest one still in the process, else the latest. */
+    private Application theirs(Candidate candidate) {
+        List<Application> all = applications.findByCandidateIdOrderByCreatedAtDesc(candidate.getId());
+        return all.stream().filter(a -> !a.getStage().isExit()).findFirst().orElse(all.isEmpty() ? null : all.get(0));
     }
 
     /** {kind, outcome}. */
@@ -337,15 +373,12 @@ public class AutopilotInbox {
         if (hiring == null) {
             return new String[] {"CANDIDATE_REPLY", "From " + candidate.getName() + "; nobody who manages openings connected this account, so nothing was done."};
         }
-        Application app = applications.findByCandidateIdOrderByCreatedAtDesc(candidate.getId()).stream()
-                .filter(a -> !a.getStage().isExit()).findFirst()
-                .orElse(applications.findByCandidateIdOrderByCreatedAtDesc(candidate.getId()).stream().findFirst().orElse(null));
+        Application app = theirs(candidate);
         if (app == null) {
             return new String[] {"CANDIDATE_REPLY", "From " + candidate.getName() + ", who has no application."};
         }
         String intent = read == null ? "OTHER" : read.intent();
-        tracker.addNote(hiring, app.getId(), "📧 Email from " + candidate.getName() + " (“" + m.subject() + "”): " + summary
-                + ("WITHDRAWN".equals(intent) ? "\n⚠ They seem to want to withdraw — please confirm and update their stage." : ""));
+        notes.received(hiring, m, candidate, app, summary, ("WITHDRAWN".equals(intent) ? "\n⚠ They seem to want to withdraw — please confirm and update their stage." : ""));
         String outcome = (work == null ? "" : "Handed in the coding assignment. ") + "Saved as a note on " + candidate.getName() + ".";
         String asks = null;
         if ("NEEDS_MORE_TIME".equals(intent)) {
@@ -405,7 +438,7 @@ public class AutopilotInbox {
                     .filter(a -> !a.getStage().isExit() && named(hay, a.getCandidate().getName()))
                     .findFirst().orElse(null);
             if (app != null) {
-                tracker.addNote(hiring, app.getId(), "🎥 Meeting recap (" + m.subject() + "): " + summary + link);
+                notes.recap(hiring, m, app, summary + link);
                 logHiring(app, "READ_EMAIL", "mail:" + m.id(), AutopilotAction.DONE, "Meeting recap saved as a note");
                 boolean inPack = keepRecording(app, m.text());
                 return new String[] {"MEETING_RECAP", "Saved as a note on " + app.getCandidate().getName()

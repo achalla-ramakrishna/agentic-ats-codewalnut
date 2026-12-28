@@ -133,7 +133,7 @@ export function InterviewsPage() {
         </Section>
       )}
 
-      {startsSteps && <HiringFlowList onStarted={load} />}
+      {startsSteps && <HiringFlowList canMessage={me.capabilities.includes('MESSAGE_CANDIDATES')} onStarted={load} />}
 
       {gaveTimes.length > 0 && (
         <section className="stack" aria-label="The candidate gave times: pick one">

@@ -27,7 +27,7 @@ const failed = (e: unknown, text: string) => (e instanceof Error ? e.message : t
  * INT-54: the hiring flow on the Interviews page: pick a step, see who is ready for it, and start it with one button. The
  * search finds anyone in the open openings; All steps shows one candidate's whole flow in place.
  */
-export function HiringFlowList({ onStarted }: { onStarted: () => void }) {
+export function HiringFlowList({ canMessage, onStarted }: { canMessage: boolean; onStarted: () => void }) {
   const [flow, setFlow] = useState<HiringFlow | null>(null)
   /** How many are ready for each step; a search only counts whom it found, so it doesn't change these. */
   const [counts, setCounts] = useState<HiringFlow['counts'] | null>(null)
@@ -204,7 +204,7 @@ export function HiringFlowList({ onStarted }: { onStarted: () => void }) {
             {expanded === r.applicationId && (
               <div className="list-row-wide">
                 {/* The list itself is read again when this closes, so the candidate doesn't vanish from under the result. */}
-                <AllSteps applicationId={r.applicationId} onChanged={onStarted} />
+                <AllSteps canMessage={canMessage} applicationId={r.applicationId} onChanged={onStarted} />
               </div>
             )}
           </li>
@@ -243,7 +243,7 @@ export function HiringFlowList({ onStarted }: { onStarted: () => void }) {
 }
 
 /** The same steps and buttons as the candidate's page, opened in the list. */
-function AllSteps({ applicationId, onChanged }: { applicationId: string; onChanged: () => void }) {
+function AllSteps({ applicationId, canMessage, onChanged }: { applicationId: string; canMessage: boolean; onChanged: () => void }) {
   const [shown, setShown] = useState<{ row: ApplicationRow; steps: JourneyStep[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -266,6 +266,7 @@ function AllSteps({ applicationId, onChanged }: { applicationId: string; onChang
       row={shown.row}
       steps={shown.steps}
       canEdit
+      canMessage={canMessage}
       onChanged={() => {
         load()
         onChanged()

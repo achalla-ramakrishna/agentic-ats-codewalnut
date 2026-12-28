@@ -8,6 +8,7 @@ import com.codewalnut.ats.domain.AssessmentInvite;
 import com.codewalnut.ats.domain.AuditAction;
 import com.codewalnut.ats.domain.ClientShare;
 import com.codewalnut.ats.domain.DocumentRequest;
+import com.codewalnut.ats.domain.HiringStep;
 import com.codewalnut.ats.domain.Interview;
 import com.codewalnut.ats.domain.InterviewFeedback;
 import com.codewalnut.ats.domain.InterviewRequest;
@@ -426,7 +427,7 @@ public class WorkflowService {
 
     /** Records a call, WhatsApp or meeting that happened outside the app. */
     @Transactional
-    public Timeline logContact(AppUser actor, UUID applicationId, String how, String note) {
+    public Timeline logContact(AppUser actor, UUID applicationId, String how, String note, HiringStep step) {
         accessPolicy.require(actor, Capability.MESSAGE_CANDIDATES);
         Application a = applicationRepository.findById(applicationId)
                 .orElseThrow(() -> new NotFoundException("Candidate entry not found"));
@@ -438,6 +439,7 @@ public class WorkflowService {
         eventRepository.save(ApplicationEvent.builder()
                 .application(a)
                 .type(ApplicationEventType.CONTACT_LOGGED)
+                .step(step)
                 .note(text)
                 .actorEmail(actor.getEmail())
                 .build());

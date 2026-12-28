@@ -37,7 +37,7 @@ function show(onStarted = vi.fn()) {
   ])
   render(
     <MemoryRouter>
-      <HiringFlowList onStarted={onStarted} />
+      <HiringFlowList canMessage onStarted={onStarted} />
     </MemoryRouter>,
   )
   return fetch

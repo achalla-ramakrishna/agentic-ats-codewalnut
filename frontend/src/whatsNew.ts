@@ -16,6 +16,30 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-28-open-positions',
+    date: '2026-12-28',
+    title: '🗂️ Only open positions, as cards or a list',
+    summary: 'Openings now starts with the positions you are hiring for today. Closed ones are one click away.',
+    steps: [
+      'Open Openings. Each card shows how many candidates it has, how many you need, and how many are at each stage.',
+      'Click List for the table, or All, with closed to see every opening. Your choice of cards or list is remembered.',
+    ],
+    link: { to: '/jobs', label: 'Open Openings' },
+    capability: 'VIEW_CANDIDATES',
+  },
+  {
+    id: '2026-12-28-step-notes',
+    date: '2026-12-28',
+    title: '💬 What was said, at every hiring step',
+    summary: 'A candidate’s page now shows the emails, WhatsApps, calls, meeting recaps and notes under the hiring step they belong to. If Gmail is allowed, emails you and the candidate write each other are added by themselves.',
+    steps: [
+      'Open a candidate. On Hiring steps, the newest notes stand under each step; click Show all to see the rest.',
+      'After a call, click Add note on the step, choose how you spoke, and write what was said. The candidate isn’t told.',
+    ],
+    link: { to: '/interviews', label: 'Open Interviews' },
+    capability: 'VIEW_CANDIDATES',
+  },
+  {
     id: '2026-12-28-hiring-sync',
     date: '2026-12-28',
     title: '🔄 The ATS updates itself from your emails and meetings',
