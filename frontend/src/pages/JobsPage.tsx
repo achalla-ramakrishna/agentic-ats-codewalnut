@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { HIRING_TYPES, createClient, createJob, listClients, listJobs, type Client, type HiringType, type Job } from '../api/tracker'
+import { getOpeningSteps, type StepCount } from '../api/openingDashboard'
 import { useMe } from '../auth/AuthContext'
+import { HIRING_STEPS } from '../components/hiringSteps'
 import { OpeningCard } from '../components/OpeningCard'
-import { StageBar } from '../components/StageBar'
 import { Badge, Button, Card, PageHeader } from '../components/ui'
 import '../components/tracker.css'
 
@@ -114,7 +115,10 @@ function savedView(): View {
 export function JobsPage() {
   const me = useMe()
   const canManage = me.capabilities.includes('MANAGE_JOBS')
+  const seesPeople = me.capabilities.includes('VIEW_CANDIDATES')
   const [jobs, setJobs] = useState<Job[] | null>(null)
+  /** How many are at each step of the open openings; null until known, or for people who don't see candidates. */
+  const [steps, setSteps] = useState<Record<string, StepCount> | null>(null)
   const [showNew, setShowNew] = useState(false)
   const [everything, setEverything] = useState(false)
   const [view, setView] = useState<View>(savedView)
@@ -130,11 +134,13 @@ export function JobsPage() {
 
   const load = useCallback(() => {
     listJobs().then(setJobs).catch(() => setJobs([]))
-  }, [])
+    if (seesPeople) getOpeningSteps().then(setSteps).catch(() => undefined)
+  }, [seesPeople])
   useEffect(load, [load])
 
   const open = jobs?.filter((j) => j.status === 'OPEN') ?? []
   const shown = everything ? (jobs ?? []) : open
+  const stepsOf = (job: Job): StepCount | undefined => (steps && job.status === 'OPEN' ? (steps[job.id] ?? {}) : undefined)
 
   return (
     <div className="stack">
@@ -180,7 +186,7 @@ export function JobsPage() {
       {shown.length > 0 && view === 'cards' && (
         <ul className="opening-cards" aria-label="Openings">
           {shown.map((job) => (
-            <OpeningCard key={job.id} job={job} />
+            <OpeningCard key={job.id} job={job} steps={stepsOf(job)} />
           ))}
         </ul>
       )}
@@ -194,7 +200,7 @@ export function JobsPage() {
                   <th>Client</th>
                   <th>Type</th>
                   <th>Candidates</th>
-                  <th style={{ width: '30%' }}>Pipeline</th>
+                  <th style={{ width: '32%' }}>Where they are</th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -213,7 +219,11 @@ export function JobsPage() {
                       {job.openings ? <span className="muted"> / {job.openings} needed</span> : null}
                     </td>
                     <td>
-                      <StageBar job={job} />
+                      {HIRING_STEPS.filter((s) => stepsOf(job)?.[s.key]).map((s) => (
+                        <div key={s.key}>
+                          {s.name} <strong>{stepsOf(job)?.[s.key]}</strong>
+                        </div>
+                      ))}
                     </td>
                     <td>
                       <Badge tone={job.status === 'OPEN' ? 'primary' : 'neutral'}>{job.status.replace('_', ' ').toLowerCase()}</Badge>

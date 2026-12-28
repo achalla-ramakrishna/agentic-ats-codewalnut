@@ -542,10 +542,13 @@
   min-width: 200px;
   max-width: 280px;
 }
-.columns-menu summary {
+.more-filters {
+  flex: 1 1 320px;
+}
+.more-filters summary {
+  width: fit-content;
   cursor: pointer;
-  font-size: 13px;
-  color: var(--color-muted, #5b6560);
+  color: var(--color-text-muted);
 }
 
 /* The opening's candidate list: compact, so the useful columns fit without scrolling sideways. */
@@ -1166,16 +1169,23 @@
 .opening-card-count strong {
   font-size: var(--text-xl);
 }
-.opening-card-stages {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
+.opening-card-steps {
+  display: grid;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
 }
-.opening-card-stages strong {
-  color: var(--color-text);
+.opening-card-steps li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* INT-56: the opening whose candidates the Hiring steps page shows */
+.choose-opening select {
+  min-height: 44px;
+  width: min(100%, 560px);
+  font-size: var(--text-lg);
 }

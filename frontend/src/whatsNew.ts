@@ -16,12 +16,25 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-28-hiring-steps',
+    date: '2026-12-28',
+    title: '🔢 Interviews is now Hiring steps',
+    summary: 'Choose an opening and go through its candidates step by step, from Step 1 - 15 min call to Step 6 - Offer. An opening’s own list uses the same steps and the same numbers.',
+    steps: [
+      'Open Hiring steps and choose the opening at the top.',
+      'Click a step to see everyone who is at it. Those you can do something for now come first, with one button.',
+      'On an opening, the other filters are under More filters and columns.',
+    ],
+    link: { to: '/interviews', label: 'Open Hiring steps' },
+    capability: 'VIEW_CANDIDATES',
+  },
+  {
     id: '2026-12-28-open-positions',
     date: '2026-12-28',
     title: '🗂️ Only open positions, as cards or a list',
     summary: 'Openings now starts with the positions you are hiring for today. Closed ones are one click away.',
     steps: [
-      'Open Openings. Each card shows how many candidates it has, how many you need, and how many are at each stage.',
+      'Open Openings. Each card shows how many candidates it has, how many you need, and how many are at each hiring step.',
       'Click List for the table, or All, with closed to see every opening. Your choice of cards or list is remembered.',
     ],
     link: { to: '/jobs', label: 'Open Openings' },
@@ -36,7 +49,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Open a candidate. On Hiring steps, the newest notes stand under each step; click Show all to see the rest.',
       'After a call, click Add note on the step, choose how you spoke, and write what was said. The candidate isn’t told.',
     ],
-    link: { to: '/interviews', label: 'Open Interviews' },
+    link: { to: '/interviews', label: 'Open Hiring steps' },
     capability: 'VIEW_CANDIDATES',
   },
   {

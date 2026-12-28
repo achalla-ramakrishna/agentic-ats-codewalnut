@@ -83,7 +83,9 @@ export function CandidateSteps({
             </span>
             <div className="hiring-step-body">
               <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                <strong>{s.label}</strong>
+                <strong>
+                  Step {i + 1} - {s.label}
+                </strong>
                 <Badge tone={s.mark === 'NOT_PASSED' ? 'danger' : s.state === 'NOW' || s.mark === 'PASSED' ? 'primary' : 'neutral'}>
                   {s.mark ? STEP_STATUS[s.mark] : STATE[s.state]}
                 </Badge>
@@ -145,7 +147,7 @@ export function CandidateSteps({
   )
 }
 
-/** Starts one step for one candidate, from their page or the Interviews page (INT-54). Nothing is sent until its button is clicked. */
+/** Starts one step for one candidate, from their page or the Hiring steps page (INT-54). Nothing is sent until its button is clicked. */
 export function StartStep({
   row,
   step,

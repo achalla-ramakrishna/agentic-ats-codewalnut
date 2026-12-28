@@ -209,7 +209,7 @@ function PeopleList({
           Show {people.people.length - SHOWN} more
         </Button>
       )}
-      {all && people.total > people.people.length && <Link to="/interviews">See everyone on Interviews</Link>}
+      {all && people.total > people.people.length && <Link to="/interviews">See everyone on Hiring steps</Link>}
     </section>
   )
 }

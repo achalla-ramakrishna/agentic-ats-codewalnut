@@ -11,6 +11,7 @@ import com.codewalnut.ats.security.CurrentUserService;
 import com.codewalnut.ats.service.OpeningDashboardService;
 import com.codewalnut.ats.service.StepMarks;
 import jakarta.validation.Valid;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -44,11 +45,23 @@ public class OpeningDashboardController {
         return dashboards.candidates(currentUserService.require(), q, stage, page);
     }
 
-    /** INT-54: who is ready for each step. need: a step of the flow (default: the furthest one someone is ready for); q finds anyone. */
+    /** INT-54: who is at each step. need: the step to list (default: the furthest one the team can start for someone); q finds anyone. */
     @GetMapping("/api/v1/hiring-flow")
     public Flow flow(@RequestParam(required = false) String need, @RequestParam(required = false) UUID jobId,
             @RequestParam(required = false) String q, @RequestParam(defaultValue = "0") int page) {
         return dashboards.flow(currentUserService.require(), need, jobId, q, page);
+    }
+
+    /** INT-56: how many are at each step of every open opening. */
+    @GetMapping("/api/v1/hiring-flow/openings")
+    public Map<UUID, Map<String, Integer>> openingSteps() {
+        return dashboards.openingSteps(currentUserService.require());
+    }
+
+    /** INT-56: the step each candidate of an opening is at; those who are out or joined aren't in it. */
+    @GetMapping("/api/v1/jobs/{id}/hiring-steps")
+    public Map<UUID, String> candidateSteps(@PathVariable UUID id) {
+        return dashboards.candidateSteps(currentUserService.require(), id);
     }
 
     @GetMapping("/api/v1/applications/{id}/journey")

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeFetch } from '../test/fakeFetch'
 import { HiringFlowList } from './HiringFlowList'
 
-const counts = { CALL: 40, AI_INTERVIEW: 6, CODING: 2, IN_PERSON: 1, HR: 0 }
+const counts = { CALL: 40, AI_INTERVIEW: 6, CODING: 45, IN_PERSON: 1, HR: 0, OFFER: 2 }
 const asha = {
   applicationId: 'a1', name: 'Asha Sample', jobId: 'j1', jobTitle: 'Java Developer', fit: 82, step: 'AI interview · Taken (50)',
   waitingOn: 'You', next: 'IN_PERSON', lastActivity: null,
@@ -13,22 +13,22 @@ const asha = {
 const ravi = { ...asha, applicationId: 'a2', name: 'Ravi Sample', fit: null, step: 'Coffee Chat · Sent', waitingOn: 'Candidate', next: null }
 const row = { id: 'a1', jobId: 'j1', jobTitle: 'Java Developer', name: 'Asha Sample', email: 'asha@example.com', stage: 'SELECTED_FOR_INTERVIEW' }
 const steps = [
-  { key: 'CALL', label: '15 min call', state: 'SKIPPED', result: null, who: null, at: null, links: [] },
-  { key: 'AI_INTERVIEW', label: 'AI interview', state: 'DONE', result: 'Taken', who: null, at: null, links: [] },
-  { key: 'CODING', label: 'Coding assignment', state: 'NEXT', result: null, who: null, at: null, links: [] },
-  { key: 'IN_PERSON', label: 'In person interview', state: 'NEXT', result: null, who: null, at: null, links: [] },
-  { key: 'HR', label: 'HR round', state: 'NEXT', result: null, who: null, at: null, links: [] },
-  { key: 'OFFER', label: 'Offer', state: 'NEXT', result: null, who: null, at: null, links: [] },
+  { key: 'CALL', label: '15 min call', state: 'SKIPPED', result: null, who: null, at: null, links: [], notes: [] },
+  { key: 'AI_INTERVIEW', label: 'AI interview', state: 'DONE', result: 'Taken', who: null, at: null, links: [], notes: [] },
+  { key: 'CODING', label: 'Coding assignment', state: 'NEXT', result: null, who: null, at: null, links: [], notes: [] },
+  { key: 'IN_PERSON', label: 'In person interview', state: 'NEXT', result: null, who: null, at: null, links: [], notes: [] },
+  { key: 'HR', label: 'HR round', state: 'NEXT', result: null, who: null, at: null, links: [], notes: [] },
+  { key: 'OFFER', label: 'Offer', state: 'NEXT', result: null, who: null, at: null, links: [], notes: [] },
 ]
 
 const list = (over: object) => ({ counts, coding: { sent: 719, handedIn: 53, toReview: 45 }, need: 'IN_PERSON', rows: [asha], total: 1, page: 0, pages: 1, ...over })
 
-function show(onStarted = vi.fn()) {
+function show(onStarted = vi.fn(), over: { jobId?: string; canStart?: boolean } = {}) {
   const fetch = fakeFetch([
     { path: '/hiring-flow?q=ravi', body: list({ need: null, rows: [ravi], counts: { CALL: 0, AI_INTERVIEW: 0, CODING: 0, IN_PERSON: 0, HR: 0 } }) },
     { path: '/hiring-flow?need=HR', body: list({ need: 'HR', rows: [], total: 0 }) },
+    { path: '/hiring-flow?need=CODING', body: list({ need: 'CODING', rows: [{ ...ravi, step: 'Coding assignment · Handed in', waitingOn: 'Reviewer' }] }) },
     { path: '/hiring-flow', body: list({}) },
-    { path: '/jobs', body: [{ id: 'j1', title: 'Java Developer', status: 'OPEN' }, { id: 'j2', title: 'Old opening', status: 'CLOSED' }] },
     { path: '/applications/a1/journey', body: { steps } },
     { method: 'POST', path: '/applications/a1/interviews', status: 201, body: {
       id: 'i1', startAt: '2027-01-15T05:30:00Z', endAt: '2027-01-15T06:15:00Z', timeZone: 'Asia/Kolkata', interviewers: [], status: 'SCHEDULED' } },
@@ -37,7 +37,7 @@ function show(onStarted = vi.fn()) {
   ])
   render(
     <MemoryRouter>
-      <HiringFlowList canMessage onStarted={onStarted} />
+      <HiringFlowList jobId="" canStart canMessage onStarted={onStarted} {...over} />
     </MemoryRouter>,
   )
   return fetch
@@ -49,13 +49,11 @@ describe('HiringFlowList (INT-54)', () => {
   it('shows who is ready for each step and books the next one in place', async () => {
     const started = vi.fn()
     const fetch = show(started)
-    const people = await screen.findByRole('list', { name: 'Start the next step' })
+    const people = await screen.findByRole('list', { name: 'Candidates' })
     expect(await within(people).findByRole('link', { name: 'Asha Sample' })).toHaveAttribute('href', '/candidates/a1')
-    expect(screen.getByRole('button', { name: '15 min call 40' })).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.getByRole('button', { name: 'In person interview 1' })).toHaveAttribute('aria-pressed', 'true')
-    // ASMT-56: how the coding assignments stand, those sent by email included.
-    expect(screen.getByText(/Coding assignments:/)).toHaveTextContent('Coding assignments: 719 sent · 53 handed in · 45 to review Review them')
-    expect(screen.getByRole('link', { name: 'Review them' })).toHaveAttribute('href', '/coding-assignments')
+    expect(screen.getByRole('button', { name: 'Step 1 - 15 min call 40' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: 'Step 4 - In person interview 1' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Step 6 - Offer 2' })).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Book interview: Asha Sample' }))
     const window = await screen.findByRole('dialog')
@@ -68,11 +66,29 @@ describe('HiringFlowList (INT-54)', () => {
 
   it('switches step, finds anyone, and offers no button while someone else has to act', async () => {
     show()
-    await userEvent.click(await screen.findByRole('button', { name: 'HR round 0' }))
-    expect(await screen.findByText('Nobody is ready for this step yet.')).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: 'Step 5 - HR round 0' }))
+    expect(await screen.findByText('Nobody is at this step.')).toBeInTheDocument()
     await userEvent.type(screen.getByLabelText('Find a candidate'), 'ravi')
     // The chosen step stays in the question; the server ignores it for a search.
     await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('q=ravi'))).toBe(true))
+  })
+
+  it('says how the coding assignments stand at that step, those sent by email included (ASMT-56)', async () => {
+    show()
+    await screen.findByRole('link', { name: 'Asha Sample' })
+    expect(screen.queryByText(/handed in/)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Step 3 - Coding assignment 45' }))
+    expect(await screen.findByText(/Coding assignment · Handed in/)).toHaveTextContent('waiting on Reviewer')
+    expect(screen.getByRole('link', { name: 'Review them' })).toHaveAttribute('href', '/coding-assignments')
+    expect(screen.getByRole('link', { name: 'Review them' }).parentElement).toHaveTextContent('719 sent · 53 handed in · 45 to review')
+  })
+
+  it('shows one opening without repeating its name, and no buttons to people who only look (INT-56)', async () => {
+    const mock = show(vi.fn(), { jobId: 'j1', canStart: false })
+    await screen.findByRole('link', { name: 'Asha Sample' })
+    expect(String(mock.mock.calls[0][0])).toContain('jobId=j1')
+    expect(screen.queryByText(/Java Developer/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Book interview: Asha Sample' })).not.toBeInTheDocument()
   })
 
   it('opens the whole flow for one candidate', async () => {
@@ -90,6 +106,6 @@ describe('HiringFlowList (INT-54)', () => {
     await userEvent.type(screen.getByLabelText('Find a candidate'), 'ravi')
     expect(await screen.findByText(/waiting on Candidate/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /: Ravi Sample$/ })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '15 min call 40' })).toBeInTheDocument() // still everyone, not just whom it found
+    expect(screen.getByRole('button', { name: 'Step 1 - 15 min call 40' })).toBeInTheDocument() // still everyone, not just whom it found
   })
 })

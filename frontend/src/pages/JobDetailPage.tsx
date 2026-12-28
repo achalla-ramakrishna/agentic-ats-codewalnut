@@ -16,6 +16,7 @@ import {
 import { askAssistant, getAssistantStatus, type AssistantPlan } from '../api/assistant'
 import { analyzeAll, getInsights, type InsightSummary, type InsightsResponse } from '../api/insights'
 import { listJobTests, testStatusLabel, type InviteView } from '../api/assessments'
+import { getCandidateSteps, type PlaceKey } from '../api/openingDashboard'
 import { useMe } from '../auth/AuthContext'
 import { AssistantPlanCard } from '../components/AssistantPlanCard'
 import { TEMPLATE_FOR_STAGE } from '../components/emailTemplates'
@@ -42,6 +43,7 @@ import { CodeReviewerBox } from '../components/CodeReviewerBox'
 import { Fold } from '../components/Fold'
 import { connectGoogleUrl, getGoogleStatus, type GoogleStatus } from '../api/interviews'
 import { Button, Card, PageHeader } from '../components/ui'
+import { HIRING_STEPS, stepName } from '../components/hiringSteps'
 import { useStages } from '../components/useStages'
 import '../components/tracker.css'
 
@@ -79,6 +81,7 @@ const OPTIONAL_COLUMNS = [
   { key: 'notice', label: 'Notice' },
   { key: 'note', label: 'Latest note' },
   { key: 'updated', label: 'Updated' },
+  { key: 'stage', label: 'Change stage' },
 ] as const
 type ColumnKey = (typeof OPTIONAL_COLUMNS)[number]['key']
 const DEFAULT_COLUMNS: ColumnKey[] = ['contact', 'resumes', 'experience', 'role', 'skills', 'summary', 'notice', 'note']
@@ -155,7 +158,8 @@ const OLD_TABS: Record<string, [OpeningTab, string] | undefined> = {
 
 /** What the candidate list was showing, kept for this browser tab. */
 interface LeftList {
-  filter: Stage | null
+  /** A hiring step, or the stage of someone who joined or is out. */
+  filter: string | null
   query: string
   sortChoice: Sort | null
   page: number
@@ -247,7 +251,9 @@ export function JobDetailPage() {
   const came = useNavigationType()
   // Coming back from a candidate (Back, or the link on their page): the list as it was left.
   const [left] = useState(() => (came === 'POP' || (location.state as { restoreList?: boolean } | null)?.restoreList ? leftList(id) : {}))
-  const [filter, setFilter] = useState<Stage | null>(left.filter ?? null)
+  const [filter, setFilter] = useState<string | null>(left.filter ?? null)
+  /** INT-56: the step each candidate still in the process is at; null until known. */
+  const [steps, setSteps] = useState<Record<string, PlaceKey> | null>(null)
   const [query, setQuery] = useState(left.query ?? '')
   const searchRef = useRef<HTMLInputElement>(null)
   const [assistantOn, setAssistantOn] = useState(false)
@@ -303,6 +309,8 @@ export function JobDetailPage() {
   const [tests, setTests] = useState<InviteView[]>([])
   const [passedOnly, setPassedOnly] = useState(left.passedOnly ?? false)
   const [resumeOnly, setResumeOnly] = useState(left.resumeOnly ?? false)
+  // Folded away, unless the list was left with one of these on.
+  const [moreAtFirst] = useState(() => !!(left.categories?.length || left.skill || left.year || left.passedOnly || left.resumeOnly || left.hideEmailed))
   const [whatsApping, setWhatsApping] = useState<WhatsAppRecipient[] | null>(null)
   const [emailPrompt, setEmailPrompt] = useState<{ row: ApplicationRow; stageLabel: string; template: string } | null>(null)
   const canMessage = me.capabilities.includes('MESSAGE_CANDIDATES')
@@ -318,6 +326,7 @@ export function JobDetailPage() {
   const load = useCallback(() => {
     getJob(id).then(setJob).catch((e: unknown) => setError(e instanceof Error ? e.message : 'Not found'))
     listApplications(id).then(setRows).catch(() => setRows([]))
+    getCandidateSteps(id).then(setSteps).catch(() => undefined)
     getInsights(id).then(setInsights).catch(() => setInsights(null))
     listJobTests(id).then(setTests).catch(() => setTests([]))
   }, [id])
@@ -446,6 +455,9 @@ export function JobDetailPage() {
   const showMatch = aiMatch || (rows ?? []).some((r) => r.portal?.matchPercent != null)
   const sort = sortChoice ?? (showMatch ? 'match' : 'name')
   const show = (k: ColumnKey) => columns.includes(k)
+  const placeOf = (r: ApplicationRow): string => steps?.[r.id] ?? r.stage
+  const placeName = (key: string) => stepName(key) ?? stages.find((s) => s.key === key)?.label ?? key
+  const at = (rows ?? []).reduce((m, r) => m.set(placeOf(r), (m.get(placeOf(r)) ?? 0) + 1), new Map<string, number>())
   const matchOf = (r: ApplicationRow) => byApplication.get(r.id)?.fitPercent ?? r.portal?.matchPercent ?? -1
   const togglePick = (id: string, on: boolean) =>
     setPicked((p) => {
@@ -461,7 +473,7 @@ export function JobDetailPage() {
   const visible = (rows ?? [])
     .filter(
       (r) =>
-        (!filter || r.stage === filter) &&
+        (!filter || placeOf(r) === filter) &&
         matchesSearch(r, query) &&
         matchesInsight(byApplication.get(r.id), categories, skill, year) &&
         (!passedOnly || passed.has(r.id)) &&
@@ -479,6 +491,8 @@ export function JobDetailPage() {
     })
   const filtering = query.trim() !== '' || filter !== null || categories.length > 0 || skill !== '' || year !== '' || passedOnly || resumeOnly
   const read = (insights?.insights ?? []).filter((i) => i.status === 'DONE')
+  /** Filters that are on inside the fold, so nobody wonders where the others went. */
+  const extra = categories.length + (skill ? 1 : 0) + (year ? 1 : 0) + (passedOnly ? 1 : 0) + (resumeOnly ? 1 : 0) + (hideEmailed ? 1 : 0)
   const withResume = (rows ?? []).filter((r) => r.documents.includes('ORIGINAL_RESUME')).length
   const skillOptions = Array.from(
     read.flatMap((i) => i.skills).reduce((m, s) => m.set(s.toLowerCase(), m.get(s.toLowerCase()) ?? s), new Map<string, string>()).values(),
@@ -810,25 +824,31 @@ export function JobDetailPage() {
           onOpen={openById}
         />
       )}
-      <div className="stage-chips" role="group" aria-label="Filter by stage">
+      {/* The same steps, names and counts as on Hiring steps (INT-56); whoever joined or is out comes after them. */}
+      <div className="stage-chips" role="group" aria-label="Filter by step">
         <button type="button" className="stage-chip" aria-pressed={filter === null} onClick={() => setFilter(null)}>
           All <strong>{job.total}</strong>
         </button>
-        {stages.map((s) => {
-          const n = job.stageCounts[s.key] ?? 0
-          if (!n && s.exit) return null
-          return (
-            <button
-              type="button"
-              key={s.key}
-              className={`stage-chip${s.exit ? ' exit' : ''}`}
-              aria-pressed={filter === s.key}
-              onClick={() => setFilter(filter === s.key ? null : s.key)}
-            >
-              {s.label} <strong>{n}</strong>
+        {steps &&
+          HIRING_STEPS.map((s) => (
+            <button type="button" key={s.key} className="stage-chip" aria-pressed={filter === s.key} onClick={() => setFilter(filter === s.key ? null : s.key)}>
+              {s.name} <strong>{at.get(s.key) ?? 0}</strong>
             </button>
-          )
-        })}
+          ))}
+        {steps &&
+          stages
+            .filter((s) => at.has(s.key))
+            .map((s) => (
+              <button
+                type="button"
+                key={s.key}
+                className="stage-chip exit"
+                aria-pressed={filter === s.key}
+                onClick={() => setFilter(filter === s.key ? null : s.key)}
+              >
+                {s.label} <strong>{at.get(s.key)}</strong>
+              </button>
+            ))}
       </div>
       {insights?.available && read.length > 0 && (() => {
         const stale = read.filter((i) => i.stale).length
@@ -863,53 +883,77 @@ export function JobDetailPage() {
           </div>
         )
       })()}
-      {(read.length > 0 || passed.size > 0 || withResume > 0) && (
-        <div className="row" role="group" aria-label="Filter by résumé" style={{ gap: 8, flexWrap: 'wrap' }}>
-          {withResume > 0 && (
-            <button type="button" className="stage-chip" aria-pressed={resumeOnly} onClick={() => setResumeOnly(!resumeOnly)}>
-              Résumé uploaded <strong>{withResume}</strong>
-            </button>
-          )}
-          {passed.size > 0 && (
-            <button type="button" className="stage-chip" aria-pressed={passedOnly} onClick={() => setPassedOnly(!passedOnly)}>
-              Passed a test <strong>{passed.size}</strong>
-            </button>
-          )}
-          {CATEGORIES.map((c) => {
-            const n = read.filter(c.test).length
-            const on = categories.includes(c.key)
-            return (
-              <button
-                type="button"
-                key={c.key}
-                className="stage-chip"
-                aria-pressed={on}
-                onClick={() => setCategories(on ? categories.filter((x) => x !== c.key) : [...categories, c.key])}
-              >
-                {c.label} <strong>{n}</strong>
-              </button>
-            )
-          })}
-          {skillOptions.length > 0 && (
-            <select className="select" aria-label="Filter by skill" value={skill} onChange={(e) => setSkill(e.target.value)}>
-              <option value="">Any skill</option>
-              {skillOptions.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          )}
-          {yearOptions.length > 0 && (
-            <select className="select" aria-label="Filter by graduation year" value={year} onChange={(e) => setYear(e.target.value)}>
-              <option value="">Any graduation year</option>
-              {yearOptions.map((y) => (
-                <option key={y} value={String(y)}>
-                  {y}
-                </option>
-              ))}
-            </select>
-          )}
+      {(rows?.length ?? 0) > 0 && (
+        <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+          <details className="more-filters" open={moreAtFirst}>
+            <summary>
+              More filters and columns{extra > 0 ? ` (${extra} on)` : ''}
+            </summary>
+            <div className="stack" style={{ gap: 12, marginTop: 10 }}>
+              {(read.length > 0 || passed.size > 0 || withResume > 0) && (
+                <div className="row" role="group" aria-label="Filter by résumé" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  {withResume > 0 && (
+                    <button type="button" className="stage-chip" aria-pressed={resumeOnly} onClick={() => setResumeOnly(!resumeOnly)}>
+                      Résumé uploaded <strong>{withResume}</strong>
+                    </button>
+                  )}
+                  {passed.size > 0 && (
+                    <button type="button" className="stage-chip" aria-pressed={passedOnly} onClick={() => setPassedOnly(!passedOnly)}>
+                      Passed a test <strong>{passed.size}</strong>
+                    </button>
+                  )}
+                  {CATEGORIES.map((c) => {
+                    const n = read.filter(c.test).length
+                    const on = categories.includes(c.key)
+                    return (
+                      <button
+                        type="button"
+                        key={c.key}
+                        className="stage-chip"
+                        aria-pressed={on}
+                        onClick={() => setCategories(on ? categories.filter((x) => x !== c.key) : [...categories, c.key])}
+                      >
+                        {c.label} <strong>{n}</strong>
+                      </button>
+                    )
+                  })}
+                  {skillOptions.length > 0 && (
+                    <select className="select" aria-label="Filter by skill" value={skill} onChange={(e) => setSkill(e.target.value)}>
+                      <option value="">Any skill</option>
+                      {skillOptions.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {yearOptions.length > 0 && (
+                    <select className="select" aria-label="Filter by graduation year" value={year} onChange={(e) => setYear(e.target.value)}>
+                      <option value="">Any graduation year</option>
+                      {yearOptions.map((y) => (
+                        <option key={y} value={String(y)}>
+                          {y}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              )}
+              {canEdit && (
+                <label className="row" style={{ gap: 4, fontSize: 13 }}>
+                  <input type="checkbox" checked={hideEmailed} onChange={(e) => setHideEmailed(e.target.checked)} /> Hide people already emailed
+                </label>
+              )}
+              <div className="row" role="group" aria-label="Columns to show" style={{ gap: 12, flexWrap: 'wrap' }}>
+                <span className="muted">Columns</span>
+                {OPTIONAL_COLUMNS.filter((c) => canEdit || c.key !== 'stage').map((c) => (
+                  <label key={c.key} className="row" style={{ gap: 4, fontSize: 13 }}>
+                    <input type="checkbox" checked={show(c.key)} onChange={() => toggleColumn(c.key)} /> {c.label}
+                  </label>
+                ))}
+              </div>
+            </div>
+          </details>
           <select className="select" aria-label="Sort candidates" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
             <option value="name">Sort: name</option>
             <option value="match">Sort: best match (AI)</option>
@@ -928,7 +972,7 @@ export function JobDetailPage() {
           <div className="row" style={{ gap: 12 }}>
             <span className="muted">
               No candidates match{query.trim() ? ` “${query.trim()}”` : ''}
-              {filter ? ` in ${stages.find((s) => s.key === filter)?.label ?? filter}` : ''}.
+              {filter ? ` in ${placeName(filter)}` : ''}.
             </span>
             <Button size="sm" variant="ghost" onClick={clearAll}>
               Clear search
@@ -938,9 +982,6 @@ export function JobDetailPage() {
         {canEdit && visible.length > 0 && (
           <div className="row" role="group" aria-label="Email candidates" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
             <BatchSizeInput label="Per page" value={batch} onChange={setBatch} />
-            <label className="row" style={{ gap: 4, fontSize: 13 }}>
-              <input type="checkbox" checked={hideEmailed} onChange={(e) => setHideEmailed(e.target.checked)} /> Hide people already emailed
-            </label>
             <Button size="sm" variant="secondary" disabled={pageEmailable.length === 0 || pageAllPicked} onClick={() => pickPage(true)}>
               Select this page ({pageEmailable.length})
             </Button>
@@ -950,18 +991,6 @@ export function JobDetailPage() {
               </Button>
             )}
           </div>
-        )}
-        {visible.length > 0 && (
-          <details className="columns-menu">
-            <summary>Columns</summary>
-            <div className="row" role="group" aria-label="Columns to show" style={{ gap: 12, flexWrap: 'wrap', marginTop: 6 }}>
-              {OPTIONAL_COLUMNS.map((c) => (
-                <label key={c.key} className="row" style={{ gap: 4, fontSize: 13 }}>
-                  <input type="checkbox" checked={show(c.key)} onChange={() => toggleColumn(c.key)} /> {c.label}
-                </label>
-              ))}
-            </div>
-          </details>
         )}
         {visible.length > 0 && (
           <div className="table-wrap">
@@ -981,7 +1010,8 @@ export function JobDetailPage() {
                   )}
                   <th>Name</th>
                   {showMatch && <th title="Share of the opening’s requirements the résumé shows, or the job-portal ranking (AI, advisory)">Match</th>}
-                  <th>Stage</th>
+                  <th>Step</th>
+                  {canEdit && show('stage') && <th>Stage</th>}
                   {show('experience') && <th>Exp.</th>}
                   {show('role') && <th>Current role</th>}
                   {show('skills') && <th title="From the AI reading of the résumé, or from the Naukri profile">Key skills</th>}
@@ -1034,13 +1064,12 @@ export function JobDetailPage() {
                           )}
                         </td>
                       )}
-                      <td>
-                        {canEdit ? (
+                      <td>{placeName(placeOf(r))}</td>
+                      {canEdit && show('stage') && (
+                        <td>
                           <StageSelect label={`Stage for ${r.name}`} value={r.stage} onChange={(s) => void onStage(r, s)} />
-                        ) : (
-                          r.stageLabel
-                        )}
-                      </td>
+                        </td>
+                      )}
                       {show('experience') && <td style={{ whiteSpace: 'nowrap' }}>{d.experience ?? <span className="muted">—</span>}</td>}
                       {show('role') && (
                         <td className="cell-wide">

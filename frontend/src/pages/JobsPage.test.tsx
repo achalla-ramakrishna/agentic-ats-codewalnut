@@ -16,12 +16,6 @@ const recruiter: Me = {
   navigation: [{ key: 'jobs', label: 'Openings', path: '/jobs' }],
 }
 
-const stages = [
-  { key: 'SOURCED', label: 'Applied / Sourced', exit: false },
-  { key: 'INTERVIEWED', label: 'Interviewed', exit: false },
-  { key: 'REJECTED', label: 'Rejected', exit: true },
-]
-
 function job(id: string, title: string, status: string, stageCounts: Record<string, number> = {}) {
   return {
     id,
@@ -50,7 +44,7 @@ function open(list: unknown[] = jobs) {
     { path: '/auth/session', body: { type: 'STAFF' } },
     { path: '/me', body: recruiter },
     { path: '/jobs', body: list },
-    { path: '/stages', body: stages },
+    { path: '/hiring-flow/openings', body: { j1: { CALL: 7, CODING: 2 } } },
   ])
   render(
     <MemoryRouter initialEntries={['/jobs']}>
@@ -72,9 +66,9 @@ describe('Openings page (JOB-13)', () => {
     expect(within(cards).queryByText('UX Engineer')).not.toBeInTheDocument()
     expect(within(cards).queryByText('Data Engineer')).not.toBeInTheDocument()
     const reached = await within(cards).findByRole('list', { name: 'Where they are' })
-    expect(reached).toHaveTextContent('Applied / Sourced 7')
-    expect(reached).toHaveTextContent('Interviewed 2')
-    expect(reached).not.toHaveTextContent('Rejected')
+    expect(within(reached).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Step 1 - 15 min call 7', 'Step 2 - AI interview 0', 'Step 3 - Coding assignment 2', 'Step 4 - In person interview 0', 'Step 5 - HR round 0', 'Step 6 - Offer 0',
+    ])
     expect(cards).toHaveTextContent('13 candidates · 3 needed')
   })
 
@@ -91,6 +85,7 @@ describe('Openings page (JOB-13)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'List' }))
     const table = screen.getByRole('table')
     expect(within(table).getAllByRole('row')).toHaveLength(2)
+    expect(table).toHaveTextContent('Step 3 - Coding assignment 2')
     expect(screen.queryByRole('list', { name: 'Openings' })).not.toBeInTheDocument()
     expect(window.localStorage.getItem('openings.view')).toBe('list')
   })

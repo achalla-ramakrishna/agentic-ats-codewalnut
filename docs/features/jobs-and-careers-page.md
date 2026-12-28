@@ -48,7 +48,7 @@ pushed to job boards. Confidential client jobs hide the client's name.
 | JOB-10 | Google for Jobs structured data on job detail pages. | MVP |
 | JOB-11 | Push jobs to LinkedIn, Naukri, Indeed and import applicants back. | v1 |
 | JOB-12 | AI-assisted JD drafting from the requisition (see [ai-assistance.md](ai-assistance.md)). | v1 |
-| JOB-13 | **Openings page shows open positions first**: only open ones until someone chooses *All, with closed*; as cards (client, type, candidates, how many needed, how many at each stage) or as a list. The choice of cards or list is remembered in the browser. | shipped |
+| JOB-13 | **Openings page shows open positions first**: only open ones until someone chooses *All, with closed*; as cards (client, type, candidates, how many needed, how many at each hiring step, INT-56) or as a list. The choice of cards or list is remembered in the browser. | shipped |
 
 ## Business rules
 
