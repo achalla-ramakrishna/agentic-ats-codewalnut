@@ -101,6 +101,24 @@ class GitHubCodeTest {
         api.verify();
     }
 
+    /** Newer repositories name their versions with 64 characters instead of 40; a name cut short finds nothing. */
+    @Test
+    void readsRepositoriesWithLongerVersionNumbers() {
+        String main = "1a2b".repeat(16);
+        String work = "c3d4".repeat(16);
+        refs(main + " HEAD\0symref=HEAD:refs/heads/main object-format=sha256\n0057" + main + " refs/heads/main\n0057" + work + " refs/pull/4/head\n0000");
+        holds(main, zip("README.md", "# Starter\n"));
+        holds(work, zip("README.md", "# Mine\n", "src/App.tsx", "export const App = 1\n"));
+        apiSays(work, "[]", "{\"check_runs\":[]}");
+
+        Submission s = code.read("https://github.com/asha/repo", STARTER);
+
+        assertThat(s.what()).isEqualTo("Pull request 4");
+        assertThat(s.commit()).isEqualTo(work);
+        files.verify();
+        api.verify();
+    }
+
     /** Some people push their work to another branch and leave main as they got it. */
     @Test
     void withOnlyARepositoryItReadsTheBranchThatHoldsTheWork() {
