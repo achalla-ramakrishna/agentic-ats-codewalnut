@@ -245,20 +245,3 @@ describe('CandidatePage (PIPE-54)', () => {
     expect(screen.queryByRole('tab', { name: 'Messages' })).not.toBeInTheDocument()
   })
 })
-
-describe('CandidatesPage (PIPE-55)', () => {
-  afterEach(() => vi.unstubAllGlobals())
-
-  it('lists where everyone is, a page at a time, and links to their page', async () => {
-    const listed = { applicationId: 'a1', name: 'Asha Example', email: 'asha@example.com', phone: null, jobId: 'j1', jobTitle: 'React Developer',
-      clientName: 'Acme', stage: 'Applied / Sourced', step: '15 min call · Sent', waitingOn: 'Candidate', lastActivity: '2026-12-24T10:00:00Z' }
-    const mock = open(recruiter, steps, [{ path: '/candidates?', body: { rows: [listed], total: 73, page: 0, pages: 2 } }], '/candidates')
-    expect(await screen.findByRole('link', { name: 'Asha Example' })).toHaveAttribute('href', '/candidates/a1')
-    expect(screen.getByRole('cell', { name: 'Candidate' })).toBeInTheDocument()
-    expect(screen.getByText('73 candidates · page 1 of 2')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Next ›' }))
-    await vi.waitFor(() => expect(mock.mock.calls.some(([url]) => String(url).includes('/candidates?page=1'))).toBe(true))
-    await userEvent.type(screen.getByLabelText('Search'), 'asha')
-    await vi.waitFor(() => expect(mock.mock.calls.some(([url]) => String(url).includes('/candidates?page=0&q=asha'))).toBe(true))
-  })
-})

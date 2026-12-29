@@ -13,6 +13,7 @@ import { EvaluationSheetButton } from '../components/EvaluationSheetButton'
 import { InterviewsPanel } from '../components/InterviewsPanel'
 import { JourneyTimeline } from '../components/OpeningDashboard'
 import { OpeningsSection } from '../components/OpeningsSection'
+import { PdfAndShare } from '../components/PdfAndShare'
 import { ProfileSection } from '../components/ProfileSection'
 import { ResumeInsightSection } from '../components/ResumeInsightSection'
 import { ShareWithClient } from '../components/ShareWithClient'
@@ -96,7 +97,12 @@ export function CandidatePage() {
       <PageHeader
         title={row.name}
         description={[row.jobTitle, row.clientName, row.email, row.phone].filter(Boolean).join(' · ')}
-        actions={canEdit ? <EvaluationSheetButton applicationId={row.id} /> : undefined}
+        actions={
+          <>
+            <PdfAndShare view={{ kind: 'CANDIDATE', applicationId: row.id }} what={row.name} />
+            {canEdit && <EvaluationSheetButton applicationId={row.id} />}
+          </>
+        }
       />
       <StageBox row={row} canEdit={canEdit} canMessage={canMessage} journey={journey} onMoved={load} onEmail={(t) => show('candidate', t)} />
       <div className="page-tabs" role="tablist" aria-label="Candidate sections">

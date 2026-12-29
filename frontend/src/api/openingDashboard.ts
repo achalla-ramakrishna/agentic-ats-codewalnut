@@ -92,35 +92,6 @@ export interface Journey {
   events: JourneyEvent[]
 }
 
-/** PIPE-55: a candidate in the list of everyone. */
-export interface ListedCandidate {
-  applicationId: string
-  name: string
-  email: string | null
-  phone: string | null
-  jobId: string
-  jobTitle: string
-  clientName: string | null
-  stage: string
-  step: string
-  waitingOn: string
-  lastActivity: string | null
-}
-
-export interface CandidateList {
-  rows: ListedCandidate[]
-  total: number
-  page: number
-  pages: number
-}
-
-export const listCandidates = (q: string, stage: string, page: number) => {
-  const params = new URLSearchParams({ page: String(page) })
-  if (q) params.set('q', q)
-  if (stage) params.set('stage', stage)
-  return api<CandidateList>(`/candidates?${params.toString()}`)
-}
-
 /** INT-54: the steps the hiring team starts from the Hiring steps page. */
 export type StartKey = 'CALL' | 'AI_INTERVIEW' | 'CODING' | 'IN_PERSON' | 'HR'
 /** INT-56: the step a candidate is at; after the HR round, HR makes the offer. */
