@@ -107,11 +107,11 @@ describe('Take-home coding assignments (ASMT-52)', () => {
         takeHomeId: 't1', state: 'REVIEWED', problem: null, workLabel: 'Pull request', workUrl: 'https://github.com/ravi/repair/pull/1', pending: true,
         versions: [
           {
-            id: 'v1', number: 1, finishedAt: '2026-12-16T11:00:00Z', score: 61, most: 85, outdated: false, evidence: 'Source read, nothing run', standard: 'December 2026',
+            id: 'v1', number: 1, finishedAt: '2026-12-16T11:00:00Z', score: 61, most: 85, outdated: false, evidence: 'The AI read the code, nobody ran it', standard: 'December 2026',
             workLabel: 'Pull request 1', workUrl: 'https://github.com/ravi/repair/pull/1', commit: '0123456789ab', commitUrl: 'https://github.com/ravi/repair/tree/0123456789ab',
             checked: true, corrected: 0, note: 'No frontend', summary: 'Strong search.', scores: [{ ...areas[0] }, { label: 'Frontend', points: 0, most: 0, reason: '' }],
             strengths: [{ title: 'Queries', text: 'The database pages.', severity: null }], gaps: [{ title: 'Tests', text: 'None for wrong input.', severity: 'HIGH' }],
-            nextStep: 'Have them run the tests.', warnings: 0, testsRun: null,
+            nextStep: 'Have them run the tests.', toCheck: [], testsRun: null,
           },
         ],
       }
@@ -161,7 +161,7 @@ describe('Take-home coding assignments (ASMT-52)', () => {
       expect(first).toHaveTextContent('No AI review: The repository is private.')
       expect(within(first).queryByRole('link', { name: /scorecard/ })).not.toBeInTheDocument()
       const second = screen.getByLabelText('Coding assignment for Mira Sample')
-      expect(second).toHaveTextContent('Look at the warnings on the sheet first')
+      expect(second).toHaveTextContent('1 thing to check, at the top of the scorecard')
       expect(second).toHaveTextContent('They sent another link since')
       const third = screen.getByLabelText('Coding assignment for Omar Sample')
       expect(third).toHaveTextContent('The AI is reading the code')
@@ -181,7 +181,7 @@ describe('Take-home coding assignments (ASMT-52)', () => {
       const all = await screen.findByRole('button', { name: 'Review everyone waiting with AI (1)' })
       const asked = () => fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/code-reviews'))
       await userEvent.click(all)
-      expect(confirm.mock.calls[0][0]).toContain('one to one and a half dollars')
+      expect(confirm.mock.calls[0][0]).toContain('costs a few cents')
       expect(asked()).toHaveLength(0)
       await userEvent.click(all)
       expect(await screen.findByText(/reading 1 person's code/)).toBeInTheDocument()

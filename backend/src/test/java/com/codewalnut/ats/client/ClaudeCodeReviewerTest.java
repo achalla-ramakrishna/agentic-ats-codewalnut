@@ -100,6 +100,23 @@ class ClaudeCodeReviewerTest {
         assertThat(q.at("/output_config/format/schema/properties/marks").isMissingNode()).isFalse();
     }
 
+    /** AI-33: the default model. Haiku refuses a request that asks for a fallback model. */
+    @Test
+    void asksHaikuTheSameQuestionWithoutAFallback() throws Exception {
+        Sheet sheet = new BuiltInCodeReviewer().review(WORK).sheet();
+        reply = answer("end_turn", json.writeValueAsString(sheet));
+        CodeReviewer haiku = new ClaudeCodeReviewer(AnthropicOkHttpClient.builder().baseUrl("http://127.0.0.1:" + server.getAddress().getPort())
+                .apiKey("test-key").maxRetries(0).build(), "claude-haiku-5-5");
+
+        assertThat(haiku.review(WORK).sheet()).isEqualTo(sheet);
+
+        JsonNode q = requests.getFirst();
+        assertThat(q.at("/model").asText()).isEqualTo("claude-haiku-5-5");
+        assertThat(q.has("fallbacks")).isFalse();
+        assertThat(q.at("/output_config/effort").asText()).isEqualTo("high");
+        assertThat(q.at("/output_config/format/type").asText()).isEqualTo("json_schema");
+    }
+
     @Test
     void asksAgainToCheckTheFinishedSheetAgainstTheSameCode() throws Exception {
         Sheet sheet = new BuiltInCodeReviewer().review(WORK).sheet();

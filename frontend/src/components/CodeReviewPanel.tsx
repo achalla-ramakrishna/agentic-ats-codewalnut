@@ -26,7 +26,7 @@ export function CodeReviewSummary({ review }: { review: CodeReview }) {
         <strong className="code-review-score">{scoreText(review.score, review.most)}</strong>
         <span className="muted">AI code review, to check before you decide</span>
         {review.most !== null && review.most !== 100 && <Badge>No full score</Badge>}
-        {review.warnings > 0 && <Badge tone="danger">Look at the warnings on the sheet first</Badge>}
+        {review.warnings > 0 && <Badge>{review.warnings === 1 ? '1 thing' : `${review.warnings} things`} to check, at the top of the scorecard</Badge>}
         {review.outdated && <Badge tone="danger">They sent another link since</Badge>}
       </div>
       <div>{review.summary}</div>

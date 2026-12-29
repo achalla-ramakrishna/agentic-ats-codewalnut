@@ -336,13 +336,17 @@ public class CodeReviewService {
                         .limit(4).map(c -> new Line(c.label(), c.gap(), null)).toList();
         return new Version(r.getId(), r.getVersion(), r.getFinishedAt(), s.score(), s.most(), outdated(s, h), evidence(s), s.standard(), s.what(), s.workUrl(), s.commit(),
                 s.repoUrl() + "/tree/" + s.commit(), s.checked(), s.corrections().size() + (int) s.marks().stream().filter(m -> m.correction() != null).count(), s.note(),
-                s.summary(), s.scores(), s.strengths().stream().map(p -> new Line(p.title(), p.text(), null)).toList(), gaps,
-                StringUtils.hasText(s.nextStep()) ? s.nextStep() : s.plan().isEmpty() ? null : s.plan().getFirst().action(), s.warnings().size(), testsRun(r));
+                s.summary(), s.scores(), lines(s.strengths()), gaps,
+                StringUtils.hasText(s.nextStep()) ? s.nextStep() : s.plan().isEmpty() ? null : s.plan().getFirst().action(), lines(s.warnings()), testsRun(r));
+    }
+
+    private static List<Line> lines(List<Point> points) {
+        return points.stream().map(p -> new Line(p.title(), p.text(), null)).toList();
     }
 
     /** What the AI's review rests on; that a person ran the tests is said next to it. */
     static String evidence(ScoreSheet s) {
-        return s.checksOnGitHub() == null ? "Source read, nothing run" : "Source read; GitHub's own checks: " + s.checksOnGitHub();
+        return s.checksOnGitHub() == null ? "The AI read the code, nobody ran it" : "The AI read the code; GitHub's own checks: " + s.checksOnGitHub();
     }
 
     private static TestsRun testsRun(CodeReview r) {

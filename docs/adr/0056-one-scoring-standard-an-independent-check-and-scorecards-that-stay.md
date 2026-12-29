@@ -1,6 +1,6 @@
 # ADR-0056: One scoring standard, an independent check, and scorecards that stay
 
-- **Status**: accepted
+- **Status**: accepted; the cost changed with ADR-0057
 - **Date**: 2026-12-28
 - **Relates to**: ADR-0054 (the AI prepares a score sheet), ADR-0050 (one hiring flow, reviewers)
 

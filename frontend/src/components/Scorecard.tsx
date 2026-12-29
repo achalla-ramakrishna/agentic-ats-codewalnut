@@ -8,7 +8,7 @@ const STATE: Record<ScorecardState, string> = {
   READING: 'The AI is reading the code',
   BLOCKED: 'Access blocked',
   FAILED: 'Not reviewed',
-  REVIEWED: 'Static review',
+  REVIEWED: 'Scored by the AI',
   VERIFIED: 'Tests verified',
 }
 
@@ -61,10 +61,19 @@ export function Scorecard({ takeHomeId, name }: { takeHomeId: string; name: stri
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         {v && <strong className="code-review-score">{scoreText(v.score, v.most)}</strong>}
         <Badge tone={card.state === 'BLOCKED' || card.state === 'FAILED' ? 'danger' : card.state === 'VERIFIED' ? 'primary' : 'neutral'}>{STATE[card.state]}</Badge>
-        {card.pending && <Badge tone="neutral">Feedback pending</Badge>}
+        {card.pending && <Badge tone="neutral">Your team hasn’t decided yet</Badge>}
         {v?.outdated && <Badge tone="danger">They sent another link since</Badge>}
-        {v && v.warnings > 0 && <Badge tone="danger">Look at the warnings on the sheet first</Badge>}
       </div>
+      {v && v.toCheck.length > 0 && (
+        <div className="alert alert-info">
+          <strong>Check this before you decide</strong>
+          {v.toCheck.map((w) => (
+            <div key={w.title}>
+              {w.title}: {w.text}
+            </div>
+          ))}
+        </div>
+      )}
       {card.problem && <div>{card.problem}</div>}
       {v && (
         <>
