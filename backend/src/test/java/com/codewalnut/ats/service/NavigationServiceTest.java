@@ -67,6 +67,15 @@ class NavigationServiceTest {
         assertThat(keysFor(Role.APPROVER)).containsExactly("dashboard", "ask", "offers", "my-onboarding-tasks");
     }
 
+    /** ASK-10: the hiring team asks on Candidates; everyone else keeps the entry under Home. */
+    @Test
+    void askingIsPartOfCandidatesForTheHiringTeam() {
+        for (Role role : List.of(Role.ADMIN, Role.RECRUITER, Role.HIRING_MANAGER, Role.ACCOUNT_MANAGER)) {
+            assertThat(keysFor(role)).as(role.name()).contains("candidates").doesNotContain("ask");
+        }
+        assertThat(keysFor(Role.INTERVIEWER)).contains("ask").doesNotContain("candidates");
+    }
+
     @Test
     void onboardingRolesSeeOnlyOnboarding() {
         assertThat(keysFor(Role.ONBOARDING_COORDINATOR)).containsExactly("onboarding-dashboard", "onboarding", "my-onboarding-tasks", "onboarding-templates", "onboarding-handbook");
@@ -86,7 +95,7 @@ class NavigationServiceTest {
     /** Old links in emails and bookmarks keep working: the screens are still there, just not in the menu. */
     @Test
     void adminStillReachesEveryScreen() {
-        assertThat(keysFor(Role.ADMIN)).contains("dashboard", "ask", "jobs", "candidates", "workflow", "messages", "clients", "interviews",
+        assertThat(keysFor(Role.ADMIN)).contains("dashboard", "jobs", "candidates", "workflow", "messages", "clients", "interviews",
                 "interview-questions", "ai-interviews", "my-reviews", "tests", "reports",
                 "onboarding-dashboard", "onboarding", "my-onboarding-tasks", "my-new-hires", "onboarding-approvals", "onboarding-templates",
                 "onboarding-types", "onboarding-handbook", "settings", "admin-updates", "users", "view-as", "audit-log");

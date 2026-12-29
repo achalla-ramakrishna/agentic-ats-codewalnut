@@ -149,8 +149,8 @@ class CandidateStepsFlowTest {
         String list = ok(HM, get("/api/v1/candidates").param("q", "Asha Steps " + tag), null);
         assertThat((Integer) JsonPath.read(list, "$.total")).isEqualTo(1);
         assertThat((String) JsonPath.read(list, "$.rows[0].applicationId")).isEqualTo(app);
-        assertThat((String) JsonPath.read(list, "$.rows[0].step")).isEqualTo("New");
-        assertThat((String) JsonPath.read(list, "$.rows[0].waitingOn")).isEqualTo("You");
+        assertThat((String) JsonPath.read(list, "$.rows[0].happening")).isEqualTo("Step 1 - 15 min call: not booked yet");
+        assertThat((String) JsonPath.read(list, "$.rows[0].waitingOn")).isEqualTo("Us");
         for (RequestPostProcessor other : List.of(INTERVIEWER, HR, FINANCE)) {
             for (String path : List.of("/api/v1/applications/" + app, "/api/v1/applications/" + app + "/journey", "/api/v1/candidates")) {
                 call(other, get(path), null).andExpect(status().isForbidden());

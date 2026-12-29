@@ -113,6 +113,7 @@ function useReturnAfterSignIn(ready: boolean) {
         target.startsWith('/coding/') ||
         target.startsWith('/onboarding/my-tasks') ||
         /^\/interviews\/[^/]+\/feedback(\/details)?$/.test(target) ||
+        /^\/candidates([/?]|$)/.test(target) ||
         /^\/offers\/[^/]+$/.test(target))
     )
       navigate(target, { replace: true })
@@ -216,6 +217,8 @@ function AppRoutes() {
         <Route path="/interviews/:id/feedback" element={<LoginForTest />} />
         <Route path="/interviews/:id/feedback/details" element={<LoginForTest />} />
         <Route path="/offers/:id" element={<LoginForTest />} />
+        <Route path="/candidates" element={<LoginForTest />} />
+        <Route path="/candidates/:id" element={<LoginForTest />} />
         <Route path="*" element={<LoginPage />} />
       </Routes>
     )
@@ -301,6 +304,8 @@ function StaffApp() {
           <Route path="/onboarding/induction/:id" element={<OnboardingInductionPage />} />
         )}
         {state.me.capabilities.includes('VIEW_CANDIDATES') && <Route path="/candidates/:applicationId" element={<CandidatePage />} />}
+        {/* The hiring team asks on Candidates (ASK-10); their earlier answers stay here, without a menu entry. */}
+        {state.me.capabilities.includes('VIEW_CANDIDATES') && <Route path="/ask" element={<AskPage />} />}
         <Route path="/offers/:id" element={<OfferPage />} />
         {/* Links sent before the screens were merged (ADR-0050). */}
         <Route path="/ai-reviews" element={<Navigate to="/reviews" replace />} />

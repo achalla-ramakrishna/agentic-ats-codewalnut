@@ -1,0 +1,62 @@
+/* Candidates (PIPE-62): one box to search or ask, the filters, and the list. */
+.find-box {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.find-box .input {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.find-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-3);
+  align-items: end;
+}
+.find-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.find-filters .select {
+  width: 100%;
+  min-height: 36px;
+}
+.find-list td {
+  vertical-align: top;
+}
+.find-list .happening {
+  min-width: 240px;
+}
+.find-list .short {
+  white-space: nowrap;
+}
+.answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.answer > p {
+  margin: 0;
+}
+.answer-question {
+  font-weight: 600;
+}
+.answer-note {
+  font-size: var(--text-sm);
+}
+.share-people {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}

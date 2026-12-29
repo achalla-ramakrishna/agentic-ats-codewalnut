@@ -189,7 +189,7 @@ class CalendarInterviews {
         if (i == null || (people.isEmpty() && !ours)) {
             return null;
         }
-        String text = people.isEmpty() ? "Nobody joined the Google Meet"
+        String text = people.isEmpty() ? Interview.NOBODY_JOINED
                 : people.stream().map(p -> p.name() + " (" + Math.max(1, p.stayed().toMinutes()) + " min)").collect(Collectors.joining(", "));
         i.setJoined(cut(text, 1000));
         interviews.save(i);

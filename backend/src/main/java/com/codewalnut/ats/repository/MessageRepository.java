@@ -40,6 +40,11 @@ public interface MessageRepository extends JpaRepository<Message, UUID> {
 
     List<Message> findByApplicationIdOrderByCreatedAtAsc(UUID applicationId);
 
+    /** PIPE-62: the last message to or from each of these people, about any opening: [candidateId, Instant]. */
+    @org.springframework.data.jpa.repository.Query("select a.candidate.id, max(m.createdAt) from Message m join m.application a"
+            + " where a.candidate.id in :candidateIds and m.channel = com.codewalnut.ats.domain.MessageChannel.CANDIDATE group by a.candidate.id")
+    List<Object[]> lastInTouch(@org.springframework.data.repository.query.Param("candidateIds") java.util.Collection<UUID> candidateIds);
+
     /** When each candidate in an opening was last emailed by staff: rows of [applicationId, Instant]. */
     @org.springframework.data.jpa.repository.Query("select m.application.id, max(m.createdAt) from Message m"
             + " where m.application.job.id = :jobId and m.emailed = true"

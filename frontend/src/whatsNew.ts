@@ -16,6 +16,20 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-29-find-and-ask',
+    date: '2026-12-29',
+    title: '🔍 Find anyone and see what is happening with them',
+    summary:
+      'Candidates now says in one line where each person is, who has to act and when you were last in touch. Filter the list, or ask the AI a question in the same box. Download any of it as a PDF or share it with a colleague.',
+    steps: [
+      'Open Candidates and choose an opening, a step or who it is waiting on. The filters add up.',
+      'Type a question, such as “Who is waiting on us?”, and click Ask AI.',
+      'Click Download PDF or Share above the list, on an answer or on a candidate’s page. Pay is never included.',
+    ],
+    link: { to: '/candidates', label: 'Open Candidates' },
+    capability: 'VIEW_CANDIDATES',
+  },
+  {
     id: '2026-12-29-page-checks',
     date: '2026-12-29',
     title: '🔎 AI code reviews check the page more closely',

@@ -37,6 +37,18 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID> 
             """)
     List<Application> search(String q, Stage stage);
 
+    /** PIPE-62: by name, email or phone, in one opening or all, latest first. */
+    @Query("""
+            select a from Application a
+            where (:jobId is null or a.job.id = :jobId)
+              and (:q is null
+                   or lower(a.candidate.name) like lower(concat('%', :q, '%'))
+                   or lower(a.candidate.email) like lower(concat('%', :q, '%'))
+                   or a.candidate.phone like concat('%', :q, '%'))
+            order by a.updatedAt desc
+            """)
+    List<Application> matching(String q, UUID jobId);
+
     /** INT-54: the candidates in openings with this status, in one opening or all, by name, email or phone. */
     @Query("""
             select a from Application a

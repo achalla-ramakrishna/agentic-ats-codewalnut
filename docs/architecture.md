@@ -58,7 +58,13 @@ up to 10 rounds); dev and demo use `RuleBasedAskClient`. Chats are stored per
 user in `ask_conversation` (V22), questions and answers only. Actions (ADR-0023):
 the `propose_actions` tool goes to `AskActionService`, which validates and stores
 proposals with the answer; `POST /ask/conversations/{id}/actions/{actionId}` runs
-one through the normal service as the clicking user.
+one through the normal service as the clicking user. Every lookup's result goes
+through `PayWords`, so pay never reaches the model (ASK-10).
+
+Candidates (ADR-0058): `CandidateSearchService` finds people and `Happening` puts
+where they are in one line, both from the records `OpeningDashboardService` loads
+for the hiring steps. `CandidateShareService` makes the PDFs (`CandidateSheets`)
+and emails them to colleagues; a shared answer is a copy in `shared_answer` (V78).
 
 AI assistant (ADR-0009): `AssistantService` sends the opening's candidate
 names and stages plus the recruiter's instruction to Claude through

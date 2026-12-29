@@ -2,7 +2,7 @@
 
 Menu (left side; people see only what their role allows): Home, Openings, Candidates, Interviews, Clients, Reports,
 Settings (admins), What's new. Reviewers have My reviews; interviewers My interviews; HR has HR interviews, Offers and
-Onboarding; Finance has Offer approvals. Some screens are reached from another one: Home → Ask ATS; Candidates →
+Onboarding; Finance has Offer approvals. Some screens are reached from another one: Candidates →
 Emails and follow-ups, Messages, Offers; Interviews → Interview questions, Reviews, AI interviews, Coding assignments;
 Settings → Users, View as, Tests and questions, Admin updates, Audit log (recruiters: Openings → Tests and questions).
 
@@ -40,6 +40,10 @@ part of Shortlisted; selected and offer accepted are part of Offer sent; withdra
   résumé" email → Send. Replies show in Messages and Emails and follow-ups; then Schedule interview.
 - Upload résumés: open the opening → + Add candidates → Upload résumés (needs a job description for the match score).
   The AI fills each profile and a Match %; "AI suggestions" shows who to contact next.
+- Find candidates and see what is happening with them: Candidates → type a name, email or phone, or choose Opening, Step,
+  Waiting on, Status, Coding score or Last contact. Clear filters shows everyone in the process again.
+- Download or share: Candidates (the list or an answer) or a candidate's page → Download PDF or Share → tick colleagues →
+  Send. They get the PDF by email and a link. Pay is never in it. To share with a client, open the candidate → Share with client.
 - Open a candidate: click their name anywhere, or search in Candidates. Their page has the hiring steps, Profile, Tests,
   Messages (candidate, client, team) and History.
 - Move a stage: open the candidate → choose the new stage (rejections need a reason). Or type an
@@ -56,7 +60,9 @@ part of Shortlisted; selected and offer accepted are part of Offer sent; withdra
 - WhatsApp people who sent their résumé: open the opening → Résumé uploaded → Select this page →
   WhatsApp selected → fill in the [day, time] slots → Open WhatsApp for each person → Send there.
 
-## Ask ATS
+## Ask AI
+- Candidates → type a question in the box → Ask AI. The answer stands above the list. People who can't see candidates find
+  it under Home → Ask ATS.
 - Ask questions in plain words. It can also prepare changes: move stages, add notes, log a call,
   remind about a test, message candidates (email, WhatsApp, candidate page) and share with a client.
   They appear as cards; nothing happens until you click Do it (or Do all). Messages can be edited first.
