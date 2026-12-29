@@ -2,6 +2,7 @@ package com.codewalnut.ats.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.anthropic.client.okhttp.AnthropicOkHttpClient;
 import com.codewalnut.ats.bank.CodeReviewGuide;
@@ -133,6 +134,26 @@ class ClaudeCodeReviewerTest {
         assertThat(q.at("/messages/0/content").asText()).contains("<file path=\"src/Search.java\" is=\"new\">", "<sheet>", "Example gap").doesNotContain("asha-example");
         reply = answer("max_tokens", "{\"corrections\":[");
         assertThatThrownBy(() -> reviewer.check(WORK, sheet)).isInstanceOf(CalendarException.class);
+    }
+
+    /** ASMT-59: the reviewer and the checker each work through the page faults that a first review missed. */
+    @Test
+    void bothQuestionsNameTheCasesToWorkThroughOnThePage() throws Exception {
+        Sheet sheet = new BuiltInCodeReviewer().review(WORK).sheet();
+        reply = answer("end_turn", json.writeValueAsString(sheet));
+        reviewer.review(WORK);
+        reply = answer("end_turn", "{\"corrections\":[]}");
+        reviewer.check(WORK, sheet);
+
+        assertThat(requests).hasSize(2).allSatisfy(q -> assertThat(q.at("/system/0/text").asText()).containsSubsequence(
+                "  1. The last pages.", "highest page number the API takes", "\n  2. The first request fails.", "or also that nothing matches",
+                "\n  3. A later request fails.", "then skip a page", "\n  4. A slow old answer arrives after a newer one.", "Fairness: judge only the work."));
+        assertThat(requests.getFirst().at("/system/0/text").asText()).contains("A case the page handles costs nothing.");
+        assertThat(requests.getLast().at("/system/0/text").asText()).contains("A fault the sheet leaves out is a mistake on the sheet",
+                "Apart from the page's cases, don't review again.");
+        // The numbers the checker is given are the standard's own.
+        assertThat(CodeReviewGuide.areas("GREENFIELD").get(2).parts()).extracting(CodeReviewGuide.Part::id, CodeReviewGuide.Part::label)
+                .startsWith(tuple("3.1", "Search, filters and pagination"), tuple("3.2", "State and failure handling"));
     }
 
     @Test

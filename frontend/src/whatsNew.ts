@@ -16,6 +16,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-29-page-checks',
+    date: '2026-12-29',
+    title: '🔎 AI code reviews check the page more closely',
+    summary:
+      'The AI, and the second check after it, now go through four things on every candidate’s page: the last pages of a long list, a first load that fails, a later load that fails, and a slow old answer.',
+    steps: ['New reviews do this by themselves. Scorecards from before stay as they are.', 'Open a candidate who handed in their coding assignment and click View scorecard under Step 3.'],
+    link: { to: '/interviews', label: 'Open Hiring steps' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-29-scorecard-words',
     date: '2026-12-29',
     title: '💬 Clearer words on the coding score',
