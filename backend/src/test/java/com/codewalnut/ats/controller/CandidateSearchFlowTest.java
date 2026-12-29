@@ -184,6 +184,24 @@ class CandidateSearchFlowTest {
         assertThat(waitingOn(app)).isEqualTo("—");
     }
 
+    /** An AI interview nobody took is no reason someone is at a later step, and once they were picked for it the booking is ours. */
+    @Test
+    void anInterviewThatWasOnlySentIsNotCalledTaken() throws Exception {
+        String app = candidate("Asha Picked");
+        mark(app, "CALL", "PASSED");
+        String test = JsonPath.read(ok(RECRUITER, post("/api/v1/ai-interviews"), "{\"jobId\":\"" + job + "\"}"), "$.interview.summary.id");
+        ok(RECRUITER, post("/api/v1/assessments/" + test + "/publish"), "");
+        ok(RECRUITER, post("/api/v1/applications/" + app + "/tests"), "{\"assessmentId\":\"" + test + "\",\"dueDays\":3,\"sendEmail\":false,\"sendWhatsApp\":false}");
+        assertThat(happening(app)).startsWith("Step 2 - AI interview: sent, not started yet, due ");
+        assertThat(waitingOn(app)).isEqualTo("Candidate");
+
+        ok(RECRUITER, patch("/api/v1/applications/" + app + "/stage"), "{\"stage\":\"SELECTED_FOR_INTERVIEW\"}");
+        assertThat(happening(app)).isEqualTo("Step 4 - In person interview: not booked yet (15 min call passed)");
+        assertThat(waitingOn(app)).isEqualTo("Us (book it)");
+        assertThat(names("&waitingOn=US")).contains("Asha Picked");
+        assertThat(names("&waitingOn=CANDIDATE")).doesNotContain("Asha Picked");
+    }
+
     @Test
     void theFiltersAddUp() throws Exception {
         String asha = candidate("Asha Filter");
