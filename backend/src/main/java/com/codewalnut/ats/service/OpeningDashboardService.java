@@ -352,7 +352,8 @@ public class OpeningDashboardService {
             waiting = afterMark(aiMark, "You");
         } else if (ai != null) {
             step = "AI interview · " + inviteStatus(ai, now) + (ai.getAiScore() == null ? "" : " (" + ai.getAiScore() + ")");
-            waiting = !taken(ai) ? "Candidate" : ai.getEvaluation() != AssessmentInvite.Evaluation.DONE ? "AI"
+            // Picked for the in person interview by hand: booking it doesn't wait for a link nobody used.
+            waiting = !taken(ai) ? (stage == Stage.SELECTED_FOR_INTERVIEW ? "You (book it)" : "Candidate") : ai.getEvaluation() != AssessmentInvite.Evaluation.DONE ? "AI"
                     : v.isEmpty() ? (ai.getAssignedReviewerEmail() == null ? "Reviewer" : ai.getAssignedReviewerEmail().split("@")[0]) : "You";
         } else if (callMark != null) {
             step = "15 min call · " + callMark.getLabel();

@@ -35,7 +35,8 @@ import org.springframework.web.client.RestClientException;
 public class GitHubCode implements SubmittedCode {
 
     static final Pattern LINK = Pattern.compile("(?i)https://(?:www\\.)?github\\.com/([\\w.-]+)/([\\w.-]+?)(?:\\.git)?(?:/pull/(\\d+))?/?");
-    private static final Pattern REF = Pattern.compile("([0-9a-f]{40}) (refs/(?:heads|pull)/\\S+)");
+    /** A version's name has 40 characters, or 64 in newer repositories; four more that say how long the line is stand right before it. */
+    private static final Pattern REF = Pattern.compile("([0-9a-f]{64}|[0-9a-f]{40}) (refs/(?:heads|pull)/\\S+)");
     private static final Pattern HEAD = Pattern.compile("symref=HEAD:refs/heads/(\\S+)");
 
     /** One review holds about this much code (300,000 to 400,000 tokens); the assignment itself is a twentieth of it. */

@@ -16,6 +16,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-29-newer-repositories',
+    date: '2026-12-29',
+    title: '🔧 Code reviews read newer GitHub repositories',
+    summary:
+      'Some newer repositories on GitHub were called private although anyone could open them. The AI review reads them now. Candidates also no longer says an AI interview was taken when it was only sent.',
+    steps: ['Open Coding assignments under Hiring steps.', 'If it says a repository is private but the link opens for you, click Review again with AI.'],
+    link: { to: '/interviews', label: 'Open Hiring steps' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-29-find-and-ask',
     date: '2026-12-29',
     title: '🔍 Find anyone and see what is happening with them',

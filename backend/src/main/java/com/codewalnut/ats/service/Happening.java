@@ -77,12 +77,27 @@ final class Happening {
         for (int i = PLACES.indexOf(at) - 1; i >= 0; i--) {
             HiringStep step = HiringStep.values()[i];
             StepStatus mark = OpeningDashboardService.decided(d, a, step);
-            if (mark == StepStatus.SKIPPED || mark == null && !OpeningDashboardService.recorded(d, a, step)) {
+            if (mark == StepStatus.SKIPPED || mark == null && !done(a, d, step)) {
                 continue;
             }
             return " (" + lower(step.getLabel()) + " " + (mark != null ? lower(mark.getLabel()) : outcome(a, d, step)) + ")";
         }
         return "";
+    }
+
+    /** It took place and has a result; a link nobody used or a meeting without feedback brought nobody further. */
+    private static boolean done(Application a, Data d, HiringStep step) {
+        return switch (step) {
+            case CALL -> OpeningDashboardService.started(d, a, InterviewRound.SCREENING)
+                    ? AutopilotService.hire(OpeningDashboardService.feedback(d, a, InterviewRound.SCREENING)) : OpeningDashboardService.taken(OpeningDashboardService.chat(d, a));
+            case AI_INTERVIEW -> OpeningDashboardService.taken(OpeningDashboardService.ai(d, a));
+            case CODING -> {
+                TakeHome h = OpeningDashboardService.coding(d, a);
+                yield h != null && TakeHome.REVIEWED.equals(h.getStatus());
+            }
+            case IN_PERSON -> AutopilotService.hire(OpeningDashboardService.feedback(d, a, InterviewRound.IN_PERSON));
+            case HR -> AutopilotService.hire(OpeningDashboardService.feedback(d, a, InterviewRound.HR));
+        };
     }
 
     private static String outcome(Application a, Data d, HiringStep step) {
