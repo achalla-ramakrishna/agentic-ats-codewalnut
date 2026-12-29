@@ -123,8 +123,8 @@ public class RuleBasedAskClient implements AskClient {
 
     private String candidates(String json) {
         return list(json, "candidates", "Candidates",
-                r -> "[" + r.get("name") + "](/jobs/" + r.get("jobId") + "?candidate=" + r.get("applicationId") + ") — "
-                        + r.get("opening") + ", " + r.get("stage"));
+                r -> "[" + r.get("name") + "](/candidates/" + r.get("applicationId") + ") — "
+                        + r.get("opening") + ", " + r.get("stage") + ". " + r.get("happening"));
     }
 
     private String interviews(String json, String title) {

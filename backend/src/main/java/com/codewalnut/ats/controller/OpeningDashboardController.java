@@ -1,8 +1,6 @@
 package com.codewalnut.ats.controller;
 
 import com.codewalnut.ats.domain.HiringStep;
-import com.codewalnut.ats.domain.Stage;
-import com.codewalnut.ats.dto.OpeningDashboardDtos.CandidateList;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Dashboard;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Flow;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Journey;
@@ -36,13 +34,6 @@ public class OpeningDashboardController {
     @GetMapping("/api/v1/jobs/{id}/dashboard")
     public Dashboard dashboard(@PathVariable UUID id) {
         return dashboards.dashboard(currentUserService.require(), id);
-    }
-
-    /** page: from 0. */
-    @GetMapping("/api/v1/candidates")
-    public CandidateList candidates(@RequestParam(required = false) String q, @RequestParam(required = false) Stage stage,
-            @RequestParam(defaultValue = "0") int page) {
-        return dashboards.candidates(currentUserService.require(), q, stage, page);
     }
 
     /** INT-54: who is at each step. need: the step to list (default: the furthest one the team can start for someone); q finds anyone. */

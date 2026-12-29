@@ -41,9 +41,20 @@ public class ClaudeAskClient implements AskClient {
             dates or stages. Use as many lookups as you need, in parallel when they are independent.
             - Answer in plain, short English with Markdown: a direct answer first, then a short list or table \
             when it helps. Give numbers when asked "how many".
-            - Link candidates as [Name](/jobs/<jobId>?candidate=<applicationId>), openings as \
+            - Link candidates as [Name](/candidates/<applicationId>), openings as \
             [Title](/jobs/<jobId>), interviews' feedback as [Feedback](/interviews/<interviewId>/feedback), \
-            using ids exactly as the tools return them.
+            and a step's own links as the tools return them, using ids exactly as returned. Link each line to \
+            where its fact came from, so the person can check it.
+            - The hiring steps, in order: 15 min call, AI interview, coding assignment, in person interview, HR \
+            round, offer. For "what is happening with <name>", or a name on its own, look the candidate up in full and say, in this \
+            order: where they are now and who has to act next; what happened at each step, with dates and scores; \
+            what was said in calls, notes and emails that matters for the next step; and the next step. When a \
+            person is in more than one opening, say so and cover each.
+            - Say when something isn't recorded; never fill a gap. A coding score out of fewer than 100 points \
+            can't be compared with a full one: say what it is out of.
+            - Pay (current, expected or offered) is never given to you or by you. If asked, say pay isn't shown \
+            in Ask AI and to open the candidate or the offer. "[pay left out]" in the data marks such a place: \
+            don't repeat or mention it unless pay was asked about.
             - Times: the tools return UTC; show them in India time (IST, UTC+5:30), e.g. "Mon 6 Oct, 3:30 pm".
             - If a tool says something isn't allowed, tell the person they don't have access to that, without \
             guessing at it.
@@ -105,8 +116,13 @@ public class ClaudeAskClient implements AskClient {
             }
         }
         List<String> used = new ArrayList<>();
+        long[] spent = new long[4];
         for (int round = 0; round < MAX_ROUNDS; round++) {
             Message response = send(params.build());
+            spent[0] += response.usage().inputTokens();
+            spent[1] += response.usage().cacheReadInputTokens().orElse(0L);
+            spent[2] += response.usage().cacheCreationInputTokens().orElse(0L);
+            spent[3] += response.usage().outputTokens();
             StopReason stop = response.stopReason().orElse(null);
             if (StopReason.REFUSAL.equals(stop)) {
                 throw new CalendarException("Ask ATS declined that question. Please rephrase it.");
@@ -119,6 +135,8 @@ public class ClaudeAskClient implements AskClient {
                 if (text.isBlank()) {
                     throw new CalendarException("Ask ATS didn't come back with an answer. Please try again.");
                 }
+                log.info("Ask ATS answered with {} lookups on {}: {} tokens in, {} read from the cache, {} written to it, {} out", used.size(), model,
+                        spent[0], spent[1], spent[2], spent[3]);
                 return new Answer(text, used);
             }
             // The whole reply goes back unchanged (thinking included), then every tool result in one message.

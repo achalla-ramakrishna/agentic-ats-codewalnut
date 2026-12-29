@@ -28,6 +28,15 @@ public interface ApplicationEventRepository extends Repository<ApplicationEvent,
             + " and e.type = com.codewalnut.ats.domain.ApplicationEventType.CONTACT_LOGGED and e.note like 'Email%' group by a.id")
     List<Object[]> lastEmailed(@Param("applicationIds") Collection<UUID> applicationIds);
 
+    /**
+     * PIPE-62: when each of these people was last in touch with us, either way and about any opening: [candidateId, Instant]. An email
+     * they wrote and a meeting's recap are kept as notes that begin with a sign of their own.
+     */
+    @Query("select a.candidate.id, max(e.createdAt) from ApplicationEvent e join e.application a where a.candidate.id in :candidateIds"
+            + " and (e.type in :types or (e.type = com.codewalnut.ats.domain.ApplicationEventType.NOTE"
+            + " and (e.note like '%Email from %(“%' or e.note like '%Meeting recap (%'))) group by a.candidate.id")
+    List<Object[]> lastInTouch(@Param("candidateIds") Collection<UUID> candidateIds, @Param("types") Collection<ApplicationEventType> types);
+
     /** The candidates one of these happened to since then. */
     @Query("select distinct e.application.id from ApplicationEvent e where e.type in :types and e.createdAt > :since")
     Set<UUID> happenedTo(@Param("types") Collection<ApplicationEventType> types, @Param("since") Instant since);

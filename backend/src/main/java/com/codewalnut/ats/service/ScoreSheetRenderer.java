@@ -41,19 +41,24 @@ public class ScoreSheetRenderer {
     private static final DateTimeFormatter LONG_DAY = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH);
     private static final DateTimeFormatter SHORT_DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
 
-    private final byte[] regular = resource("branding/LiberationSans-Regular.ttf");
-    private final byte[] bold = resource("branding/LiberationSans-Bold.ttf");
+    private static final byte[] REGULAR = resource("branding/LiberationSans-Regular.ttf");
+    private static final byte[] BOLD = resource("branding/LiberationSans-Bold.ttf");
 
     /** Who the sheet is about; no contact details, as interviewers open it too. */
     public record About(String candidate, String opening, Instant reviewed, int version, TestsRun testsRun) {}
 
     public byte[] pdf(ScoreSheet s, About about) {
+        return write(html(s, about));
+    }
+
+    /** Any page in this layout (also PIPE-63). */
+    static byte[] write(String html) {
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             PdfRendererBuilder builder = new PdfRendererBuilder();
             builder.useFastMode();
-            builder.useFont(() -> new ByteArrayInputStream(regular), "Liberation Sans", 400, FontStyle.NORMAL, true);
-            builder.useFont(() -> new ByteArrayInputStream(bold), "Liberation Sans", 700, FontStyle.NORMAL, true);
-            builder.withHtmlContent(html(s, about), null);
+            builder.useFont(() -> new ByteArrayInputStream(REGULAR), "Liberation Sans", 400, FontStyle.NORMAL, true);
+            builder.useFont(() -> new ByteArrayInputStream(BOLD), "Liberation Sans", 700, FontStyle.NORMAL, true);
+            builder.withHtmlContent(html, null);
             builder.toStream(out);
             builder.run();
             return out.toByteArray();
@@ -62,7 +67,7 @@ public class ScoreSheetRenderer {
         }
     }
 
-    private static final String STYLE = """
+    static final String STYLE = """
             @page { size: A4; margin: 44pt 50pt 56pt 50pt; @bottom-center { content: element(footer); vertical-align: top; } }
             body { font-family: 'Liberation Sans'; font-size: 9.5pt; line-height: 1.4; color: #17324d; margin: 0; }
             h1 { font-size: 22pt; line-height: 1.15; margin: 0 0 4pt 0; }
@@ -290,7 +295,7 @@ public class ScoreSheetRenderer {
     }
 
     /** Also drops what the font can't draw and XML doesn't allow, such as emoji and control characters. */
-    private static String esc(String s) {
+    static String esc(String s) {
         return s == null ? "" : s.replaceAll("[\\p{Cntrl}&&[^\\n\\t]]|[\\p{Cs}\\p{So}\\uFFFE\\uFFFF]", "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                 .replace("\"", "&quot;");
     }

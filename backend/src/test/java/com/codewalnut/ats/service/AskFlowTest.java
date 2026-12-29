@@ -65,7 +65,7 @@ class AskFlowTest {
 
     @Test
     void answersFromTheAtsAndKeepsAPrivateChat() throws Exception {
-        String job = opening();
+        opening();
         mockMvc.perform(get("/api/v1/ask/status").with(RECRUITER))
                 .andExpect(jsonPath("$.available").value(true))
                 .andExpect(jsonPath("$.suggestions.length()").value(Matchers.greaterThan(2)));
@@ -76,7 +76,7 @@ class AskFlowTest {
                 .andExpect(jsonPath("$.messages.length()").value(2))
                 .andExpect(jsonPath("$.messages[0].role").value("user"))
                 .andExpect(jsonPath("$.messages[1].role").value("assistant"))
-                .andExpect(jsonPath("$.messages[1].text").value(Matchers.containsString("](/jobs/" + job + "?candidate=")))
+                .andExpect(jsonPath("$.messages[1].text").value(Matchers.containsString("](/candidates/")))
                 .andExpect(jsonPath("$.messages[1].text").value(Matchers.containsString("Shortlisted")))
                 .andReturn().getResponse().getContentAsString();
         String chat = JsonPath.read(first, "$.id");

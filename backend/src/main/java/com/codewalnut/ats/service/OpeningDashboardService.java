@@ -17,7 +17,6 @@ import com.codewalnut.ats.domain.Stage;
 import com.codewalnut.ats.domain.StepMark;
 import com.codewalnut.ats.domain.StepStatus;
 import com.codewalnut.ats.domain.TakeHome;
-import com.codewalnut.ats.dto.OpeningDashboardDtos.CandidateList;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Dashboard;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Event;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Flow;
@@ -25,7 +24,6 @@ import com.codewalnut.ats.dto.OpeningDashboardDtos.FlowCoding;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.FlowRow;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.FunnelStep;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Journey;
-import com.codewalnut.ats.dto.OpeningDashboardDtos.Listed;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Row;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Step;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.StepLink;
@@ -68,7 +66,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class OpeningDashboardService {
 
-    private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
+    static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("d MMM, h:mm a", Locale.ENGLISH);
 
     private final AccessPolicy accessPolicy;
@@ -124,7 +122,7 @@ public class OpeningDashboardService {
         return m == null ? null : m.getStatus();
     }
 
-    private static boolean recorded(Data d, Application a, HiringStep step) {
+    static boolean recorded(Data d, Application a, HiringStep step) {
         return switch (step) {
             case CALL -> chat(d, a) != null || started(d, a, InterviewRound.SCREENING);
             case AI_INTERVIEW -> ai(d, a) != null;
@@ -210,7 +208,7 @@ public class OpeningDashboardService {
         return i != null && i.getStatus() == AssessmentInvite.Status.SUBMITTED;
     }
 
-    private static boolean selected(Data d, Application a) {
+    static boolean selected(Data d, Application a) {
         AssessmentInvite i = ai(d, a);
         return i != null && d.verdicts().getOrDefault(i.getId(), List.of()).stream().anyMatch(v -> v.getDecision() == AiInterviewVerdict.Decision.SELECT);
     }
@@ -227,7 +225,7 @@ public class OpeningDashboardService {
     }
 
     /** Booked from a request, or (INT-40) scheduled straight from the candidate's panel as that round. */
-    private static Interview interview(Data d, Application a, InterviewRound round) {
+    static Interview interview(Data d, Application a, InterviewRound round) {
         InterviewRequest r = request(d, a, round);
         if (r != null) {
             return r.getInterviewId() == null ? null : d.interviews().get(r.getInterviewId());
@@ -240,6 +238,14 @@ public class OpeningDashboardService {
     static List<InterviewFeedback> feedback(Data d, Application a, InterviewRound round) {
         Interview i = interview(d, a, round);
         return i == null ? List.of() : d.feedback().getOrDefault(i.getId(), List.of()).stream().filter(f -> f.getRecommendation() != null).toList();
+    }
+
+    /** They were booked and it didn't take place: the interviewer said so, or Google saw nobody in the call. */
+    static boolean missed(Data d, Interview iv) {
+        List<InterviewFeedback> said = d.feedback().getOrDefault(iv.getId(), List.of());
+        return said.isEmpty() ? iv.nobodyJoined() && iv.getEndAt().isBefore(Instant.now())
+                : said.stream().allMatch(f -> f.getAttendance() == InterviewFeedback.Attendance.CANDIDATE_NO_SHOW
+                        || f.getAttendance() == InterviewFeedback.Attendance.INTERVIEWER_COULD_NOT_JOIN);
     }
 
     private static String inviteStatus(AssessmentInvite i, Instant now) {
@@ -255,24 +261,26 @@ public class OpeningDashboardService {
     }
 
     /** How a round stands, in a few words; null when it hasn't come up. */
-    private static String roundText(InterviewRequest r, Interview iv, List<InterviewFeedback> fb, Instant now) {
+    private static String roundText(Data d, InterviewRequest r, Interview iv, List<InterviewFeedback> fb, Instant now) {
         if (iv == null) {
             return r == null ? null : InterviewRequest.WINDOWS_GIVEN.equals(r.getStatus()) ? "Times given" : "Asked for times";
         }
         return !fb.isEmpty() ? (AutopilotService.hire(fb) ? "Accepted" : "Not accepted")
-                : iv.getStartAt() != null && iv.getStartAt().isAfter(now) ? "On " + WHEN.format(iv.getStartAt().atZone(INDIA)) : "Done · feedback due";
+                : iv.getStartAt() != null && iv.getStartAt().isAfter(now) ? "On " + WHEN.format(iv.getStartAt().atZone(INDIA))
+                : missed(d, iv) ? (iv.nobodyJoined() ? "Nobody joined" : "Didn't take place") : "Done · feedback due";
     }
 
-    private static String roundWaitsOn(InterviewRequest r, Interview iv, List<InterviewFeedback> fb, Instant now, String afterYes) {
+    private static String roundWaitsOn(Data d, InterviewRequest r, Interview iv, List<InterviewFeedback> fb, Instant now, String afterYes) {
         if (iv == null) {
             return InterviewRequest.WINDOWS_GIVEN.equals(r.getStatus()) ? "You (book it)" : "Candidate";
         }
         return !fb.isEmpty() ? (AutopilotService.hire(fb) ? afterYes : "You (decide)")
-                : iv.getStartAt() != null && iv.getStartAt().isAfter(now) ? "Interview day" : "Interviewer";
+                : iv.getStartAt() != null && iv.getStartAt().isAfter(now) ? "Interview day"
+                : missed(d, iv) ? "You (new time)" : "Interviewer";
     }
 
     /** Where the candidate is now and who has to act next. */
-    private Row row(Application a, Data d) {
+    Row row(Application a, Data d) {
         Instant now = Instant.now();
         AssessmentInvite chat = chat(d, a);
         AssessmentInvite ai = ai(d, a);
@@ -284,15 +292,17 @@ public class OpeningDashboardService {
         InterviewRequest callRequest = request(d, a, InterviewRound.SCREENING);
         Interview call = interview(d, a, InterviewRound.SCREENING);
         List<InterviewFeedback> callFeedback = feedback(d, a, InterviewRound.SCREENING);
-        String callText = chat != null ? inviteStatus(chat, now) : roundText(callRequest, call, callFeedback, now);
+        // A call with a person counts before the AI Coffee Chat, as on the candidate's own page.
+        boolean person = started(d, a, InterviewRound.SCREENING);
+        String callText = person || chat == null ? roundText(d, callRequest, call, callFeedback, now) : inviteStatus(chat, now);
         InterviewRequest r = request(d, a, InterviewRound.IN_PERSON);
         Interview iv = interview(d, a, InterviewRound.IN_PERSON);
         List<InterviewFeedback> fb = feedback(d, a, InterviewRound.IN_PERSON);
-        String interviewText = roundText(r, iv, fb, now);
+        String interviewText = roundText(d, r, iv, fb, now);
         InterviewRequest hrRequest = request(d, a, InterviewRound.HR);
         Interview hr = interview(d, a, InterviewRound.HR);
         List<InterviewFeedback> hrFeedback = feedback(d, a, InterviewRound.HR);
-        String hrText = roundText(hrRequest, hr, hrFeedback, now);
+        String hrText = roundText(d, hrRequest, hr, hrFeedback, now);
         String step;
         String waiting;
         Stage stage = a.getStage().current();
@@ -323,13 +333,13 @@ public class OpeningDashboardService {
             waiting = afterMark(hrMark, "HR (make the offer)");
         } else if (hrText != null) {
             step = "HR round · " + hrText;
-            waiting = roundWaitsOn(hrRequest, hr, hrFeedback, now, "HR (make the offer)");
+            waiting = roundWaitsOn(d, hrRequest, hr, hrFeedback, now, "HR (make the offer)");
         } else if (inPersonMark != null) {
             step = "In person interview · " + inPersonMark.getLabel();
             waiting = afterMark(inPersonMark, "HR (book the round)");
         } else if (interviewText != null) {
             step = (inPerson ? "In person interview · " : "Personal interview · ") + interviewText;
-            waiting = roundWaitsOn(r, iv, fb, now, inPerson ? "HR (book the round)" : "You (decide)");
+            waiting = roundWaitsOn(d, r, iv, fb, now, inPerson ? "HR (book the round)" : "You (decide)");
         } else if (codingMark != null) {
             step = "Coding assignment · " + codingMark.getLabel();
             waiting = afterMark(codingMark, "You");
@@ -347,12 +357,12 @@ public class OpeningDashboardService {
         } else if (callMark != null) {
             step = "15 min call · " + callMark.getLabel();
             waiting = afterMark(callMark, "You");
-        } else if (chat != null) {
+        } else if (chat != null && !person) {
             step = "Coffee Chat · " + inviteStatus(chat, now) + (chat.getAiScore() == null ? "" : " (" + chat.getAiScore() + ")");
             waiting = !taken(chat) ? "Candidate" : chat.getEvaluation() != AssessmentInvite.Evaluation.DONE ? "AI" : "You";
         } else if (callText != null) {
             step = "15 min call · " + callText;
-            waiting = roundWaitsOn(callRequest, call, callFeedback, now, "You");
+            waiting = roundWaitsOn(d, callRequest, call, callFeedback, now, "You");
         } else {
             step = d.fit().containsKey(a.getId()) ? "Résumé scored" : "New";
             waiting = "You";
@@ -399,34 +409,14 @@ public class OpeningDashboardService {
         }
     }
 
-    /** How many candidates a page of the list has. */
-    static final int PAGE = 50;
-
-    /** PIPE-55: everyone across the openings, latest first, a page at a time, with where each one is. */
-    @Transactional(readOnly = true)
-    public CandidateList candidates(AppUser actor, String q, Stage stage, int page) {
-        accessPolicy.require(actor, Capability.VIEW_CANDIDATES);
-        List<Application> all = applicationRepository.search(q == null || q.isBlank() ? null : q.strip(), stage == null ? null : stage.current());
-        int pages = Math.max(1, (all.size() + PAGE - 1) / PAGE);
-        int at = Math.clamp(page, 0, pages - 1);
-        List<Application> shown = all.subList(at * PAGE, Math.min(all.size(), (at + 1) * PAGE));
-        Data d = load(shown.stream().map(Application::getId).collect(Collectors.toSet()));
-        return new CandidateList(shown.stream().map(a -> {
-            Row r = row(a, d);
-            return new Listed(a.getId(), a.getCandidate().getName(), a.getCandidate().getEmail(), a.getCandidate().getPhone(), a.getJob().getId(),
-                    a.getJob().getTitle(), a.getJob().getClient() == null ? null : a.getJob().getClient().getName(), r.stage(), r.step(),
-                    r.waitingOn(), r.lastActivity());
-        }).toList(), all.size(), at, pages);
-    }
-
     // ---- INT-54: the Hiring steps page: who is at each step, and starting the next one ----
 
     /** The steps the hiring team starts, in order. */
     private static final List<String> STARTED_HERE = Stream.of(HiringStep.values()).map(Enum::name).toList();
     /** After the HR round: HR makes the offer. */
-    private static final String OFFER = "OFFER";
+    static final String OFFER = "OFFER";
     /** Every step someone can be at, in order (INT-56). */
-    private static final List<String> PLACES = Stream.concat(STARTED_HERE.stream(), Stream.of(OFFER)).toList();
+    static final List<String> PLACES = Stream.concat(STARTED_HERE.stream(), Stream.of(OFFER)).toList();
     static final int FLOW_PAGE = 20;
 
     /**
@@ -634,7 +624,7 @@ public class OpeningDashboardService {
         InterviewRequest r = request(d, a, round);
         Interview iv = interview(d, a, round);
         List<InterviewFeedback> given = feedback(d, a, round);
-        String text = roundText(r, iv, given, now);
+        String text = roundText(d, r, iv, given, now);
         if (text == null) {
             return null;
         }

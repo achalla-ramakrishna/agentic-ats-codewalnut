@@ -206,7 +206,7 @@ class UserControllerTest {
 
         mockMvc.perform(get("/api/v1/me").with(user(email)))
                 .andExpect(jsonPath("$.roles[0]").value("RECRUITER"))
-                .andExpect(jsonPath("$.navigation[2].key").value("jobs"));
+                .andExpect(jsonPath("$.navigation[2].key").value("candidates"));
 
         assertThat(auditLogRepository.findByActionAndActorEmailOrderByCreatedAtDesc(
                         AuditAction.USER_UPDATED, "admin@codewalnut.test"))

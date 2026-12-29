@@ -104,6 +104,12 @@ public class Interview extends CompanyOwned {
     @Column(length = 1000)
     private String joined;
 
+    public static final String NOBODY_JOINED = "Nobody joined the Google Meet";
+
+    public boolean nobodyJoined() {
+        return NOBODY_JOINED.equals(joined);
+    }
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

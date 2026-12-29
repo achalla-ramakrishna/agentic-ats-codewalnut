@@ -22,12 +22,6 @@ public final class OpeningDashboardDtos {
     public record Dashboard(UUID jobId, String title, Integer seats, int total, int active, int rejected, int hired,
             List<FunnelStep> funnel, List<Row> rows, int waitingOnCandidates, int waitingOnTeam, boolean autopilotOn) {}
 
-    /** PIPE-55: a candidate in the list of everyone: their opening and where they are. */
-    public record Listed(UUID applicationId, String name, String email, String phone, UUID jobId, String jobTitle, String clientName,
-            String stage, String step, String waitingOn, Instant lastActivity) {}
-
-    public record CandidateList(List<Listed> rows, int total, int page, int pages) {}
-
     /** INT-54: a candidate on the Hiring steps page. next: the step the hiring team can start now; null while someone else has to act. */
     public record FlowRow(UUID applicationId, String name, UUID jobId, String jobTitle, Integer fit, String step, String waitingOn, String next,
             Instant lastActivity) {}
