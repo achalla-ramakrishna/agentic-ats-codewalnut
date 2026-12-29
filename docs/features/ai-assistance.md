@@ -71,6 +71,7 @@ hiring decision.
 | ASK-07 | Nothing happens until the person clicks **Do it** on a card (or **Do all** for the batch; WhatsApp by click-to-chat needs a click each). **Skip** dismisses one. Each runs once, as the person clicking, through the same service as the screen, so permissions, history, emails/WhatsApp and the audit log are the usual ones. The card then shows Done, Failed (with why) or Skipped, kept with the chat. | Done |
 | ASK-08 | Every proposal is checked when it's made: the candidate exists, the person may do it (e.g. an interviewer can't move stages), rejecting or withdrawing has a reason from the person, a test is actually waiting to be started, the candidate has the email/mobile needed, the opening has a client to share with. Refused proposals are explained in the answer, never shown as cards. | Done |
 | ASK-09 | Messages are written in full by the AI, signed with the asker's name, and editable on the card (text and email subject) before they go; the edited text is what's sent. The AI never proposes rejecting anyone on its own and never invents dates, salaries or promises. | Done |
+| ASK-10 | **Ask AI on Candidates** (`VIEW_CANDIDATES`): the search box takes a question too, and **Ask AI** answers above the list, with links to where each fact is, *Download PDF*, *Share* (PIPE-63, PIPE-64) and *Ask another question*. While an answer is open, the next question goes on from it. Only the button (or Enter after a question) asks the AI; typing never does. It knows what the page knows: each candidate's hiring steps with results, links, calls, notes and emails, who has to act, last contact, who joined a meeting, and the coding score by area for those who may see it; it can search with the same filters. Pay is taken out of everything before the AI reads it. The hiring team finds earlier answers under *Earlier answers*; the Ask ATS entry under Home stays for people who can't see candidates. (ADR-0058) | Done |
 
 ## Acceptance criteria
 
@@ -86,6 +87,7 @@ hiring decision.
 
 | Date | Change |
 | --- | --- |
+| 2026-12-29 | ASK-10: Ask AI is on Candidates and knows the hiring steps, scores and notes, never pay (ADR-0058) |
 | 2026-12-29 | AI-33: the review of a candidate's code runs on `CLAUDE_MODEL` too, to cut cost (ADR-0057) |
 | 2026-12-08 | AI-33: one `CLAUDE_MODEL` for every AI feature, Claude Haiku 5.5 by default, to cut cost |
 | 2026-12-07 | AI-33: a model per feature (Haiku for bulk work, Opus for interview reviews) |
