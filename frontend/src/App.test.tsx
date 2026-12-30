@@ -50,31 +50,48 @@ describe('App', () => {
     expect(screen.queryByText('Continue with Google')).not.toBeInTheDocument()
   })
 
-  it('returns a task owner to the task in their email after signing in (ONB-46)', async () => {
-    window.sessionStorage.clear()
-    fakeFetch([
-      { path: '/auth/session', body: { type: null } },
-      { path: '/auth/config', body: { googleEnabled: true, googleRedirectUri: null, devLoginEnabled: false, accessCodeRequired: false, devUsers: [] } },
-    ])
-    const { unmount } = renderAt('/onboarding/my-tasks?task=t1')
-    expect(await screen.findByText('Continue with Google')).toBeInTheDocument()
-    unmount()
+  describe('onboarding has its own app (AUTH-24)', () => {
+    const config = { googleEnabled: true, googleRedirectUri: null, devLoginEnabled: false, accessCodeRequired: false, devUsers: [], onboardingUrl: 'https://onboarding.example' }
 
-    // Google sends everyone back to the home page; the app then opens the task.
-    const owner: Me = {
-      ...interviewer,
-      roles: ['ONBOARDING_TASK_OWNER'],
-      capabilities: ['WORK_ONBOARDING_TASKS'],
-      navigation: [{ key: 'my-onboarding-tasks', label: 'My onboarding tasks', path: '/onboarding/my-tasks' }],
-    }
-    fakeFetch([
-      STAFF_SESSION,
-      { path: '/me', body: owner },
-      { path: '/onboarding/my-tasks', body: [] },
-      { path: '/onboarding/approvals', body: { waiting: [], approvedByAi: [], superAdmin: false } },
-    ])
-    renderAt('/')
-    expect(await screen.findByText(/The task in your email isn’t on your list/)).toBeInTheDocument()
+    it.each([
+      ['signed out', { type: null }],
+      ['a candidate', { type: 'CANDIDATE' }],
+      ['staff', { type: 'STAFF' }],
+    ])('leads an old link to the same page there: %s', async (_who, session) => {
+      fakeFetch([
+        { path: '/auth/session', body: session },
+        { path: '/auth/config', body: config },
+        { path: '/me', body: interviewer },
+        { path: '/candidate/me', body: { email: 'asha@example.com', name: 'Asha' } },
+      ])
+      const { unmount } = renderAt('/onboarding/my-tasks?task=t1')
+      expect(await screen.findByRole('link', { name: 'Open Onboarding Grove' })).toHaveAttribute('href', 'https://onboarding.example/onboarding/my-tasks?task=t1')
+      expect(screen.queryByText('Continue with Google')).not.toBeInTheDocument()
+      unmount()
+      renderAt('/welcome')
+      expect(await screen.findByRole('link', { name: 'Open Onboarding Grove' })).toHaveAttribute('href', 'https://onboarding.example/welcome')
+    })
+
+    it('tells someone who only had onboarding work here where it is now', async () => {
+      fakeFetch([
+        STAFF_SESSION,
+        { path: '/me', body: { ...interviewer, roles: ['ONBOARDING_TASK_OWNER', 'ONBOARDING_MENTOR'], capabilities: [], navigation: [] } },
+        { path: '/auth/config', body: config },
+      ])
+      renderAt('/')
+      expect(await screen.findByRole('link', { name: 'Open Onboarding Grove' })).toHaveAttribute('href', 'https://onboarding.example')
+      expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+    })
+
+    it('says so without a link when the server does not know the address', async () => {
+      fakeFetch([
+        { path: '/auth/session', body: { type: null } },
+        { path: '/auth/config', body: { ...config, onboardingUrl: null } },
+      ])
+      renderAt('/onboarding')
+      expect(await screen.findByText('Ask your HR contact for the link.')).toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Open Onboarding Grove' })).not.toBeInTheDocument()
+    })
   })
 
   it('opens the feedback form from the email after signing in (INT-41)', async () => {

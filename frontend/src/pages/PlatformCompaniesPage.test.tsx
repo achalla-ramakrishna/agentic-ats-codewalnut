@@ -50,7 +50,7 @@ describe('PlatformCompaniesPage (ADR-0034)', () => {
     await userEvent.type(within(form).getByLabelText('Company name'), 'Acme Software')
     expect(within(form).getByLabelText('Short name')).toHaveValue('acme-software')
     await userEvent.type(within(form).getByLabelText(/First admin.s email/), 'ravi@acme.test')
-    await userEvent.click(within(form).getByLabelText('Hire'))
+    expect(within(form).queryByLabelText('Onboard')).not.toBeInTheDocument()
     await userEvent.click(within(form).getByRole('button', { name: 'Add company' }))
     await vi.waitFor(() => {
       const call = fetchMock.mock.calls.find(([url, init]) => String(url).endsWith('/platform/companies') && init?.method === 'POST')
@@ -58,7 +58,7 @@ describe('PlatformCompaniesPage (ADR-0034)', () => {
       expect(JSON.parse(String(call![1]!.body))).toEqual({
         name: 'Acme Software',
         slug: 'acme-software',
-        modules: ['ONBOARD'],
+        modules: ['HIRE'],
         domains: ['acme.test'],
         adminEmail: 'ravi@acme.test',
       })

@@ -14,9 +14,6 @@ import com.codewalnut.ats.domain.AutopilotSetting;
 import com.codewalnut.ats.domain.Candidate;
 import com.codewalnut.ats.domain.JobOpening;
 import com.codewalnut.ats.domain.JobStatus;
-import com.codewalnut.ats.domain.OnboardingAutopilot;
-import com.codewalnut.ats.domain.OnboardingPacket;
-import com.codewalnut.ats.domain.OnboardingPacketStatus;
 import com.codewalnut.ats.dto.HiringSyncDtos.Change;
 import com.codewalnut.ats.repository.AppUserRepository;
 import com.codewalnut.ats.repository.ApplicationRepository;
@@ -27,8 +24,6 @@ import com.codewalnut.ats.repository.AutopilotMailRepository;
 import com.codewalnut.ats.repository.AutopilotSettingRepository;
 import com.codewalnut.ats.repository.CandidateRepository;
 import com.codewalnut.ats.repository.JobOpeningRepository;
-import com.codewalnut.ats.repository.OnboardingAutopilotRepository;
-import com.codewalnut.ats.repository.OnboardingPacketRepository;
 import com.codewalnut.ats.security.AccessPolicy;
 import com.codewalnut.ats.security.Capability;
 import com.codewalnut.ats.security.CompanyContext;
@@ -63,9 +58,8 @@ import org.springframework.web.multipart.MultipartFile;
  *       Coffee Chat / AI interview by 2 days (once) and tells them, if the Autopilot is on for their opening; wanting to
  *       withdraw is flagged, never acted on;</li>
  *   <li>coding assignments sent from this mailbox, and work handed in by email, are recorded (ASMT-57);</li>
- *   <li>a Fathom or Google Meet recap is matched to the candidate or new hire by name and saved as a note;</li>
- *   <li>an emailed CV is imported into the open opening its subject names;</li>
- *   <li>a new hire's email is logged for the Onboarding Autopilot's digest.</li>
+ *   <li>a Fathom or Google Meet recap is matched to the candidate by name and saved as a note;</li>
+ *   <li>an emailed CV is imported into the open opening its subject names.</li>
  * </ul>
  * Each email is handled once. The AI only sees emails from known people, recaps and ones with attachments.
  */
@@ -95,9 +89,6 @@ public class AutopilotInbox {
     private final AutopilotAccountRepository accounts;
     private final AutopilotSettingRepository hiringSettings;
     private final AutopilotActionRepository hiringActions;
-    private final OnboardingAutopilotRepository onboardingSettings;
-    private final OnboardingAutopilotService onboarding;
-    private final OnboardingPacketRepository packets;
     private final CandidateRepository candidates;
     private final ApplicationRepository applications;
     private final AssessmentInviteRepository invites;
@@ -115,8 +106,7 @@ public class AutopilotInbox {
 
     public AutopilotInbox(AutopilotGoogle google, MailReader reader, MailClient mail, InterviewAgent agent, AutopilotEngine engine,
             AutopilotMailRepository mails, AutopilotAccountRepository accounts, AutopilotSettingRepository hiringSettings,
-            AutopilotActionRepository hiringActions, OnboardingAutopilotRepository onboardingSettings, OnboardingAutopilotService onboarding,
-            OnboardingPacketRepository packets, CandidateRepository candidates, ApplicationRepository applications,
+            AutopilotActionRepository hiringActions, CandidateRepository candidates, ApplicationRepository applications,
             AssessmentInviteRepository invites, AssessmentInviteService inviteService, JobOpeningRepository jobs, TrackerService tracker,
             ResumeIntelligenceService resumes, AppUserRepository users, Members members, AccessPolicy accessPolicy,
             com.codewalnut.ats.repository.InterviewRepository interviews, EmailedCoding coding, EmailNotes notes) {
@@ -132,9 +122,6 @@ public class AutopilotInbox {
         this.accounts = accounts;
         this.hiringSettings = hiringSettings;
         this.hiringActions = hiringActions;
-        this.onboardingSettings = onboardingSettings;
-        this.onboarding = onboarding;
-        this.packets = packets;
         this.candidates = candidates;
         this.applications = applications;
         this.invites = invites;
@@ -152,7 +139,7 @@ public class AutopilotInbox {
     public record Item(String from, String subject, String kind, String outcome, Instant at) {}
 
     public List<Item> recent(AppUser actor) {
-        requireAny(actor);
+        accessPolicy.require(actor, Capability.MANAGE_JOBS);
         return mails.findTop50ByKindNotOrderByCreatedAtDesc(QUIET).stream()
                 .map(m -> new Item(m.getFromEmail(), m.getSubject(), m.getKind(), m.getOutcome(), m.getCreatedAt())).toList();
     }
@@ -161,14 +148,8 @@ public class AutopilotInbox {
         return google.canRead();
     }
 
-    private void requireAny(AppUser actor) {
-        if (!accessPolicy.has(actor, Capability.MANAGE_ONBOARDING)) {
-            accessPolicy.require(actor, Capability.MANAGE_JOBS);
-        }
-    }
-
     public Result readNow(AppUser actor, String base) {
-        requireAny(actor);
+        accessPolicy.require(actor, Capability.MANAGE_JOBS);
         return read(base, 0, new ArrayList<>());
     }
 
@@ -193,8 +174,7 @@ public class AutopilotInbox {
             return new Result(0, 0, "The Autopilot's account hasn't allowed reading its inbox. Connect it again with “also read its inbox” ticked.");
         }
         AppUser hiring = hiringOwner();
-        AppUser onboardingOwner = onboardingOwner();
-        if (hiring == null && onboardingOwner == null) {
+        if (hiring == null) {
             return new Result(0, 0, "Nobody who can manage openings connected this account. Connect it again.");
         }
         String self = Optional.ofNullable(google.accountEmail()).orElse("").toLowerCase(Locale.ROOT);
@@ -202,12 +182,10 @@ public class AutopilotInbox {
         int[] counts = new int[2];
         Instant answerable = Instant.now().minus(Duration.ofDays(DAYS));
         engine.asAccount(() -> {
-            if (hiring != null) {
-                sent(hiring, EmailedCoding.SENT, changes);
-                sent(hiring, "in:sent -in:chats", changes);
-                older(hiring, "github -from:github.com ", days, changes);
-                older(hiring, "", days, changes);
-            }
+            sent(hiring, EmailedCoding.SENT, changes);
+            sent(hiring, "in:sent -in:chats", changes);
+            older(hiring, "github -from:github.com ", days, changes);
+            older(hiring, "", days, changes);
             for (String id : unread("newer_than:" + days + "d" + INBOX)) {
                 MailReader.InboxMessage m = reader.message(id);
                 if (m == null) {
@@ -334,28 +312,23 @@ public class AutopilotInbox {
     private String[] handle(MailReader.InboxMessage m, String from, AppUser hiring, String base, boolean answerable, List<Change> changes) {
         List<String> names = m.attachments().stream().map(MailReader.Attachment::fileName).toList();
         Candidate candidate = candidates.findByEmail(from).orElse(null);
-        OnboardingPacket hire = packetOf(from);
         boolean recap = MailRules.recapSender(m.from(), m.subject());
         boolean cv = names.stream().anyMatch(n -> n.toLowerCase(Locale.ROOT).matches(".*\\.(pdf|docx?)$"));
         Change work = candidate == null || hiring == null ? null : coding.handedIn(hiring, m, candidate);
         if (work != null) {
             changes.add(work);
         }
-        if (candidate == null && hire == null && !recap && EmailedCoding.answersOurs(m.subject()) && EmailedCoding.work(m.subject(), m.text()) != null) {
+        if (candidate == null && !recap && EmailedCoding.answersOurs(m.subject()) && EmailedCoding.work(m.subject(), m.text()) != null) {
             changes.add(Change.of("UNMATCHED", from + " sent their coding assignment, but no candidate has this email address.", null));
         }
-        if (candidate == null && hire == null && !recap && !cv) {
-            return new String[] {"OTHER", "Not from a candidate or new hire; left alone."}; // no AI spent on it
+        if (candidate == null && !recap && !cv) {
+            return new String[] {"OTHER", "Not from a candidate; left alone."}; // no AI spent on it
         }
         InterviewAgent.MailRead read = agent.readEmail(m.from(), m.subject(), m.text(), names);
         String kind = read == null ? "OTHER" : read.kind();
         String summary = read == null || !StringUtils.hasText(read.summary()) ? m.subject() : read.summary().strip();
         if ("MEETING_RECAP".equals(kind) || recap) {
             return recap(m, read, summary, hiring);
-        }
-        if (hire != null && candidate == null) {
-            onboarding.log(hire.getId(), "READ_EMAIL", "mail:" + m.id(), "Email from " + hire.getNewHireName() + ": " + summary);
-            return new String[] {"NEW_HIRE_REPLY", "Logged for onboarding: " + summary};
         }
         if (candidate != null) {
             return reply(m, candidate, read, summary, hiring, base, answerable, work, changes);
@@ -429,12 +402,6 @@ public class AutopilotInbox {
         String hay = ((read == null ? "" : read.person()) + "\n" + m.subject() + "\n" + (m.text() == null ? "" : m.text())).toLowerCase(Locale.ROOT);
         Matcher lm = LINK.matcher(m.text() == null ? "" : m.text());
         String link = lm.find() && !summary.contains(lm.group()) ? "\n" + lm.group() : "";
-        for (OnboardingPacket p : packets.findAllByOrderByCreatedAtDesc()) {
-            if (p.getStatus() == OnboardingPacketStatus.ACTIVE && named(hay, p.getNewHireName())) {
-                onboarding.log(p.getId(), "READ_EMAIL", "mail:" + m.id(), "Meeting recap with " + p.getNewHireName() + ": " + summary + link);
-                return new String[] {"MEETING_RECAP", "Matched new hire " + p.getNewHireName() + "; logged for onboarding."};
-            }
-        }
         if (hiring != null) {
             Application app = applications.findByJobStatusNotOrderByUpdatedAtDesc(JobStatus.CLOSED, org.springframework.data.domain.Pageable.unpaged()).stream()
                     .filter(a -> !a.getStage().isExit() && named(hay, a.getCandidate().getName()))
@@ -535,12 +502,6 @@ public class AutopilotInbox {
         return hay.contains(name.strip().toLowerCase(Locale.ROOT).replaceAll("\\s+", " "));
     }
 
-    private OnboardingPacket packetOf(String email) {
-        List<OnboardingPacket> list = new ArrayList<>(packets.findByNewHireEmailIgnoreCaseAndStatusNotOrderByCreatedAtDesc(email, OnboardingPacketStatus.CANCELLED));
-        list.addAll(packets.findByWorkEmailIgnoreCaseAndStatusNotOrderByCreatedAtDesc(email, OnboardingPacketStatus.CANCELLED));
-        return list.stream().filter(p -> p.getStatus() == OnboardingPacketStatus.ACTIVE).findFirst().orElse(null);
-    }
-
     private void logHiring(Application app, String kind, String ref, String status, String detail) {
         hiringActions.save(AutopilotAction.builder().jobId(app.getJob().getId()).applicationId(app.getId()).kind(kind).refKey(ref)
                 .status(status).detail(detail).createdAt(Instant.now()).doneAt(Instant.now()).build());
@@ -551,11 +512,6 @@ public class AutopilotInbox {
         return hiringSettings.findByEnabledTrue().stream().sorted(Comparator.comparing(AutopilotSetting::getUpdatedAt).reversed())
                 .map(s -> user(s.getOwnerEmail(), Capability.MANAGE_JOBS)).filter(java.util.Objects::nonNull).findFirst()
                 .orElseGet(() -> accounts.findFirstByOrderByConnectedAtDesc().map(a -> user(a.getConnectedBy(), Capability.MANAGE_JOBS)).orElse(null));
-    }
-
-    private AppUser onboardingOwner() {
-        return onboardingSettings.findFirstBy().filter(OnboardingAutopilot::isEnabled)
-                .map(s -> user(s.getOwnerEmail(), Capability.MANAGE_ONBOARDING)).orElse(null);
     }
 
     private AppUser user(String email, Capability needed) {

@@ -10,8 +10,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.codewalnut.ats.domain.AuditAction;
+import com.codewalnut.ats.domain.Role;
 import com.codewalnut.ats.repository.AppUserRepository;
 import com.codewalnut.ats.repository.AuditLogRepository;
+import com.codewalnut.ats.repository.CompanyMemberRepository;
+import com.codewalnut.ats.security.CompanyContext;
 import com.jayway.jsonpath.JsonPath;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -37,6 +40,12 @@ class UserControllerTest {
 
     @Autowired
     private AppUserRepository userRepository;
+
+    @Autowired
+    private CompanyMemberRepository memberRepository;
+
+    @Autowired
+    private org.springframework.transaction.support.TransactionTemplate transactions;
 
     private static String uniqueEmail() {
         return "user-" + UUID.randomUUID().toString().substring(0, 8) + "@codewalnut.com";
@@ -120,32 +129,49 @@ class UserControllerTest {
                 .andExpect(status().isBadRequest());
     }
 
+    /** AUTH-25 (ADR-0059): onboarding roles are given in Onboarding Grove; one from before opens nothing here and can be taken away. */
     @Test
-    void aVendorWithAGmailAddressCanBeAnOnboardingTaskOwnerAndSeesOnlyTheirTasks() throws Exception {
-        String email = "vendor-" + UUID.randomUUID().toString().substring(0, 8) + "@gmail.com";
-        // ONB-42: an outside address may own onboarding tasks; mixing in a hiring role is still refused.
-        mockMvc.perform(post("/api/v1/users").with(ADMIN).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"roles\":[\"ONBOARDING_TASK_OWNER\",\"RECRUITER\"]}"))
+    void onboardingRolesAreNotGivenHereAnyMore() throws Exception {
+        for (Role role : Role.RETIRED) {
+            mockMvc.perform(post("/api/v1/users").with(ADMIN).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"email\":\"" + uniqueEmail() + "\",\"roles\":[\"" + role + "\"]}"))
+                    .andExpect(status().isBadRequest());
+        }
+        String email = uniqueEmail();
+        String id = createUser(email, "[\"INTERVIEWER\"]");
+        mockMvc.perform(patch("/api/v1/users/" + id).with(ADMIN).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roles\":[\"INTERVIEWER\",\"ONBOARDING_MENTOR\"]}"))
                 .andExpect(status().isBadRequest());
-        createUser(email, "[\"ONBOARDING_TASK_OWNER\"]");
-        var session = (org.springframework.mock.web.MockHttpSession) mockMvc.perform(post("/api/v1/auth/dev-login").with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"" + email + "\"}"))
-                .andReturn().getRequest().getSession(false);
-        mockMvc.perform(get("/api/v1/onboarding/my-tasks").session(session)).andExpect(status().isOk());
-        mockMvc.perform(get("/api/v1/onboarding/packets").session(session)).andExpect(status().isForbidden());
-        mockMvc.perform(get("/api/v1/jobs").session(session)).andExpect(status().isForbidden());
 
-        // ONB-43: an outside coordinator (e.g. partner HR) and mentor too; still never a hiring role.
-        String hr = "partner-hr-" + UUID.randomUUID().toString().substring(0, 8) + "@gmail.com";
-        createUser(hr, "[\"ONBOARDING_COORDINATOR\",\"ONBOARDING_MENTOR\"]");
-        var hrSession = (org.springframework.mock.web.MockHttpSession) mockMvc.perform(post("/api/v1/auth/dev-login").with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"" + hr + "\"}"))
-                .andReturn().getRequest().getSession(false);
-        mockMvc.perform(get("/api/v1/onboarding/packets").session(hrSession)).andExpect(status().isOk());
-        mockMvc.perform(get("/api/v1/jobs").session(hrSession)).andExpect(status().isForbidden());
-        mockMvc.perform(post("/api/v1/users").with(ADMIN).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"other-" + hr + "\",\"roles\":[\"ONBOARDING_COORDINATOR\",\"HIRING_MANAGER\"]}"))
-                .andExpect(status().isBadRequest());
+        // Someone who has had one since before the apps were separated.
+        CompanyContext.runAs(CompanyContext.home(), () -> transactions.execute(tx -> {
+            var member = memberRepository.findByUserId(UUID.fromString(id)).orElseThrow();
+            member.getRoles().clear();
+            member.getRoles().add(Role.ONBOARDING_COORDINATOR);
+            return memberRepository.save(member);
+        }));
+        RequestPostProcessor person = user(email);
+        mockMvc.perform(get("/api/v1/me").with(person)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.roles[0]").value("ONBOARDING_COORDINATOR"))
+                .andExpect(jsonPath("$.capabilities.length()").value(0))
+                .andExpect(jsonPath("$.navigation.length()").value(0));
+        mockMvc.perform(get("/api/v1/jobs").with(person)).andExpect(status().isForbidden());
+
+        // They can be given a hiring role next to it, and have it taken away.
+        for (String roles : java.util.List.of("[\"ONBOARDING_COORDINATOR\",\"RECRUITER\"]", "[\"RECRUITER\"]")) {
+            mockMvc.perform(patch("/api/v1/users/" + id).with(ADMIN).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"roles\":" + roles + "}"))
+                    .andExpect(status().isOk());
+        }
+        mockMvc.perform(get("/api/v1/jobs").with(person)).andExpect(status().isOk());
+    }
+
+    /** ADR-0059: the onboarding addresses are gone from this app, even for an admin. */
+    @Test
+    void onboardingIsNotServedHere() throws Exception {
+        for (String path : java.util.List.of("packets", "templates", "my-tasks", "approvals")) {
+            mockMvc.perform(get("/api/v1/onboarding/" + path).with(ADMIN)).andExpect(status().isNotFound());
+        }
     }
 
     @Test
@@ -197,7 +223,7 @@ class UserControllerTest {
         String id = createUser(email, "[\"INTERVIEWER\"]");
 
         mockMvc.perform(get("/api/v1/me").with(user(email)))
-                .andExpect(jsonPath("$.navigation.length()").value(6));
+                .andExpect(jsonPath("$.navigation.length()").value(5));
 
         mockMvc.perform(patch("/api/v1/users/" + id).with(ADMIN).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)

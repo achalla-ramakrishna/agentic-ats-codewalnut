@@ -27,6 +27,7 @@ public class AuthConfigController {
     private final ObjectProvider<DevLoginController> devLogin;
     private final com.codewalnut.ats.security.Members members;
     private final AuthProperties authProperties;
+    private final com.codewalnut.ats.config.OnboardingApp onboardingApp;
 
     @GetMapping("/api/v1/auth/config")
     public AuthConfigResponse config(HttpServletRequest request) {
@@ -49,6 +50,6 @@ public class AuthConfigController {
                 ? ServletUriComponentsBuilder.fromCurrentContextPath().path("/login/oauth2/code/google").toUriString()
                 : null;
         return new AuthConfigResponse(googleEnabled, googleRedirectUri, devLoginEnabled,
-                devLoginEnabled && !authProperties.demoAccessCode().isEmpty(), devUsers, SignInRefusal.take(request));
+                devLoginEnabled && !authProperties.demoAccessCode().isEmpty(), devUsers, SignInRefusal.take(request), onboardingApp.url());
     }
 }

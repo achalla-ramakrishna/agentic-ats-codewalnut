@@ -90,7 +90,6 @@ ats:
       call: ${ATS_MODEL_CALL:${CLAUDE_MODEL:claude-haiku-5-5}}
       ranking: ${ATS_MODEL_RANKING:${CLAUDE_MODEL:claude-haiku-5-5}}
       ask: ${ATS_MODEL_ASK:${CLAUDE_MODEL:claude-haiku-5-5}}
-      new-hire: ${ATS_MODEL_NEW_HIRE:${CLAUDE_MODEL:claude-haiku-5-5}}
       # The review of a candidate's code (ASMT-58): a few cents each on Haiku, 1 to 1.50 dollars on Opus 5.6 (ADR-0057).
       code-review: ${ATS_MODEL_CODE_REVIEW:${CLAUDE_MODEL:claude-haiku-5-5}}
     workers: ${ATS_AI_WORKERS:3}
@@ -130,13 +129,8 @@ ats:
     think-seconds: ${ATS_INTERVIEW_THINK_SECONDS:30}
     takes: ${ATS_INTERVIEW_TAKES:2}
     reading-alert-after: ${ATS_INTERVIEW_READING_ALERT_AFTER:1}
-  # Onboarding Grove, the separate app for new hires. Packets are handed over to it (ONB-48).
+  # Onboarding Grove, the separate app for new hires (ADR-0059). Old onboarding links open the same page there.
   onboarding-url: ${ATS_ONBOARDING_URL:https://onboarding-grove-codewalnut-production.up.railway.app}
-  # Induction session reminders (ONB-34, ADR-0043): the job that sends WhatsApp reminders a day and an hour
-  # before each scheduled session looks every few minutes.
-  induction:
-    reminders: true
-    reminder-ms: ${ATS_INDUCTION_REMINDER_MS:300000}
   coding:
     runner-url: ${ATS_CODE_RUNNER_URL:}
     runner-token: ${ATS_CODE_RUNNER_TOKEN:}

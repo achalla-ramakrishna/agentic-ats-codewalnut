@@ -1,10 +1,9 @@
-import { useEffect, useState, type ReactElement } from 'react'
+import { useEffect, type ReactElement } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './auth/AuthContext'
 import { AppShell } from './components/AppShell'
 import { HiringSyncProvider } from './components/HiringSync'
-import { ModuleChooser } from './components/ModuleChooser'
-import { homeOf, rememberWorkspace, storedWorkspace, workspaceOfPath, workspacesOf, type Workspace } from './workspaces'
+import { RETIRED_ROLES } from './api/types'
 import { AdminUpdatesPage } from './pages/AdminUpdatesPage'
 import { AuditLogPage } from './pages/AuditLogPage'
 import { PlatformCompaniesPage } from './pages/PlatformCompaniesPage'
@@ -48,17 +47,7 @@ import { OfferPage } from './pages/OfferPage'
 import { CandidatePage } from './pages/CandidatePage'
 import { UsersPage } from './pages/UsersPage'
 import { WhatsNewPage } from './pages/WhatsNewPage'
-import { OnboardingDashboardPage } from './pages/OnboardingDashboardPage'
-import { OnboardingHandbookPage } from './pages/OnboardingHandbookPage'
-import { WelcomePage } from './pages/WelcomePage'
-import { OnboardingPage } from './pages/OnboardingPage'
-import { OnboardingPacketPage } from './pages/OnboardingPacketPage'
-import { OnboardingInductionPage } from './pages/OnboardingInductionPage'
-import { OnboardingTemplatesPage } from './pages/OnboardingTemplatesPage'
-import { OnboardingTypesPage } from './pages/OnboardingTypesPage'
-import { OnboardingApprovalsPage } from './pages/OnboardingApprovalsPage'
-import { MyNewHiresPage } from './pages/MyNewHiresPage'
-import { MyOnboardingTasksPage } from './pages/MyOnboardingTasksPage'
+import { OnboardingMovedPage } from './pages/OnboardingMovedPage'
 
 /** Screen per navigation key. The server decides which keys a user gets. */
 const SCREENS: Record<string, ReactElement> = {
@@ -83,17 +72,9 @@ const SCREENS: Record<string, ReactElement> = {
   'audit-log': <AuditLogPage />,
   'platform-companies': <PlatformCompaniesPage />,
   'admin-updates': <AdminUpdatesPage />,
-  'onboarding-dashboard': <OnboardingDashboardPage />,
-  onboarding: <OnboardingPage />,
-  'my-onboarding-tasks': <MyOnboardingTasksPage />,
-  'my-new-hires': <MyNewHiresPage />,
-  'onboarding-approvals': <OnboardingApprovalsPage />,
-  'onboarding-templates': <OnboardingTemplatesPage />,
-  'onboarding-types': <OnboardingTypesPage />,
-  'onboarding-handbook': <OnboardingHandbookPage />,
 }
 
-/** After signing in from a job link or a task owner's email (ONB-46), go back to that page. */
+/** After signing in from a job link or a link in an email, go back to that page. */
 function useReturnAfterSignIn(ready: boolean) {
   const navigate = useNavigate()
   useEffect(() => {
@@ -107,11 +88,9 @@ function useReturnAfterSignIn(ready: boolean) {
     }
     if (
       target &&
-      (target === '/welcome' ||
-        target.startsWith('/apply/') ||
+      (target.startsWith('/apply/') ||
         target.startsWith('/tests/') ||
         target.startsWith('/coding/') ||
-        target.startsWith('/onboarding/my-tasks') ||
         /^\/interviews\/[^/]+\/feedback(\/details)?$/.test(target) ||
         /^\/candidates([/?]|$)/.test(target) ||
         /^\/offers\/[^/]+$/.test(target))
@@ -120,8 +99,8 @@ function useReturnAfterSignIn(ready: boolean) {
   }, [ready, navigate])
 }
 
-/** A test link (or a new hire's invite, a task owner's email, or an interviewer's link) opened while signed out: sign in, then come back to it. */
-function LoginForTest({ welcome = false }: { welcome?: boolean }) {
+/** A test link (or an interviewer's link) opened while signed out: sign in, then come back to it. */
+function LoginForTest() {
   const location = useLocation()
   useEffect(() => {
     try {
@@ -130,7 +109,7 @@ function LoginForTest({ welcome = false }: { welcome?: boolean }) {
       // Storage blocked: after sign-in the candidate finds the test on their home page.
     }
   }, [location.pathname, location.search])
-  return <LoginPage welcome={welcome} />
+  return <LoginPage />
 }
 
 export function App() {
@@ -167,6 +146,10 @@ export function App() {
       </Routes>
     )
   }
+  // ADR-0059: onboarding links from old emails and bookmarks, for anyone, signed in or not.
+  if (/^\/(onboarding|welcome)(\/|$)/.test(location.pathname)) {
+    return <OnboardingMovedPage />
+  }
   return (
     <>
       <ViewAsBanner />
@@ -198,7 +181,6 @@ function AppRoutes() {
         <Route path="/apply/:slug" element={<PublicJobPage />} />
         <Route path="/tests/:id" element={<TakeTestPage />} />
         <Route path="/coding/:token" element={<CodingRoomPage />} />
-        <Route path="/welcome" element={<WelcomePage candidate={state.candidate} />} />
         <Route path="*" element={<CandidateHomePage candidate={state.candidate} />} />
       </Routes>
     )
@@ -212,8 +194,6 @@ function AppRoutes() {
         <Route path="/apply/:slug" element={<PublicJobPage />} />
         <Route path="/tests/:id" element={<LoginForTest />} />
         <Route path="/coding/:token" element={<LoginForTest />} />
-        <Route path="/welcome" element={<LoginForTest welcome />} />
-        <Route path="/onboarding/my-tasks" element={<LoginForTest />} />
         <Route path="/interviews/:id/feedback" element={<LoginForTest />} />
         <Route path="/interviews/:id/feedback/details" element={<LoginForTest />} />
         <Route path="/offers/:id" element={<LoginForTest />} />
@@ -234,45 +214,16 @@ function AppRoutes() {
 
 function StaffApp() {
   const { state } = useAuth()
-  const location = useLocation()
-  const navigate = useNavigate()
-  const [chosen, setChosen] = useState<Workspace | null>(storedWorkspace)
-  const navigation = state.status === 'signed-in' ? state.me.navigation : []
-  const available = workspacesOf(navigation)
-  const fromPath = workspaceOfPath(location.pathname, navigation)
-  // A link into a workspace opens that workspace; otherwise the one they chose; one workspace needs no choice.
-  const workspace: Workspace | null =
-    fromPath && available.includes(fromPath)
-      ? fromPath
-      : chosen && available.includes(chosen)
-        ? chosen
-        : available.length === 1
-          ? available[0]
-          : null
-
-  useEffect(() => {
-    if (workspace && available.length > 1) rememberWorkspace(workspace)
-  }, [workspace, available.length])
-
   if (state.status !== 'signed-in') return null
 
-  function open(next: Workspace) {
-    setChosen(next)
-    rememberWorkspace(next)
-    navigate(homeOf(next, navigation))
-  }
-
-  // Someone with both workspaces picks one first; Admin screens and What's new stay reachable without choosing.
-  if (available.length > 1 && !workspace && (location.pathname === '/' || location.pathname === '/login')) {
-    return <ModuleChooser workspaces={available} onChoose={open} />
-  }
-
-  const hasDashboard = navigation.some((item) => item.key === 'dashboard')
-  const home = workspace ? homeOf(workspace, navigation) : (navigation[0]?.path ?? '/')
-  const redirectHome = home !== '/' && !(workspace === 'HIRING' && hasDashboard) && !(!workspace && hasDashboard)
+  const navigation = state.me.navigation
+  const home = navigation[0]?.path ?? '/'
+  const redirectHome = home !== '/' && !navigation.some((item) => item.key === 'dashboard')
+  // Someone who only had onboarding work here is told where it is now.
+  const onboardingOnly = state.me.roles.length > 0 && state.me.roles.every((role) => RETIRED_ROLES.includes(role))
 
   return (
-    <AppShell workspace={workspace} workspaces={available} onSwitch={open}>
+    <AppShell>
       <Routes>
         {state.me.navigation
           .filter((item) => !(redirectHome && item.path === '/'))
@@ -297,12 +248,6 @@ function StaffApp() {
         {(state.me.capabilities.includes('VIEW_INTERVIEWS') || state.me.capabilities.includes('MANAGE_JOBS')) && (
           <Route path="/hands-on/:id" element={<HandsOnPage />} />
         )}
-        {state.me.navigation.some((item) => item.key === 'onboarding') && (
-          <Route path="/onboarding/packets/:id" element={<OnboardingPacketPage />} />
-        )}
-        {state.me.navigation.some((item) => item.key === 'my-onboarding-tasks' || item.key === 'onboarding' || item.key === 'my-new-hires') && (
-          <Route path="/onboarding/induction/:id" element={<OnboardingInductionPage />} />
-        )}
         {state.me.capabilities.includes('VIEW_CANDIDATES') && <Route path="/candidates/:applicationId" element={<CandidatePage />} />}
         {/* The hiring team asks on Candidates (ASK-10); their earlier answers stay here, without a menu entry. */}
         {state.me.capabilities.includes('VIEW_CANDIDATES') && <Route path="/ask" element={<AskPage />} />}
@@ -313,6 +258,7 @@ function StaffApp() {
         {navigation.some((item) => item.key === 'my-reviews') && (
           <Route path="/coding-assignments" element={<Navigate to="/reviews?show=coding" replace />} />
         )}
+        {onboardingOnly && <Route path="/" element={<OnboardingMovedPage />} />}
         {redirectHome && <Route path="/" element={<Navigate to={home} replace />} />}
         <Route path="/whats-new" element={<WhatsNewPage />} />
         <Route path="/login" element={<Navigate to="/" replace />} />

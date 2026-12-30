@@ -11,14 +11,15 @@ public enum Role {
     APPROVER("Finance"),
     /** Checks AI interviews and coding pull requests; never meets the candidate, unlike an interviewer (AINT-21, ASMT-54). */
     AI_INTERVIEW_REVIEWER("Reviewer"),
-    /** Holds the HR round, makes the offer and runs onboarding; doesn't see the candidate list (INT-51, OFR-10). */
+    /** Holds the HR round and makes the offer; doesn't see the candidate list (INT-51, OFR-10). */
     HR("HR"),
-    /** HR: creates onboarding packets from templates and assigns their tasks (ONB). */
+    /** Onboarding Grove's roles. Not given here any more (ADR-0059); kept so accounts that have them still load. */
     ONBOARDING_COORDINATOR("Onboarding coordinator"),
-    /** Works the onboarding tasks assigned to them: payroll, insurance, laptops, access (ONB-08). */
     ONBOARDING_TASK_OWNER("Onboarding task owner"),
-    /** Guides new hires through the induction: schedules sessions, shares materials, reviews their work (ONB-35). */
     ONBOARDING_MENTOR("Onboarding mentor");
+
+    public static final java.util.Set<Role> RETIRED =
+            java.util.Collections.unmodifiableSet(java.util.EnumSet.of(ONBOARDING_COORDINATOR, ONBOARDING_TASK_OWNER, ONBOARDING_MENTOR));
 
     private final String label;
 

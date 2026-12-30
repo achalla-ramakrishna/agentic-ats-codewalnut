@@ -1,6 +1,6 @@
 # ADR-0038: One workspace at a time: ATS Grove and Onboarding Grove
 
-- **Status**: accepted
+- **Status**: replaced by ADR-0059
 - **Date**: 2026-12-12
 - **Relates to**: ADR-0033 (one sign-in for both modules), ADR-0035 (modules per company), ADR-0036 (AI-first UX rules)
 

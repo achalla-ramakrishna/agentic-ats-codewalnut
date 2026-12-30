@@ -112,16 +112,25 @@ describe('UsersPage', () => {
 describe('UsersPage role groups (ADR-0033)', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('groups roles by module so one person can be given hiring and onboarding roles', async () => {
-    fakeFetch([
+  it('offers no onboarding roles, but can take them away from someone who still has one (AUTH-25)', async () => {
+    const fetchMock = fakeFetch([
       { path: '/auth/session', body: { type: 'STAFF' } },
       { path: '/me', body: admin },
-      { path: '/users', body: users },
+      { path: '/users', body: [users[0], { ...users[1], roles: ['RECRUITER', 'ONBOARDING_MENTOR'] }] },
+      { method: 'PATCH', path: '/users/r1', body: users[1] },
     ])
     renderUsers()
-    const groups = await screen.findAllByRole('group', { name: 'Onboarding' })
-    expect(within(groups[0]).getByLabelText('Onboarding coordinator')).toBeInTheDocument()
-    expect(within(screen.getAllByRole('group', { name: 'Hiring' })[0]).getByLabelText('Recruiter')).toBeInTheDocument()
+    const form = await screen.findByRole('form', { name: 'Add user' })
+    expect(within(within(form).getByRole('group', { name: 'Hiring' })).getByLabelText('Recruiter')).toBeInTheDocument()
+    expect(within(form).queryByLabelText(/Onboarding/)).not.toBeInTheDocument()
+
+    const row = (await screen.findByText('recruiter@codewalnut.test', { selector: 'div' })).closest('tr')!
+    await userEvent.click(within(row).getByRole('button', { name: 'Edit' }))
+    expect(within(row).queryByLabelText('Onboarding coordinator')).not.toBeInTheDocument()
+    await userEvent.click(within(row).getByLabelText('Onboarding mentor'))
+    await userEvent.click(within(row).getByRole('button', { name: 'Save' }))
+    const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')!
+    expect(JSON.parse(patch[1]!.body as string)).toEqual({ roles: ['RECRUITER'] })
   })
 
   it('searches, filters by role and pages through many users', async () => {
@@ -129,7 +138,7 @@ describe('UsersPage role groups (ADR-0033)', () => {
       id: `u${i}`,
       email: `person${String(i).padStart(2, '0')}@codewalnut.test`,
       name: `Person ${String(i).padStart(2, '0')}`,
-      roles: i % 9 === 0 ? ['ONBOARDING_MENTOR'] : ['INTERVIEWER'],
+      roles: i % 9 === 0 ? ['HIRING_MANAGER'] : ['INTERVIEWER'],
       active: i !== 44,
       lastLoginAt: null,
       createdAt: '2026-09-25T00:00:00Z',
@@ -151,7 +160,7 @@ describe('UsersPage role groups (ADR-0033)', () => {
     expect(screen.getByText('person07@codewalnut.test', { selector: 'div' })).toBeInTheDocument()
 
     await userEvent.clear(screen.getByLabelText('Search users'))
-    await userEvent.selectOptions(screen.getByLabelText('Filter by role'), 'ONBOARDING_MENTOR')
+    await userEvent.selectOptions(screen.getByLabelText('Filter by role'), 'HIRING_MANAGER')
     expect(screen.getByText('Showing 1–5 of 5 (of 46 users)')).toBeInTheDocument()
     await userEvent.selectOptions(screen.getByLabelText('Filter by role'), '')
     await userEvent.selectOptions(screen.getByLabelText('Filter by status'), 'inactive')

@@ -24,35 +24,22 @@ class RolePermissionsTest {
 
     @Test
     void capabilitiesBelongToModules() {
-        assertThat(RolePermissions.moduleOf(Capability.MANAGE_ONBOARDING)).contains(com.codewalnut.ats.domain.ProductModule.ONBOARD);
         assertThat(RolePermissions.moduleOf(Capability.VIEW_CANDIDATES)).contains(com.codewalnut.ats.domain.ProductModule.HIRE);
         assertThat(RolePermissions.moduleOf(Capability.MANAGE_USERS)).isEmpty();
     }
 
+    /** AUTH-25 (ADR-0059): onboarding is another app's work; its roles open nothing here, alone or next to a hiring role. */
     @Test
-    void coordinatorsSeeTheIdDocumentsNewHiresUploadInEitherModule() {
-        // ADR-0037: onboarding paperwork needs ID documents too, so they belong to no single module.
-        assertThat(RolePermissions.moduleOf(Capability.VIEW_ID_DOCUMENTS)).isEmpty();
-        assertThat(RolePermissions.capabilitiesFor(List.of(Role.ONBOARDING_COORDINATOR))).contains(Capability.VIEW_ID_DOCUMENTS);
-        assertThat(RolePermissions.capabilitiesFor(List.of(Role.ONBOARDING_TASK_OWNER))).doesNotContain(Capability.VIEW_ID_DOCUMENTS);
+    void onboardingRolesGiveNothingHere() {
+        assertThat(RolePermissions.capabilitiesFor(Role.RETIRED)).isEmpty();
+        assertThat(RolePermissions.capabilitiesFor(List.of(Role.INTERVIEWER, Role.ONBOARDING_COORDINATOR)))
+                .isEqualTo(RolePermissions.capabilitiesFor(List.of(Role.INTERVIEWER)));
     }
 
     @Test
-    void interviewerSeesOnlyDashboardInterviewsAndTheirOnboardingTasks() {
+    void interviewerSeesOnlyDashboardAndInterviews() {
         assertThat(RolePermissions.capabilitiesFor(List.of(Role.INTERVIEWER)))
-                .containsExactlyInAnyOrder(Capability.VIEW_DASHBOARD, Capability.VIEW_INTERVIEWS, Capability.WORK_ONBOARDING_TASKS);
-    }
-
-    @Test
-    void staffRolesCanBeGivenOnboardingTasksButOnlyCoordinatorsRunOnboarding() {
-        for (Role role : EnumSet.of(Role.RECRUITER, Role.HIRING_MANAGER, Role.ACCOUNT_MANAGER, Role.INTERVIEWER, Role.APPROVER)) {
-            assertThat(RolePermissions.capabilitiesFor(List.of(role)))
-                    .as(role.name())
-                    .contains(Capability.WORK_ONBOARDING_TASKS)
-                    .doesNotContain(Capability.MANAGE_ONBOARDING);
-        }
-        assertThat(RolePermissions.capabilitiesFor(List.of(Role.AI_INTERVIEW_REVIEWER)))
-                .doesNotContain(Capability.WORK_ONBOARDING_TASKS, Capability.MANAGE_ONBOARDING);
+                .containsExactlyInAnyOrder(Capability.VIEW_DASHBOARD, Capability.VIEW_INTERVIEWS);
     }
 
     @Test

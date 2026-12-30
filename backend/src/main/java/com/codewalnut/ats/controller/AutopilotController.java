@@ -5,6 +5,7 @@ import com.codewalnut.ats.dto.AutopilotDtos.RunResult;
 import com.codewalnut.ats.dto.AutopilotDtos.View;
 import com.codewalnut.ats.security.CurrentUserService;
 import com.codewalnut.ats.service.AutopilotEngine;
+import com.codewalnut.ats.service.AutopilotInbox;
 import com.codewalnut.ats.service.AutopilotService;
 import jakarta.validation.Valid;
 import java.util.Map;
@@ -21,14 +22,19 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
-/** PIPE-43: the hiring Autopilot on an opening. */
+/** PIPE-43: the hiring Autopilot on an opening; PIPE-50: what it read from its inbox. */
 @RestController
 @RequiredArgsConstructor
 public class AutopilotController {
 
     private final AutopilotService autopilot;
     private final AutopilotEngine engine;
+    private final AutopilotInbox inbox;
     private final CurrentUserService currentUserService;
+
+    private static String base() {
+        return ServletUriComponentsBuilder.fromCurrentContextPath().path("/").toUriString();
+    }
 
     @GetMapping("/api/v1/jobs/{id}/autopilot")
     public View view(@PathVariable UUID id) {
@@ -43,7 +49,7 @@ public class AutopilotController {
     @PostMapping("/api/v1/jobs/{id}/autopilot/run")
     public RunResult run(@PathVariable UUID id) {
         autopilot.requireManage(currentUserService.require());
-        return engine.run(id, ServletUriComponentsBuilder.fromCurrentContextPath().path("/").toUriString());
+        return engine.run(id, base());
     }
 
     @PostMapping("/api/v1/jobs/{id}/autopilot/approve-all")
@@ -61,6 +67,16 @@ public class AutopilotController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void dismiss(@PathVariable UUID id) {
         engine.dismiss(currentUserService.require(), id);
+    }
+
+    @GetMapping("/api/v1/autopilot/inbox")
+    public Map<String, Object> inbox() {
+        return Map.of("items", inbox.recent(currentUserService.require()), "canRead", inbox.canRead());
+    }
+
+    @PostMapping("/api/v1/autopilot/inbox/read")
+    public AutopilotInbox.Result readInbox() {
+        return inbox.readNow(currentUserService.require(), base());
     }
 
     @DeleteMapping("/api/v1/autopilot/account")

@@ -4,7 +4,7 @@ import type { NavItem } from '../api/types'
 /** Screens opened from Home or Settings get a way back instead of a row of tabs: both list their screens themselves. */
 const BACK_ONLY = ['dashboard', 'settings']
 
-/** The screen a path belongs to: the longest matching path, so /onboarding/dashboard isn't /onboarding. */
+/** The screen a path belongs to: the longest matching path, so /admin/users isn't /admin. */
 export function screenAt(pathname: string, navigation: NavItem[]): NavItem | undefined {
   return navigation
     .filter((n) => (n.path === '/' ? pathname === '/' : pathname === n.path || pathname.startsWith(`${n.path}/`)))

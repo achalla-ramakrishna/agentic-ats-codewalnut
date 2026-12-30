@@ -186,14 +186,14 @@ public interface InterviewAgent {
 
     record MailRead(
             @JsonPropertyDescription("RESUME (someone applying with a CV attached), REPLY (a person writing about their own "
-                    + "application, test, interview or onboarding), MEETING_RECAP (an automatic summary or recording of a meeting, "
+                    + "application, test or interview), MEETING_RECAP (an automatic summary or recording of a meeting, "
                     + "e.g. from Fathom or Google Meet) or OTHER (newsletters, notifications, anything else)") String kind,
             @JsonPropertyDescription("For REPLY: NEEDS_MORE_TIME (asks for more time or a later deadline), WITHDRAWN (no longer "
                     + "interested or took another offer), RESCHEDULE (wants a different interview or session time), QUESTION, or "
                     + "OTHER. Otherwise OTHER") String intent,
-            @JsonPropertyDescription("For MEETING_RECAP: the full name of the candidate or new hire the meeting was with, if it "
+            @JsonPropertyDescription("For MEETING_RECAP: the full name of the candidate the meeting was with, if it "
                     + "is clear; otherwise empty") String person,
-            @JsonPropertyDescription("One or two plain sentences for the hiring or onboarding team: what the email says or, for a "
+            @JsonPropertyDescription("One or two plain sentences for the hiring team: what the email says or, for a "
                     + "recap, the meeting's outcome and any concerns. No greetings") String summary) {}
 
     /**

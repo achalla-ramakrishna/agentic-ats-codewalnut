@@ -33,7 +33,7 @@ public class AutopilotMail extends CompanyOwned {
     @Column(length = 500)
     private String subject;
 
-    /** RESUME, CANDIDATE_REPLY, MEETING_RECAP, NEW_HIRE_REPLY, OTHER. */
+    /** RESUME, CANDIDATE_REPLY, MEETING_RECAP, OTHER; NEW_HIRE_REPLY in rows from before onboarding had its own app. */
     @Column(nullable = false, length = 30)
     private String kind;
 

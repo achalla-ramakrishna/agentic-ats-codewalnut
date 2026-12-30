@@ -2,7 +2,6 @@ import type { ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useAuth, useMe } from '../auth/AuthContext'
 import { ROLE_LABELS, type NavItem } from '../api/types'
-import { WORKSPACES, type Workspace } from '../workspaces'
 import { CompanySwitcher } from './CompanySwitcher'
 import { SubNav, menuEntryAt } from './SubNav'
 import { Badge, Button } from './ui'
@@ -10,33 +9,11 @@ import { useNewResults } from './useNewResults'
 import { useWhatsNew } from './useWhatsNew'
 import './AppShell.css'
 
-/** Shorter labels inside Onboarding Grove, where "Onboarding" is already the context. */
-const SHORT_LABELS: Record<string, string> = {
-  'onboarding-dashboard': 'Dashboard',
-  onboarding: 'Packets',
-  'my-onboarding-tasks': 'My tasks',
-  'my-new-hires': 'My new hires',
-  'onboarding-approvals': 'Approvals',
-  'onboarding-templates': 'Templates',
-  'onboarding-types': 'Task types',
-  'onboarding-handbook': 'Handbook',
-}
-
 /**
- * Layout for signed-in users. Navigation comes from the server (GET /me); only the chosen workspace's screens are
- * shown, with Admin screens below (ADR-0038). Screens opened from another one are its tabs, not menu entries (ADR-0050).
+ * Layout for signed-in users. Navigation comes from the server (GET /me), with Admin screens below. Screens opened from
+ * another one are its tabs, not menu entries (ADR-0050).
  */
-export function AppShell({
-  children,
-  workspace = null,
-  workspaces = [],
-  onSwitch,
-}: {
-  children: ReactNode
-  workspace?: Workspace | null
-  workspaces?: Workspace[]
-  onSwitch?: (workspace: Workspace) => void
-}) {
+export function AppShell({ children }: { children: ReactNode }) {
   const me = useMe()
   const { signOut } = useAuth()
   const { unseen } = useWhatsNew()
@@ -46,15 +23,13 @@ export function AppShell({
   const current = menuEntryAt(pathname, me.navigation)
   const isAdmin = (item: NavItem) => item.module === 'ADMIN' || item.module === 'PLATFORM'
   const menu = me.navigation.filter((item) => !item.parent)
-  const main = menu.filter((item) => !isAdmin(item) && (!workspace || !item.module || item.module === workspace))
+  const main = menu.filter((item) => !isAdmin(item))
   const admin = menu.filter(isAdmin)
-  const other = workspaces.find((w) => w !== workspace)
 
   function link(item: NavItem) {
-    const label = workspace === 'ONBOARDING' ? (SHORT_LABELS[item.key] ?? item.label) : item.label
     return (
       <Link key={item.key} to={item.path} className={item === current ? 'active' : undefined} aria-current={item === current ? 'page' : undefined}>
-        {label}
+        {item.label}
       </Link>
     )
   }
@@ -64,14 +39,9 @@ export function AppShell({
       <aside className="sidebar">
         <div className="brand">
           <img src="/favicon.svg" alt="" />
-          <span>{workspace ? WORKSPACES[workspace].name : 'Grove'}</span>
+          <span>ATS Grove</span>
         </div>
         <CompanySwitcher />
-        {other && workspace && onSwitch && (
-          <button type="button" className="workspace-switch" onClick={() => onSwitch(other)}>
-            Switch to {WORKSPACES[other].name}
-          </button>
-        )}
         <nav className="nav" aria-label="Main">
           {main.map(link)}
           {admin.length > 1 && main.length > 0 && <span className="nav-section">Admin</span>}

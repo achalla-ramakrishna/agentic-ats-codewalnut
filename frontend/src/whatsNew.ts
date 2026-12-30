@@ -16,13 +16,13 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
-    id: '2026-12-30-move-without-code',
+    id: '2026-12-30-onboarding-own-app',
     date: '2026-12-30',
-    title: '🚚 Move a packet with one button',
-    summary: 'Move to Onboarding Grove in the ATS opens the packet in Onboarding Grove, ready to bring in. There is no code to copy any more.',
-    steps: ['In the ATS, open the packet and click Move to Onboarding Grove.', 'In Onboarding Grove, check the packet and click Bring it in. Nobody is emailed.'],
-    link: { to: '/onboarding', label: 'Open Packets' },
-    capability: 'SIGN_OFF_ONBOARDING',
+    title: '🌱 Onboarding has its own app',
+    summary:
+      'Packets, tasks and inductions are now only in Onboarding Grove. This app is for hiring, so there is no Onboarding menu and nothing to switch between.',
+    steps: ['Open an old onboarding link. It shows a button to the same page in Onboarding Grove.', 'Sign in there with the same Google account.'],
+    link: { to: '/onboarding', label: 'Go to Onboarding Grove' },
   },
   {
     id: '2026-12-29-missed-interview',
@@ -266,19 +266,6 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     capability: 'MANAGE_JOBS',
   },
   {
-    id: '2026-12-26-packet-move',
-    date: '2026-12-26',
-    title: '🚚 Move packets to Onboarding Grove',
-    summary: 'Onboarding has its own app now. Admins can move a packet there with everything in it; the copy here stays to look things up.',
-    steps: [
-      'Open a packet and click Move to Onboarding Grove to get a code. It works once, for 15 minutes.',
-      'In Onboarding Grove, open Packets, click Bring in from the ATS and paste the code.',
-      'Check what is coming and bring it in. The copy here is then locked and links to the new one. Nobody is emailed.',
-    ],
-    link: { to: '/onboarding', label: 'Open Onboarding' },
-    capability: 'SIGN_OFF_ONBOARDING',
-  },
-  {
     id: '2026-12-26-step-status',
     date: '2026-12-26',
     title: '✅ Update each hiring step yourself',
@@ -378,59 +365,11 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     capability: 'VIEW_INTERVIEWS',
   },
   {
-    id: '2026-12-24-meet-guests',
-    date: '2026-12-24',
-    title: '👥 Invite colleagues to an induction session',
-    summary: 'Add anyone from the team to a session’s Google Meet invite, on top of the new hire, the trainer and the mentor. If Google isn’t connected, the session now says so right next to the button.',
-    steps: [
-      'Onboarding, open a packet, then open an induction session.',
-      'Under Google Meet, choose people in Also invite. Use for all sessions adds them to the rest.',
-      'Pick a time, then click Send Meet invite (or Move the invite if it already went).',
-    ],
-    capability: 'MANAGE_ONBOARDING',
-  },
-  {
-    id: '2026-12-23-task-save-and-invites',
-    date: '2026-12-23',
-    title: '💾 Save a task and its owner is emailed; Meet invites check who they go to',
-    summary: 'On an onboarding packet, fill in a task, choose who does it and click Save. That person is emailed a link that opens the task after they sign in. Tasks no longer save while you type. Induction Meet invites now need the new hire’s email and a trainer or mentor, and show who they go to.',
-    steps: [
-      'Onboarding, open a packet, then click a task.',
-      'Fill it in, choose Done by, then click Save.',
-      'For an induction session, choose the trainer and a time, then Send Meet invite.',
-    ],
-    capability: 'MANAGE_ONBOARDING',
-  },
-  {
-    id: '2026-12-23-emailed-task-link',
-    date: '2026-12-23',
-    title: '🔗 Emails about a task open that task',
-    summary: 'When you’re given an onboarding task, the link in the email opens it on My onboarding tasks once you sign in, so you can add notes or proof and mark it done.',
-    steps: ['Click the link in the email.', 'Sign in with Google using the address the email names.', 'Do the task, then click Mark done.'],
-    capability: 'WORK_ONBOARDING_TASKS',
-  },
-  {
-    id: '2026-12-22-packet-dashboard',
-    date: '2026-12-22',
-    title: '📊 A progress dashboard on every onboarding packet',
-    summary: 'Open a packet to see how far along it is: % done, days to joining, progress by step and by owner, what needs attention (overdue, waiting for approval, not started), the new hire’s portal, induction sessions and what the Autopilot did.',
-    steps: ['Onboarding, then open a packet. 📊 Progress is at the top.'],
-    capability: 'MANAGE_ONBOARDING',
-  },
-  {
     id: '2026-12-22-users-search',
     date: '2026-12-22',
     title: '🔎 Search and pages on the Users page',
     summary: 'Find people by name, email or role, filter by role or by active and deactivated, and page through 20 at a time.',
     steps: ['Users, then type in Search or pick a role.'],
-    capability: 'MANAGE_USERS',
-  },
-  {
-    id: '2026-12-22-outside-onboarding-roles',
-    date: '2026-12-22',
-    title: '👥 Outside onboarding coordinators and mentors',
-    summary: 'People with a Gmail or another company address can now be Onboarding coordinators and mentors as well as task owners. They sign in with Google and see only onboarding. An outside coordinator sees new hires’ ID and bank details, so add only people you trust with them.',
-    steps: ['Users, then add their email.', 'Tick Onboarding coordinator, task owner or mentor.'],
     capability: 'MANAGE_USERS',
   },
   {
@@ -448,30 +387,6 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     summary: 'The Autopilot now sends at most one reminder per link and never at the weekend. After a missed deadline it gives one second chance: two more days, or a short live exercise on reply. Only after that does it propose closing as assessment not completed, never as failed. A missed Coffee Chat is flagged for you, not rejected.',
     steps: ['Opening, then 🤖 Autopilot.', 'See 🔁 Second chance and 👀 Needs a person in the activity.'],
     capability: 'MANAGE_JOBS',
-  },
-  {
-    id: '2026-12-18-outside-task-owners',
-    date: '2026-12-18',
-    title: '👥 Vendors and new joiners can own onboarding tasks',
-    summary: 'Add someone with a Gmail or vendor address under Users as an Onboarding task owner. They are emailed when they get a task, the Onboarding Autopilot follows up a day later if it has not started, and ✉️ Send reminder nudges them any time.',
-    steps: ['Users, then add their email and tick Onboarding task owner.', 'Assign them a task on a packet.'],
-    capability: 'MANAGE_USERS',
-  },
-  {
-    id: '2026-12-18-onboarding-autopilot',
-    date: '2026-12-18',
-    title: '🤖 Onboarding Autopilot, and the Autopilot reads its inbox',
-    summary: 'Turn on the Onboarding Autopilot and it chases task owners, new hires, approvers and trainers, escalates overdue work and emails a Day-1 check. Connect the Autopilot account with inbox reading and candidate replies, Fathom or Meet recaps and emailed CVs land in Grove by themselves.',
-    steps: ['Onboarding, then 🤖 Onboarding Autopilot, then Set up.', 'Connect the account with inbox reading, set the emails, then Turn on.'],
-    capability: 'MANAGE_ONBOARDING',
-  },
-  {
-    id: '2026-12-18-onboarding-resources',
-    date: '2026-12-18',
-    title: '🗂️ Onboarding: one step at a time, with links and videos on tasks',
-    summary: 'A step tab now shows only that step as short rows. Click a task to open it. Each task can carry links and videos (Google Docs, Loom, YouTube, Fathom) as well as documents.',
-    steps: ['Onboarding, then open a packet and pick a step.', 'Click a task, then + Add a link or video under Resources.'],
-    capability: 'MANAGE_ONBOARDING',
   },
   {
     id: '2026-12-18-opening-dashboard',
@@ -574,18 +489,6 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     capability: 'VIEW_INTERVIEWS',
   },
   {
-    id: '2026-12-15-onboarding-flow',
-    date: '2026-12-15',
-    title: 'Onboarding runs itself: owners emailed, sessions planned by HR',
-    summary: 'Task owners are emailed a link to their tasks as soon as they are assigned. For induction sessions, HR proposes times, the trainer picks one in Grove, and the Google Meet invite goes to the new hire, trainer and mentor.',
-    steps: [
-      'Start a packet or assign an owner: they get an email with a link to their tasks.',
-      'Packet → Induction program → a session → Plan the time → propose up to three times.',
-      'The trainer picks one; if their Google isn’t connected, click Send Meet invites for accepted times.',
-    ],
-    capability: 'MANAGE_ONBOARDING',
-  },
-  {
     id: '2026-12-15-reviewer-context',
     date: '2026-12-15',
     title: 'Reviewers see the JD and résumé beside every AI interview',
@@ -612,14 +515,6 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     summary: 'When a reviewer saves a verdict, the hiring team gets an email with the decision, feedback, the answers they marked and their new Notes for the team (what they want next). Internal only, never the candidate.',
     steps: ['Reviewers: add Notes for the team on the review form and save.', 'The email lists who it went to; untick it to skip.'],
     capability: 'REVIEW_AI_INTERVIEWS',
-  },
-  {
-    id: '2026-12-15-email-task-owner',
-    date: '2026-12-15',
-    title: '✉️ Email a task’s owner from the packet',
-    summary: 'On an onboarding packet, Email owner sends a task’s owner what to do for the new hire, the due date and a link to their tasks, from your Gmail. Email all task owners sends each owner one email with all their open tasks.',
-    steps: ['Onboarding → open a packet.', 'Click ✉️ Email owner on a task, or ✉️ Email all task owners at the top.'],
-    capability: 'MANAGE_ONBOARDING',
   },
   {
     id: '2026-12-14-iphone-playback',
@@ -694,172 +589,6 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     capability: 'MANAGE_JOBS',
   },
   {
-    id: '2026-12-13-new-hire-company-email',
-    date: '2026-12-13',
-    title: 'New hires switch to their company email',
-    summary:
-      'New hires start with their personal email. Once their CodeWalnut email is created, add it to the packet: from then on they sign in to their onboarding with it, and their personal email no longer opens it. They get an email and a WhatsApp saying so.',
-    steps: [
-      'Whoever owns “Create the company email ID”: My tasks → enter the new address → Add and mark done.',
-      'Coordinators can also add or change it on the packet’s task.',
-      'Templates: tick “Creates the company email” on the task that makes the address.',
-    ],
-    capability: 'WORK_ONBOARDING_TASKS',
-  },
-  {
-    id: '2026-12-13-induction-sessions',
-    date: '2026-12-13',
-    title: 'All the learning in one Induction program',
-    summary:
-      'Agentic engineering, great pull requests, tech stack, client induction, domain training and project architecture are now sessions of the Induction program instead of separate steps. In a template, each session has what it covers and materials that every new hire gets in their portal. The AI readiness plan adds sessions to the induction. The starter template also has a “Create the company email ID” task.',
-    steps: [
-      'Onboarding → Templates → open the template → Induction program: add what each session covers and upload its materials.',
-      'Set who creates the company email ID on that task, and save.',
-    ],
-    capability: 'MANAGE_ONBOARDING',
-  },
-  {
-    id: '2026-12-13-onboarding-mentors',
-    date: '2026-12-13',
-    title: 'Mentors for new joinees',
-    summary:
-      'There is a new Onboarding mentor role. Mentors run their new hires’ induction: they schedule the sessions, upload materials and review quizzes and exercises, and follow everyone under My new hires. New hires now get an email and a WhatsApp when a session is scheduled or moved, when materials are shared, and when their mentor is named.',
-    steps: [
-      'Admins: Users → give each mentor the Onboarding mentor role.',
-      'Pick the mentor when you start a packet, or on the Induction program tab; they get an email.',
-      'Mentors: Onboarding → My new hires → Open induction.',
-    ],
-    capability: 'WORK_ONBOARDING_TASKS',
-  },
-  {
-    id: '2026-12-13-induction-reminders',
-    date: '2026-12-13',
-    title: 'Reminders for induction sessions',
-    summary:
-      'New hires now get a WhatsApp reminder a day before and an hour before each induction session, with the time and the Meet link. You can also send a reminder by email (from your Gmail) to the new hire, the trainer and the mentor at any time.',
-    steps: [
-      'Open a packet → Induction program → open a scheduled session.',
-      'Under Reminders, see what goes out automatically and press Send reminder now to email everyone.',
-      'The new hire needs a mobile number on the packet for WhatsApp reminders.',
-    ],
-    capability: 'WORK_ONBOARDING_TASKS',
-  },
-  {
-    id: '2026-12-13-induction-program',
-    date: '2026-12-13',
-    title: 'The Induction Program: live sessions, quizzes and exercises for every new joinee',
-    summary:
-      'Each packet can now run an Induction Program: sessions on agentic engineering, great pull requests, the tech stack, the client, the domain and the architecture. Each session has a trainer, a Google Meet invite, materials, the Fathom recording, a quiz and an exercise. A named mentor guides the new hire, and the dashboard shows how far everyone is.',
-    steps: [
-      'Open a packet and go to the Induction program tab (or press + Add induction program on an older packet).',
-      'Choose the mentor, then open a session: pick the trainer, a time, and press Send Meet invite.',
-      'Add materials, paste the Fathom link after the session, and use ✨ Draft questions with AI for the quiz.',
-      'The new hire takes the quiz and hands in the exercise in their portal; the trainer accepts or sends it back.',
-      'Trainers and mentors find their sessions under My onboarding tasks.',
-    ],
-    capability: 'MANAGE_ONBOARDING',
-  },
-  {
-    id: '2026-12-13-induction-trainers',
-    date: '2026-12-13',
-    title: 'Induction sessions you train or mentor',
-    summary:
-      'If you train an induction session or mentor a new hire, it now appears under My onboarding tasks. Open it to schedule the Meet, share materials, add the recording and review the exercise.',
-    steps: ['Onboarding → My tasks → Induction sessions → Open induction.'],
-    link: { to: '/onboarding/my-tasks', label: 'Open my tasks' },
-    capability: 'WORK_ONBOARDING_TASKS',
-  },
-  {
-    id: '2026-12-13-readiness-steps',
-    date: '2026-12-13',
-    title: 'Ready on Day 1: steps, checklists and AI readiness plans',
-    summary:
-      'Onboarding now moves step by step in tabs: paperwork, mentor, laptop and ID, agentic engineering, great PRs, the tech stack, the client and its domain, architecture and Day 1. Tasks have checklists, and the AI can build a readiness plan for a client and project.',
-    steps: [
-      'Onboarding → New packet: fill in who is joining, then under Extra tasks press ✨ Build a readiness plan with AI.',
-      'Give the project, the tech stack (e.g. React, Spring Boot, MongoDB) and where to go at the client, then Build plan.',
-      'Untick anything you don’t want and add the rest. The plan replaces the template’s generic training.',
-      'On a packet, use the step tabs or Next to move along, and tick checklist items as you go.',
-    ],
-    capability: 'MANAGE_ONBOARDING',
-  },
-  {
-    id: '2026-12-12-packet-extra-tasks',
-    date: '2026-12-12',
-    title: 'Start a packet with everything in one go',
-    summary:
-      'When you start onboarding you can now add the new hire’s mobile number, choose who approves each task, attach documents such as a client NDA, and add extra tasks the template doesn’t have.',
-    steps: [
-      'Onboarding → New packet: fill in who is joining, including their mobile.',
-      'In the task list, pick who does and who approves each task, and use + Document to attach forms.',
-      'Under Extra tasks for this hire, use + Add a task for anything else, e.g. “Sign the Sabre NDA”.',
-    ],
-    capability: 'MANAGE_ONBOARDING',
-  },
-  {
-    id: '2026-12-12-onboarding-approvals',
-    date: '2026-12-12',
-    title: 'Onboarding tasks: types, files and approvals that mostly do themselves',
-    summary:
-      'Each task now has a type, can carry forms and proof, and says what “done” means. When it’s marked done the AI checks it: simple tasks are approved straight away (you can undo for a day), finance, client and legal tasks wait for a person with the checks in front of them. An admin signs off Day 1 once per new hire.',
-    steps: [
-      'Admins: Onboarding Grove → Task types to set who approves each type.',
-      'Templates: pick a type, list what “done” means, attach forms.',
-      'On a packet: describe extra tasks in a sentence, add suggested ones, and sign off Day 1 when ready.',
-      'Approvers: approve or send back from My tasks (admins also have Approvals).',
-    ],
-    capability: 'WORK_ONBOARDING_TASKS',
-  },
-  {
-    id: '2026-12-12-invite-sent-automatically',
-    date: '2026-12-12',
-    title: 'New hires get their portal invite automatically',
-    summary:
-      'When you start a packet, we email the new hire their invite from your Gmail, with the steps they need to do. If it can’t go, the packet shows why and lets you send it again.',
-    steps: [
-      'Onboarding → Start onboarding → check the personal email → Start.',
-      'On the packet, the portal card shows when the invite was emailed, or why it wasn’t, with Send invite.',
-    ],
-    capability: 'MANAGE_ONBOARDING',
-  },
-  {
-    id: '2026-12-12-choose-workspace',
-    date: '2026-12-12',
-    title: 'ATS Grove and Onboarding Grove, one at a time',
-    summary:
-      'If you work in both hiring and onboarding, you now pick one after signing in, and the sidebar shows only that one. Admin screens stay at the bottom of either.',
-    steps: [
-      'Sign in → choose ATS Grove or Onboarding Grove.',
-      'To change, use "Switch to …" under the company name at the top of the sidebar.',
-    ],
-  },
-  {
-    id: '2026-12-12-new-hire-portal',
-    date: '2026-12-12',
-    title: 'New hires do their part themselves, without forms',
-    summary:
-      'Each new hire gets their own portal. They upload a document or tell us in their own words, check what the assistant read and save; they see who is preparing what, and ask any question about joining. You see what they shared on their packet.',
-    steps: [
-      'Open a packet → Copy invite message → send it to the new hire by email or WhatsApp.',
-      'Templates → set "Usually done by" to The new hire, and list what to ask them for.',
-      'Onboarding handbook → add the answers new hires ask for most; their questions are answered from it.',
-    ],
-    link: { to: '/onboarding/handbook', label: 'Open the handbook' },
-    capability: 'MANAGE_ONBOARDING',
-  },
-  {
-    id: '2026-12-12-onboarding-dashboard',
-    date: '2026-12-12',
-    title: 'See how far onboarding has got',
-    summary: 'A new Onboarding dashboard shows how much onboarding is complete, who is at risk of not being ready on Day 1 and why, who joins soon, and which tasks and owners are holding things up.',
-    steps: [
-      'Onboarding dashboard → check the At risk list first; each line says why.',
-      'Click a name to open their packet and reassign or chase the late task.',
-    ],
-    link: { to: '/onboarding/dashboard', label: 'Open the dashboard' },
-    capability: 'MANAGE_ONBOARDING',
-  },
-  {
     id: '2026-12-12-companies',
     date: '2026-12-12',
     title: 'One platform for many companies',
@@ -871,40 +600,6 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     ],
     link: { to: '/platform/companies', label: 'Open Companies' },
     capability: 'MANAGE_PLATFORM',
-  },
-  {
-    id: '2026-12-12-one-sign-in-both-modules',
-    date: '2026-12-12',
-    title: 'Hiring and onboarding in one place',
-    summary: 'The same sign-in now covers both modules. Recruiters, hiring managers, account managers, interviewers and approvers can be given onboarding tasks, and the sidebar groups pages under Hiring, Onboarding and Admin.',
-    steps: [
-      'My onboarding tasks → see any onboarding task assigned to you and mark it done.',
-      'Admins: Users → tick roles from both Hiring and Onboarding for the same person.',
-    ],
-    link: { to: '/onboarding/my-tasks', label: 'Open My onboarding tasks' },
-    capability: 'WORK_ONBOARDING_TASKS',
-  },
-  {
-    id: '2026-12-12-onboarding',
-    date: '2026-12-12',
-    title: 'Onboarding: a packet of tasks for every new hire',
-    summary: 'Start onboarding for a candidate at Offer sent. The packet copies its tasks from a template (employment form, payroll, health insurance, laptop, access, training) and you assign each task to the person who does it.',
-    steps: [
-      'Onboarding → Ready to onboard → Start onboarding → pick the template and joining date, choose who does each task → Start onboarding.',
-      'Open the packet to reassign tasks, change due dates or add a task the template doesn’t have.',
-      'Onboarding templates → edit the CodeWalnut engineer template or create your own.',
-    ],
-    link: { to: '/onboarding', label: 'Open Onboarding' },
-    capability: 'MANAGE_ONBOARDING',
-  },
-  {
-    id: '2026-12-12-my-onboarding-tasks',
-    date: '2026-12-12',
-    title: 'Your onboarding tasks in one list',
-    summary: 'Tasks assigned to you for new hires, such as payroll details, insurance enrolment or a laptop handover, show under My onboarding tasks with the hire’s joining date.',
-    steps: ['My onboarding tasks → set the status or add a note → Mark done when it’s finished.'],
-    link: { to: '/onboarding/my-tasks', label: 'Open my tasks' },
-    capability: 'WORK_ONBOARDING_TASKS',
   },
   {
     id: '2026-11-25-whatsapp-link',

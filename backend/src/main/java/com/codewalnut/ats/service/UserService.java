@@ -42,12 +42,10 @@ public class UserService {
     private final ClientContactRepository contactRepository;
 
     /**
-     * The roles a person outside the staff domains (e.g. a Gmail address) may have: AI interview reviewer (AINT-22) and
-     * the onboarding roles — task owner (ONB-42), coordinator and mentor (ONB-43) — for vendors, partner HR and new
-     * joiners without a company email. Never hiring or admin roles.
+     * The role a person outside the staff domains (e.g. a Gmail address) may have: AI interview reviewer (AINT-22). Never
+     * hiring or admin roles.
      */
-    static final Set<Role> EXTERNAL_ROLES = EnumSet.of(Role.AI_INTERVIEW_REVIEWER, Role.ONBOARDING_TASK_OWNER,
-            Role.ONBOARDING_COORDINATOR, Role.ONBOARDING_MENTOR);
+    static final Set<Role> EXTERNAL_ROLES = EnumSet.of(Role.AI_INTERVIEW_REVIEWER);
 
     @Transactional(readOnly = true)
     public List<UserResponse> list(AppUser actor) {
@@ -63,13 +61,14 @@ public class UserService {
         if (user != null && memberRepository.findByUserId(user.getId()).isPresent()) {
             throw new ConflictException("A user with this email already exists");
         }
+        refuseRetired(request.roles(), Set.of());
         if (!authService.isStaffDomain(email)) {
             if (!EXTERNAL_ROLES.containsAll(request.roles())) {
                 throw new IllegalArgumentException(
-                        "email: an address outside your company's domains can only have the AI interview reviewer or onboarding roles");
+                        "email: an address outside your company's domains can only have the AI interview reviewer role");
             }
             if (candidateRepository.findByEmail(email).isPresent()) {
-                throw new ConflictException("This email is a candidate's or new hire's own sign-in (it opens their portal); add them with another address, e.g. their company email");
+                throw new ConflictException("This email is a candidate's own sign-in (it opens their applications); add them with another address, e.g. their company email");
             }
             if (contactRepository.findByEmail(email).isPresent()) {
                 throw new ConflictException("This email belongs to a client contact; use another address");
@@ -101,8 +100,10 @@ public class UserService {
             if (self && !roles.contains(Role.ADMIN)) {
                 throw new IllegalArgumentException("roles: you cannot remove your own Admin role");
             }
-            if (!authService.isStaffDomain(user.getEmail()) && !EXTERNAL_ROLES.containsAll(roles)) {
-                throw new IllegalArgumentException("roles: an address outside your company's domains can only have the AI interview reviewer or onboarding roles");
+            refuseRetired(roles, member.getRoles());
+            if (!authService.isStaffDomain(user.getEmail())
+                    && roles.stream().anyMatch(r -> !EXTERNAL_ROLES.contains(r) && !member.getRoles().contains(r))) {
+                throw new IllegalArgumentException("roles: an address outside your company's domains can only have the AI interview reviewer role");
             }
             changes.put("roles", Map.of("from", member.rolesView(), "to", roles));
             member.getRoles().clear();
@@ -132,6 +133,13 @@ public class UserService {
             auditService.record(actor, AuditAction.USER_UPDATED, "AppUser", user.getId(), changes);
         }
         return response(member);
+    }
+
+    /** ADR-0059: onboarding roles are given in Onboarding Grove; whoever has one here may keep it. */
+    private static void refuseRetired(Set<Role> wanted, Set<Role> had) {
+        if (wanted.stream().anyMatch(r -> Role.RETIRED.contains(r) && !had.contains(r))) {
+            throw new IllegalArgumentException("roles: onboarding roles are given in Onboarding Grove now");
+        }
     }
 
     private static UserResponse response(CompanyMember member) {

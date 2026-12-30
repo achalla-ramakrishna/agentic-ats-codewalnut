@@ -4,7 +4,8 @@ import { PRODUCT_MODULE_LABELS, type ProductModule } from '../api/types'
 import { useAuth, useMe } from '../auth/AuthContext'
 import { Badge, Button, Card, PageHeader } from '../components/ui'
 
-const MODULES: ProductModule[] = ['HIRE', 'ONBOARD']
+/** What a company can have here; onboarding is its own app (ADR-0059). */
+const MODULES: ProductModule[] = ['HIRE']
 
 function domainList(text: string): string[] {
   return text
@@ -17,7 +18,7 @@ function NewCompanyForm({ onCreated }: { onCreated: () => void }) {
   const [name, setName] = useState('')
   const [slug, setSlug] = useState('')
   const [slugTouched, setSlugTouched] = useState(false)
-  const [modules, setModules] = useState<ProductModule[]>(['HIRE', 'ONBOARD'])
+  const [modules, setModules] = useState<ProductModule[]>(['HIRE'])
   const [domains, setDomains] = useState('')
   const [adminEmail, setAdminEmail] = useState('')
   const [adminName, setAdminName] = useState('')

@@ -180,6 +180,11 @@ class OfferFlowTest {
         assertThat((Boolean) JsonPath.read(ok(HR, post(one + "/answer"), "{\"accepted\":true,\"note\":\"Joins on the 1st\"}"), "$.canEdit")).isFalse();
         assertThat((List<String>) JsonPath.read(ok(FINANCE, get("/api/v1/offers"), null), "$.offers[?(@.id=='" + id + "')].status"))
                 .containsExactly("ACCEPTED");
+        // OFR-13: whoever makes offers goes on to Onboarding Grove from the candidate's last step (ADR-0059).
+        String next = "$.steps[?(@.key=='ONBOARDING')].links[*].href";
+        String journey = "/api/v1/applications/" + app + "/journey";
+        assertThat((List<String>) JsonPath.read(ok(ADMIN, get(journey), null), next)).containsExactly("https://onboarding.example/onboarding");
+        assertThat((List<String>) JsonPath.read(ok(RECRUITER, get(journey), null), next)).isEmpty();
         // No figures in the audit log or the candidate's history.
         assertThat(jdbc.queryForList("SELECT CONCAT(action, ' ', COALESCE(details, '')) FROM audit_log WHERE entity_id = ?", String.class, id))
                 .anyMatch(a -> a.startsWith("OFFER_VIEWED")).anyMatch(a -> a.startsWith("OFFER_APPROVED"))

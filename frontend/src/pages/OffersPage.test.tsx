@@ -112,6 +112,7 @@ describe('Offers (OFR-10…OFR-15)', () => {
       { method: 'POST', path: '/offers/o1/send', body: out },
       { method: 'POST', path: '/offers/o1/answer', body: { ...out, canAnswer: false, answeredAt: '2026-12-26T10:00:00Z', offer: { ...out.offer, status: 'ACCEPTED', statusLabel: 'Accepted' } } },
       { path: '/offers/o1', body: approved },
+      { path: '/auth/config', body: { googleEnabled: true, devUsers: [], onboardingUrl: 'https://onboarding.example' } },
     ])
     expect(await screen.findByText('Hi Asha, we would like to offer you…')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Email the offer' }))
@@ -120,6 +121,7 @@ describe('Offers (OFR-10…OFR-15)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'They accepted' }))
     await userEvent.click(screen.getByRole('button', { name: 'Save: they accepted' }))
     expect(await screen.findByText(/Next: onboarding/)).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Start it in Onboarding Grove' })).toHaveAttribute('href', 'https://onboarding.example/onboarding')
     expect(sent(mock, '/answer')).toEqual([{ accepted: true, note: '' }])
   })
 })

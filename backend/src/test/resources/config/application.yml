@@ -11,7 +11,6 @@ spring:
 
 # Run background AI work inline so tests can check the results straight away.
 ats:
-  onboarding-url: https://onboarding.example
   ai:
     async: false
   # Coding questions run on a fake sandbox that echoes the input (FakeCodeRunner).
@@ -23,12 +22,10 @@ ats:
     dir: ${java.io.tmpdir}/ats-test-media
   interview:
     async: false
+  onboarding-url: https://onboarding.example
   # The AI's code reviews run inline too.
   code-review:
     async: false
-  # Tests call the induction reminder job themselves, with their own clock.
-  induction:
-    reminders: false
   # Checks of the connected account run inline, so tests see the results straight away.
   hiring-sync:
     async: false
