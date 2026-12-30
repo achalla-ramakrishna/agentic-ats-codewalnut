@@ -14,6 +14,9 @@ without anyone working on two copies.
 
 1. **App to app, not through a file.** A file on someone's computer would hold the new hire's personal details. An admin
    gets a code in the ATS and enters it in Onboarding Grove, which collects the packet over HTTPS.
+   *Changed on 2026-12-30:* nobody copies the code any more, because people mixed the two apps up. The button in the ATS opens
+   Onboarding Grove with the code after the `#` of the address, which browsers don't send to a server; the page takes it out
+   of the address and shows the packet. Bringing it in stays a click. Entering a code by hand still works.
 2. **The code is the permission**: 192 random bits, stored only as a hash, for one packet, for 15 minutes, once. A new
    code replaces the earlier one. Only people with `SIGN_OFF_ONBOARDING` (admins) get one.
 3. **All or nothing.** Onboarding Grove saves everything in one transaction and only then asks the ATS to finish. The ATS

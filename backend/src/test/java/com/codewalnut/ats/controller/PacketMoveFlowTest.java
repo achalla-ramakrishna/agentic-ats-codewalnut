@@ -175,8 +175,10 @@ class PacketMoveFlowTest {
         fromOutside("collect", "{\"code\":\"nonsense\"}").andExpect(status().isNotFound());
 
         String replaced = code();
-        String code = code();
+        String started = ok(admin, post("/api/v1/onboarding/packets/" + packetId + "/move"), null);
+        String code = JsonPath.read(started, "$.code");
         assertThat(code).hasSize(32);
+        assertThat((String) JsonPath.read(started, "$.link")).isEqualTo("https://onboarding.example/onboarding#move=" + code);
         fromOutside("collect", "{\"code\":\"" + replaced + "\"}").andExpect(status().isNotFound());
 
         JsonNode file = collect(code);

@@ -544,6 +544,8 @@ export const setWorkEmail = (id: string, email: string) =>
 export interface MoveCode {
   code: string
   expiresAt: string
+  /** Opens the packet in Onboarding Grove, ready to bring in; null when its address isn't known. */
+  link: string | null
 }
 export const movePacket = (id: string) => api<MoveCode>(`/onboarding/packets/${id}/move`, { method: 'POST' })
 export const reopenPacket = (id: string) => api<void>(`/onboarding/packets/${id}/move`, { method: 'DELETE' })
