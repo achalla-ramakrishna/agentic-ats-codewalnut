@@ -92,7 +92,7 @@ class RecordedCodingFlowTest {
         String pull = candidate("Pull");
         String repo = candidate("Repo");
         int mails = ((FakeMailClient) mailClient).sent().size();
-        String done = ok(post(RECORD), record(sent(quiet, 9, null, null), sent(pull, 9, 7, PR), sent(repo, 9, 5, REPO)));
+        String done = ok(post(RECORD), record(sent(quiet, 9, null, null), sent(pull, 19, 17, PR), sent(repo, 19, 15, REPO)));
         assertThat((Integer) JsonPath.read(done, "$.recorded")).isEqualTo(3);
         assertThat((Integer) JsonPath.read(done, "$.handedIn")).isEqualTo(2);
         assertThat(((FakeMailClient) mailClient).sent()).hasSize(mails);
@@ -104,9 +104,9 @@ class RecordedCodingFlowTest {
         assertThat((Integer) JsonPath.read(calls, "$.coding.handedIn")).isEqualTo(2);
         assertThat((Integer) JsonPath.read(calls, "$.coding.toReview")).isEqualTo(2);
         String day = ok(get("/api/v1/home/start-of-day").param("jobId", job), null);
-        assertThat(names(day, "$.closest.people[*].name")).containsExactly("Pull", "Repo"); // who waits longest comes first
+        assertThat(names(day, "$.closest.people[*].name")).containsExactly("Pull", "Repo"); // who waits longest comes first; the last days are in the progress of the day (PIPE-67)
         assertThat((String) JsonPath.read(day, "$.closest.people[0].why[0]")).isEqualTo("Handed in the coding assignment, and nobody is reviewing it");
-        assertThat(Duration.between(Instant.parse(JsonPath.read(day, "$.closest.people[0].since")), Instant.now()).toDays()).isEqualTo(7);
+        assertThat(Duration.between(Instant.parse(JsonPath.read(day, "$.closest.people[0].since")), Instant.now()).toDays()).isEqualTo(17);
 
         String list = ok(get("/api/v1/take-homes").param("jobId", job), null);
         assertThat(names(list, "$[*].candidateName")).containsExactlyInAnyOrder("Pull", "Repo");

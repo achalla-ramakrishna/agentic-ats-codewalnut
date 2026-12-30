@@ -246,7 +246,7 @@ class HiringSyncFlowTest {
         ok(patch("/api/v1/applications/" + gone + "/stage"), "{\"stage\":\"REJECTED\",\"note\":\"Not a fit\"}");
         // Said before the calendar was read: it stands.
         ok(put("/api/v1/applications/" + marked + "/steps/CALL"), "{\"status\":\"PASSED\"}");
-        Instant start = now.minus(Duration.ofDays(3));
+        Instant start = now.minus(Duration.ofDays(8)); // the last days wait in the progress of the day (PIPE-67)
         calendar.put(meeting("call", "CodeWalnut | 15-minute introductory discussion - Hari", start, 15, "accepted", email("Hari"), ASKED));
         calendar.put(meeting("mary", "CodeWalnut introductory call | Java", start, 15, "accepted", email("Mary"), ASKED));
         calendar.put(meeting("gone", "CodeWalnut introductory call | Java", start, 15, "accepted", email("Gopal")));
