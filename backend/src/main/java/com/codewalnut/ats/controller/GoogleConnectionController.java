@@ -56,7 +56,7 @@ public class GoogleConnectionController {
     @GetMapping("/api/v1/autopilot/connect")
     public RedirectView connectAutopilot(@RequestParam(defaultValue = "/") String returnTo,
             @RequestParam(defaultValue = "false") boolean read, HttpSession session) {
-        autopilot.requireConnect(currentUserService.require());
+        autopilot.requireManage(currentUserService.require());
         session.setAttribute(RETURN_TO, safeReturnTo(returnTo));
         session.setAttribute(AUTOPILOT, Boolean.TRUE);
         // PIPE-50: read=true also asks for gmail.readonly, so the Autopilot can read replies, recaps and résumés.

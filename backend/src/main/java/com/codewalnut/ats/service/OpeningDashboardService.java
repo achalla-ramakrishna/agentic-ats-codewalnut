@@ -85,7 +85,7 @@ public class OpeningDashboardService {
     private final AutopilotSettingRepository settingRepository;
     private final OfferService offers;
     private final StepMarks stepMarks;
-    private final com.codewalnut.ats.repository.OnboardingPacketRepository packetRepository;
+    private final com.codewalnut.ats.config.OnboardingApp onboardingApp;
 
     /** Everything about the candidates in one opening, loaded once. */
     private record Data(Map<UUID, Integer> fit, Map<UUID, List<AssessmentInvite>> invites, Map<UUID, List<AiInterviewVerdict>> verdicts,
@@ -592,9 +592,10 @@ public class OpeningDashboardService {
         steps.add(hr != null ? hr : next("HR", InterviewRound.HR.getLabel()));
         steps.add(offers.step(actor, a));
         boolean joined = a.getStage().current() == Stage.JOINED;
+        boolean accepted = d.offers().containsKey(a.getId()) && d.offers().get(a.getId()).getStatus() == com.codewalnut.ats.domain.OfferStatus.ACCEPTED;
         steps.add(new Step("ONBOARDING", "Onboarding", joined ? "DONE" : "NEXT", joined ? "Joined" : null, null, null,
-                accessPolicy.has(actor, Capability.MANAGE_ONBOARDING) ? packetRepository.findByApplicationId(a.getId()).stream().findFirst()
-                        .map(p -> List.of(new StepLink("Open the packet", "/onboarding/packets/" + p.getId(), false))).orElse(List.of()) : List.of()));
+                onboardingApp.url() != null && accessPolicy.has(actor, Capability.MANAGE_OFFERS) && (joined || accepted)
+                        ? List.of(new StepLink("Onboarding Grove", onboardingApp.url() + "/onboarding", true)) : List.of()));
         int reached = -1;
         for (int i = 0; i < steps.size(); i++) {
             // Skipping a step before it began doesn't mean the ones before it are over.

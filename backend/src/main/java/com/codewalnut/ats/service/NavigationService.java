@@ -9,21 +9,18 @@ import org.springframework.stereotype.Service;
 
 /**
  * The app's screens, filtered by what the user may see. An item without a parent is in the menu; one with a parent is
- * reached from that screen (ADR-0050), so each role's menu stays short. One person sees every module their roles allow
- * (ADR-0033). The server decides; the SPA only renders what it is given.
+ * reached from that screen (ADR-0050), so each role's menu stays short. The server decides; the SPA only renders what it is given.
  */
 @Service
 public class NavigationService {
 
     private static final String HIRING = "HIRING";
-    private static final String ONBOARDING = "ONBOARDING";
     private static final String ADMIN = "ADMIN";
     private static final String PLATFORM = "PLATFORM";
 
     public List<NavItem> navigationFor(Set<Capability> can) {
         List<NavItem> items = new ArrayList<>();
         hiring(can, items);
-        onboarding(can, items);
         settings(can, items);
         return List.copyOf(items);
     }
@@ -75,31 +72,6 @@ public class NavigationService {
         }
         if (can.contains(Capability.MANAGE_JOBS)) {
             items.add(new NavItem("tests", "Tests and questions", "/tests", HIRING, hasSettings(can) ? "settings" : "jobs"));
-        }
-    }
-
-    private static void onboarding(Set<Capability> can, List<NavItem> items) {
-        if (can.contains(Capability.MANAGE_ONBOARDING)) {
-            items.add(new NavItem("onboarding-dashboard", "Onboarding dashboard", "/onboarding/dashboard", ONBOARDING, null));
-            items.add(new NavItem("onboarding", "Onboarding", "/onboarding", ONBOARDING, null));
-        }
-        if (can.contains(Capability.WORK_ONBOARDING_TASKS)) {
-            items.add(new NavItem("my-onboarding-tasks", "My onboarding tasks", "/onboarding/my-tasks", ONBOARDING, null));
-        }
-        if (can.contains(Capability.MENTOR_NEW_HIRES)) {
-            items.add(new NavItem("my-new-hires", "My new hires", "/onboarding/mentoring", ONBOARDING, null));
-        }
-        if (can.contains(Capability.SIGN_OFF_ONBOARDING)) {
-            items.add(new NavItem("onboarding-approvals", "Onboarding approvals", "/onboarding/approvals", ONBOARDING, null));
-        }
-        if (can.contains(Capability.MANAGE_ONBOARDING)) {
-            items.add(new NavItem("onboarding-templates", "Onboarding templates", "/onboarding/templates", ONBOARDING, null));
-        }
-        if (can.contains(Capability.SIGN_OFF_ONBOARDING)) {
-            items.add(new NavItem("onboarding-types", "Onboarding task types", "/onboarding/types", ONBOARDING, null));
-        }
-        if (can.contains(Capability.MANAGE_ONBOARDING)) {
-            items.add(new NavItem("onboarding-handbook", "Onboarding handbook", "/onboarding/handbook", ONBOARDING, null));
         }
     }
 

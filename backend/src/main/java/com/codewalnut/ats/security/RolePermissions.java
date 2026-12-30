@@ -4,8 +4,6 @@ import static com.codewalnut.ats.security.Capability.MANAGE_CLIENTS;
 import static com.codewalnut.ats.security.Capability.APPROVE_OFFERS;
 import static com.codewalnut.ats.security.Capability.MANAGE_JOBS;
 import static com.codewalnut.ats.security.Capability.MANAGE_OFFERS;
-import static com.codewalnut.ats.security.Capability.MANAGE_ONBOARDING;
-import static com.codewalnut.ats.security.Capability.WORK_ONBOARDING_TASKS;
 import static com.codewalnut.ats.security.Capability.MESSAGE_CANDIDATES;
 import static com.codewalnut.ats.security.Capability.SHARE_WITH_CLIENTS;
 import static com.codewalnut.ats.security.Capability.VIEW_ID_DOCUMENTS;
@@ -26,8 +24,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The role → capability matrix from docs/SPEC.md ("Users & roles"). One person can hold roles from both modules;
- * every CodeWalnut staff role can also be given onboarding tasks (ADR-0033).
+ * The role → capability matrix from docs/SPEC.md ("Users & roles"). One person can hold several roles.
  */
 public final class RolePermissions {
 
@@ -38,24 +35,23 @@ public final class RolePermissions {
         MATRIX.put(Role.ADMIN, EnumSet.complementOf(EnumSet.of(Capability.MANAGE_PLATFORM)));
         MATRIX.put(Role.RECRUITER, EnumSet.of(
                 VIEW_DASHBOARD, VIEW_JOBS, MANAGE_JOBS, VIEW_CANDIDATES, MESSAGE_CANDIDATES, VIEW_ID_DOCUMENTS,
-                SHARE_WITH_CLIENTS, VIEW_CLIENTS, VIEW_INTERVIEWS, VIEW_REPORTS, WORK_ONBOARDING_TASKS));
+                SHARE_WITH_CLIENTS, VIEW_CLIENTS, VIEW_INTERVIEWS, VIEW_REPORTS));
         MATRIX.put(Role.HIRING_MANAGER, EnumSet.of(
-                VIEW_DASHBOARD, VIEW_JOBS, VIEW_CANDIDATES, MESSAGE_CANDIDATES, VIEW_INTERVIEWS, VIEW_REPORTS, REVIEW_AI_INTERVIEWS,
-                WORK_ONBOARDING_TASKS));
+                VIEW_DASHBOARD, VIEW_JOBS, VIEW_CANDIDATES, MESSAGE_CANDIDATES, VIEW_INTERVIEWS, VIEW_REPORTS, REVIEW_AI_INTERVIEWS));
         MATRIX.put(Role.ACCOUNT_MANAGER, EnumSet.of(
                 VIEW_DASHBOARD, VIEW_JOBS, VIEW_CANDIDATES, MESSAGE_CANDIDATES, VIEW_ID_DOCUMENTS, SHARE_WITH_CLIENTS,
-                VIEW_CLIENTS, MANAGE_CLIENTS, VIEW_INTERVIEWS, VIEW_REPORTS, WORK_ONBOARDING_TASKS));
-        MATRIX.put(Role.INTERVIEWER, EnumSet.of(VIEW_DASHBOARD, VIEW_INTERVIEWS, WORK_ONBOARDING_TASKS));
+                VIEW_CLIENTS, MANAGE_CLIENTS, VIEW_INTERVIEWS, VIEW_REPORTS));
+        MATRIX.put(Role.INTERVIEWER, EnumSet.of(VIEW_DASHBOARD, VIEW_INTERVIEWS));
         // Finance: offers to approve, not the candidate list (OFR-11).
-        MATRIX.put(Role.APPROVER, EnumSet.of(VIEW_DASHBOARD, APPROVE_OFFERS, WORK_ONBOARDING_TASKS));
-        // HR rounds, offers and onboarding, not the candidate list (INT-51, OFR-10).
-        MATRIX.put(Role.HR, EnumSet.of(VIEW_DASHBOARD, VIEW_INTERVIEWS, RUN_HR_ROUNDS, MANAGE_OFFERS, MANAGE_ONBOARDING, WORK_ONBOARDING_TASKS,
-                VIEW_ID_DOCUMENTS));
+        MATRIX.put(Role.APPROVER, EnumSet.of(VIEW_DASHBOARD, APPROVE_OFFERS));
+        // HR rounds and offers, not the candidate list (INT-51, OFR-10).
+        MATRIX.put(Role.HR, EnumSet.of(VIEW_DASHBOARD, VIEW_INTERVIEWS, RUN_HR_ROUNDS, MANAGE_OFFERS, VIEW_ID_DOCUMENTS));
         // Deliberately nothing else: reviewers may be outside CodeWalnut and see only what they review (AINT-22).
         MATRIX.put(Role.AI_INTERVIEW_REVIEWER, EnumSet.of(REVIEW_AI_INTERVIEWS));
-        MATRIX.put(Role.ONBOARDING_COORDINATOR, EnumSet.of(MANAGE_ONBOARDING, WORK_ONBOARDING_TASKS, VIEW_ID_DOCUMENTS));
-        MATRIX.put(Role.ONBOARDING_TASK_OWNER, EnumSet.of(WORK_ONBOARDING_TASKS));
-        MATRIX.put(Role.ONBOARDING_MENTOR, EnumSet.of(WORK_ONBOARDING_TASKS, Capability.MENTOR_NEW_HIRES));
+        // Nothing here any more: their work is in Onboarding Grove (ADR-0053).
+        for (Role role : Role.RETIRED) {
+            MATRIX.put(role, EnumSet.noneOf(Capability.class));
+        }
     }
 
     private RolePermissions() {}
@@ -74,10 +70,7 @@ public final class RolePermissions {
      */
     public static java.util.Optional<com.codewalnut.ats.domain.ProductModule> moduleOf(Capability capability) {
         return switch (capability) {
-            // ID documents are needed by both modules (hiring checks, onboarding paperwork), so either grants them.
             case MANAGE_USERS, VIEW_AUDIT_LOG, MANAGE_PLATFORM, VIEW_ID_DOCUMENTS -> java.util.Optional.empty();
-            case MANAGE_ONBOARDING, WORK_ONBOARDING_TASKS, SIGN_OFF_ONBOARDING, MENTOR_NEW_HIRES ->
-                    java.util.Optional.of(com.codewalnut.ats.domain.ProductModule.ONBOARD);
             default -> java.util.Optional.of(com.codewalnut.ats.domain.ProductModule.HIRE);
         };
     }

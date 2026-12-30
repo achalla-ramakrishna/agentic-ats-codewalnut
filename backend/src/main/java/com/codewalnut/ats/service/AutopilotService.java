@@ -96,13 +96,6 @@ public class AutopilotService {
         accessPolicy.require(actor, Capability.MANAGE_JOBS);
     }
 
-    /** ONB-41: hiring or onboarding coordinators may connect the shared Autopilot account. */
-    public void requireConnect(AppUser actor) {
-        if (!accessPolicy.has(actor, Capability.MANAGE_ONBOARDING)) {
-            accessPolicy.require(actor, Capability.MANAGE_JOBS);
-        }
-    }
-
     // ---- rules ----
 
     @Transactional(readOnly = true)
@@ -212,7 +205,7 @@ public class AutopilotService {
     /** After Google's callback for "Connect the Autopilot's account": keep its refresh token (encrypted). */
     @Transactional
     public String saveConnection(AppUser actor, HttpServletRequest request, HttpServletResponse response) {
-        requireConnect(actor);
+        requireManage(actor);
         OAuth2AuthorizedClientRepository repo = authorizedClients.getIfAvailable();
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         OAuth2AuthorizedClient client = repo == null || auth == null ? null

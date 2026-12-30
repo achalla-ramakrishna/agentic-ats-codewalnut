@@ -71,8 +71,7 @@ public class SecurityConfig {
                 .securityContext(ctx -> ctx.securityContextRepository(securityContextRepository))
                 .csrf(csrf -> csrf
                         // Provider webhooks have no session; they are authenticated by signature.
-                        // Onboarding Grove collects a packet with a one-time code (ONB-48), not with a session.
-                        .ignoringRequestMatchers("/webhooks/**", "/api/v1/public/packet-moves/**")
+                        .ignoringRequestMatchers("/webhooks/**")
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                         .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
                 .logout(logout -> logout
