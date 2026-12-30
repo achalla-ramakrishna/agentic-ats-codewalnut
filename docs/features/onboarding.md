@@ -23,5 +23,6 @@ What is left here:
 | Date | Change |
 | --- | --- |
 | 2026-12-30 | Onboarding left this app (ADR-0059) |
+| 2026-12-30 | The last packets moved, opening in Onboarding Grove without copying a code (ONB-48, ADR-0052) |
 | 2026-12-26 | Packets can move to Onboarding Grove with a one-time code; the copy here is locked (ONB-48, ADR-0052) |
 | 2026-12-12 | First release (ADR-0032) |
