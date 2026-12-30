@@ -17,6 +17,13 @@ public interface TakeHomeRepository extends JpaRepository<TakeHome, UUID> {
 
     List<TakeHome> findByApplicationIdIn(Collection<UUID> applicationIds);
 
+    /** PIPE-65: handed in since then. */
+    List<TakeHome> findBySubmittedAtGreaterThanEqual(java.time.Instant since);
+
+    /** PIPE-65: how many people were sent an assignment since then, from the app or by email; two assignments for one person count once. */
+    @Query("select count(distinct h.applicationId) from TakeHome h where h.sentAt >= :since and h.status <> 'CANCELLED'")
+    long peopleSentSince(@Param("since") java.time.Instant since);
+
     /** When each of these candidates was last emailed an assignment outside the app (ASMT-56), for any opening: [applicationId, Instant]. */
     @Query("select a.id, max(h.sentAt) from Application a, Application b, TakeHome h where a.id in :applicationIds and b.candidate = a.candidate"
             + " and h.applicationId = b.id and h.outside = true group by a.id")
