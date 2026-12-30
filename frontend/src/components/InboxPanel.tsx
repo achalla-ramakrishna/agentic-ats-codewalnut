@@ -39,7 +39,7 @@ export function InboxPanel({ returnTo }: { returnTo: string }) {
           <p className="muted" style={{ margin: 0 }}>
             Every hour from 9:30 am to 6:30 pm, and whenever someone on the hiring team opens the app, it reads new email: candidate replies become notes
             (asking for more time extends their link by 2 days, once, where the Autopilot is on), coding assignments sent and handed in
-            by email are recorded, Fathom and Google Meet recaps are saved on the right candidate or new hire, and emailed CVs are imported into the opening their
+            by email are recorded, Fathom and Google Meet recaps are saved on the right candidate, and emailed CVs are imported into the opening their
             subject names. Wanting to withdraw or reschedule is flagged for you, never acted on.
           </p>
           <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -83,7 +83,7 @@ export function InboxPanel({ returnTo }: { returnTo: string }) {
         <p className="muted" style={{ margin: 0 }}>
           Off. To let it read replies, meeting recaps and emailed CVs,{' '}
           <a href={autopilotConnectUrl(returnTo, true)}>connect the account again with inbox reading</a>. Google asks for “Read your email”;
-          it only acts on emails from candidates, new hires, recaps and CVs.
+          it only acts on emails from candidates, recaps and CVs.
         </p>
       )}
     </div>

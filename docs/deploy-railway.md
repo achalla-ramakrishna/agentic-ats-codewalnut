@@ -151,8 +151,12 @@ The Autopilot (opening → 🤖 Autopilot) needs one Google account to send emai
    until Google verifies the app. Then connect the account again with **Allow Gmail** on Home, and allow everything Google
    lists. The app checks the account when someone opens it and every hour from 9:30 to 18:30 India time; `ATS_HIRING_SYNC_CRON`
    changes the times (`0 30 9-18 * * *`).
-6. **Onboarding Autopilot (ONB-41):** Onboarding → 🤖 Onboarding Autopilot → Set up → Turn on. It uses the same
-   connected account.
+
+### Onboarding Grove
+
+Onboarding is its own app (ADR-0059). Old onboarding links here lead to it; `ATS_ONBOARDING_URL` is its address (default:
+CodeWalnut's). **Move every packet still in use before deploying the version without onboarding**: the button that moves them
+(*Move to Onboarding Grove*) is gone after that.
 
 ### Transcribing answers with Google Speech-to-Text (recommended for AI interviews)
 

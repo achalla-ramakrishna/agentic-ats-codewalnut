@@ -6,12 +6,12 @@
 | **Status** | In progress (first release) |
 | **Chunk** | Platform foundation |
 | **Owner** | TBD |
-| **Related** | ADR-0034, ADR-0035, ADR-0036, [onboarding.md](onboarding.md), [auth-and-users.md](auth-and-users.md) |
-| **Last updated** | 2026-12-25 |
+| **Related** | ADR-0034, ADR-0035, ADR-0036, ADR-0059, [auth-and-users.md](auth-and-users.md) |
+| **Last updated** | 2026-12-30 |
 
 ## Summary
 
-One platform with modules (Hire, Onboard). Each customer is a company with its own data, Google domains, members
+One platform with one module, Hire; onboarding is its own app (ADR-0059). Each customer is a company with its own data, Google domains, members
 and roles; platform admins add companies and choose their modules. CodeWalnut is the first company.
 
 ## Users
@@ -65,5 +65,6 @@ two-company membership and switching.
 
 | Date | Change |
 | --- | --- |
+| 2026-12-30 | PLAT-02, PLAT-03: Hire is the only module; Onboard has no effect here and isn't shown (ADR-0059) |
 | 2026-12-25 | PLAT-11: browsers keep the app's files, and answers are compressed |
 | 2026-12-12 | First release: companies, modules, memberships, platform console, switcher (PLAT-01…PLAT-10). |

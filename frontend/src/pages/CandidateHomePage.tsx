@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { getPortal } from '../api/newHire'
+import { Link, useLocation } from 'react-router-dom'
 import { listMyTests, type MyTest } from '../api/assessments'
 import { formatWhen, listMyInterviews, type CandidateInterview } from '../api/interviews'
 import { listMyApplications, type MyApplication } from '../api/tracker'
@@ -28,18 +27,6 @@ export function CandidateHomePage({ candidate }: { candidate: CandidateMe }) {
       return apps.map((a) => (a.id === chatWith.id ? { ...a, newMessages: 0 } : a))
     })
   }, [chatWith])
-
-  const navigate = useNavigate()
-  // A new hire lands on their onboarding (ONB-11); /applications still shows this page.
-  useEffect(() => {
-    if (location.pathname !== '/') return
-    getPortal()
-      .then((p) => {
-        // ONB-37: a personal email replaced by a company one goes to /welcome too, which says which to use.
-        if (p.packets.length > 0 || (p.movedTo?.length ?? 0) > 0) navigate('/welcome', { replace: true })
-      })
-      .catch(() => undefined)
-  }, [location.pathname, navigate])
 
   useEffect(() => {
     listMyApplications().then(setApplications).catch(() => setApplications([]))

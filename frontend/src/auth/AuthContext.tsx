@@ -2,7 +2,6 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { getCandidateMe, getMe, getSession, logout as apiLogout } from '../api/auth'
 import { getClientMe, type ClientMe } from '../api/clients'
 import { stopViewAs } from '../api/viewAs'
-import { rememberWorkspace } from '../workspaces'
 import type { CandidateMe, Me, ViewAsInfo } from '../api/types'
 
 type AuthState =
@@ -52,7 +51,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.location.assign('/admin/view-as')
       return
     }
-    rememberWorkspace(null)
     try {
       await apiLogout()
     } finally {

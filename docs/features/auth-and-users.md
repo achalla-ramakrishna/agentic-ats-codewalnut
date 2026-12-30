@@ -7,7 +7,7 @@
 | **Chunk** | 0 |
 | **Owner** | TBD |
 | **Related** | [audit-log.md](audit-log.md), [admin-and-settings.md](admin-and-settings.md), ADR-0001 |
-| **Last updated** | 2026-09-25 |
+| **Last updated** | 2026-12-30 |
 
 ## Summary
 
@@ -36,7 +36,7 @@ Staff: what they see and can do is driven by their role(s).
 | All staff | Sign in, see their role-based navigation, sign out |
 
 Staff roles: **Admin, Recruiter, Hiring Manager, Account Manager, Interviewer,
-Reviewer** (AI interviews and coding pull requests), **HR** and **Finance** (stored as `APPROVER`), plus the onboarding roles. A person may hold several roles; they get the union of their
+Reviewer** (AI interviews and coding pull requests), **HR** and **Finance** (stored as `APPROVER`). A person may hold several roles; they get the union of their
 permissions. Staff use a staff-domain address (`ATS_ALLOWED_DOMAINS`); the one exception is a **Reviewer**
 an admin adds with an outside address (e.g. Gmail): that role only, so an outside panelist sees their
 reviews and nothing else (AINT-22). Any other outside address signs in as a candidate.
@@ -83,6 +83,8 @@ reviews and nothing else (AINT-22). Any other outside address signs in as a cand
 | AUTH-21 | A `demo` profile for shared previews (before Google is set up): seeded fake users and the dev login, gated by a shared access code of ≥ 12 characters; the app refuses to start in demo without it; wrong codes are refused and audited. | MVP |
 | AUTH-22 | A refused Google sign-in returns to the login page saying which email Google signed in with and why: not a user yet (ask an Admin to add exactly that email), deactivated, linked to a different Google account, or email not verified. Shown once, only in that browser; the refusal is also in the audit log. | Done |
 | AUTH-23 | **Sign-ins survive deploys**: sessions are stored in MySQL (8 hours idle), so a deploy or restart doesn't sign out staff or a candidate in the middle of an AI interview or test. If a candidate is signed out anyway, the test page says nothing is lost and offers *Sign in again* in a new tab; the unsent recording stays on the page to upload again, and unsaved answers save by themselves once signed in. | Done |
+| AUTH-24 | **Onboarding has its own app** (ADR-0059). `/onboarding/…` and `/welcome` from old emails and bookmarks open one page for anyone, signed in or not, with a button to the same page in Onboarding Grove (`onboardingUrl` in `GET /auth/config`, from `ATS_ONBOARDING_URL`). Without an address it says whom to ask. | Done |
+| AUTH-25 | **Onboarding roles open nothing here** and can't be given (`400`). Whoever had one before keeps it until an admin takes it away under Users; someone with no other role sees where onboarding is now, and can sign out. | Done |
 
 ## Business rules
 
@@ -170,6 +172,7 @@ Passwords, self-registration, staff MFA beyond what Google enforces.
 
 | Date | Change |
 | --- | --- |
+| 2026-12-30 | AUTH-24, AUTH-25: onboarding has its own app; its links lead there and its roles open nothing here (ADR-0059) |
 | 2026-12-24 | New role HR; Approver is now Finance and approves offers; AI interview reviewer is now Reviewer (ADR-0050) |
 | 2026-11-25 | AUTH-23: sessions in MySQL so deploys don't sign people out; sign in again without losing a recording |
 | 2026-09-25 | Created from SPEC.md; AUTH-01…16 implemented on the chunk-0 branch |

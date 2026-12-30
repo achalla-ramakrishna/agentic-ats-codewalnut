@@ -18,6 +18,7 @@ import {
 import { useMe } from '../auth/AuthContext'
 import { HrRoundFacts, OfferForm } from '../components/OfferForm'
 import { Badge, Button, Card, PageHeader } from '../components/ui'
+import { useOnboardingUrl } from '../components/useOnboardingUrl'
 import '../components/tracker.css'
 
 const at = (iso: string | null) =>
@@ -241,13 +242,18 @@ export function OfferPage() {
         </ul>
         {offer.status === 'ACCEPTED' && (
           <p style={{ marginBottom: 0 }}>
-            Next: onboarding.{' '}
-            {me.navigation.some((n) => n.key === 'onboarding') && <Link to="/onboarding">Start their onboarding</Link>}
+            Next: onboarding. {me.capabilities.includes('MANAGE_OFFERS') && <StartOnboarding />}
           </p>
         )}
       </Card>
     </div>
   )
+}
+
+/** HR starts the onboarding in its own app (ADR-0059). */
+function StartOnboarding() {
+  const url = useOnboardingUrl()
+  return url ? <a href={`${url}/onboarding`}>Start it in Onboarding Grove</a> : null
 }
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {

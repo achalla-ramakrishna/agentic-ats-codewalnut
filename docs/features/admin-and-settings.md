@@ -35,7 +35,7 @@ templates, lists, custom fields, integrations and data import.
 | ADM-15 | The same summary when a candidate is moved to one of a few **key stages**: Shortlisted, Selected, Offer accepted, Joined (set with `ATS_ADMIN_UPDATE_STAGES`). It says who moved them, from which stage, the note, and the feedback so far. Routine stages (screening, interviewed, on hold, rejected…) send nothing. | Done |
 | ADM-16 | Every update is kept on **Admin updates** (menu, admins only), newest first, filterable by feedback or stage, with links to the candidate and the feedback. | Done |
 | ADM-17 | After the change is saved, the update is also emailed to every other active admin from the acting person's Gmail (the app has no mailbox of its own, ADR-0006). If they haven't connected Gmail, or sending fails, the change still stands and the page shows "not emailed". Candidates and clients never see updates. | Done |
-| ADM-18 | **A short menu for each role** (ADR-0050): each screen is either in the menu or reached from the one it belongs to. Recruiter: Home, Openings, Candidates, Interviews, Clients, Reports. Reviewer: My reviews. Interviewer: Home, My interviews. HR: Home, HR interviews, Offers and onboarding. Finance: Home, Offer approvals. Everyone also has their onboarding tasks where Onboarding is on. Someone with several roles sees all of theirs. For admins, users, tests, admin updates and the audit log are under *Settings*. | Done |
+| ADM-18 | **A short menu for each role** (ADR-0050): each screen is either in the menu or reached from the one it belongs to. Recruiter: Home, Openings, Candidates, Interviews, Clients, Reports. Reviewer: My reviews. Interviewer: Home, My interviews. HR: Home, HR interviews, Offers. Finance: Home, Offer approvals. Someone with several roles sees all of theirs. For admins, users, tests, admin updates and the audit log are under *Settings*. | Done |
 
 ## Business rules
 
@@ -52,6 +52,7 @@ templates, lists, custom fields, integrations and data import.
 
 | Date | Change |
 | --- | --- |
+| 2026-12-30 | ADM-18: onboarding left the menus; it has its own app (ADR-0059) |
 | 2026-12-24 | ADM-18: a short menu for each role, admin pages under Settings (ADR-0050) |
 | 2026-09-25 | Created from SPEC.md |
 | 2026-10-02 | "What's new" page with release notes per feature, a menu badge and a dashboard note for unseen updates; entries live in `frontend/src/whatsNew.ts` (AGENTS.md) |

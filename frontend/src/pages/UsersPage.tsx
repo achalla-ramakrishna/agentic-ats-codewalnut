@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { createUser, listUsers, updateUser } from '../api/users'
-import { ROLE_GROUPS, ROLE_LABELS, type Role, type User } from '../api/types'
+import { RETIRED_ROLES, ROLE_GROUPS, ROLE_LABELS, type Role, type User } from '../api/types'
 import { useMe } from '../auth/AuthContext'
 import { Badge, Button, Card, PageHeader } from '../components/ui'
 
 function RolePicker({ value, onChange, idPrefix }: { value: Role[]; onChange: (roles: Role[]) => void; idPrefix: string }) {
+  // Onboarding roles are given in Onboarding Grove; whoever still has one here can have it taken away (ADR-0059).
+  const [retired] = useState(() => value.filter((r) => RETIRED_ROLES.includes(r)))
+  const groups = retired.length > 0 ? [...ROLE_GROUPS, { label: 'Onboarding (not used here)', roles: retired }] : ROLE_GROUPS
   return (
     <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 6 }}>
       <legend className="visually-hidden">Roles</legend>
-      {ROLE_GROUPS.map((group) => (
+      {groups.map((group) => (
         <div key={group.label} className="row" style={{ flexWrap: 'wrap', gap: 12 }} role="group" aria-label={group.label}>
           <span className="muted" style={{ minWidth: 150, fontSize: '0.85rem' }}>
             {group.label}
@@ -78,9 +81,8 @@ function NewUserForm({ onCreated }: { onCreated: () => void }) {
         </div>
         <RolePicker value={roles} onChange={setRoles} idPrefix="new" />
         <p className="muted" style={{ margin: 0 }}>
-          Addresses outside your company (e.g. Gmail, a vendor's domain) can be an AI interview reviewer or have the onboarding roles (task
-          owner, coordinator, mentor); they sign in with Google. An outside Onboarding coordinator sees every new hire's details, including
-          ID documents and bank details.
+          Addresses outside your company (e.g. Gmail, a vendor's domain) can only be reviewers; they sign in
+          with Google. Onboarding has its own app, Onboarding Grove, with its own users.
         </p>
         <div className="row" style={{ gap: 8, alignItems: 'center' }}>
           <Button type="submit" disabled={saving || roles.length === 0 || !email}>
@@ -253,7 +255,7 @@ export function UsersPage() {
                 }}
               >
                 <option value="">Any role</option>
-                {(Object.keys(ROLE_LABELS) as Role[]).map((r) => (
+                {(Object.keys(ROLE_LABELS) as Role[]).filter((r) => !RETIRED_ROLES.includes(r) || users.some((u) => u.roles.includes(r))).map((r) => (
                   <option key={r} value={r}>
                     {ROLE_LABELS[r]}
                   </option>

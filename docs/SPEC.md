@@ -62,11 +62,8 @@ review what CodeWalnut submits to them, via secure links (ADR-0002).
 | Hiring Manager | Delivery / engineering lead | Raise internal requisitions, review shortlists, decide |
 | Account Manager | Owner of a client relationship | Client records, client requisitions, approve submissions, relay decisions |
 | Interviewer | Engineers on panels | Assigned interviews, scorecards |
-| HR | HR team | HR rounds with candidates the interviewers accepted, offers, onboarding (INT-51, OFR-10) |
+| HR | HR team | HR rounds with candidates the interviewers accepted, offers (INT-51, OFR-10) |
 | Finance (`APPROVER`) | Finance / leadership | Approve every offer or send it back (OFR-11); requisitions later |
-| Onboarding coordinator | HR | Onboarding templates, packets and handbook; assigns onboarding tasks; sees ID documents new hires upload (ONB) |
-| Onboarding task owner | Finance, insurance, IT, admin | Works the onboarding tasks assigned to them (ONB-08). Hiring staff roles can also be assigned tasks (ADR-0033). |
-| Onboarding mentor | Senior engineers who guide new joinees | Can be named a new hire's mentor; runs that hire's induction: schedules sessions, uploads materials, reviews quizzes and exercises; sees them under My new hires (ONB-35, ADR-0044). |
 | Reviewer (`AI_INTERVIEW_REVIEWER`) | Senior engineers / architects | Review completed AI interviews and coding pull requests (AINT-21, ASMT-54); sees nothing else |
 | Client Reviewer | External, client side | Review submissions via link, feedback, interview slots |
 | Client Contact | External, client side (e.g. Blend's hiring manager) | Sign in with Google; see only candidates and details CodeWalnut shared; message CodeWalnut (ADR-0007) |
@@ -130,7 +127,7 @@ templates, rules and SLAs are in [pipeline.md](features/pipeline.md).
 | WF | [Workflow: contacts, history, next steps](features/workflow.md) | v1 | Done |
 | PORTAL | [Candidate portal](features/candidate-portal.md) | v1 | Draft |
 | RPT | [Reports](features/reports.md) | v1 | Draft |
-| ONB | [Onboarding: templates, packets, task assignment](features/onboarding.md) | Onboarding phase 1 | In progress (first release) |
+| ONB | [Onboarding](features/onboarding.md) | – | Moved to its own app, Onboarding Grove (ADR-0059) |
 
 ## Tech stack
 
@@ -187,7 +184,7 @@ Legal baseline assumed: India's DPDP Act 2023, plus GDPR for EU applicants.
 
 ## Not in scope (initially)
 
-- Payroll and HRMS (hand-off by integration only). Post-offer onboarding is now a module of this app (ADR-0032, [onboarding.md](features/onboarding.md)).
+- Payroll and HRMS (hand-off by integration only). Post-offer onboarding is its own app, Onboarding Grove (ADR-0059).
 - A public job-board marketplace.
 - An in-house proctored coding IDE.
 - Multi-tenant SaaS where clients run their own hiring (ADR-0002).

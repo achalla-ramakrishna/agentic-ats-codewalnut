@@ -25,16 +25,10 @@ export const ROLE_LABELS: Record<Role, string> = {
   ONBOARDING_MENTOR: 'Onboarding mentor',
 }
 
-export const ALL_ROLES = Object.keys(ROLE_LABELS) as Role[]
+/** Onboarding Grove's roles: not given here any more (ADR-0059), still on some accounts. */
+export const RETIRED_ROLES: Role[] = ['ONBOARDING_COORDINATOR', 'ONBOARDING_TASK_OWNER', 'ONBOARDING_MENTOR']
 
-export type NavModule = 'HIRING' | 'ONBOARDING' | 'ADMIN' | 'PLATFORM'
-
-export const NAV_MODULE_LABELS: Record<NavModule, string> = {
-  HIRING: 'Hiring',
-  ONBOARDING: 'Onboarding',
-  ADMIN: 'Admin',
-  PLATFORM: 'Platform',
-}
+export type NavModule = 'HIRING' | 'ADMIN' | 'PLATFORM'
 
 export interface NavItem {
   key: string
@@ -53,7 +47,6 @@ export const ROLE_GROUPS: { label: string; roles: Role[] }[] = [
     label: 'Hiring',
     roles: ['RECRUITER', 'HIRING_MANAGER', 'ACCOUNT_MANAGER', 'INTERVIEWER', 'AI_INTERVIEW_REVIEWER', 'HR', 'APPROVER'],
   },
-  { label: 'Onboarding', roles: ['ONBOARDING_COORDINATOR', 'ONBOARDING_TASK_OWNER', 'ONBOARDING_MENTOR'] },
 ]
 
 export type ProductModule = 'HIRE' | 'ONBOARD'
@@ -94,6 +87,8 @@ export interface AuthConfig {
   devUsers: { email: string; label: string }[]
   /** Why this browser's last Google sign-in was refused (shown once). */
   signInRefused?: { email: string | null; reason: 'NOT_PROVISIONED' | 'DEACTIVATED' | 'ACCOUNT_MISMATCH' | 'UNVERIFIED' | 'OTHER' } | null
+  /** Where Onboarding Grove is (ADR-0059), when the server knows. */
+  onboardingUrl?: string | null
 }
 
 export interface User {
