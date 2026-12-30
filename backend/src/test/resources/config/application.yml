@@ -11,6 +11,7 @@ spring:
 
 # Run background AI work inline so tests can check the results straight away.
 ats:
+  onboarding-url: https://onboarding.example
   ai:
     async: false
   # Coding questions run on a fake sandbox that echoes the input (FakeCodeRunner).

@@ -1,5 +1,6 @@
 package com.codewalnut.ats.service;
 
+import com.codewalnut.ats.config.OnboardingApp;
 import com.codewalnut.ats.domain.AppUser;
 import com.codewalnut.ats.domain.AuditAction;
 import com.codewalnut.ats.domain.CompanyMember;
@@ -98,13 +99,14 @@ public class PacketMoveService {
     private final OnboardingApprovalService approvals;
     private final AccessPolicy accessPolicy;
     private final AuditService auditService;
+    private final OnboardingApp onboardingApp;
     private final TransactionTemplate tx;
 
     public PacketMoveService(PacketMoveRepository moves, OnboardingPacketRepository packets, OnboardingTaskRepository tasks,
             InductionSessionRepository sessions, OnboardingFileRepository files, CandidateDocumentRepository documents,
             OnboardingTaskTypeRepository types, AppUserRepository users, CompanyMemberRepository members,
             OnboardingService onboarding, OnboardingApprovalService approvals, AccessPolicy accessPolicy,
-            AuditService auditService, PlatformTransactionManager transactionManager) {
+            AuditService auditService, OnboardingApp onboardingApp, PlatformTransactionManager transactionManager) {
         this.moves = moves;
         this.packets = packets;
         this.tasks = tasks;
@@ -118,6 +120,7 @@ public class PacketMoveService {
         this.approvals = approvals;
         this.accessPolicy = accessPolicy;
         this.auditService = auditService;
+        this.onboardingApp = onboardingApp;
         this.tx = new TransactionTemplate(transactionManager);
     }
 
@@ -139,7 +142,8 @@ public class PacketMoveService {
         moves.saveAndFlush(PacketMove.builder().packetId(packetId).codeHash(hash(code)).createdById(actor.getId())
                 .expiresAt(expires).build());
         auditService.record(actor, AuditAction.ONBOARDING_PACKET_MOVE_STARTED, "OnboardingPacket", packetId, Map.of());
-        return new MoveCode(code, expires);
+        // After the # it stays in the browser: no server gets it in an address, so no log has it.
+        return new MoveCode(code, expires, onboardingApp.url() == null ? null : onboardingApp.url() + "/onboarding#move=" + code);
     }
 
     /** Works on the copy here again, e.g. when the move was a mistake. The other app keeps its copy. */

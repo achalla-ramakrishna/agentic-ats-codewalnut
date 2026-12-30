@@ -14,8 +14,8 @@ public final class PacketMoveDtos {
 
     private PacketMoveDtos() {}
 
-    /** Shown once to the admin who asked for it. */
-    public record MoveCode(String code, Instant expiresAt) {}
+    /** Given once to the admin who asked for it. link: opens the packet in Onboarding Grove, null when its address isn't known. */
+    public record MoveCode(String code, Instant expiresAt, String link) {}
 
     public record CollectRequest(@NotBlank @Size(max = 100) String code) {}
 

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -261,14 +261,32 @@ describe('Onboarding', () => {
     expect(await screen.findByText(/The task in your email isn’t on your list/)).toBeInTheDocument()
   })
 
-  it('gives an admin a code to move the packet, and shows when it has moved (ONB-48)', async () => {
+  it('opens Onboarding Grove with the packet ready to bring in (ONB-48)', async () => {
+    const there = 'https://onboarding.codewalnut.test/onboarding#move=made-up-code'
+    fakeFetch([
+      { path: '/auth/session', body: { type: 'STAFF' } },
+      { path: '/me', body: { ...coordinator, capabilities: [...coordinator.capabilities, 'SIGN_OFF_ONBOARDING'] } },
+      { path: '/onboarding/options', body: options },
+      { method: 'POST', path: '/onboarding/packets/p1/move', body: { code: 'made-up-code', expiresAt: '2026-12-26T10:15:00Z', link: there } },
+      { path: '/onboarding/packets/p1/suggestions', body: [] },
+      { path: '/onboarding/packets/p1', body: packet },
+    ])
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    renderAt('/onboarding/packets/p1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Move to Onboarding Grove' }))
+    await waitFor(() => expect(open).toHaveBeenCalledWith(there, '_self'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    open.mockRestore()
+  })
+
+  it('gives an admin a code when it doesn’t know the address, and shows when the packet has moved (ONB-48)', async () => {
     const admin: Me = { ...coordinator, capabilities: [...coordinator.capabilities, 'SIGN_OFF_ONBOARDING'] }
     const link = 'https://onboarding.codewalnut.test/onboarding/packets/p1'
     const routes = [
       { path: '/auth/session', body: { type: 'STAFF' } },
       { path: '/me', body: admin },
       { path: '/onboarding/options', body: options },
-      { method: 'POST', path: '/onboarding/packets/p1/move', body: { code: 'made-up-code', expiresAt: '2026-12-26T10:15:00Z' } },
+      { method: 'POST', path: '/onboarding/packets/p1/move', body: { code: 'made-up-code', expiresAt: '2026-12-26T10:15:00Z', link: null } },
       { method: 'DELETE', path: '/onboarding/packets/p1/move', status: 204 },
       { path: '/onboarding/packets/p1/suggestions', body: [] },
       { path: '/onboarding/packets/p1', body: packet as unknown },

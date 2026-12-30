@@ -16,6 +16,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-30-move-without-code',
+    date: '2026-12-30',
+    title: '🚚 Move a packet with one button',
+    summary: 'Move to Onboarding Grove in the ATS opens the packet in Onboarding Grove, ready to bring in. There is no code to copy any more.',
+    steps: ['In the ATS, open the packet and click Move to Onboarding Grove.', 'In Onboarding Grove, check the packet and click Bring it in. Nobody is emailed.'],
+    link: { to: '/onboarding', label: 'Open Packets' },
+    capability: 'SIGN_OFF_ONBOARDING',
+  },
+  {
     id: '2026-12-29-missed-interview',
     date: '2026-12-29',
     title: '🔧 A missed interview no longer hides the assignment',

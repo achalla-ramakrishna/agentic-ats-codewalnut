@@ -7,24 +7,37 @@ import { Button } from './ui'
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
 
-/** ONB-48, admins only: a one-time code to enter in Onboarding Grove, which then collects the packet itself. */
+/**
+ * ONB-48, admins only: opens Onboarding Grove with the packet ready to bring in. Without its address, a one-time code to
+ * enter there.
+ */
 export function MovePacketButton({ packet, onClosed }: { packet: Packet; onClosed: () => void }) {
   const allowed = useCan('SIGN_OFF_ONBOARDING')
   const [move, setMove] = useState<MoveCode | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
   if (!allowed) return null
 
   async function start() {
-    setOpen(true)
+    setBusy(true)
     setMove(null)
     setError(null)
     setCopied(false)
     try {
-      setMove(await movePacket(packet.summary.id))
+      const next = await movePacket(packet.summary.id)
+      if (next.link) {
+        window.open(next.link, '_self')
+      } else {
+        setMove(next)
+        setOpen(true)
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not get a code')
+      setOpen(true)
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -35,7 +48,7 @@ export function MovePacketButton({ packet, onClosed }: { packet: Packet; onClose
 
   return (
     <>
-      <Button variant="secondary" onClick={() => void start()}>
+      <Button variant="secondary" disabled={busy} onClick={() => void start()}>
         Move to Onboarding Grove
       </Button>
       {open && (
@@ -45,7 +58,6 @@ export function MovePacketButton({ packet, onClosed }: { packet: Packet; onClose
               {error}
             </div>
           )}
-          {!move && !error && <p className="muted">Getting a code…</p>}
           {move && (
             <>
               <ol style={{ margin: 0, paddingLeft: 20 }}>
