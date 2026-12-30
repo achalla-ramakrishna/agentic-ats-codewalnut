@@ -13,6 +13,7 @@ import { EvaluationSheetButton } from '../components/EvaluationSheetButton'
 import { InterviewsPanel } from '../components/InterviewsPanel'
 import { JourneyTimeline } from '../components/OpeningDashboard'
 import { OpeningsSection } from '../components/OpeningsSection'
+import { PdfAndShare } from '../components/PdfAndShare'
 import { ProfileSection } from '../components/ProfileSection'
 import { ResumeInsightSection } from '../components/ResumeInsightSection'
 import { ShareWithClient } from '../components/ShareWithClient'
@@ -96,7 +97,12 @@ export function CandidatePage() {
       <PageHeader
         title={row.name}
         description={[row.jobTitle, row.clientName, row.email, row.phone].filter(Boolean).join(' · ')}
-        actions={canEdit ? <EvaluationSheetButton applicationId={row.id} /> : undefined}
+        actions={
+          <>
+            <PdfAndShare view={{ kind: 'CANDIDATE', applicationId: row.id }} what={row.name} />
+            {canEdit && <EvaluationSheetButton applicationId={row.id} />}
+          </>
+        }
       />
       <StageBox row={row} canEdit={canEdit} canMessage={canMessage} journey={journey} onMoved={load} onEmail={(t) => show('candidate', t)} />
       <div className="page-tabs" role="tablist" aria-label="Candidate sections">
@@ -110,7 +116,7 @@ export function CandidatePage() {
       {tab === 'steps' && (
         <>
           <Card>
-            {journey ? <CandidateSteps row={row} steps={journey.steps} canEdit={canEdit} onChanged={() => { load(); setVersion((v) => v + 1) }} /> : waiting}
+            {journey ? <CandidateSteps row={row} steps={journey.steps} canEdit={canEdit} canMessage={canMessage} onChanged={() => { load(); setVersion((v) => v + 1) }} /> : waiting}
           </Card>
           <Card>
             <InterviewsPanel
@@ -334,7 +340,7 @@ function NoteForm({ applicationId, onSaved }: { applicationId: string; onSaved: 
     try {
       await addNote(applicationId, note.trim())
       setNote('')
-      setMessage({ text: 'Note saved. It is in the history.', failed: false })
+      setMessage({ text: 'Note saved. It is under the step they are at, and in the history.', failed: false })
       onSaved()
     } catch (e) {
       setMessage({ text: e instanceof Error ? e.message : 'Could not save the note', failed: true })

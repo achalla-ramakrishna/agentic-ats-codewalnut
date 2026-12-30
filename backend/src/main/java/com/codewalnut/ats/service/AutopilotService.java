@@ -225,6 +225,7 @@ public class AutopilotService {
         account.setConnectedBy(actor.getEmail());
         account.setConnectedAt(Instant.now());
         account.setCanRead(client.getAccessToken().getScopes().contains(GoogleAccess.GMAIL_READ_SCOPE));
+        account.setCanSeeMeets(client.getAccessToken().getScopes().contains(GoogleAccess.MEET_READ_SCOPE));
         accounts.save(account);
         // Don't leave the signed-in person sending as the Autopilot's account for the rest of their session.
         repo.removeAuthorizedClient(GoogleAccess.REGISTRATION_ID, auth, request, response);
@@ -335,6 +336,10 @@ public class AutopilotService {
         // PIPE-58: the hiring team's word on a step comes first. After "not passed", or once they run the last rounds, a person decides.
         if (marks.containsKey(com.codewalnut.ats.domain.HiringStep.IN_PERSON) || marks.containsKey(com.codewalnut.ats.domain.HiringStep.HR)
                 || marks.values().stream().anyMatch(m -> !m.getStatus().opensNext())) {
+            return null;
+        }
+        // ASMT-56: they handed in work by email, outside this flow: a person takes them on, not another automatic email.
+        if (coding.stream().anyMatch(h -> h.isOutside() && !h.isUnanswered())) {
             return null;
         }
         boolean codingOver = marks.containsKey(com.codewalnut.ats.domain.HiringStep.CODING);
@@ -465,7 +470,7 @@ public class AutopilotService {
             return null;
         }
         if (s.getCodingTemplate() != null && !codingOver) {
-            TakeHome h = coding.stream().max(Comparator.comparing(TakeHome::getSentAt)).orElse(null);
+            TakeHome h = TakeHome.current(coding);
             if (h == null) {
                 return new Step(id, name, "SEND_CODING", "coding", "Sent the coding assignment", null, null);
             }

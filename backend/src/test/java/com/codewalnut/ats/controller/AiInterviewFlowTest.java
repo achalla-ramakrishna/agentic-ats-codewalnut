@@ -828,8 +828,9 @@ class AiInterviewFlowTest {
                 .file(new MockMultipartFile("file", "kavya-resume.pdf", "application/pdf", "%PDF-1.4 resume".getBytes()))
                 .param("kind", "ORIGINAL_RESUME").with(RECRUITER).with(csrf())).andExpect(status().is2xxSuccessful());
 
-        mockMvc.perform(get("/api/v1/ai-reviews/reviewers").with(RECRUITER))
-                .andExpect(jsonPath("$[?(@.email == 'reviewer@codewalnut.test')].toReview").value(Matchers.hasItem(0)));
+        // Other tests may have put interviews on this reviewer's list already, so count from where it stands.
+        int waiting = JsonPath.<List<Integer>>read(body(mockMvc.perform(get("/api/v1/ai-reviews/reviewers").with(RECRUITER))),
+                "$[?(@.email == 'reviewer@codewalnut.test')].toReview").get(0);
         mockMvc.perform(get("/api/v1/ai-reviews/reviewers").with(REVIEWER)).andExpect(status().isForbidden());
         com.codewalnut.ats.client.FakeMailClient mail = (com.codewalnut.ats.client.FakeMailClient) mailClient;
         int before = mail.sent().size();
@@ -859,7 +860,7 @@ class AiInterviewFlowTest {
                 .andExpect(status().isOk())
                 .andExpect(r -> assertThat(r.getResponse().getContentAsString()).startsWith("%PDF"));
         mockMvc.perform(get("/api/v1/ai-reviews/reviewers").with(RECRUITER))
-                .andExpect(jsonPath("$[?(@.email == 'reviewer@codewalnut.test')].toReview").value(Matchers.hasItem(Matchers.greaterThanOrEqualTo(1))));
+                .andExpect(jsonPath("$[?(@.email == 'reviewer@codewalnut.test')].toReview").value(Matchers.hasItem(waiting + 1)));
 
         // Taken off the list, then the next one waiting in the opening goes on it by count.
         json(RECRUITER, "POST", "/api/v1/ai-reviews/assign", "{\"inviteIds\":[\"" + invite + "\"]}").andExpect(jsonPath("$.assigned").value(1));

@@ -22,15 +22,15 @@ class NavigationServiceTest {
 
     /** ADR-0050: what is in the menu; the other screens are opened from one of these. */
     private List<String> menuFor(Role... roles) {
-        return itemsFor(roles).stream().filter(i -> i.parent() == null && !i.module().equals("ONBOARDING")).map(NavItem::label).toList();
+        return itemsFor(roles).stream().filter(i -> i.parent() == null).map(NavItem::label).toList();
     }
 
     /** ADM-18: a short menu for each role. */
     @Test
     void eachRoleHasAShortMenu() {
-        assertThat(menuFor(Role.ADMIN)).containsExactly("Home", "Openings", "Candidates", "Interviews", "Clients", "Reports", "Settings");
-        assertThat(menuFor(Role.RECRUITER)).containsExactly("Home", "Openings", "Candidates", "Interviews", "Clients", "Reports");
-        assertThat(menuFor(Role.HIRING_MANAGER)).containsExactly("Home", "Openings", "Candidates", "Interviews", "Reports");
+        assertThat(menuFor(Role.ADMIN)).containsExactly("Home", "Openings", "Candidates", "Hiring steps", "Clients", "Reports", "Settings");
+        assertThat(menuFor(Role.RECRUITER)).containsExactly("Home", "Openings", "Candidates", "Hiring steps", "Clients", "Reports");
+        assertThat(menuFor(Role.HIRING_MANAGER)).containsExactly("Home", "Openings", "Candidates", "Hiring steps", "Reports");
         assertThat(menuFor(Role.ACCOUNT_MANAGER)).startsWith("Home", "Openings", "Candidates").contains("Clients").doesNotContain("Settings");
         assertThat(menuFor(Role.INTERVIEWER)).containsExactly("Home", "My interviews");
         assertThat(menuFor(Role.AI_INTERVIEW_REVIEWER)).containsExactly("My reviews");
@@ -46,10 +46,10 @@ class NavigationServiceTest {
         assertThat(menuFor(Role.INTERVIEWER, Role.AI_INTERVIEW_REVIEWER)).containsExactly("Home", "My interviews", "My reviews");
     }
 
-    /** INT-51: HR holds HR rounds and runs onboarding, without the candidate list. */
+    /** INT-51: HR holds HR rounds and makes offers, without the candidate list. */
     @Test
     void hrDoesNotSeeTheCandidateList() {
-        assertThat(keysFor(Role.HR)).contains("interviews", "onboarding", "my-onboarding-tasks").doesNotContain("candidates", "jobs", "messages", "workflow");
+        assertThat(keysFor(Role.HR)).contains("interviews", "offers").doesNotContain("candidates", "jobs", "messages", "workflow");
     }
 
     /** Every screen that isn't in the menu can be reached from one that is. */
@@ -64,37 +64,35 @@ class NavigationServiceTest {
 
     @Test
     void approverNavigation() {
-        assertThat(keysFor(Role.APPROVER)).containsExactly("dashboard", "ask", "offers", "my-onboarding-tasks");
+        assertThat(keysFor(Role.APPROVER)).containsExactly("dashboard", "ask", "offers");
     }
 
+    /** ASK-10: the hiring team asks on Candidates; everyone else keeps the entry under Home. */
     @Test
-    void onboardingRolesSeeOnlyOnboarding() {
-        assertThat(keysFor(Role.ONBOARDING_COORDINATOR)).containsExactly("onboarding-dashboard", "onboarding", "my-onboarding-tasks", "onboarding-templates", "onboarding-handbook");
-        assertThat(keysFor(Role.ONBOARDING_TASK_OWNER)).containsExactly("my-onboarding-tasks");
-        assertThat(keysFor(Role.RECRUITER)).contains("my-onboarding-tasks").doesNotContain("onboarding", "onboarding-templates");
+    void askingIsPartOfCandidatesForTheHiringTeam() {
+        for (Role role : List.of(Role.ADMIN, Role.RECRUITER, Role.HIRING_MANAGER, Role.ACCOUNT_MANAGER)) {
+            assertThat(keysFor(role)).as(role.name()).contains("candidates").doesNotContain("ask");
+        }
+        assertThat(keysFor(Role.INTERVIEWER)).contains("ask").doesNotContain("candidates");
     }
 
+    /** AUTH-25 (ADR-0059): onboarding has its own app, so nobody sees an onboarding screen here. */
     @Test
-    void onePersonCanWorkInBothModules() {
-        List<NavItem> items = itemsFor(Role.RECRUITER, Role.ONBOARDING_COORDINATOR);
-        assertThat(items).extracting(NavItem::key).contains("candidates", "jobs", "onboarding", "my-onboarding-tasks", "onboarding-templates");
-        assertThat(items).extracting(NavItem::module).containsSubsequence("HIRING", "ONBOARDING").doesNotContain("ADMIN");
-        assertThat(items).filteredOn(i -> i.key().startsWith("onboarding") || i.key().equals("my-onboarding-tasks"))
-                .extracting(NavItem::module).containsOnly("ONBOARDING");
+    void thereIsNoOnboardingInTheMenu() {
+        for (Role role : Role.values()) {
+            assertThat(itemsFor(role)).as(role.name()).extracting(NavItem::module).doesNotContain("ONBOARDING");
+        }
+        for (Role role : Role.RETIRED) {
+            assertThat(itemsFor(role)).as(role.name()).isEmpty();
+        }
     }
 
     /** Old links in emails and bookmarks keep working: the screens are still there, just not in the menu. */
     @Test
     void adminStillReachesEveryScreen() {
-        assertThat(keysFor(Role.ADMIN)).contains("dashboard", "ask", "jobs", "candidates", "workflow", "messages", "clients", "interviews",
+        assertThat(keysFor(Role.ADMIN)).contains("dashboard", "jobs", "candidates", "workflow", "messages", "clients", "interviews",
                 "interview-questions", "ai-interviews", "my-reviews", "tests", "reports",
-                "onboarding-dashboard", "onboarding", "my-onboarding-tasks", "my-new-hires", "onboarding-approvals", "onboarding-templates",
-                "onboarding-types", "onboarding-handbook", "settings", "admin-updates", "users", "view-as", "audit-log");
-    }
-
-    @Test
-    void mentorsSeeTheirNewHiresAndTasksOnly() {
-        assertThat(keysFor(Role.ONBOARDING_MENTOR)).containsExactly("my-onboarding-tasks", "my-new-hires");
+                "settings", "admin-updates", "users", "view-as", "audit-log");
     }
 
     @Test

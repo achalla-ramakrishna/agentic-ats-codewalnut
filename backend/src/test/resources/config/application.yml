@@ -23,6 +23,12 @@ ats:
   interview:
     async: false
   onboarding-url: https://onboarding.example
+  # The AI's code reviews run inline too.
+  code-review:
+    async: false
+  # Checks of the connected account run inline, so tests see the results straight away.
+  hiring-sync:
+    async: false
   # Tests run the Autopilot themselves (Run now), not on its timer.
   autopilot:
     schedule: false

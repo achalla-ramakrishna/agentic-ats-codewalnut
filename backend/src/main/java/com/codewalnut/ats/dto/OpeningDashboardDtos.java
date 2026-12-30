@@ -22,18 +22,15 @@ public final class OpeningDashboardDtos {
     public record Dashboard(UUID jobId, String title, Integer seats, int total, int active, int rejected, int hired,
             List<FunnelStep> funnel, List<Row> rows, int waitingOnCandidates, int waitingOnTeam, boolean autopilotOn) {}
 
-    /** PIPE-55: a candidate in the list of everyone: their opening and where they are. */
-    public record Listed(UUID applicationId, String name, String email, String phone, UUID jobId, String jobTitle, String clientName,
-            String stage, String step, String waitingOn, Instant lastActivity) {}
-
-    public record CandidateList(List<Listed> rows, int total, int page, int pages) {}
-
-    /** INT-54: a candidate on the Interviews page. next: the step the hiring team can start now; null while someone else has to act. */
+    /** INT-54: a candidate on the Hiring steps page. next: the step the hiring team can start now; null while someone else has to act. */
     public record FlowRow(UUID applicationId, String name, UUID jobId, String jobTitle, Integer fit, String step, String waitingOn, String next,
             Instant lastActivity) {}
 
-    /** counts: how many candidates are ready for each step (in the chosen opening; with a search, of those found), in the order of the flow. */
-    public record Flow(java.util.Map<String, Integer> counts, String need, List<FlowRow> rows, int total, int page, int pages) {}
+    /** counts: how many candidates are at each step, OFFER last (in the chosen opening; with a search, of those found), in the order of the flow. */
+    public record Flow(java.util.Map<String, Integer> counts, String need, List<FlowRow> rows, int total, int page, int pages, FlowCoding coding) {}
+
+    /** Candidates in these openings who were sent a coding assignment, in the app or outside it, handed one in, and wait for its review. */
+    public record FlowCoding(int sent, int handedIn, int toReview) {}
 
     /** One thing that happened to the candidate (newest last). */
     public record Event(Instant at, String icon, String title, String detail) {}
@@ -44,14 +41,31 @@ public final class OpeningDashboardDtos {
     /**
      * PIPE-54: one step of the hiring flow for a candidate. state: DONE, NOW (being arranged or waited for), NEXT (not started) or
      * SKIPPED (a later step started without it). result: in a few words; who: the people who did it. mark: the status the hiring
-     * team gave it (PIPE-58), null when it follows what happened in the app.
+     * team gave it (PIPE-58), null when it follows what happened in the app. scorecard: the coding assignment that was handed in, when the
+     * viewer may see its reviews (ASMT-59).
      */
-    public record Step(String key, String label, String state, String result, String who, Instant at, List<StepLink> links, StepStatus mark) {
+    public record Step(String key, String label, String state, String result, String who, Instant at, List<StepLink> links, StepStatus mark,
+            List<StepNote> notes, UUID scorecard) {
 
         public Step(String key, String label, String state, String result, String who, Instant at, List<StepLink> links) {
-            this(key, label, state, result, who, at, links, null);
+            this(key, label, state, result, who, at, links, null, List.of(), null);
+        }
+
+        public Step(String key, String label, String state, String result, String who, Instant at, List<StepLink> links, StepStatus mark) {
+            this(key, label, state, result, who, at, links, mark, List.of(), null);
+        }
+
+        public Step withScorecard(UUID takeHomeId) {
+            return new Step(key, label, state, result, who, at, links, mark, notes, takeHomeId);
+        }
+
+        public Step with(List<StepNote> notes) {
+            return new Step(key, label, state, result, who, at, links, mark, notes, scorecard);
         }
     }
+
+    /** PIPE-61: something said, sent or noted at a step, newest first. how: Email, Call, Note…; in: the candidate said or sent it. */
+    public record StepNote(Instant at, String how, boolean in, String who, String text) {}
 
     /** PIPE-58: note is for the team, in the candidate's history. */
     public record StepStatusRequest(@NotNull StepStatus status, @Size(max = 2000) String note) {}

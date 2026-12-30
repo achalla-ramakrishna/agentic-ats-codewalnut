@@ -5,16 +5,24 @@ import com.codewalnut.ats.client.AskClient.ToolSpec;
 import com.codewalnut.ats.client.AskClient.Turn;
 import com.codewalnut.ats.domain.AppUser;
 import com.codewalnut.ats.domain.Application;
+import com.codewalnut.ats.domain.ApplicationEventType;
 import com.codewalnut.ats.domain.AskConversation;
 import com.codewalnut.ats.domain.JobStatus;
 import com.codewalnut.ats.domain.Stage;
+import com.codewalnut.ats.domain.TakeHome;
 import com.codewalnut.ats.dto.AskDtos.ActionOutcome;
 import com.codewalnut.ats.dto.AskDtos.AskStatus;
 import com.codewalnut.ats.dto.AskDtos.ProposedAction;
 import com.codewalnut.ats.dto.AskDtos.ChatMessage;
 import com.codewalnut.ats.dto.AskDtos.Conversation;
 import com.codewalnut.ats.dto.AskDtos.ConversationSummary;
+import com.codewalnut.ats.dto.CandidateSearchDtos;
+import com.codewalnut.ats.dto.CandidateSearchDtos.Found;
+import com.codewalnut.ats.dto.CandidateSearchDtos.Search;
+import com.codewalnut.ats.dto.CandidateSearchDtos.Status;
+import com.codewalnut.ats.dto.CodeReviewDtos;
 import com.codewalnut.ats.dto.InterviewDtos.InterviewResponse;
+import com.codewalnut.ats.dto.OpeningDashboardDtos.Step;
 import com.codewalnut.ats.dto.TrackerDtos.ApplicationResponse;
 import com.codewalnut.ats.dto.TrackerDtos.EventResponse;
 import com.codewalnut.ats.dto.TrackerDtos.JobResponse;
@@ -37,6 +45,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -56,14 +65,16 @@ public class AskService {
 
     static final int MAX_TURNS_SENT = 20;
     static final int MAX_LIST = 100;
+    private static final int NOTES_A_STEP = 8;
+    private static final int NOTE_LENGTH = 900;
 
     static final List<String> SUGGESTIONS = List.of(
+            "Who is waiting on us, and for what?",
+            "Whose coding assignment scored 80 or more, and what happens next with each?",
             "Which openings are open, and how many candidates are in each?",
-            "Who is shortlisted right now?",
             "What interviews are coming up this week?",
             "Whose interview feedback is still pending?",
-            "Any new test results?",
-            "Remind everyone who hasn't started their test",
+            "Who haven't we been in touch with for a week?",
             "How do I share a candidate with a client?");
 
     private final AskClient askClient;
@@ -75,6 +86,9 @@ public class AskService {
     private final AssessmentInviteService tests;
     private final ResumeIntelligenceService insights;
     private final WorkflowService workflow;
+    private final CandidateSearchService search;
+    private final OpeningDashboardService dashboards;
+    private final CodeReviewService codeReviews;
     private final AskActionService actions;
     private final AccessPolicy accessPolicy;
     private final ObjectMapper objectMapper;
@@ -197,6 +211,10 @@ public class AskService {
         return Map.of("type", "string", "description", description);
     }
 
+    private static Map<String, Object> number(String description) {
+        return Map.of("type", "integer", "description", description);
+    }
+
     private static Map<String, Object> oneOf(String description, List<String> values) {
         return Map.of("type", "string", "description", description, "enum", values);
     }
@@ -208,17 +226,24 @@ public class AskService {
                             List.of("OPEN", "ON_HOLD", "CLOSED", "ALL"))),
                     List.of()),
             new ToolSpec("search_candidates",
-                    "Candidates (one row per candidate per opening) with opening, client, stage and last update. "
-                            + "Filter by part of a name, email or phone, by stage, and/or by opening. Leave query empty to list. "
+                    "Candidates (one row per candidate per opening): what is happening with each at their hiring step, who has to act "
+                            + "next, the AI's score of their coding assignment, and when we were last in touch. Every filter is optional and "
+                            + "they add up. count is how many match; at most " + MAX_LIST + " are returned. "
                             + "Contact details are never returned: people open the candidate in the app for those.",
                     Map.of("query", str("Part of a name, email or phone; empty for all"),
-                            "stage", oneOf("Only candidates at this stage", Stage.inUse().stream().map(Enum::name).toList()),
-                            "jobId", str("Only this opening (id from list_openings)")),
+                            "jobId", str("Only this opening (id from list_openings)"),
+                            "step", oneOf("Only candidates at this hiring step", OpeningDashboardService.PLACES),
+                            "waitingOn", oneOf("Who has to act next", List.of("US", "CANDIDATE")),
+                            "status", oneOf("ACTIVE: in the process. Default: ANY with a query or a stage, otherwise ACTIVE",
+                                    java.util.Arrays.stream(Status.values()).map(Enum::name).toList()),
+                            "minScore", number("Coding assignment score of at least this, out of 100; highest first"),
+                            "quietDays", number("Nobody was in touch for at least this many days; longest first"),
+                            "stage", oneOf("Only candidates at this tracker stage", Stage.inUse().stream().map(Enum::name).toList())),
                     List.of()),
             new ToolSpec("get_candidate",
-                    "Everything about one candidate in one opening: details, stage history and notes, other openings, "
-                            + "interviews with feedback status, test results and the AI reading of their résumé (skills, "
-                            + "experience, fit to the opening).",
+                    "Everything about one candidate in one opening: what is happening now, every hiring step with its result, links, "
+                            + "calls, notes and emails, the coding assignment's score by area, interviews with who joined and the feedback, "
+                            + "stage history, other openings, test results and the AI reading of their résumé (skills, experience, fit).",
                     Map.of("applicationId", str("The applicationId from search_candidates")),
                     List.of("applicationId")),
             new ToolSpec("opening_profiles",
@@ -251,10 +276,20 @@ public class AskService {
 
     static final List<ToolSpec> ALL_TOOLS = java.util.stream.Stream.concat(TOOLS.stream(), java.util.stream.Stream.of(AskActionService.TOOL)).toList();
 
+    /** Every lookup passes here, so pay never reaches the AI (ASK-10). */
     String tool(AppUser actor, String name, Map<String, Object> input) {
+        String found = lookup(actor, name, input);
+        try {
+            return objectMapper.writeValueAsString(PayWords.leaveOut(objectMapper.readTree(found)));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private String lookup(AppUser actor, String name, Map<String, Object> input) {
         return switch (name) {
             case "list_openings" -> listOpenings(actor, text(input, "status"));
-            case "search_candidates" -> searchCandidates(actor, text(input, "query"), text(input, "stage"), text(input, "jobId"));
+            case "search_candidates" -> searchCandidates(actor, input);
             case "get_candidate" -> getCandidate(actor, uuid(input, "applicationId"));
             case "opening_profiles" -> openingProfiles(actor, uuid(input, "jobId"));
             case "list_interviews" -> listInterviews(actor, Objects.requireNonNullElse(text(input, "when"), "upcoming"));
@@ -298,45 +333,83 @@ public class AskService {
         return m;
     }
 
-    private String searchCandidates(AppUser actor, String query, String stage, String jobId) {
+    private String searchCandidates(AppUser actor, Map<String, Object> input) {
         allow(actor, Capability.VIEW_CANDIDATES, "candidates");
-        Stage st = stage == null ? null : Stage.valueOf(stage.toUpperCase(Locale.ROOT)).current();
-        List<ApplicationResponse> rows;
-        if (jobId != null) {
-            String q = query == null ? null : query.toLowerCase(Locale.ROOT);
-            rows = tracker.listApplications(actor, UUID.fromString(jobId)).stream()
-                    .filter(a -> st == null || a.stage() == st)
-                    .filter(a -> q == null || contains(a.name(), q) || contains(a.email(), q) || contains(a.phone(), q))
-                    .toList();
-        } else {
-            rows = tracker.searchApplications(actor, query, st);
-        }
-        List<Map<String, Object>> out = rows.stream().limit(MAX_LIST).map(AskService::candidate).toList();
-        return json(Map.of("count", rows.size(), "shown", out.size(), "candidates", out));
+        String query = text(input, "query");
+        Stage stage = choice(Stage.class, input, "stage");
+        Status status = choice(Status.class, input, "status");
+        Search s = new Search(query, text(input, "jobId") == null ? null : uuid(input, "jobId"), text(input, "step"), choice(CandidateSearchDtos.Turn.class, input, "waitingOn"),
+                status != null ? status : query != null || stage != null ? Status.ANY : Status.ACTIVE, whole(input, "minScore"), whole(input, "quietDays"));
+        CandidateSearchService.First found = search.first(actor, s, stage, MAX_LIST);
+        return json(Map.of("count", found.total(), "shown", found.rows().size(), "candidates", found.rows().stream().map(AskService::candidate).toList()));
     }
 
-    private static Map<String, Object> candidate(ApplicationResponse a) {
+    private static Map<String, Object> candidate(Found f) {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("applicationId", a.id());
-        m.put("jobId", a.jobId());
-        m.put("name", a.name());
-        m.put("opening", a.jobTitle());
-        m.put("client", a.clientName());
-        m.put("stage", a.stageLabel());
-        m.put("updatedAt", a.updatedAt());
-        if (a.lastNote() != null) {
-            m.put("lastNote", a.lastNote());
+        m.put("applicationId", f.applicationId());
+        m.put("jobId", f.jobId());
+        m.put("name", f.name());
+        m.put("opening", f.jobTitle());
+        m.put("client", f.clientName());
+        m.put("stage", f.stage());
+        m.put("happening", f.happening());
+        m.put("waitingOn", f.waitingOn());
+        if (f.score() != null) {
+            m.put("codingScore", CodeReviewDtos.total(f.score(), f.scoreOf()));
+        }
+        m.put("lastContact", f.lastContact() == null ? "never" : f.lastContact());
+        return m;
+    }
+
+    /** PIPE-54, PIPE-61: how each step stands, where it can be opened, and what was said, sent or noted at it. */
+    private static Map<String, Object> step(Step s) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("step", s.label());
+        m.put("stands", CandidateSheets.stands(s));
+        if (s.who() != null) {
+            m.put("who", s.who());
+        }
+        if (s.at() != null) {
+            m.put("at", s.at());
+        }
+        if (!s.links().isEmpty()) {
+            m.put("links", s.links());
+        }
+        if (!s.notes().isEmpty()) {
+            m.put("notes", s.notes().stream().limit(NOTES_A_STEP).map(n -> {
+                Map<String, Object> note = new LinkedHashMap<>();
+                note.put("at", n.at());
+                note.put("how", n.how() + (n.in() ? " from the candidate" : ""));
+                note.put("text", cut(n.text(), NOTE_LENGTH));
+                return note;
+            }).toList());
+            if (s.notes().size() > NOTES_A_STEP) {
+                m.put("olderNotes", s.notes().size() - NOTES_A_STEP);
+            }
         }
         return m;
+    }
+
+    private static String cut(String s, int most) {
+        return s == null || s.length() <= most ? s : s.substring(0, most).stripTrailing() + "…";
     }
 
     private String getCandidate(AppUser actor, UUID applicationId) {
         allow(actor, Capability.VIEW_CANDIDATES, "candidates");
         Application a = applicationRepository.findById(applicationId)
                 .orElseThrow(() -> new IllegalArgumentException("No candidate with that applicationId"));
-        Map<String, Object> m = new LinkedHashMap<>(candidate(ApplicationResponse.from(a, null)));
+        Map<String, Object> m = new LinkedHashMap<>(candidate(search.one(actor, applicationId)));
         m.put("source", a.getSource());
-        m.put("history", tracker.history(actor, applicationId).stream().limit(20).map(AskService::event).toList());
+        m.put("steps", dashboards.journey(actor, applicationId).steps().stream().map(AskService::step).toList());
+        TakeHome work = OpeningDashboardService.coding(dashboards.load(Set.of(applicationId)), a);
+        CodeReviewDtos.Summary code = work == null || !accessPolicy.has(actor, Capability.MANAGE_JOBS) ? null : codeReviews.summaries(List.of(work)).get(work.getId());
+        if (code != null && code.score() != null) {
+            m.put("codingReview", Map.of("total", code.total(), "summary", Objects.requireNonNullElse(code.summary(), ""), "warnings", code.warnings(),
+                    "areas", code.scores().stream().map(x -> x.label() + ": " + x.points() + "/" + x.most() + ". " + x.reason()).toList()));
+        }
+        // Notes and logged contacts are under their steps already.
+        m.put("history", tracker.history(actor, applicationId).stream()
+                .filter(e -> e.type() != ApplicationEventType.NOTE && e.type() != ApplicationEventType.CONTACT_LOGGED).limit(20).map(AskService::event).toList());
         m.put("otherOpenings", tracker.openings(actor, applicationId));
         if (accessPolicy.has(actor, Capability.VIEW_INTERVIEWS)) {
             Map<UUID, Object> summaries = new LinkedHashMap<>();
@@ -347,6 +420,7 @@ public class AskService {
                     .map(i -> {
                         Map<String, Object> row = interview(i);
                         row.put("feedback", summaries.get(i.id()));
+                        row.put("whoJoined", i.joined());
                         return row;
                     })
                     .toList());
@@ -532,8 +606,22 @@ public class AskService {
         }
     }
 
-    private static boolean contains(String value, String q) {
-        return value != null && value.toLowerCase(Locale.ROOT).contains(q);
+    private static <E extends Enum<E>> E choice(Class<E> of, Map<String, Object> input, String key) {
+        String v = text(input, key);
+        try {
+            return v == null ? null : Enum.valueOf(of, v.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(key + ": unknown value " + v);
+        }
+    }
+
+    private static Integer whole(Map<String, Object> input, String key) {
+        String v = text(input, key);
+        try {
+            return v == null ? null : (int) Double.parseDouble(v);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(key + " must be a number");
+        }
     }
 
     private static String text(Map<String, Object> input, String key) {

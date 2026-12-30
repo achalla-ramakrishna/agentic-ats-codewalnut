@@ -30,7 +30,9 @@ public class NavigationService {
         boolean reviewer = can.contains(Capability.REVIEW_AI_INTERVIEWS);
         if (can.contains(Capability.VIEW_DASHBOARD)) {
             items.add(new NavItem("dashboard", "Home", "/", HIRING, null));
-            items.add(new NavItem("ask", "Ask ATS", "/ask", HIRING, "dashboard"));
+            if (!team) { // the hiring team asks on Candidates (ASK-10)
+                items.add(new NavItem("ask", "Ask ATS", "/ask", HIRING, "dashboard"));
+            }
         }
         if (can.contains(Capability.VIEW_JOBS)) {
             items.add(new NavItem("jobs", "Openings", "/jobs", HIRING, null));
@@ -44,7 +46,7 @@ public class NavigationService {
         }
         if (can.contains(Capability.VIEW_INTERVIEWS)) {
             // Interviewers see the interviews they are on; HR also every HR round (INT-51).
-            String label = team ? "Interviews" : can.contains(Capability.RUN_HR_ROUNDS) ? "HR interviews" : "My interviews";
+            String label = team ? "Hiring steps" : can.contains(Capability.RUN_HR_ROUNDS) ? "HR interviews" : "My interviews";
             items.add(new NavItem("interviews", label, "/interviews", HIRING, null));
             items.add(new NavItem("interview-questions", "Interview questions", "/interview-questions", HIRING, "interviews"));
         }

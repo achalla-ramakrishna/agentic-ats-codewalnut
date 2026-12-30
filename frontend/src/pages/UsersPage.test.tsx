@@ -71,6 +71,26 @@ describe('UsersPage', () => {
     })
   })
 
+  it('copies a chosen person on every email to interviewers (INT-58)', async () => {
+    const fetchMock = fakeFetch([
+      { path: '/auth/session', body: { type: 'STAFF' } },
+      { path: '/me', body: admin },
+      { path: '/users', body: [{ ...users[0], interviewCopies: true }, users[1]] },
+      { method: 'PATCH', path: '/users/r1', body: { ...users[1], interviewCopies: true } },
+    ])
+    renderUsers()
+
+    const row = (await screen.findByText('recruiter@codewalnut.test', { selector: 'div' })).closest('tr')!
+    expect(within(row).queryByText('Copied on interviewers’ emails')).not.toBeInTheDocument()
+    expect(within(screen.getByText('admin@codewalnut.test', { selector: 'div' }).closest('tr')!).getByText('Copied on interviewers’ emails')).toBeInTheDocument()
+    await userEvent.click(within(row).getByRole('button', { name: 'Edit' }))
+    await userEvent.click(within(row).getByLabelText('Copy them on every email to interviewers'))
+    await userEvent.click(within(row).getByRole('button', { name: 'Save' }))
+
+    const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')!
+    expect(JSON.parse(patch[1]!.body as string)).toEqual({ roles: ['RECRUITER'], interviewCopies: true })
+  })
+
   it('shows the server error when creation is refused', async () => {
     fakeFetch([
       { path: '/auth/session', body: { type: 'STAFF' } },

@@ -542,15 +542,21 @@
   min-width: 200px;
   max-width: 280px;
 }
-.columns-menu summary {
+.more-filters {
+  flex: 1 1 320px;
+}
+.more-filters summary {
+  width: fit-content;
   cursor: pointer;
-  font-size: 13px;
-  color: var(--color-muted, #5b6560);
+  color: var(--color-text-muted);
 }
 
 /* The opening's candidate list: compact, so the useful columns fit without scrolling sideways. */
 .cand-table {
   font-size: 13px;
+}
+.cand-table .cand-step {
+  min-width: 136px;
 }
 .cand-table th,
 .cand-table td {
@@ -939,6 +945,33 @@
   flex: 1 1 100%;
 }
 
+/* Who to contact first (PIPE-59) */
+.day-list {
+  margin-top: 20px;
+}
+.day-list > .btn {
+  margin-top: 4px;
+}
+.day-title {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+.day-hint {
+  font-size: 14px;
+  font-weight: 400;
+}
+.day-no {
+  min-width: 20px;
+  align-self: flex-start;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.day-who {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* Feedback and review forms (INT-50, ASMT-55) */
 .scale-row {
   display: grid;
@@ -1031,6 +1064,22 @@
   color: var(--color-text-muted);
   font-weight: 500;
 }
+/* What was said and sent at a step (PIPE-61) */
+.step-notes {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0 0 0 12px;
+  border-left: 2px solid var(--color-border);
+  display: grid;
+  gap: 8px;
+}
+.step-note-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.hiring-step-body .link-button {
+  margin-top: 4px;
+}
 .hiring-step-links {
   justify-content: flex-end;
   flex-wrap: wrap;
@@ -1079,4 +1128,122 @@
 }
 .fold > .stack[hidden] {
   display: none;
+}
+
+/* JOB-13: openings as cards or a list */
+.openings-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.opening-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.opening-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+}
+.opening-card p {
+  margin: 0;
+}
+.opening-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.opening-card-top a {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.opening-card-count strong {
+  font-size: var(--text-xl);
+}
+.opening-card-steps {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-md);
+}
+.opening-card-steps li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* INT-56: the opening whose candidates the Hiring steps page shows */
+.choose-opening select {
+  min-height: 44px;
+  width: min(100%, 560px);
+  font-size: var(--text-lg);
+}
+
+/* ASMT-58: the AI's score of a coding assignment */
+.code-review {
+  padding: 10px 12px;
+  border-left: 3px solid var(--color-primary);
+  background: var(--color-bg);
+}
+.code-review-score {
+  font-size: 20px;
+}
+/* ASMT-59: the scorecard under the coding step */
+.scorecard {
+  gap: 8px;
+  margin-top: 8px;
+}
+.scorecard-areas {
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.scorecard-areas th,
+.scorecard-areas td {
+  padding: 4px 12px 4px 0;
+  text-align: left;
+  vertical-align: top;
+}
+.scorecard-areas th {
+  font-weight: 500;
+}
+.scorecard-points {
+  font-weight: 600;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .scorecard-areas tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    padding: 4px 0;
+  }
+  .scorecard-areas th,
+  .scorecard-areas td {
+    padding: 0;
+  }
+  .scorecard-areas td:last-child {
+    grid-column: 1 / -1;
+  }
+}
+.plain-list {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.code-review-areas {
+  gap: 4px 14px;
+  flex-wrap: wrap;
+  font-size: 13px;
 }

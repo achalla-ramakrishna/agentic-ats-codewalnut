@@ -67,7 +67,7 @@ reviews and nothing else (AINT-22). Any other outside address signs in as a cand
 | AUTH-05 | The Google account (subject id) is pinned on first sign-in; a different Google account with the same email is rejected. | MVP |
 | AUTH-06 | Every API call re-reads the user, so role changes and deactivation take effect on the next request. | MVP |
 | AUTH-07 | `GET /me` returns the user, roles, capabilities and the navigation items they may see; the UI renders only that navigation. | MVP |
-| AUTH-08 | Admins list users, create a user (email, name, ≥ 1 role), change roles, rename, and activate/deactivate. | MVP |
+| AUTH-08 | Admins list users, create a user (email, name, ≥ 1 role), change roles, rename, and activate/deactivate, and choose who is copied on the emails to interviewers (INT-58). | MVP |
 | AUTH-09 | Admins cannot remove their own Admin role or deactivate themselves. | MVP |
 | AUTH-10 | Emails are stored lower-case and are unique. | MVP |
 | AUTH-11 | Sessions use an HTTP-only, SameSite=Lax cookie (Secure outside dev), 8-hour timeout; sign-out ends the session. | MVP |

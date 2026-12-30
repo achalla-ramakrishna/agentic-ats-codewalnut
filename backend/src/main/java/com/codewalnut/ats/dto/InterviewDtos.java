@@ -55,7 +55,9 @@ public final class InterviewDtos {
             String message, InterviewStatus status, String meetLink, String calendarLink, String organizerEmail,
             String cancelReason, Instant createdAt, InterviewRound round,
             /** INT-47: what happened to the interviewers' email when it was just booked or moved; null otherwise. */
-            String notice) {
+            String notice,
+            /** INT-55: the candidate's answer to the calendar invitation, in Google's words, and who joined the call; null: not known. */
+            String candidateReply, String joined) {
 
         public static InterviewResponse from(Interview i) {
             return from(i, null);
@@ -66,7 +68,8 @@ public final class InterviewDtos {
             return new InterviewResponse(i.getId(), a.getId(), a.getJob().getId(), a.getJob().getTitle(),
                     a.getCandidate().getId(), a.getCandidate().getName(), i.getTitle(), i.getStartAt(), i.getEndAt(),
                     i.getTimeZone(), i.interviewers(), i.getMessage(), i.getStatus(), i.getMeetLink(),
-                    i.getCalendarLink(), i.getOrganizerEmail(), i.getCancelReason(), i.getCreatedAt(), i.getRound(), notice);
+                    i.getCalendarLink(), i.getOrganizerEmail(), i.getCancelReason(), i.getCreatedAt(), i.getRound(), notice,
+                    i.getCandidateReply(), i.getJoined());
         }
     }
 

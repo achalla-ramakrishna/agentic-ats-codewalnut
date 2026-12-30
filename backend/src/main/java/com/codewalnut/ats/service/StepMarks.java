@@ -74,7 +74,7 @@ public class StepMarks {
         m.setMarkedByName(actor.getName());
         m.setMarkedAt(Instant.now().truncatedTo(ChronoUnit.MICROS));
         marks.saveAndFlush(m);
-        history(actor, a, step.getLabel() + ": " + status.getLabel() + (StringUtils.hasText(note) ? "\n" + note.strip() : ""));
+        history(actor, a, step, step.getLabel() + ": " + status.getLabel() + (StringUtils.hasText(note) ? "\n" + note.strip() : ""));
     }
 
     /** Back to what the app recorded itself. */
@@ -83,7 +83,7 @@ public class StepMarks {
         Application a = changeable(actor, applicationId);
         marks.findByApplicationIdAndStep(applicationId, step).ifPresent(m -> {
             marks.delete(m);
-            history(actor, a, step.getLabel() + ": status cleared");
+            history(actor, a, step, step.getLabel() + ": status cleared");
         });
     }
 
@@ -100,9 +100,9 @@ public class StepMarks {
         return a;
     }
 
-    private void history(AppUser actor, Application a, String text) {
+    private void history(AppUser actor, Application a, HiringStep step, String text) {
         a.setUpdatedAt(Instant.now());
-        events.save(ApplicationEvent.builder().application(a).type(ApplicationEventType.STEP_MARKED).note(text)
+        events.save(ApplicationEvent.builder().application(a).type(ApplicationEventType.STEP_MARKED).step(step).note(text)
                 .actorEmail(actor.getEmail()).build());
     }
 
@@ -144,16 +144,18 @@ public class StepMarks {
                 .filter(i -> i.getAssessment().getCategory() == Assessment.Category.INTERVIEW && i.getStatus() != AssessmentInvite.Status.CANCELLED)
                 .forEach(i -> latest(out, i.getApplication().getId(),
                         i.getAssessment().getFormat() == Assessment.Format.CALL ? HiringStep.CALL : HiringStep.AI_INTERVIEW, i.getSentAt()));
-        takeHomes.findByApplicationIdIn(ids).stream().filter(h -> !TakeHome.CANCELLED.equals(h.getStatus()))
+        takeHomes.findByApplicationIdIn(ids).stream().filter(h -> !TakeHome.CANCELLED.equals(h.getStatus()) && !h.isUnanswered())
                 .forEach(h -> latest(out, h.getApplicationId(), HiringStep.CODING, h.getSentAt()));
         requests.findByApplicationIdIn(ids).stream().filter(r -> !InterviewRequest.CANCELLED.equals(r.getStatus()))
                 .forEach(r -> latest(out, r.getApplicationId(), step(r.getRound()), r.getCreatedAt()));
         interviews.findByApplicationIdIn(ids).stream().filter(i -> i.getRound() != null && i.getStatus() != InterviewStatus.CANCELLED)
-                .forEach(i -> latest(out, i.getApplication().getId(), step(i.getRound()), i.getCreatedAt()));
+                // One found in the calendar after it took place (INT-55) counts from that day, so it doesn't undo what the team said since.
+                .forEach(i -> latest(out, i.getApplication().getId(), step(i.getRound()),
+                        i.isFromCalendar() && i.getStartAt().isBefore(i.getCreatedAt()) ? i.getStartAt() : i.getCreatedAt()));
         return out;
     }
 
-    private static HiringStep step(InterviewRound round) {
+    static HiringStep step(InterviewRound round) {
         return round == InterviewRound.SCREENING ? HiringStep.CALL : round == InterviewRound.HR ? HiringStep.HR : HiringStep.IN_PERSON;
     }
 

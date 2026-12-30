@@ -3,7 +3,7 @@ package com.codewalnut.ats.config;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/** Where Onboarding Grove, the separate app for new hires, is (ADR-0053). Old onboarding links here lead there. */
+/** Where Onboarding Grove, the separate app for new hires, is (ADR-0059). Old onboarding links here lead there. */
 @Component
 public class OnboardingApp {
 

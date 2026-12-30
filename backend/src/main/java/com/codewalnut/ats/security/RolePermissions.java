@@ -48,7 +48,7 @@ public final class RolePermissions {
         MATRIX.put(Role.HR, EnumSet.of(VIEW_DASHBOARD, VIEW_INTERVIEWS, RUN_HR_ROUNDS, MANAGE_OFFERS, VIEW_ID_DOCUMENTS));
         // Deliberately nothing else: reviewers may be outside CodeWalnut and see only what they review (AINT-22).
         MATRIX.put(Role.AI_INTERVIEW_REVIEWER, EnumSet.of(REVIEW_AI_INTERVIEWS));
-        // Nothing here any more: their work is in Onboarding Grove (ADR-0053).
+        // Nothing here any more: their work is in Onboarding Grove (ADR-0059).
         for (Role role : Role.RETIRED) {
             MATRIX.put(role, EnumSet.noneOf(Capability.class));
         }

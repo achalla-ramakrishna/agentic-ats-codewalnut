@@ -221,6 +221,21 @@ public class ResumeIntelligenceService {
         }
     }
 
+    /** PIPE-11: the match was with the opening they came from, so it goes until the résumé is scored for the new one. */
+    @TransactionalEventListener
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public void onMoved(MovedToOpening event) {
+        Optional<CandidateInsight> old = insightRepository.findByApplicationId(event.applicationId());
+        old.ifPresent(i -> {
+            i.setFitPercent(null);
+            insightRepository.save(i);
+        });
+        Application application = application(event.applicationId());
+        if (analyzer.available() && processor.latestResume(application.getCandidate().getId()).isPresent()) {
+            queue(event.applicationId());
+        }
+    }
+
     private AnalyzeResult analyzeStale(UUID jobId) {
         JobOpening job = job(jobId);
         String hash = ResumeProcessor.jobHash(job);

@@ -17,14 +17,13 @@ import com.codewalnut.ats.domain.Stage;
 import com.codewalnut.ats.domain.StepMark;
 import com.codewalnut.ats.domain.StepStatus;
 import com.codewalnut.ats.domain.TakeHome;
-import com.codewalnut.ats.dto.OpeningDashboardDtos.CandidateList;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Dashboard;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Event;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Flow;
+import com.codewalnut.ats.dto.OpeningDashboardDtos.FlowCoding;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.FlowRow;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.FunnelStep;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Journey;
-import com.codewalnut.ats.dto.OpeningDashboardDtos.Listed;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Row;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Step;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.StepLink;
@@ -67,7 +66,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class OpeningDashboardService {
 
-    private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
+    static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("d MMM, h:mm a", Locale.ENGLISH);
 
     private final AccessPolicy accessPolicy;
@@ -80,6 +79,7 @@ public class OpeningDashboardService {
     private final TakeHomeRepository takeHomeRepository;
     private final InterviewRequestRepository requestRepository;
     private final InterviewRepository interviewRepository;
+    private final StepNotes stepNotes;
     private final InterviewFeedbackRepository feedbackRepository;
     private final AutopilotActionRepository actionRepository;
     private final AutopilotSettingRepository settingRepository;
@@ -88,12 +88,12 @@ public class OpeningDashboardService {
     private final com.codewalnut.ats.config.OnboardingApp onboardingApp;
 
     /** Everything about the candidates in one opening, loaded once. */
-    private record Data(Map<UUID, Integer> fit, Map<UUID, List<AssessmentInvite>> invites, Map<UUID, List<AiInterviewVerdict>> verdicts,
+    record Data(Map<UUID, Integer> fit, Map<UUID, List<AssessmentInvite>> invites, Map<UUID, List<AiInterviewVerdict>> verdicts,
             Map<UUID, List<TakeHome>> coding, Map<UUID, List<InterviewRequest>> requests, Map<UUID, Interview> interviews,
             Map<UUID, List<InterviewFeedback>> feedback, Map<UUID, com.codewalnut.ats.domain.Offer> offers,
             Map<UUID, Map<HiringStep, StepMark>> marks) {}
 
-    private Data load(Set<UUID> ids) {
+    Data load(Set<UUID> ids) {
         Map<UUID, Integer> fit = insightRepository.fits(ids).stream()
                 .collect(Collectors.toMap(f -> (UUID) f[0], f -> (Integer) f[1], (a, b) -> a));
         Map<UUID, List<AssessmentInvite>> invites = inviteRepository.findByApplicationIdInOrderBySentAtDesc(ids).stream()
@@ -117,12 +117,12 @@ public class OpeningDashboardService {
 
     // ---- PIPE-58: what the hiring team said about a step ----
 
-    private static StepStatus marked(Data d, Application a, HiringStep step) {
+    static StepStatus marked(Data d, Application a, HiringStep step) {
         StepMark m = d.marks().getOrDefault(a.getId(), Map.of()).get(step);
         return m == null ? null : m.getStatus();
     }
 
-    private static boolean recorded(Data d, Application a, HiringStep step) {
+    static boolean recorded(Data d, Application a, HiringStep step) {
         return switch (step) {
             case CALL -> chat(d, a) != null || started(d, a, InterviewRound.SCREENING);
             case AI_INTERVIEW -> ai(d, a) != null;
@@ -133,7 +133,7 @@ public class OpeningDashboardService {
     }
 
     /** Null for a step skipped before it began: the candidate is still at the one before it. */
-    private static StepStatus decided(Data d, Application a, HiringStep step) {
+    static StepStatus decided(Data d, Application a, HiringStep step) {
         StepStatus s = marked(d, a, step);
         return s == StepStatus.SKIPPED && !recorded(d, a, step) ? null : s;
     }
@@ -172,7 +172,7 @@ public class OpeningDashboardService {
                 new FunnelStep("ai", "AI interview sent", count.applyAsInt(a -> held(d, a, HiringStep.AI_INTERVIEW) || ai(d, a) != null)),
                 new FunnelStep("aiDone", "AI interview taken", count.applyAsInt(a -> held(d, a, HiringStep.AI_INTERVIEW) || taken(ai(d, a)))),
                 new FunnelStep("select", "AI interview passed", count.applyAsInt(a -> passed(d, a, HiringStep.AI_INTERVIEW, selected(d, a)))),
-                new FunnelStep("coding", "Coding assignment sent", count.applyAsInt(a -> held(d, a, HiringStep.CODING) || coding(d, a) != null)),
+                new FunnelStep("coding", "Coding assignment sent", count.applyAsInt(a -> held(d, a, HiringStep.CODING) || d.coding().containsKey(a.getId()))),
                 new FunnelStep("codingHire", "Coding review: Accepted", count.applyAsInt(a -> passed(d, a, HiringStep.CODING,
                         coding(d, a) != null && "HIRE".equals(coding(d, a).getVerdict())))),
                 new FunnelStep("interview", "In person interview booked", count.applyAsInt(a -> held(d, a, HiringStep.IN_PERSON)
@@ -194,38 +194,38 @@ public class OpeningDashboardService {
         static final Set<Stage> OFFER = java.util.EnumSet.of(Stage.OFFER_SENT, Stage.JOINED);
     }
 
-    private static AssessmentInvite chat(Data d, Application a) {
+    static AssessmentInvite chat(Data d, Application a) {
         return d.invites().getOrDefault(a.getId(), List.of()).stream().filter(i -> i.getAssessment().getFormat() == Assessment.Format.CALL)
                 .findFirst().orElse(null);
     }
 
-    private static AssessmentInvite ai(Data d, Application a) {
+    static AssessmentInvite ai(Data d, Application a) {
         return d.invites().getOrDefault(a.getId(), List.of()).stream().filter(i -> i.getAssessment().getFormat() != Assessment.Format.CALL)
                 .findFirst().orElse(null);
     }
 
-    private static boolean taken(AssessmentInvite i) {
+    static boolean taken(AssessmentInvite i) {
         return i != null && i.getStatus() == AssessmentInvite.Status.SUBMITTED;
     }
 
-    private static boolean selected(Data d, Application a) {
+    static boolean selected(Data d, Application a) {
         AssessmentInvite i = ai(d, a);
         return i != null && d.verdicts().getOrDefault(i.getId(), List.of()).stream().anyMatch(v -> v.getDecision() == AiInterviewVerdict.Decision.SELECT);
     }
 
-    private static TakeHome coding(Data d, Application a) {
-        return d.coding().getOrDefault(a.getId(), List.of()).stream().max(Comparator.comparing(TakeHome::getSentAt)).orElse(null);
+    static TakeHome coding(Data d, Application a) {
+        return TakeHome.current(d.coding().getOrDefault(a.getId(), List.of()));
     }
 
     /** IN_PERSON also covers an unnamed personal interview. */
-    private static InterviewRequest request(Data d, Application a, InterviewRound round) {
+    static InterviewRequest request(Data d, Application a, InterviewRound round) {
         return d.requests().getOrDefault(a.getId(), List.of()).stream()
                 .filter(r -> (r.getRound() == null ? InterviewRound.IN_PERSON : r.getRound()) == round)
                 .max(Comparator.comparing(InterviewRequest::getCreatedAt)).orElse(null);
     }
 
     /** Booked from a request, or (INT-40) scheduled straight from the candidate's panel as that round. */
-    private static Interview interview(Data d, Application a, InterviewRound round) {
+    static Interview interview(Data d, Application a, InterviewRound round) {
         InterviewRequest r = request(d, a, round);
         if (r != null) {
             return r.getInterviewId() == null ? null : d.interviews().get(r.getInterviewId());
@@ -235,9 +235,29 @@ public class OpeningDashboardService {
                 .max(Comparator.comparing(Interview::getStartAt)).orElse(null);
     }
 
-    private static List<InterviewFeedback> feedback(Data d, Application a, InterviewRound round) {
+    static List<InterviewFeedback> feedback(Data d, Application a, InterviewRound round) {
         Interview i = interview(d, a, round);
         return i == null ? List.of() : d.feedback().getOrDefault(i.getId(), List.of()).stream().filter(f -> f.getRecommendation() != null).toList();
+    }
+
+    /** They were booked and it didn't take place: the interviewer said so, or Google saw nobody in the call. */
+    static boolean missed(Data d, Interview iv) {
+        List<InterviewFeedback> said = d.feedback().getOrDefault(iv.getId(), List.of());
+        return said.isEmpty() ? iv.nobodyJoined() && iv.getEndAt().isBefore(Instant.now())
+                : said.stream().allMatch(f -> f.getAttendance() == InterviewFeedback.Attendance.CANDIDATE_NO_SHOW
+                        || f.getAttendance() == InterviewFeedback.Attendance.INTERVIEWER_COULD_NOT_JOIN);
+    }
+
+    /**
+     * INT-56: the in person interview didn't take place and the candidate has an assignment to hand in, so they are at the assignment.
+     * Once it is in, or the team decided about either step, they are where they were: waiting for a new time.
+     */
+    static boolean backToCoding(Data d, Application a) {
+        Interview iv = interview(d, a, InterviewRound.IN_PERSON);
+        TakeHome h = coding(d, a);
+        return iv != null && !iv.getStartAt().isAfter(Instant.now()) && missed(d, iv)
+                && h != null && h.getSubmittedAt() == null && !TakeHome.REVIEWED.equals(h.getStatus())
+                && decided(d, a, HiringStep.CODING) == null && decided(d, a, HiringStep.IN_PERSON) == null;
     }
 
     private static String inviteStatus(AssessmentInvite i, Instant now) {
@@ -253,24 +273,26 @@ public class OpeningDashboardService {
     }
 
     /** How a round stands, in a few words; null when it hasn't come up. */
-    private static String roundText(InterviewRequest r, Interview iv, List<InterviewFeedback> fb, Instant now) {
+    private static String roundText(Data d, InterviewRequest r, Interview iv, List<InterviewFeedback> fb, Instant now) {
         if (iv == null) {
             return r == null ? null : InterviewRequest.WINDOWS_GIVEN.equals(r.getStatus()) ? "Times given" : "Asked for times";
         }
         return !fb.isEmpty() ? (AutopilotService.hire(fb) ? "Accepted" : "Not accepted")
-                : iv.getStartAt() != null && iv.getStartAt().isAfter(now) ? "On " + WHEN.format(iv.getStartAt().atZone(INDIA)) : "Done · feedback due";
+                : iv.getStartAt() != null && iv.getStartAt().isAfter(now) ? "On " + WHEN.format(iv.getStartAt().atZone(INDIA))
+                : missed(d, iv) ? (iv.nobodyJoined() ? "Nobody joined" : "Didn't take place") : "Done · feedback due";
     }
 
-    private static String roundWaitsOn(InterviewRequest r, Interview iv, List<InterviewFeedback> fb, Instant now, String afterYes) {
+    private static String roundWaitsOn(Data d, InterviewRequest r, Interview iv, List<InterviewFeedback> fb, Instant now, String afterYes) {
         if (iv == null) {
             return InterviewRequest.WINDOWS_GIVEN.equals(r.getStatus()) ? "You (book it)" : "Candidate";
         }
         return !fb.isEmpty() ? (AutopilotService.hire(fb) ? afterYes : "You (decide)")
-                : iv.getStartAt() != null && iv.getStartAt().isAfter(now) ? "Interview day" : "Interviewer";
+                : iv.getStartAt() != null && iv.getStartAt().isAfter(now) ? "Interview day"
+                : missed(d, iv) ? "You (new time)" : "Interviewer";
     }
 
     /** Where the candidate is now and who has to act next. */
-    private Row row(Application a, Data d) {
+    Row row(Application a, Data d) {
         Instant now = Instant.now();
         AssessmentInvite chat = chat(d, a);
         AssessmentInvite ai = ai(d, a);
@@ -282,15 +304,17 @@ public class OpeningDashboardService {
         InterviewRequest callRequest = request(d, a, InterviewRound.SCREENING);
         Interview call = interview(d, a, InterviewRound.SCREENING);
         List<InterviewFeedback> callFeedback = feedback(d, a, InterviewRound.SCREENING);
-        String callText = chat != null ? inviteStatus(chat, now) : roundText(callRequest, call, callFeedback, now);
+        // A call with a person counts before the AI Coffee Chat, as on the candidate's own page.
+        boolean person = started(d, a, InterviewRound.SCREENING);
+        String callText = person || chat == null ? roundText(d, callRequest, call, callFeedback, now) : inviteStatus(chat, now);
         InterviewRequest r = request(d, a, InterviewRound.IN_PERSON);
         Interview iv = interview(d, a, InterviewRound.IN_PERSON);
         List<InterviewFeedback> fb = feedback(d, a, InterviewRound.IN_PERSON);
-        String interviewText = roundText(r, iv, fb, now);
+        String interviewText = roundText(d, r, iv, fb, now);
         InterviewRequest hrRequest = request(d, a, InterviewRound.HR);
         Interview hr = interview(d, a, InterviewRound.HR);
         List<InterviewFeedback> hrFeedback = feedback(d, a, InterviewRound.HR);
-        String hrText = roundText(hrRequest, hr, hrFeedback, now);
+        String hrText = roundText(d, hrRequest, hr, hrFeedback, now);
         String step;
         String waiting;
         Stage stage = a.getStage().current();
@@ -321,13 +345,13 @@ public class OpeningDashboardService {
             waiting = afterMark(hrMark, "HR (make the offer)");
         } else if (hrText != null) {
             step = "HR round · " + hrText;
-            waiting = roundWaitsOn(hrRequest, hr, hrFeedback, now, "HR (make the offer)");
+            waiting = roundWaitsOn(d, hrRequest, hr, hrFeedback, now, "HR (make the offer)");
         } else if (inPersonMark != null) {
             step = "In person interview · " + inPersonMark.getLabel();
             waiting = afterMark(inPersonMark, "HR (book the round)");
-        } else if (interviewText != null) {
+        } else if (interviewText != null && !backToCoding(d, a)) {
             step = (inPerson ? "In person interview · " : "Personal interview · ") + interviewText;
-            waiting = roundWaitsOn(r, iv, fb, now, inPerson ? "HR (book the round)" : "You (decide)");
+            waiting = roundWaitsOn(d, r, iv, fb, now, inPerson ? "HR (book the round)" : "You (decide)");
         } else if (codingMark != null) {
             step = "Coding assignment · " + codingMark.getLabel();
             waiting = afterMark(codingMark, "You");
@@ -340,17 +364,18 @@ public class OpeningDashboardService {
             waiting = afterMark(aiMark, "You");
         } else if (ai != null) {
             step = "AI interview · " + inviteStatus(ai, now) + (ai.getAiScore() == null ? "" : " (" + ai.getAiScore() + ")");
-            waiting = !taken(ai) ? "Candidate" : ai.getEvaluation() != AssessmentInvite.Evaluation.DONE ? "AI"
+            // Picked for the in person interview by hand: booking it doesn't wait for a link nobody used.
+            waiting = !taken(ai) ? (stage == Stage.SELECTED_FOR_INTERVIEW ? "You (book it)" : "Candidate") : ai.getEvaluation() != AssessmentInvite.Evaluation.DONE ? "AI"
                     : v.isEmpty() ? (ai.getAssignedReviewerEmail() == null ? "Reviewer" : ai.getAssignedReviewerEmail().split("@")[0]) : "You";
         } else if (callMark != null) {
             step = "15 min call · " + callMark.getLabel();
             waiting = afterMark(callMark, "You");
-        } else if (chat != null) {
+        } else if (chat != null && !person) {
             step = "Coffee Chat · " + inviteStatus(chat, now) + (chat.getAiScore() == null ? "" : " (" + chat.getAiScore() + ")");
             waiting = !taken(chat) ? "Candidate" : chat.getEvaluation() != AssessmentInvite.Evaluation.DONE ? "AI" : "You";
         } else if (callText != null) {
             step = "15 min call · " + callText;
-            waiting = roundWaitsOn(callRequest, call, callFeedback, now, "You");
+            waiting = roundWaitsOn(d, callRequest, call, callFeedback, now, "You");
         } else {
             step = d.fit().containsKey(a.getId()) ? "Résumé scored" : "New";
             waiting = "You";
@@ -376,7 +401,7 @@ public class OpeningDashboardService {
                 .max(Instant::compareTo).orElse(null);
     }
 
-    private static String roundName(InterviewRound round) {
+    static String roundName(InterviewRound round) {
         return round == null ? "personal interview" : switch (round) {
             case SCREENING -> "15 min call";
             case IN_PERSON -> "in person interview";
@@ -397,37 +422,21 @@ public class OpeningDashboardService {
         }
     }
 
-    /** How many candidates a page of the list has. */
-    static final int PAGE = 50;
-
-    /** PIPE-55: everyone across the openings, latest first, a page at a time, with where each one is. */
-    @Transactional(readOnly = true)
-    public CandidateList candidates(AppUser actor, String q, Stage stage, int page) {
-        accessPolicy.require(actor, Capability.VIEW_CANDIDATES);
-        List<Application> all = applicationRepository.search(q == null || q.isBlank() ? null : q.strip(), stage == null ? null : stage.current());
-        int pages = Math.max(1, (all.size() + PAGE - 1) / PAGE);
-        int at = Math.clamp(page, 0, pages - 1);
-        List<Application> shown = all.subList(at * PAGE, Math.min(all.size(), (at + 1) * PAGE));
-        Data d = load(shown.stream().map(Application::getId).collect(Collectors.toSet()));
-        return new CandidateList(shown.stream().map(a -> {
-            Row r = row(a, d);
-            return new Listed(a.getId(), a.getCandidate().getName(), a.getCandidate().getEmail(), a.getCandidate().getPhone(), a.getJob().getId(),
-                    a.getJob().getTitle(), a.getJob().getClient() == null ? null : a.getJob().getClient().getName(), r.stage(), r.step(),
-                    r.waitingOn(), r.lastActivity());
-        }).toList(), all.size(), at, pages);
-    }
-
-    // ---- INT-54: the Interviews page starts every step ----
+    // ---- INT-54: the Hiring steps page: who is at each step, and starting the next one ----
 
     /** The steps the hiring team starts, in order. */
     private static final List<String> STARTED_HERE = Stream.of(HiringStep.values()).map(Enum::name).toList();
+    /** After the HR round: HR makes the offer. */
+    static final String OFFER = "OFFER";
+    /** Every step someone can be at, in order (INT-56). */
+    static final List<String> PLACES = Stream.concat(STARTED_HERE.stream(), Stream.of(OFFER)).toList();
     static final int FLOW_PAGE = 20;
 
     /**
      * The step the hiring team can start for this candidate now. Null while someone else has to act (the candidate, a reviewer, an
      * interviewer), after a result that needs a decision first, and once there is an offer. A step the hiring team skipped is passed over.
      */
-    private static String nextStep(Application a, Data d) {
+    static String nextStep(Application a, Data d) {
         String next = readyFor(a, d);
         int at = next == null ? STARTED_HERE.size() : STARTED_HERE.indexOf(next);
         while (at < STARTED_HERE.size() && marked(d, a, HiringStep.values()[at]) == StepStatus.SKIPPED) {
@@ -485,45 +494,135 @@ public class OpeningDashboardService {
         return "CALL";
     }
 
-    private static boolean started(Data d, Application a, InterviewRound round) {
+    static boolean started(Data d, Application a, InterviewRound round) {
         return request(d, a, round) != null || interview(d, a, round) != null;
     }
 
-    /** Who is ready for each step of the interviews, across the open openings; with q, anyone in them, ready or not. */
+    /**
+     * INT-56: the one step a candidate is at: the one the team can start for them now, else the one they are in the middle of. Null
+     * once they are out or have joined.
+     */
+    static String place(Application a, Data d) {
+        Stage stage = a.getStage().current();
+        if (a.getStage().isExit() || stage == Stage.JOINED) {
+            return null;
+        }
+        String ready = nextStep(a, d);
+        if (ready != null) {
+            return ready;
+        }
+        StepStatus hr = decided(d, a, HiringStep.HR);
+        if (stage == Stage.OFFER_SENT || d.offers().containsKey(a.getId())
+                || (hr != null ? hr.opensNext() : AutopilotService.hire(feedback(d, a, InterviewRound.HR)))) {
+            return OFFER;
+        }
+        if (hr != null || started(d, a, InterviewRound.HR)) {
+            return "HR";
+        }
+        if (decided(d, a, HiringStep.IN_PERSON) != null || started(d, a, InterviewRound.IN_PERSON) && !backToCoding(d, a)) {
+            return "IN_PERSON";
+        }
+        if (decided(d, a, HiringStep.CODING) != null || coding(d, a) != null) {
+            return "CODING";
+        }
+        if (stage != Stage.SOURCED) {
+            return "IN_PERSON"; // interviewed or shortlisted outside these rounds: a person decides what is next
+        }
+        return decided(d, a, HiringStep.AI_INTERVIEW) != null || ai(d, a) != null ? "AI_INTERVIEW" : "CALL";
+    }
+
+    /** INT-56: how many are at each step of every open opening. */
+    @Transactional(readOnly = true)
+    public Map<UUID, Map<String, Integer>> openingSteps(AppUser actor) {
+        accessPolicy.require(actor, Capability.VIEW_CANDIDATES);
+        List<Application> all = applicationRepository.inOpenings(com.codewalnut.ats.domain.JobStatus.OPEN, null, null);
+        Data d = load(all.stream().map(Application::getId).collect(Collectors.toSet()));
+        Map<UUID, Map<String, Integer>> counts = new java.util.HashMap<>();
+        for (Application a : all) {
+            String at = place(a, d);
+            if (at != null) {
+                counts.computeIfAbsent(a.getJob().getId(), k -> new java.util.HashMap<>()).merge(at, 1, Integer::sum);
+            }
+        }
+        return counts;
+    }
+
+    /** INT-56: the step of everyone in one opening who is still in the process. */
+    @Transactional(readOnly = true)
+    public Map<UUID, String> candidateSteps(AppUser actor, UUID jobId) {
+        accessPolicy.require(actor, Capability.VIEW_CANDIDATES);
+        if (!jobRepository.existsById(jobId)) {
+            throw new NotFoundException("Opening not found");
+        }
+        List<Application> all = applicationRepository.findByJobIdOrderByCandidateNameAsc(jobId);
+        Data d = load(all.stream().map(Application::getId).collect(Collectors.toSet()));
+        Map<UUID, String> steps = new java.util.HashMap<>();
+        all.forEach(a -> {
+            String at = place(a, d);
+            if (at != null) {
+                steps.put(a.getId(), at);
+            }
+        });
+        return steps;
+    }
+
+    /** Who needs the hiring team first: those whose step can start now, then whoever waits on someone here, then on the candidate. */
+    private static int turn(Row r, String ready) {
+        return ready != null ? 0 : "Candidate".equals(r.waitingOn()) ? 2 : 1;
+    }
+
+    /** Who is at each step, across the open openings or in one; with q, anyone in them. */
     @Transactional(readOnly = true)
     public Flow flow(AppUser actor, String need, UUID jobId, String q, int page) {
         accessPolicy.require(actor, Capability.VIEW_CANDIDATES);
-        if (need != null && !STARTED_HERE.contains(need)) {
+        if (need != null && !PLACES.contains(need)) {
             throw new IllegalArgumentException("Unknown step");
         }
         List<Application> all = applicationRepository.inOpenings(com.codewalnut.ats.domain.JobStatus.OPEN, jobId, q == null || q.isBlank() ? null : q.strip());
         Data d = load(all.stream().map(Application::getId).collect(Collectors.toSet()));
         Map<UUID, String> next = new java.util.HashMap<>();
+        Map<UUID, String> places = new java.util.HashMap<>();
         Map<String, Integer> counts = new java.util.LinkedHashMap<>();
-        STARTED_HERE.forEach(s -> counts.put(s, 0));
+        PLACES.forEach(s -> counts.put(s, 0));
         for (Application a : all) {
-            String step = nextStep(a, d);
-            if (step != null) {
-                next.put(a.getId(), step);
-                counts.merge(step, 1, Integer::sum);
+            String at = place(a, d);
+            if (at != null) {
+                places.put(a.getId(), at);
+                next.put(a.getId(), nextStep(a, d));
+                counts.merge(at, 1, Integer::sum);
             }
         }
         boolean searching = q != null && !q.isBlank();
         // The furthest step someone is ready for comes first: they are closest to an offer.
         String chosen = searching ? null : need != null ? need
-                : STARTED_HERE.reversed().stream().filter(s -> counts.get(s) > 0).findFirst().orElse("CALL");
-        Comparator<Application> order = "CALL".equals(chosen)
-                ? Comparator.comparing((Application a) -> d.fit().get(a.getId()), Comparator.nullsLast(Comparator.reverseOrder()))
-                        .thenComparing(Application::getCreatedAt)
-                : searching ? Comparator.comparing(Application::getUpdatedAt).reversed() : Comparator.comparing(Application::getUpdatedAt);
-        List<Application> found = all.stream().filter(a -> searching || chosen.equals(next.get(a.getId()))).sorted(order).toList();
+                : STARTED_HERE.reversed().stream().filter(next::containsValue).findFirst().orElse("CALL");
+        List<Application> there = all.stream().filter(a -> searching || chosen.equals(places.get(a.getId()))).toList();
+        Map<UUID, Integer> turns = searching ? Map.of()
+                : there.stream().collect(Collectors.toMap(Application::getId, a -> turn(row(a, d), next.get(a.getId()))));
+        Comparator<Application> first = Comparator.comparing((Application a) -> turns.get(a.getId()));
+        Comparator<Application> order = searching ? Comparator.comparing(Application::getUpdatedAt).reversed()
+                : "CALL".equals(chosen)
+                        ? first.thenComparing((Application a) -> d.fit().get(a.getId()), Comparator.nullsLast(Comparator.reverseOrder()))
+                                .thenComparing(Application::getCreatedAt)
+                        : first.thenComparing(Application::getUpdatedAt);
+        List<Application> found = there.stream().sorted(order).toList();
         int pages = Math.max(1, (found.size() + FLOW_PAGE - 1) / FLOW_PAGE);
         int at = Math.clamp(page, 0, pages - 1);
         return new Flow(counts, chosen, found.subList(at * FLOW_PAGE, Math.min(found.size(), (at + 1) * FLOW_PAGE)).stream().map(a -> {
             Row r = row(a, d);
             return new FlowRow(a.getId(), r.name(), a.getJob().getId(), a.getJob().getTitle(), r.fit(), r.step(), r.waitingOn(), next.get(a.getId()),
                     r.lastActivity());
-        }).toList(), found.size(), at, pages);
+        }).toList(), found.size(), at, pages, codingSoFar(all, d));
+    }
+
+    /** How the coding assignments stand: to review leaves out people who are out or further on already. */
+    private static FlowCoding codingSoFar(List<Application> all, Data d) {
+        List<Application> sent = all.stream().filter(a -> d.coding().containsKey(a.getId())).toList();
+        return new FlowCoding(sent.size(),
+                (int) sent.stream().filter(a -> d.coding().get(a.getId()).stream().anyMatch(h -> h.getSubmittedAt() != null)).count(),
+                (int) sent.stream().filter(a -> !a.getStage().isExit() && coding(d, a) != null && TakeHome.SUBMITTED.equals(coding(d, a).getStatus())
+                        && Stream.of(HiringStep.CODING, HiringStep.IN_PERSON, HiringStep.HR).allMatch(s -> decided(d, a, s) == null)
+                        && !started(d, a, InterviewRound.IN_PERSON) && !started(d, a, InterviewRound.HR) && !d.offers().containsKey(a.getId())).count());
     }
 
     // ---- PIPE-54: the candidate's steps ----
@@ -538,7 +637,7 @@ public class OpeningDashboardService {
         InterviewRequest r = request(d, a, round);
         Interview iv = interview(d, a, round);
         List<InterviewFeedback> given = feedback(d, a, round);
-        String text = roundText(r, iv, given, now);
+        String text = roundText(d, r, iv, given, now);
         if (text == null) {
             return null;
         }
@@ -579,12 +678,16 @@ public class OpeningDashboardService {
         steps.add(ai == null ? next("AI_INTERVIEW", "AI interview")
                 : aiStep("AI_INTERVIEW", "AI interview", ai, d.verdicts().getOrDefault(ai.getId(), List.of()), now));
         if (h == null) {
-            steps.add(next("CODING", "Coding assignment"));
+            // ASMT-56: sent from someone's mailbox and never answered: said here, but it holds nobody up.
+            steps.add(d.coding().getOrDefault(a.getId(), List.of()).stream().max(Comparator.comparing(TakeHome::getSentAt))
+                    .map(b -> new Step("CODING", "Coding assignment", "NEXT", "Sent by email, nothing handed in yet", null, b.getSentAt(), List.of()))
+                    .orElseGet(() -> next("CODING", "Coding assignment")));
         } else {
             boolean reviewed = TakeHome.REVIEWED.equals(h.getStatus());
             steps.add(new Step("CODING", "Coding assignment", reviewed ? "DONE" : "NOW", codingText(h, now), h.getReviewerEmail(),
                     reviewed && h.getReviewedAt() != null ? h.getReviewedAt() : h.getSubmittedAt() != null ? h.getSubmittedAt() : h.getSentAt(),
-                    h.getPrUrl() == null ? List.of() : List.of(new StepLink("Pull request", h.getPrUrl(), true))));
+                    h.getPrUrl() == null ? List.of() : List.of(new StepLink(h.workLabel(), h.getPrUrl(), true)))
+                    .withScorecard(h.getSubmittedAt() != null && accessPolicy.has(actor, Capability.MANAGE_JOBS) ? h.getId() : null));
         }
         Step inPerson = round(d, a, InterviewRound.IN_PERSON, "IN_PERSON", now);
         steps.add(inPerson != null ? inPerson : next("IN_PERSON", InterviewRound.IN_PERSON.getLabel()));
@@ -608,7 +711,7 @@ public class OpeningDashboardService {
             if (m != null) {
                 Step was = steps.get(s.ordinal());
                 steps.set(s.ordinal(), new Step(was.key(), was.label(), m.getStatus() == StepStatus.SKIPPED ? "SKIPPED" : "DONE", was.result(),
-                        m.who(), m.getMarkedAt(), was.links(), m.getStatus()));
+                        m.who(), m.getMarkedAt(), was.links(), m.getStatus()).withScorecard(was.scorecard()));
             }
         }
         for (int i = 0; i < reached; i++) {
@@ -661,9 +764,10 @@ public class OpeningDashboardService {
         }
         for (TakeHome h : d.coding().getOrDefault(applicationId, List.of())) {
             String t = com.codewalnut.ats.bank.TakeHomeTemplates.of(h.getTemplate()).title();
-            ev.add(new Event(h.getSentAt(), "💻", "Coding assignment sent", t + " · due " + WHEN.format(h.getDueAt().atZone(INDIA))));
+            ev.add(new Event(h.getSentAt(), "💻", "Coding assignment sent" + (h.isOutside() ? " by email" : ""),
+                    h.isOutside() ? t : t + " · due " + WHEN.format(h.getDueAt().atZone(INDIA))));
             if (h.getSubmittedAt() != null) {
-                ev.add(new Event(h.getSubmittedAt(), "📬", "Pull request handed in", h.getPrUrl()));
+                ev.add(new Event(h.getSubmittedAt(), "📬", h.workLabel() + " handed in", h.getPrUrl()));
             }
             if (h.getReviewedAt() != null) {
                 ev.add(new Event(h.getReviewedAt(), "🧪", "Coding review: " + (h.getVerdict() == null ? "reviewed" : h.verdictLabel()), h.getReviewNotes()));
@@ -684,7 +788,8 @@ public class OpeningDashboardService {
         // INT-40: rounds scheduled straight from the candidate's panel.
         d.interviews().values().stream().filter(i -> i.getRound() != null && !fromRequests.contains(i.getId())
                 && i.getStatus() != com.codewalnut.ats.domain.InterviewStatus.CANCELLED).forEach(i -> interviewEvents(ev, d, i));
-        for (ApplicationEvent e : eventRepository.findByApplicationIdOrderByCreatedAtDesc(applicationId)) {
+        List<ApplicationEvent> history = eventRepository.findByApplicationIdOrderByCreatedAtDesc(applicationId);
+        for (ApplicationEvent e : history) {
             if (e.getToStage() != null) {
                 ev.add(new Event(e.getCreatedAt(), "➡", "Moved to " + e.getToStage().current().getLabel(), e.getNote()));
                 continue;
@@ -716,6 +821,6 @@ public class OpeningDashboardService {
         ev.removeIf(e -> e.at() == null);
         ev.sort(Comparator.comparing(Event::at));
         return new Journey(a.getId(), a.getJob().getId(), a.getCandidate().getName(), a.getCandidate().getEmail(), a.getJob().getTitle(),
-                a.getStage().current().getLabel(), row.step(), row.waitingOn(), steps(actor, a, d), ev);
+                a.getStage().current().getLabel(), row.step(), row.waitingOn(), stepNotes.on(steps(actor, a, d), a, d, history), ev);
     }
 }

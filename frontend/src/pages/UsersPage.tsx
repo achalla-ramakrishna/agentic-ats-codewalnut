@@ -96,9 +96,10 @@ function NewUserForm({ onCreated }: { onCreated: () => void }) {
 function UserRow({ user, isSelf, onChanged }: { user: User; isSelf: boolean; onChanged: () => void }) {
   const [editing, setEditing] = useState(false)
   const [roles, setRoles] = useState<Role[]>(user.roles)
+  const [copies, setCopies] = useState(user.interviewCopies ?? false)
   const [error, setError] = useState<string | null>(null)
 
-  async function save(patch: { roles?: Role[]; active?: boolean }) {
+  async function save(patch: { roles?: Role[]; active?: boolean; interviewCopies?: boolean }) {
     setError(null)
     try {
       await updateUser(user.id, patch)
@@ -122,7 +123,13 @@ function UserRow({ user, isSelf, onChanged }: { user: User; isSelf: boolean; onC
       </td>
       <td>
         {editing ? (
-          <RolePicker value={roles} onChange={setRoles} idPrefix={user.id} />
+          <div className="stack" style={{ gap: 10 }}>
+            <RolePicker value={roles} onChange={setRoles} idPrefix={user.id} />
+            <label className="row" style={{ gap: 4 }}>
+              <input type="checkbox" checked={copies} onChange={(e) => setCopies(e.target.checked)} />
+              Copy them on every email to interviewers
+            </label>
+          </div>
         ) : (
           <div className="row">
             {user.roles.map((role) => (
@@ -130,6 +137,7 @@ function UserRow({ user, isSelf, onChanged }: { user: User; isSelf: boolean; onC
                 {ROLE_LABELS[role]}
               </Badge>
             ))}
+            {user.interviewCopies && <Badge>Copied on interviewers’ emails</Badge>}
           </div>
         )}
       </td>
@@ -139,16 +147,16 @@ function UserRow({ user, isSelf, onChanged }: { user: User; isSelf: boolean; onC
         <div className="row">
           {editing ? (
             <>
-              <Button size="sm" disabled={roles.length === 0} onClick={() => void save({ roles })}>
+              <Button size="sm" disabled={roles.length === 0} onClick={() => void save(copies === (user.interviewCopies ?? false) ? { roles } : { roles, interviewCopies: copies })}>
                 Save
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => { setRoles(user.roles); setEditing(false) }}>
+              <Button size="sm" variant="ghost" onClick={() => { setRoles(user.roles); setCopies(user.interviewCopies ?? false); setEditing(false) }}>
                 Cancel
               </Button>
             </>
           ) : (
             <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
-              Edit roles
+              Edit
             </Button>
           )}
           {!isSelf && (

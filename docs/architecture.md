@@ -58,7 +58,13 @@ up to 10 rounds); dev and demo use `RuleBasedAskClient`. Chats are stored per
 user in `ask_conversation` (V22), questions and answers only. Actions (ADR-0023):
 the `propose_actions` tool goes to `AskActionService`, which validates and stores
 proposals with the answer; `POST /ask/conversations/{id}/actions/{actionId}` runs
-one through the normal service as the clicking user.
+one through the normal service as the clicking user. Every lookup's result goes
+through `PayWords`, so pay never reaches the model (ASK-10).
+
+Candidates (ADR-0058): `CandidateSearchService` finds people and `Happening` puts
+where they are in one line, both from the records `OpeningDashboardService` loads
+for the hiring steps. `CandidateShareService` makes the PDFs (`CandidateSheets`)
+and emails them to colleagues; a shared answer is a copy in `shared_answer` (V78).
 
 AI assistant (ADR-0009): `AssistantService` sends the opening's candidate
 names and stages plus the recruiter's instruction to Claude through
@@ -162,6 +168,22 @@ sees. `OfferService` owns the `offer` table (V69): HR writes and sends,
 Finance approves; pay is only in `OfferView`. `HomeService` gathers what waits
 for one person from those services, so Home never shows more than their pages.
 `NavigationService` gives each screen a parent or a place in the menu.
+
+Keeping up with Google (ADR-0053): `HiringSync` checks the connected account when
+someone opens the app and every hour of the working day, and keeps each check in
+`hiring_check` (V73). `AutopilotInbox` reads the emails and gives assignments and
+hand-ins to `EmailedCoding`, `CalendarInterviews` keeps the calendar's interviews,
+and `MeetRecords` says who joined a call. `CandidateMatch` finds whose they are by
+email address. They record what happened and leave results to people.
+
+AI code reviews (ADR-0054, ADR-0056): `CodeReviewService` keeps every finished
+`code_review` (V75, V77) of a `take_home` as a version, checks what the AI says and
+adds up the points of `bank/CodeReviewGuide`; `CodeReviewRunner` does the slow part
+after the commit, two at a time, and starts again what a restart interrupted: the
+review, then the independent check of its sheet.
+`client/GitHubCode` reads a public repository into memory, `client/ClaudeCodeReviewer`
+asks for the sheet, `ScoreSheetRenderer` prints it. Dev, demo and tests use made-up
+code and an example sheet.
 
 Admin updates (ADR-0018): `InterviewFeedbackService` (first submission) and
 `TrackerService.moveStage` (key stages only) call `AdminUpdateService`, which

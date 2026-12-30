@@ -1,7 +1,11 @@
 package com.codewalnut.ats.client;
 
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
@@ -100,6 +104,62 @@ public class GoogleCalendarClient implements CalendarClient {
             log.warn("Google Calendar update failed: {}", e.getMessage());
             throw new CalendarException("Couldn't reach Google Calendar. Nothing was changed; please try again.");
         }
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<Meeting> meetings(Instant from, Instant to) {
+        String token = requireToken();
+        List<Meeting> all = new ArrayList<>();
+        String page = null;
+        do {
+            String next = "/calendars/primary/events?singleEvents=true&showDeleted=true&maxResults=250&timeMin={from}&timeMax={to}"
+                    + (page == null ? "" : "&pageToken={page}");
+            Object[] vars = page == null ? new Object[] {from.toString(), to.toString()} : new Object[] {from.toString(), to.toString(), page};
+            Map<String, Object> body;
+            try {
+                body = rest.get().uri(next, vars).header(HttpHeaders.AUTHORIZATION, "Bearer " + token).retrieve().body(Map.class);
+            } catch (RestClientResponseException e) {
+                throw translate(e, "list");
+            } catch (RestClientException e) {
+                log.warn("Google Calendar list failed: {}", e.getMessage());
+                throw new CalendarException("Couldn't reach Google Calendar just now.");
+            }
+            for (Map<String, Object> event : (List<Map<String, Object>>) (body == null ? List.of() : body.getOrDefault("items", List.of()))) {
+                Meeting m = meeting(event);
+                if (m != null) {
+                    all.add(m);
+                }
+            }
+            page = body == null ? null : (String) body.get("nextPageToken");
+        } while (page != null && all.size() < 5000);
+        return all;
+    }
+
+    /** Null for all-day entries. A cancelled one may come without its times. */
+    @SuppressWarnings("unchecked")
+    private static Meeting meeting(Map<String, Object> e) {
+        boolean cancelled = "cancelled".equals(e.get("status"));
+        Map<String, Object> start = (Map<String, Object>) e.getOrDefault("start", Map.of());
+        Map<String, Object> end = (Map<String, Object>) e.getOrDefault("end", Map.of());
+        if (e.get("id") == null || (!cancelled && (start.get("dateTime") == null || end.get("dateTime") == null))) {
+            return null;
+        }
+        List<Guest> guests = new ArrayList<>();
+        for (Map<String, Object> g : (List<Map<String, Object>>) e.getOrDefault("attendees", List.of())) {
+            if (g.get("email") instanceof String email && !Boolean.TRUE.equals(g.get("resource"))) {
+                guests.add(new Guest(email.toLowerCase(Locale.ROOT), (String) g.getOrDefault("responseStatus", "needsAction"),
+                        Boolean.TRUE.equals(g.get("optional"))));
+            }
+        }
+        Map<String, Object> organizer = (Map<String, Object>) e.getOrDefault("organizer", Map.of());
+        return new Meeting((String) e.get("id"), (String) e.getOrDefault("summary", ""), cancelled, time(start.get("dateTime")), time(end.get("dateTime")),
+                (String) start.get("timeZone"), meetLink(e), (String) e.get("htmlLink"),
+                organizer.get("email") instanceof String o ? o.toLowerCase(Locale.ROOT) : null, time(e.get("updated")), guests);
+    }
+
+    private static Instant time(Object value) {
+        return value instanceof String s && !s.isBlank() ? OffsetDateTime.parse(s).toInstant() : null;
     }
 
     @Override

@@ -13,7 +13,7 @@ public enum Role {
     AI_INTERVIEW_REVIEWER("Reviewer"),
     /** Holds the HR round and makes the offer; doesn't see the candidate list (INT-51, OFR-10). */
     HR("HR"),
-    /** Onboarding Grove's roles. Not given here any more (ADR-0053); kept so accounts that have them still load. */
+    /** Onboarding Grove's roles. Not given here any more (ADR-0059); kept so accounts that have them still load. */
     ONBOARDING_COORDINATOR("Onboarding coordinator"),
     ONBOARDING_TASK_OWNER("Onboarding task owner"),
     ONBOARDING_MENTOR("Onboarding mentor");

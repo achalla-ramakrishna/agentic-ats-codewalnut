@@ -39,6 +39,9 @@ const pack = {
     reviewNotes: 'Clean commits',
     reviewer: 'Dev Lead',
     candidateNotes: null,
+    codeReview: {
+      status: 'DONE', problem: null, score: 74, most: 100, summary: 'Strong search, thin tests.', scores: [], warnings: 0, finishedAt: null, note: null, outdated: false, version: 1,
+    },
   },
   earlier: [
     {
@@ -78,6 +81,9 @@ describe('CandidatePack (INT-46, INT-48, INT-49)', () => {
     const coding = screen.getByRole('region', { name: 'Coding assignment' })
     expect(within(coding).getByRole('link', { name: 'Open the pull request' })).toHaveAttribute('href', 'https://github.com/example/repo/pull/7')
     expect(within(coding).getByText('Clean commits')).toBeInTheDocument()
+    // ASMT-58: the AI's score sheet, by the interview's own address.
+    expect(coding).toHaveTextContent('74/100')
+    expect(within(coding).getByRole('link', { name: "View the candidate's scorecard" })).toHaveAttribute('href', '/api/v1/interviews/i2/score-sheet.pdf')
     const earlier = screen.getByRole('region', { name: 'Earlier interviews' })
     expect(within(earlier).getByText('Accepted')).toBeInTheDocument()
     expect(within(earlier).getByRole('link', { name: 'Watch the recording' })).toHaveAttribute('href', 'https://fathom.video/share/x')
@@ -103,6 +109,16 @@ describe('CandidatePack (INT-46, INT-48, INT-49)', () => {
     expect(await screen.findByText('Not here yet:')).toBeInTheDocument()
     expect(screen.getByText('No résumé on file.')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Open the pull request' })).not.toBeInTheDocument()
+  })
+
+  it('says an emailed assignment was sent, though nothing came back (INT-46)', async () => {
+    const coding = { ...pack.coding, status: 'Sent by email on 5 Jan, nothing handed in yet', prUrl: null, verdict: null, scores: [], codeReview: null }
+    fakeFetch([{ path: '/interviews/i2/pack', body: { ...pack, missing: ['Coding pull request'], coding } }])
+    show()
+    const section = await screen.findByRole('region', { name: 'Coding assignment' })
+    expect(section).toHaveTextContent('Sent by email on 5 Jan, nothing handed in yet')
+    expect(section).not.toHaveTextContent('Not sent.')
+    expect(within(section).queryByRole('link')).not.toBeInTheDocument()
   })
 
   it('saves the Fathom link and transcript for the next interviewer', async () => {

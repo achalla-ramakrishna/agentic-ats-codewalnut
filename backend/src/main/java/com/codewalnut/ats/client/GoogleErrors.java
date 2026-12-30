@@ -6,11 +6,11 @@ import org.springframework.web.client.RestClientResponseException;
 
 /**
  * Reads Google's machine-readable reason from an API error, so a 403 can say *why*: the API is
- * switched off in the Cloud project, or the user didn't grant the permission.
+ * switched off in the Cloud project, the user didn't grant the permission, or too much was asked in a minute.
  */
 final class GoogleErrors {
 
-    enum Kind { API_DISABLED, SCOPE_MISSING, OTHER }
+    enum Kind { API_DISABLED, SCOPE_MISSING, TOO_FAST, OTHER }
 
     record Details(Kind kind, String reason, String message) {}
 
@@ -46,7 +46,9 @@ final class GoogleErrors {
                 : all.contains("insufficientpermissions") || all.contains("scope_insufficient")
                         || all.contains("insufficient authentication scopes")
                         ? Kind.SCOPE_MISSING
-                        : Kind.OTHER;
+                        : e.getStatusCode().value() == 429 || all.contains("ratelimitexceeded") || all.contains("rate_limit_exceeded")
+                                ? Kind.TOO_FAST
+                                : Kind.OTHER;
         return new Details(kind, reason, message);
     }
 

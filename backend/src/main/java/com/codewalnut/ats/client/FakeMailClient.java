@@ -24,7 +24,7 @@ public class FakeMailClient implements MailClient {
         if (failing) {
             throw new CalendarException("Couldn't reach Gmail. Nothing was sent; please try again.");
         }
-        MimeMessages.plainText(email); // same validation as the real one
+        MimeMessages.of(email); // same validation as the real one
         sent.add(email);
         return "fake-" + UUID.randomUUID();
     }

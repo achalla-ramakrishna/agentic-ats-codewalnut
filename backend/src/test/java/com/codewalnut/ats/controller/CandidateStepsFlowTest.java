@@ -149,8 +149,8 @@ class CandidateStepsFlowTest {
         String list = ok(HM, get("/api/v1/candidates").param("q", "Asha Steps " + tag), null);
         assertThat((Integer) JsonPath.read(list, "$.total")).isEqualTo(1);
         assertThat((String) JsonPath.read(list, "$.rows[0].applicationId")).isEqualTo(app);
-        assertThat((String) JsonPath.read(list, "$.rows[0].step")).isEqualTo("New");
-        assertThat((String) JsonPath.read(list, "$.rows[0].waitingOn")).isEqualTo("You");
+        assertThat((String) JsonPath.read(list, "$.rows[0].happening")).isEqualTo("Step 1 - 15 min call: not booked yet");
+        assertThat((String) JsonPath.read(list, "$.rows[0].waitingOn")).isEqualTo("Us");
         for (RequestPostProcessor other : List.of(INTERVIEWER, HR, FINANCE)) {
             for (String path : List.of("/api/v1/applications/" + app, "/api/v1/applications/" + app + "/journey", "/api/v1/candidates")) {
                 call(other, get(path), null).andExpect(status().isForbidden());
@@ -173,25 +173,78 @@ class CandidateStepsFlowTest {
         assertThat((Integer) JsonPath.read(flow, "$.counts.CALL")).isEqualTo(1);
         assertThat(flow).doesNotContain("asha.s."); // no contact details in the list
 
+        assertThat(at()).isEqualTo("CALL");
+
         String talk = held("SCREENING");
         assertThat(readyFor()).isEqualTo("waiting"); // the interviewer's feedback comes first
+        assertThat(at()).isEqualTo("CALL"); // INT-56: still at the call, not gone from every list
         answer(talk, "YES");
         assertThat(readyFor()).isEqualTo("AI_INTERVIEW");
+        assertThat(at()).isEqualTo("AI_INTERVIEW");
 
         String inPerson = held("IN_PERSON");
         assertThat(readyFor()).isEqualTo("waiting");
+        assertThat(at()).isEqualTo("IN_PERSON");
         answer(inPerson, "YES");
         assertThat(readyFor()).isEqualTo("HR");
+        assertThat(at()).isEqualTo("HR");
         flow = ok(RECRUITER, get("/api/v1/hiring-flow").param("jobId", job), null);
         assertThat((String) JsonPath.read(flow, "$.need")).isEqualTo("HR"); // closest to an offer first
         answer(inPerson, "NO");
         assertThat(readyFor()).isEqualTo("waiting"); // someone decides
+        assertThat(at()).isEqualTo("IN_PERSON");
 
         // People who can't see candidates can't see this list either; an unknown step is refused.
         for (RequestPostProcessor other : List.of(INTERVIEWER, HR, FINANCE)) {
             refused(other, get("/api/v1/hiring-flow"), null, 403);
+            refused(other, get("/api/v1/hiring-flow/openings"), null, 403);
+            refused(other, get("/api/v1/jobs/" + job + "/hiring-steps"), null, 403);
         }
         refused(RECRUITER, get("/api/v1/hiring-flow").param("need", "LUNCH"), null, 400);
+        refused(RECRUITER, get("/api/v1/jobs/" + java.util.UUID.randomUUID() + "/hiring-steps"), null, 404);
+    }
+
+    /** INT-56: the one step this candidate is at, which every page has to agree on: the list, the opening and its card. */
+    private String at() throws Exception {
+        String one = JsonPath.read(ok(HM, get("/api/v1/jobs/" + job + "/hiring-steps"), null), "$['" + app + "']");
+        String flow = ok(RECRUITER, get("/api/v1/hiring-flow").param("jobId", job).param("need", one), null);
+        assertThat((List<String>) JsonPath.read(flow, "$.rows[*].applicationId")).containsExactly(app);
+        assertThat((Integer) JsonPath.read(flow, "$.counts." + one)).isEqualTo(1);
+        assertThat(((java.util.Map<String, Integer>) JsonPath.read(flow, "$.counts")).values().stream().mapToInt(Integer::intValue).sum()).isEqualTo(1);
+        assertThat((java.util.Map<String, Integer>) JsonPath.read(ok(RECRUITER, get("/api/v1/hiring-flow/openings"), null), "$['" + job + "']"))
+                .isEqualTo(java.util.Map.of(one, 1));
+        return one;
+    }
+
+    /** INT-56: every page agrees, and only an interview that didn't take place lets them go back to the assignment. */
+    @Test
+    void aMissedInterviewLeavesThemAtTheAssignmentTheyHave() throws Exception {
+        ok(RECRUITER, post("/api/v1/take-homes"), """
+                {"applicationIds":["%s"],"template":"GREENFIELD","revision":"main","effortHours":6,"dueDays":5,"email":false}""".formatted(app));
+        assertThat(at()).isEqualTo("CODING");
+
+        String interview = held("IN_PERSON");
+        assertThat(at()).isEqualTo("IN_PERSON"); // it may have taken place: the interviewer says so
+        ok(INTERVIEWER, put("/api/v1/interviews/" + interview + "/feedback"), "{\"attendance\":\"CANDIDATE_NO_SHOW\"}");
+        assertThat(at()).isEqualTo("CODING");
+        assertThat(readyFor()).isEqualTo("waiting"); // for the candidate: nothing for the team to start
+        assertThat(ok(RECRUITER, get("/api/v1/hiring-flow").param("jobId", job).param("need", "CODING"), null))
+                .contains("Coding assignment · Sent").contains("\"waitingOn\":\"Candidate\"");
+
+        answer(interview, "NO"); // corrected: it did take place
+        assertThat(at()).isEqualTo("IN_PERSON");
+        ok(INTERVIEWER, put("/api/v1/interviews/" + interview + "/feedback"), "{\"attendance\":\"CANDIDATE_NO_SHOW\"}");
+        held("HR");
+        assertThat(at()).isEqualTo("HR"); // a later step counts first
+    }
+
+    @Test
+    void someoneOutIsAtNoStepAndAnOfferIsTheLastOne() throws Exception { // INT-56
+        ok(RECRUITER, put("/api/v1/applications/" + app + "/steps/HR"), "{\"status\":\"PASSED\"}");
+        assertThat(at()).isEqualTo("OFFER");
+        ok(RECRUITER, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/v1/applications/" + app + "/stage"),
+                "{\"stage\":\"REJECTED\",\"note\":\"Not a fit\"}");
+        assertThat((java.util.Map<String, String>) JsonPath.read(ok(RECRUITER, get("/api/v1/jobs/" + job + "/hiring-steps"), null), "$")).isEmpty();
     }
 
     @Test

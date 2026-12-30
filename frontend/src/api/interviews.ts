@@ -1,4 +1,5 @@
 import { api } from './client'
+import type { CodeReview } from './takeHome'
 
 export type InterviewStatus = 'SCHEDULED' | 'CANCELLED'
 
@@ -29,6 +30,10 @@ export interface Interview {
   round?: InterviewRound | null
   /** INT-47: what happened to the interviewers' email, right after booking or moving it. */
   notice?: string | null
+  /** INT-55: the candidate's answer to the calendar invitation; null when it isn't known. */
+  candidateReply?: 'accepted' | 'declined' | 'tentative' | 'needsAction' | null
+  /** INT-55: who joined the Google Meet and for how long, as Google recorded it. */
+  joined?: string | null
 }
 
 export interface CandidateInterview {
@@ -257,6 +262,8 @@ export interface RecentInterview {
   onPanel: boolean
   mineSubmitted: boolean
   canSubmit: boolean
+  /** INT-55: nobody waits for its result: the team said how it went, or the candidate has gone further or left. */
+  settled?: boolean
 }
 
 export const listRecentInterviews = () => api<RecentInterview[]>('/interviews/recent')
@@ -342,6 +349,8 @@ export interface InterviewPack {
     good?: string | null
     improve?: string | null
     ask?: string | null
+    /** ASMT-58 */
+    codeReview?: CodeReview | null
   } | null
   earlier: PackInterview[]
   recordingUrl: string | null
@@ -352,7 +361,11 @@ export interface InterviewPack {
 export interface PackReadinessRow {
   applicationId: string
   candidateName: string
+  /** What the interviewers are emailed about this candidate. */
+  has: string[]
   missing: string[]
+  /** Who is copied on that email when you book it. */
+  copied: string[]
 }
 
 export const getPack = (interviewId: string) => api<InterviewPack>(`/interviews/${interviewId}/pack`)

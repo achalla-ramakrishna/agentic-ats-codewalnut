@@ -13,6 +13,7 @@ public class FakeCalendarClient implements CalendarClient {
     private final List<Invite> created = new ArrayList<>();
     private final List<String> cancelled = new ArrayList<>();
     private final List<Invite> updated = new ArrayList<>();
+    private final java.util.Map<String, Meeting> meetings = new java.util.LinkedHashMap<>();
     private volatile boolean connected = true;
     private volatile boolean failing;
 
@@ -40,6 +41,21 @@ public class FakeCalendarClient implements CalendarClient {
     public synchronized void cancel(String eventId) {
         check();
         cancelled.add(eventId);
+    }
+
+    @Override
+    public synchronized List<Meeting> meetings(java.time.Instant from, java.time.Instant to) {
+        check();
+        return meetings.values().stream().filter(m -> m.cancelled() || (m.end().isAfter(from) && m.start().isBefore(to))).toList();
+    }
+
+    /** Puts a meeting someone made in Google Calendar there, or changes it. */
+    public synchronized void put(Meeting meeting) {
+        meetings.put(meeting.id(), meeting);
+    }
+
+    public synchronized void clearMeetings() {
+        meetings.clear();
     }
 
     private void check() {

@@ -1,4 +1,5 @@
 import { api, download } from './client'
+import type { StartKey } from './openingDashboard'
 
 export type Stage =
   // In use: SOURCED, SELECTED_FOR_INTERVIEW (PIPE-40), INTERVIEWED, SHORTLISTED, OFFER_SENT, JOINED, ON_HOLD and
@@ -180,6 +181,36 @@ export interface HomeGroup {
   more: string
 }
 export const getHome = () => api<{ groups: HomeGroup[] }>('/home')
+
+/** PIPE-59: someone the hiring team takes forward today. */
+export interface DayPerson {
+  applicationId: string
+  name: string
+  phone: string | null
+  jobId: string
+  jobTitle: string
+  /** The reasons, most important first. */
+  why: string[]
+  since: string | null
+  /** The step to start now; null when the action opens a page (link). */
+  next: StartKey | null
+  action: string
+  link: string | null
+  /** New people only: when we last emailed them from the app, about any opening. */
+  emailedAt?: string | null
+}
+/** total: how many there are; people: the first ones. */
+export interface DayPeople {
+  total: number
+  people: DayPerson[]
+}
+export interface StartOfDay {
+  closest: DayPeople
+  fresh: DayPeople
+  /** Left out because someone spoke to them in the last two days. */
+  contacted: number
+}
+export const getStartOfDay = (jobId?: string) => api<StartOfDay>(`/home/start-of-day${jobId ? `?jobId=${jobId}` : ''}`)
 export const listClients = () => api<Client[]>('/clients')
 /** How an opening is hired for, in menu order. */
 export const HIRING_TYPES: { key: HiringType; label: string }[] = [
@@ -234,8 +265,9 @@ export const searchApplications = (q: string, stage?: Stage) => {
 export const getApplication = (applicationId: string) => api<ApplicationRow>(`/applications/${applicationId}`)
 export const moveStage = (applicationId: string, stage: Stage, note?: string) =>
   api<ApplicationRow>(`/applications/${applicationId}/stage`, { method: 'PATCH', body: json({ stage, note }) })
-export const addNote = (applicationId: string, text: string) =>
-  api<HistoryEvent>(`/applications/${applicationId}/notes`, { method: 'POST', body: json({ text }) })
+/** step: the hiring step it is about (PIPE-61). */
+export const addNote = (applicationId: string, text: string, step?: string) =>
+  api<HistoryEvent>(`/applications/${applicationId}/notes`, { method: 'POST', body: json({ text, step }) })
 export const getHistory = (applicationId: string) => api<HistoryEvent[]>(`/applications/${applicationId}/history`)
 export const listDocuments = (candidateId: string) => api<CandidateDocument[]>(`/candidates/${candidateId}/documents`)
 export const uploadDocument = (candidateId: string, kind: DocumentKind, file: File) => {
@@ -303,6 +335,10 @@ export const listCandidateOpenings = (applicationId: string) =>
 /** Put the same candidate forward for another opening (PIPE-14). */
 export const addToOpening = (applicationId: string, input: { jobId: string; stage: Stage; note: string }) =>
   api<ApplicationRow>(`/applications/${applicationId}/openings`, { method: 'POST', body: json(input) })
+
+/** PIPE-11: the same application in another opening, with its history, interviews and tests. */
+export const moveToOpening = (applicationId: string, input: { jobId: string; note: string }) =>
+  api<ApplicationRow>(`/applications/${applicationId}/move`, { method: 'POST', body: json(input) })
 
 /** The opening's candidate contacts as a file: VCF opens in iPhone/Android Contacts (Add all), CSV in a spreadsheet. */
 export const exportContacts = (jobId: string, format: 'VCF' | 'CSV', applicationIds: string[]) =>

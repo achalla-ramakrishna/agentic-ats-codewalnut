@@ -14,6 +14,9 @@ import com.codewalnut.ats.domain.Stage;
 import com.codewalnut.ats.domain.TakeHome;
 import com.codewalnut.ats.dto.TakeHomeDtos.PublicView;
 import com.codewalnut.ats.dto.TakeHomeDtos.JobText;
+import com.codewalnut.ats.dto.TakeHomeDtos.RecordRequest;
+import com.codewalnut.ats.dto.TakeHomeDtos.RecordResult;
+import com.codewalnut.ats.dto.TakeHomeDtos.Recorded;
 import com.codewalnut.ats.dto.TakeHomeDtos.ReviewDetail;
 import com.codewalnut.ats.dto.TakeHomeDtos.ReviewRequest;
 import com.codewalnut.ats.dto.TakeHomeDtos.SendRequest;
@@ -62,6 +65,8 @@ public class TakeHomeService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
+    /** What our own emails asked for: hand in within 48 hours. */
+    private static final java.time.Duration OUTSIDE_TIME = java.time.Duration.ofHours(48);
     private static final DateTimeFormatter DUE = DateTimeFormatter.ofPattern("EEE d MMM, h:mm a", Locale.ENGLISH);
 
     private final TakeHomeRepository repository;
@@ -72,6 +77,7 @@ public class TakeHomeService {
     private final AccessPolicy accessPolicy;
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
+    private final CodeReviewService codeReviews;
 
     public List<TemplateView> templates(AppUser actor) {
         requireReviewer(actor);
@@ -105,17 +111,15 @@ public class TakeHomeService {
                 skipped.add(name + ": no email on file");
                 continue;
             }
-            boolean open = repository.findByApplicationIdIn(List.of(id)).stream()
-                    .anyMatch(x -> !TakeHome.REVIEWED.equals(x.getStatus()) && !TakeHome.CANCELLED.equals(x.getStatus()));
-            if (open) {
-                skipped.add(name + ": already has a coding assignment in progress");
+            TakeHome had = TakeHome.current(repository.findByApplicationIdIn(List.of(id)));
+            if (had != null && !TakeHome.REVIEWED.equals(had.getStatus())) {
+                skipped.add(name + (had.getSubmittedAt() == null ? ": already has a coding assignment in progress"
+                        : ": already handed in a coding assignment on " + DUE.format(had.getSubmittedAt().atZone(INDIA)) + "; review it first"));
                 continue;
             }
-            byte[] bytes = new byte[24];
-            RANDOM.nextBytes(bytes);
             TakeHome h = repository.save(TakeHome.builder()
                     .applicationId(id)
-                    .token(Base64.getUrlEncoder().withoutPadding().encodeToString(bytes))
+                    .token(token())
                     .template(t.key())
                     .repoUrl(t.repoUrl())
                     .revision(revision)
@@ -160,6 +164,130 @@ public class TakeHomeService {
         return result(made.size(), skipped, message);
     }
 
+    /**
+     * ASMT-56: assignments sent outside the app, with their own dates. Nobody is emailed. Recording someone again only adds
+     * what came back since.
+     */
+    @Transactional
+    public RecordResult record(AppUser actor, RecordRequest r) {
+        accessPolicy.require(actor, Capability.MANAGE_JOBS);
+        TakeHomeTemplates.Template t = TakeHomeTemplates.of(r.template());
+        List<UUID> ids = r.assignments().stream().map(Recorded::applicationId).distinct().toList();
+        if (ids.size() < r.assignments().size()) {
+            throw new IllegalArgumentException("assignments: list each candidate once");
+        }
+        Map<UUID, Application> apps = applicationRepository.findAllById(ids).stream()
+                .collect(java.util.stream.Collectors.toMap(Application::getId, a -> a));
+        Map<UUID, TakeHome> before = repository.findByApplicationIdIn(ids).stream().filter(TakeHome::isOutside)
+                .collect(java.util.stream.Collectors.toMap(TakeHome::getApplicationId, h -> h, (a, b) -> a));
+        int recorded = 0;
+        int handedIn = 0;
+        List<String> skipped = new ArrayList<>();
+        for (Recorded x : r.assignments()) {
+            Application app = apps.get(x.applicationId());
+            if (app == null) {
+                throw new NotFoundException("Candidate not found");
+            }
+            check(x);
+            boolean back = x.handedInAt() != null;
+            TakeHome h = before.get(app.getId());
+            if (h != null && (!back || h.getSubmittedAt() != null)) {
+                skipped.add(app.getCandidate().getName() + ": recorded already");
+                continue;
+            }
+            if (h == null) {
+                h = TakeHome.builder().applicationId(app.getId()).token(token()).template(t.key()).repoUrl(t.repoUrl()).revision("main")
+                        .effortHours(t.defaultHours()).sentAt(x.sentAt()).dueAt(x.sentAt().plus(OUTSIDE_TIME)).status(TakeHome.SENT)
+                        .sentBy(actor.getEmail()).outside(true).build();
+            }
+            if (back) {
+                h.setPrUrl(x.url().strip());
+                h.setSubmittedAt(x.handedInAt());
+                h.setStatus(TakeHome.SUBMITTED);
+                h.setReviewerEmail(app.getJob().getCodeReviewerEmail()); // ASMT-54
+                handedIn++;
+            }
+            repository.save(h);
+            recorded++;
+            auditService.record(actor, back ? AuditAction.TAKE_HOME_SUBMITTED : AuditAction.TAKE_HOME_SENT, "Application", app.getId(),
+                    Map.of("recorded", true));
+        }
+        return new RecordResult(recorded, handedIn, skipped);
+    }
+
+    /**
+     * ASMT-57: an assignment found among the connected account's sent emails. False when this candidate has one already, whichever
+     * opening it is for.
+     */
+    @Transactional
+    boolean sentByEmail(AppUser actor, Application app, List<Application> theirs, String template, Instant at) {
+        if (current(theirs).findAny().isPresent()) {
+            return false;
+        }
+        record(actor, new RecordRequest(template, List.of(new Recorded(app.getId(), at, null, null))));
+        return true;
+    }
+
+    /**
+     * ASMT-57: work a candidate handed in by email, for the assignment they have open (one the app sent counts too). While it waits
+     * for its review a later link replaces it, but never a pull request by a repository. The application it is for; null: nothing new.
+     */
+    @Transactional
+    Application handedInByEmail(AppUser actor, List<Application> theirs, String url, Instant at) {
+        TakeHome open = current(theirs).filter(h -> h.getSubmittedAt() == null && !h.getSentAt().isAfter(at))
+                .max(java.util.Comparator.comparing(TakeHome::getSentAt)).orElse(null);
+        boolean pull = url.contains("/pull/");
+        TakeHome h = open != null ? open : current(theirs)
+                .filter(x -> TakeHome.SUBMITTED.equals(x.getStatus()) && !url.equalsIgnoreCase(x.getPrUrl()) && at.isAfter(x.getSubmittedAt())
+                        && (pull || "Repository".equals(x.workLabel())))
+                .max(java.util.Comparator.comparing(TakeHome::getSubmittedAt)).orElse(null);
+        if (h == null) {
+            return null;
+        }
+        Application app = theirs.stream().filter(a -> a.getId().equals(h.getApplicationId())).findFirst().orElseThrow();
+        h.setPrUrl(url);
+        if (open != null) {
+            h.setSubmittedAt(at);
+            h.setStatus(TakeHome.SUBMITTED);
+            if (h.getReviewerEmail() == null) {
+                h.setReviewerEmail(app.getJob().getCodeReviewerEmail()); // ASMT-54
+            }
+            auditService.record(actor, AuditAction.TAKE_HOME_SUBMITTED, "Application", app.getId(), Map.of("recorded", true));
+        }
+        repository.save(h);
+        codeReviews.handedIn(h);
+        note(actor, app, "💻 " + app.getCandidate().getName() + (open != null ? " handed in the coding assignment by email on " : " emailed a new link to their work on ")
+                + DUE.format(at.atZone(INDIA)) + ": " + url);
+        return app;
+    }
+
+    private java.util.stream.Stream<TakeHome> current(List<Application> theirs) {
+        return repository.findByApplicationIdIn(theirs.stream().map(Application::getId).toList()).stream()
+                .filter(h -> !TakeHome.CANCELLED.equals(h.getStatus()));
+    }
+
+    private static void check(Recorded x) {
+        Instant now = Instant.now();
+        if (x.sentAt().isAfter(now)) {
+            throw new IllegalArgumentException("sentAt: can't be in the future");
+        }
+        if ((x.handedInAt() == null) == StringUtils.hasText(x.url())) {
+            throw new IllegalArgumentException("url: give the link together with the day it was handed in");
+        }
+        if (x.handedInAt() != null && (x.handedInAt().isAfter(now) || x.handedInAt().isBefore(x.sentAt()))) {
+            throw new IllegalArgumentException("handedInAt: between the day it was sent and today");
+        }
+        if (x.handedInAt() != null && !x.url().strip().matches("(?i)https://(www\\.)?github\\.com/[\\w.-]+/[\\w.-]+(/pull/\\d+)?/?")) {
+            throw new IllegalArgumentException("url: a pull request or repository on GitHub, e.g. https://github.com/them/repo/pull/1");
+        }
+    }
+
+    private static String token() {
+        byte[] bytes = new byte[24];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
     private static SendResult result(int sent, List<String> skipped, String message) {
         return new SendResult(sent, skipped, message + (skipped.isEmpty() ? "" : " Skipped: " + String.join("; ", skipped) + "."));
     }
@@ -191,9 +319,12 @@ public class TakeHomeService {
         if (!team) {
             requireReviewer(actor);
         }
-        return repository.findAllByOrderBySentAtDesc().stream()
-                .filter(h -> team || actor.getEmail().equalsIgnoreCase(h.getReviewerEmail()))
-                .map(h -> view(actor, h, baseUrl))
+        List<TakeHome> all = repository.findAllByOrderBySentAtDesc().stream()
+                .filter(h -> !h.isUnanswered())
+                .filter(h -> team || actor.getEmail().equalsIgnoreCase(h.getReviewerEmail())).toList();
+        Map<UUID, com.codewalnut.ats.dto.CodeReviewDtos.Summary> read = codeReviews.summaries(all);
+        return all.stream()
+                .map(h -> view(actor, h, baseUrl, read.get(h.getId())))
                 .filter(v -> jobId == null || jobId.equals(v.jobId()))
                 .toList();
     }
@@ -280,7 +411,7 @@ public class TakeHomeService {
             n.append("Average: ").append(String.format(Locale.ROOT, "%.1f", scores.values().stream().mapToInt(Integer::intValue).average().orElse(0)))
                     .append("/5");
         }
-        n.append("\n\nPull request: ").append(h.getPrUrl());
+        n.append("\n\n").append(h.workLabel()).append(": ").append(h.getPrUrl());
         if (h.getReviewNotes() != null) {
             n.append("\n\n").append(h.getReviewNotes());
         }
@@ -361,6 +492,7 @@ public class TakeHomeService {
         }
         h.setStatus(TakeHome.SUBMITTED);
         repository.save(h);
+        codeReviews.handedIn(h);
         auditService.recordAnonymous("candidate", AuditAction.TAKE_HOME_SUBMITTED, Map.of("applicationId", h.getApplicationId()));
         return publicView(h);
     }
@@ -403,6 +535,10 @@ public class TakeHomeService {
     }
 
     private View view(AppUser actor, TakeHome h, String baseUrl) {
+        return view(actor, h, baseUrl, codeReviews.summaries(List.of(h)).get(h.getId()));
+    }
+
+    private View view(AppUser actor, TakeHome h, String baseUrl, com.codewalnut.ats.dto.CodeReviewDtos.Summary read) {
         Application app = applicationRepository.findById(h.getApplicationId()).orElseThrow();
         TakeHomeTemplates.Template t = TakeHomeTemplates.of(h.getTemplate());
         boolean team = accessPolicy.has(actor, Capability.MANAGE_JOBS);
@@ -412,18 +548,19 @@ public class TakeHomeService {
                 && !TakeHome.CANCELLED.equals(h.getStatus());
         return new View(h.getId(), app.getId(), app.getJob().getId(), app.getJob().getTitle(), app.getCandidate().getName(), t.key(), t.title(),
                 h.getRepoUrl(), h.getRevision(), h.getEffortHours(), h.getDueAt(), reviewerName, h.getReviewerEmail(), h.getStatus(),
-                late ? "Past the deadline" : label(h.getStatus()), h.getSentAt(), h.getOpenedAt(), h.getSubmittedAt(), h.getPrUrl(),
+                late ? "Past the deadline" : label(h), h.getSentAt(), h.getOpenedAt(), h.getSubmittedAt(), h.getPrUrl(),
                 h.getCandidateNotes(), t.rubric(), read(h.getScoresJson()), h.getReviewNotes(), h.getVerdict(), h.getReviewedBy(),
-                h.getReviewedAt(), team ? baseUrl + "assignment/" + h.getToken() : null,
+                h.getReviewedAt(), team && !h.isOutside() ? baseUrl + "assignment/" + h.getToken() : null,
                 canReview(actor, h) && h.getSubmittedAt() != null && !TakeHome.CANCELLED.equals(h.getStatus()),
                 read(h.getReviewDetailJson(), ReviewDetail.class),
-                actor.getEmail().equalsIgnoreCase(h.getReviewerEmail()) ? read(h.getReviewDraftJson(), ReviewRequest.class) : null);
+                actor.getEmail().equalsIgnoreCase(h.getReviewerEmail()) ? read(h.getReviewDraftJson(), ReviewRequest.class) : null, h.isOutside(),
+                read);
     }
 
-    private static String label(String status) {
-        return switch (status) {
+    private static String label(TakeHome h) {
+        return switch (h.getStatus()) {
             case TakeHome.OPENED -> "Opened";
-            case TakeHome.SUBMITTED -> "Pull request handed in · to review";
+            case TakeHome.SUBMITTED -> h.workLabel() + " handed in · to review";
             case TakeHome.REVIEWED -> "Reviewed";
             case TakeHome.CANCELLED -> "Cancelled";
             default -> "Sent";
@@ -481,7 +618,7 @@ public class TakeHomeService {
     @Transactional(readOnly = true)
     public java.util.Set<UUID> sentTo(java.util.Collection<UUID> applicationIds) {
         return applicationIds.isEmpty() ? java.util.Set.of() : repository.findByApplicationIdIn(applicationIds).stream()
-                .filter(h -> !TakeHome.CANCELLED.equals(h.getStatus())).map(TakeHome::getApplicationId)
+                .filter(h -> !TakeHome.CANCELLED.equals(h.getStatus()) && !h.isUnanswered()).map(TakeHome::getApplicationId)
                 .collect(java.util.stream.Collectors.toSet());
     }
 

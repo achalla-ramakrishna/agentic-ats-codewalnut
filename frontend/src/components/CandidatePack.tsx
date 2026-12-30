@@ -8,6 +8,8 @@ import {
   type InterviewPack,
   type PackInterview,
 } from '../api/interviews'
+import { scoreSheetUrl, workLabel } from '../api/takeHome'
+import { CodeReviewSummary, ScoreSheetLinks } from './CodeReviewPanel'
 import { Badge, Button, Card } from './ui'
 import './tracker.css'
 
@@ -233,8 +235,16 @@ export function CandidatePack({ interviewId: id }: { interviewId: string }) {
             </div>
             {isLink(coding.prUrl) && (
               <a href={coding.prUrl} target="_blank" rel="noreferrer">
-                Open the pull request
+                Open the {workLabel(coding.prUrl).toLowerCase()}
               </a>
+            )}
+            {coding.codeReview && coding.codeReview.score !== null && (
+              <>
+                <CodeReviewSummary review={coding.codeReview} />
+                <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  <ScoreSheetLinks url={scoreSheetUrl(pack.interviewId, 'interviews')} name="the candidate" />
+                </div>
+              </>
             )}
             {coding.reason && <Line label={`Reason${coding.reviewer ? ` (${coding.reviewer})` : ''}`}>{coding.reason}</Line>}
             {coding.scores.length > 0 && (

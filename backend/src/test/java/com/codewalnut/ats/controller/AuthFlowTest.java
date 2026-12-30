@@ -53,6 +53,7 @@ class AuthFlowTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.googleEnabled").value(false))
                 .andExpect(jsonPath("$.devLoginEnabled").value(true))
+                .andExpect(jsonPath("$.onboardingUrl").value("https://onboarding.example")) // AUTH-24
                 .andExpect(jsonPath("$.devUsers[*].email").value(hasItem("admin@codewalnut.test")));
     }
 

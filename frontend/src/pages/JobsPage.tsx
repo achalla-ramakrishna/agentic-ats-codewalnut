@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { HIRING_TYPES, createClient, createJob, listClients, listJobs, type Client, type HiringType, type Job } from '../api/tracker'
+import { getOpeningSteps, type StepCount } from '../api/openingDashboard'
 import { useMe } from '../auth/AuthContext'
-import { StageBar } from '../components/StageBar'
+import { HIRING_STEPS } from '../components/hiringSteps'
+import { OpeningCard } from '../components/OpeningCard'
 import { Badge, Button, Card, PageHeader } from '../components/ui'
 import '../components/tracker.css'
 
@@ -98,16 +100,47 @@ function NewJobForm({ onCreated }: { onCreated: (job: Job) => void }) {
   )
 }
 
+const VIEW_KEY = 'openings.view'
+type View = 'cards' | 'list'
+
+function savedView(): View {
+  try {
+    return window.localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'cards'
+  } catch {
+    return 'cards'
+  }
+}
+
+/** JOB-13: open positions only, unless someone asks for the rest; as cards or a list, remembered in this browser. */
 export function JobsPage() {
   const me = useMe()
   const canManage = me.capabilities.includes('MANAGE_JOBS')
+  const seesPeople = me.capabilities.includes('VIEW_CANDIDATES')
   const [jobs, setJobs] = useState<Job[] | null>(null)
+  /** How many are at each step of the open openings; null until known, or for people who don't see candidates. */
+  const [steps, setSteps] = useState<Record<string, StepCount> | null>(null)
   const [showNew, setShowNew] = useState(false)
+  const [everything, setEverything] = useState(false)
+  const [view, setView] = useState<View>(savedView)
+
+  function choose(v: View) {
+    setView(v)
+    try {
+      window.localStorage.setItem(VIEW_KEY, v)
+    } catch {
+      // The choice just isn't remembered.
+    }
+  }
 
   const load = useCallback(() => {
     listJobs().then(setJobs).catch(() => setJobs([]))
-  }, [])
+    if (seesPeople) getOpeningSteps().then(setSteps).catch(() => undefined)
+  }, [seesPeople])
   useEffect(load, [load])
+
+  const open = jobs?.filter((j) => j.status === 'OPEN') ?? []
+  const shown = everything ? (jobs ?? []) : open
+  const stepsOf = (job: Job): StepCount | undefined => (steps && job.status === 'OPEN' ? (steps[job.id] ?? {}) : undefined)
 
   return (
     <div className="stack">
@@ -124,10 +157,41 @@ export function JobsPage() {
           }}
         />
       )}
-      <Card>
-        {!jobs && <p className="muted">Loading…</p>}
-        {jobs && jobs.length === 0 && <p className="muted">No openings yet.</p>}
-        {jobs && jobs.length > 0 && (
+      {jobs && jobs.length > 0 && (
+        <div className="openings-bar">
+          <div className="row" role="group" aria-label="Which openings">
+            <button type="button" className={`chip${everything ? '' : ' chip-on'}`} aria-pressed={!everything} onClick={() => setEverything(false)}>
+              Open positions ({open.length})
+            </button>
+            <button type="button" className={`chip${everything ? ' chip-on' : ''}`} aria-pressed={everything} onClick={() => setEverything(true)}>
+              All, with closed ({jobs.length})
+            </button>
+          </div>
+          <div className="row" role="group" aria-label="Show as">
+            <button type="button" className={`chip${view === 'cards' ? ' chip-on' : ''}`} aria-pressed={view === 'cards'} onClick={() => choose('cards')}>
+              Cards
+            </button>
+            <button type="button" className={`chip${view === 'list' ? ' chip-on' : ''}`} aria-pressed={view === 'list'} onClick={() => choose('list')}>
+              List
+            </button>
+          </div>
+        </div>
+      )}
+      {!jobs && <p className="muted">Loading…</p>}
+      {jobs && shown.length === 0 && (
+        <Card>
+          <p className="muted">{jobs.length === 0 ? 'No openings yet.' : 'No open positions right now. Choose All to see the closed ones.'}</p>
+        </Card>
+      )}
+      {shown.length > 0 && view === 'cards' && (
+        <ul className="opening-cards" aria-label="Openings">
+          {shown.map((job) => (
+            <OpeningCard key={job.id} job={job} steps={stepsOf(job)} />
+          ))}
+        </ul>
+      )}
+      {shown.length > 0 && view === 'list' && (
+        <Card>
           <div className="table-wrap">
             <table className="table">
               <thead>
@@ -136,12 +200,12 @@ export function JobsPage() {
                   <th>Client</th>
                   <th>Type</th>
                   <th>Candidates</th>
-                  <th style={{ width: '30%' }}>Pipeline</th>
+                  <th style={{ width: '32%' }}>Where they are</th>
                   <th>Status</th>
                 </tr>
               </thead>
               <tbody>
-                {jobs.map((job) => (
+                {shown.map((job) => (
                   <tr key={job.id}>
                     <td>
                       <Link to={`/jobs/${job.id}`} style={{ fontWeight: 600 }}>
@@ -155,7 +219,11 @@ export function JobsPage() {
                       {job.openings ? <span className="muted"> / {job.openings} needed</span> : null}
                     </td>
                     <td>
-                      <StageBar job={job} />
+                      {HIRING_STEPS.filter((s) => stepsOf(job)?.[s.key]).map((s) => (
+                        <div key={s.key}>
+                          {s.name} <strong>{stepsOf(job)?.[s.key]}</strong>
+                        </div>
+                      ))}
                     </td>
                     <td>
                       <Badge tone={job.status === 'OPEN' ? 'primary' : 'neutral'}>{job.status.replace('_', ' ').toLowerCase()}</Badge>
@@ -165,8 +233,8 @@ export function JobsPage() {
               </tbody>
             </table>
           </div>
-        )}
-      </Card>
+        </Card>
+      )}
     </div>
   )
 }

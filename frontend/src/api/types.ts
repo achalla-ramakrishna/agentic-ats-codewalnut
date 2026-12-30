@@ -104,6 +104,8 @@ export interface User {
   active: boolean
   lastLoginAt: string | null
   createdAt: string
+  /** Copied on every email to interviewers (INT-58). */
+  interviewCopies?: boolean
 }
 
 export interface AuditEntry {

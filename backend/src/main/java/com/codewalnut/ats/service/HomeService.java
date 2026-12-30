@@ -18,6 +18,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class HomeService {
 
     private static final int SHOWN = 5;
+    /** Decisions about people the hiring team already sees one by one at the start of their day (PIPE-59). */
+    private static final Set<String> SEEN_BY_PERSON = Set.of("SELECT_NOT_MOVED", "WINDOWS_GIVEN", "CODING_TO_REVIEW");
     private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("EEE d MMM, h:mm a", Locale.ENGLISH);
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH);
@@ -51,9 +55,17 @@ public class HomeService {
         accessPolicy.require(actor, Capability.VIEW_DASHBOARD);
         List<Group> groups = new ArrayList<>();
         if (accessPolicy.has(actor, Capability.VIEW_INTERVIEWS)) {
-            add(groups, "INTERVIEWS", "Your interviews today and tomorrow", myInterviews(actor), "/interviews");
+            boolean team = accessPolicy.has(actor, Capability.MANAGE_JOBS);
+            add(groups, "INTERVIEWS", (team ? "Interviews" : "Your interviews") + " today and tomorrow", interviews(actor, team), "/interviews");
             add(groups, "FEEDBACK", "Your feedback is due", feedback.due(actor).stream().map(i -> new Todo(i.candidateName(), about(i),
                     "/interviews/" + i.id() + "/feedback", "Give feedback")).toList(), "/interviews");
+        }
+        if (accessPolicy.has(actor, Capability.MANAGE_JOBS) && accessPolicy.has(actor, Capability.VIEW_INTERVIEWS)) {
+            // INT-55: they took place, and nobody said how they went; what waits for this person's own feedback is above.
+            add(groups, "RESULTS", "How did these go? Nobody has said yet", feedback.recent(actor).stream()
+                    .filter(r -> r.submitted() < r.panelSize() && !r.settled() && !(r.onPanel() && !r.mineSubmitted())
+                            && r.interview().endAt().isBefore(java.time.Instant.now()))
+                    .map(r -> new Todo(r.interview().candidateName(), about(r.interview()), "/interviews", "Say how it went")).toList(), "/interviews");
         }
         if (accessPolicy.has(actor, Capability.APPROVE_OFFERS) || accessPolicy.has(actor, Capability.MANAGE_OFFERS)) {
             offers(actor, groups);
@@ -75,20 +87,26 @@ public class HomeService {
         }
         if (accessPolicy.has(actor, Capability.MANAGE_JOBS) && accessPolicy.has(actor, Capability.VIEW_REPORTS)) {
             add(groups, "DECISIONS", "Decisions for the hiring team", briefs.brief(actor).decisions().stream()
-                    .map(d -> new Todo(d.title(), d.detail(), d.link(), "Open")).toList(), "/reports");
+                    .filter(d -> !SEEN_BY_PERSON.contains(d.kind())).map(d -> new Todo(d.title(), d.detail(), d.link(), "Open")).toList(), "/reports");
         }
         return new Home(groups);
     }
 
-    private List<Todo> myInterviews(AppUser actor) {
+    /** The hiring team sees everyone's, with who holds them; other people only their own. */
+    private List<Todo> interviews(AppUser actor, boolean team) {
         String me = actor.getEmail().toLowerCase(Locale.ROOT);
         LocalDate today = LocalDate.now(INDIA);
         return interviews.upcoming(actor).stream()
-                .filter(i -> i.interviewers().stream().anyMatch(me::equalsIgnoreCase))
+                .filter(i -> team || i.interviewers().stream().anyMatch(me::equalsIgnoreCase))
                 .filter(i -> !i.startAt().atZone(INDIA).toLocalDate().isAfter(today.plusDays(1)))
                 .map(i -> new Todo(i.candidateName(), (i.startAt().atZone(INDIA).toLocalDate().isAfter(today) ? "Tomorrow, " : "Today, ")
-                        + TIME.format(i.startAt().atZone(INDIA)) + " · " + kind(i) + " · " + i.jobTitle(), "/interviews/" + i.id() + "/feedback", "Open"))
+                        + TIME.format(i.startAt().atZone(INDIA)) + " · " + kind(i) + " · " + i.jobTitle()
+                        + (team && !i.interviewers().isEmpty() ? " · with " + with(i, me) : ""), "/interviews/" + i.id() + "/feedback", "Open"))
                 .toList();
+    }
+
+    private static String with(InterviewResponse i, String me) {
+        return i.interviewers().stream().map(e -> me.equalsIgnoreCase(e) ? "you" : e.split("@")[0]).collect(Collectors.joining(", "));
     }
 
     private void offers(AppUser actor, List<Group> groups) {

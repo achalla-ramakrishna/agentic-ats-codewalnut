@@ -2,30 +2,38 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getDashboard, getHome, type Dashboard, type HomeGroup } from '../api/tracker'
 import { useMe } from '../auth/AuthContext'
+import { HiringSyncLine, useSyncVersion } from '../components/HiringSync'
 import { StageBar } from '../components/StageBar'
+import { StartOfDay } from '../components/StartOfDay'
 import { Card, PageHeader } from '../components/ui'
 import { useWhatsNew } from '../components/useWhatsNew'
 import '../components/tracker.css'
 
-/** PIPE-56: Home: what needs this person today, then the open openings for those who hire. */
+/**
+ * PIPE-56: Home: what needs this person today, then the open openings for those who hire. The hiring team's day starts with
+ * today's interviews and who to contact first (PIPE-59).
+ */
 export function DashboardPage() {
   const me = useMe()
   const hires = me.capabilities.includes('VIEW_JOBS')
+  const startsSteps = me.capabilities.includes('MANAGE_JOBS')
   const [groups, setGroups] = useState<HomeGroup[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [data, setData] = useState<Dashboard | null>(null)
   const { unseen, markAllSeen } = useWhatsNew()
+  const synced = useSyncVersion()
 
   useEffect(() => {
     getHome()
       .then((h) => setGroups(h.groups))
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not load what needs you'))
     if (hires) getDashboard().then(setData).catch(() => undefined)
-  }, [hires])
+  }, [hires, synced])
 
   return (
     <div className="stack">
       <PageHeader title={`Welcome${me.name ? `, ${me.name.split(' ')[0]}` : ''}`} description="What needs you today." />
+      <HiringSyncLine />
       {unseen.length > 0 && (
         <div className="alert alert-info row" role="status" style={{ justifyContent: 'space-between' }}>
           <span>
@@ -46,30 +54,14 @@ export function DashboardPage() {
         </div>
       )}
       {!groups && !error && <p className="muted">Loading…</p>}
-      {groups?.length === 0 && (
+      {groups?.length === 0 && !startsSteps && (
         <Card>
           <p style={{ margin: 0 }}>Nothing is waiting for you.</p>
         </Card>
       )}
-      {groups?.map((g) => (
-        <Card key={g.kind}>
-          <h2 className="list-title">{g.title}</h2>
-          <ul className="list-rows" aria-label={g.title}>
-            {g.items.map((t, i) => (
-              <li key={i} className="list-row">
-                <div>
-                  <strong>{t.title}</strong>
-                  <div className="muted">{t.detail}</div>
-                </div>
-                <Link className="btn btn-sm btn-primary" to={t.link} aria-label={`${t.action}: ${t.title}`}>
-                  {t.action}
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {g.total > g.items.length && <Link to={g.more}>See all {g.total}</Link>}
-        </Card>
-      ))}
+      {groups?.filter((g) => g.kind === 'INTERVIEWS').map(group)}
+      {startsSteps && <StartOfDay openings={data?.openJobs.filter((j) => j.status === 'OPEN') ?? []} />}
+      {groups?.filter((g) => g.kind !== 'INTERVIEWS').map(group)}
       {data && (
         <Card>
           <h2 className="list-title">Open openings</h2>
@@ -106,5 +98,27 @@ export function DashboardPage() {
         </Card>
       )}
     </div>
+  )
+}
+
+function group(g: HomeGroup) {
+  return (
+    <Card key={g.kind}>
+      <h2 className="list-title">{g.title}</h2>
+      <ul className="list-rows" aria-label={g.title}>
+        {g.items.map((t, i) => (
+          <li key={i} className="list-row">
+            <div>
+              <strong>{t.title}</strong>
+              <div className="muted">{t.detail}</div>
+            </div>
+            <Link className="btn btn-sm btn-primary" to={t.link} aria-label={`${t.action}: ${t.title}`}>
+              {t.action}
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {g.total > g.items.length && <Link to={g.more}>See all {g.total}</Link>}
+    </Card>
   )
 }

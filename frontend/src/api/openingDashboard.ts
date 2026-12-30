@@ -63,6 +63,20 @@ export interface JourneyStep {
   links: { label: string; href: string; external: boolean }[]
   /** PIPE-58: the status the hiring team gave it; null when it follows what happened in the app. */
   mark: StepStatus | null
+  /** ASMT-59: the coding assignment that was handed in, when you may see its reviews. */
+  scorecard?: string | null
+  /** PIPE-61: what was said, sent and noted at this step, newest first. */
+  notes: StepNote[]
+}
+
+export interface StepNote {
+  at: string
+  /** Email, WhatsApp, Call, Note, Meeting recap… */
+  how: string
+  /** The candidate said or sent it. */
+  in: boolean
+  who: string | null
+  text: string | null
 }
 
 export interface Journey {
@@ -78,37 +92,11 @@ export interface Journey {
   events: JourneyEvent[]
 }
 
-/** PIPE-55: a candidate in the list of everyone. */
-export interface ListedCandidate {
-  applicationId: string
-  name: string
-  email: string | null
-  phone: string | null
-  jobId: string
-  jobTitle: string
-  clientName: string | null
-  stage: string
-  step: string
-  waitingOn: string
-  lastActivity: string | null
-}
-
-export interface CandidateList {
-  rows: ListedCandidate[]
-  total: number
-  page: number
-  pages: number
-}
-
-export const listCandidates = (q: string, stage: string, page: number) => {
-  const params = new URLSearchParams({ page: String(page) })
-  if (q) params.set('q', q)
-  if (stage) params.set('stage', stage)
-  return api<CandidateList>(`/candidates?${params.toString()}`)
-}
-
-/** INT-54: the steps the hiring team starts from the Interviews page. */
+/** INT-54: the steps the hiring team starts from the Hiring steps page. */
 export type StartKey = 'CALL' | 'AI_INTERVIEW' | 'CODING' | 'IN_PERSON' | 'HR'
+/** INT-56: the step a candidate is at; after the HR round, HR makes the offer. */
+export type PlaceKey = StartKey | 'OFFER'
+export type StepCount = Partial<Record<PlaceKey, number>>
 
 export interface FlowRow {
   applicationId: string
@@ -124,16 +112,24 @@ export interface FlowRow {
 }
 
 export interface HiringFlow {
-  counts: Record<StartKey, number>
-  /** The step the rows are ready for; null when searching. */
-  need: StartKey | null
+  /** How many are at each step. */
+  counts: Record<PlaceKey, number>
+  /** The step the rows are at; null when searching. */
+  need: PlaceKey | null
   rows: FlowRow[]
   total: number
   page: number
   pages: number
+  /** ASMT-56: candidates sent a coding assignment (in the app or by email), who handed one in, and who waits for its review. */
+  coding?: { sent: number; handedIn: number; toReview: number }
 }
 
-export const getHiringFlow = (ask: { need?: StartKey | null; jobId?: string; q?: string; page?: number }) => {
+/** INT-56: how many are at each step of every open opening, by opening. */
+export const getOpeningSteps = () => api<Record<string, StepCount>>('/hiring-flow/openings')
+/** INT-56: the step each candidate of an opening is at; people who are out or joined aren't in it. */
+export const getCandidateSteps = (jobId: string) => api<Record<string, PlaceKey>>(`/jobs/${jobId}/hiring-steps`)
+
+export const getHiringFlow = (ask: { need?: PlaceKey | null; jobId?: string; q?: string; page?: number }) => {
   const params = new URLSearchParams()
   if (ask.need) params.set('need', ask.need)
   if (ask.jobId) params.set('jobId', ask.jobId)

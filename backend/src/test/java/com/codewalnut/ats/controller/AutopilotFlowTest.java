@@ -75,6 +75,18 @@ class AutopilotFlowTest {
                 .getContentAsString(StandardCharsets.UTF_8);
     }
 
+    /** PIPE-50: the hiring team sees what the Autopilot read and can have it read again; interviewers can't. */
+    @Test
+    void theHiringTeamSeesTheInbox() throws Exception {
+        String seen = ok(RECRUITER, get("/api/v1/autopilot/inbox"), null);
+        assertThat((Boolean) JsonPath.read(seen, "$.canRead")).isFalse();
+        assertThat((List<?>) JsonPath.read(seen, "$.items")).isNotNull();
+        assertThat((String) JsonPath.read(ok(RECRUITER, post("/api/v1/autopilot/inbox/read"), null), "$.message")).contains("Connect it again");
+        RequestPostProcessor interviewer = user("interviewer@codewalnut.test");
+        call(get("/api/v1/autopilot/inbox").with(interviewer), null).andExpect(status().isForbidden());
+        call(post("/api/v1/autopilot/inbox/read").with(interviewer), null).andExpect(status().isForbidden());
+    }
+
     private void scoreChat(String app, int score) throws Exception {
         String tests = ok(RECRUITER, get("/api/v1/applications/" + app + "/tests"), null);
         String inviteId = JsonPath.read(tests, "$[0].id");

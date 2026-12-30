@@ -95,11 +95,16 @@ appear. Set `ATS_AI_WORKERS` (default 3) to read more résumés at a time.
 | `ATS_MODEL_RANKING` | Ranking a Naukri import | `CLAUDE_MODEL` |
 | `ATS_MODEL_ASK` | Ask ATS and the assistant | `CLAUDE_MODEL` |
 | `ATS_MODEL_CALL` | The 15-minute AI call: the next question after each answer (keep it fast) | `CLAUDE_MODEL` |
+| `ATS_MODEL_CODE_REVIEW` | The AI's review of a candidate's code (ASMT-58) | `CLAUDE_MODEL` (about 3 to 5 cents a review with its independent check, more for very large work; `claude-opus-5-6` is about $1–1.50 and needs 30-day data retention at Anthropic, ADR-0057) |
 | `ATS_ASSISTANT_MODEL` | Everything else: AI interview reviews, drafting questions, tests and kits, client résumés | `CLAUDE_MODEL` |
 
 Set any of them to `claude-haiku-5-5`, `claude-sonnet-5-5` or `claude-opus-5-5` and redeploy. A feature's own
 variable wins over `CLAUDE_MODEL`, so remove it to let `CLAUDE_MODEL` apply. Haiku calls go without
 server-side fallbacks (Haiku doesn't offer them).
+
+**Reading candidates' code** (ASMT-58) needs no key: public repositories on GitHub are read as anyone can. `ATS_GITHUB_TOKEN` is
+optional: a fine-grained token with no permissions at all raises GitHub's limit for commit messages and check results from
+60 to 5,000 an hour. Without it a score sheet may say that commits aren't known.
 
 ### AI interview videos (needed for AI interviews)
 
@@ -140,10 +145,12 @@ The Autopilot (opening → 🤖 Autopilot) needs one Google account to send emai
 3. In the app: opening → 🤖 Autopilot → **Connect the account it sends from** → sign in as that account → allow.
 4. Interviewers' calendars must share free/busy within the Google Workspace (the default) for the Autopilot to avoid
    their meetings; otherwise it books the first slot in the candidate's windows.
-5. **Inbox reading (PIPE-50, optional):** in Google Cloud, enable the **Gmail API** and add the scope
-   `.../auth/gmail.readonly` to the OAuth consent screen. It is a *restricted* scope: until Google verifies the app,
-   connecting shows an "unverified app" warning. Then connect the account again using **connect the account again
-   with inbox reading** (on the Autopilot or Onboarding Autopilot panel).
+5. **Emails and Google Meet (PIPE-60, optional):** in Google Cloud, enable the **Gmail API** and the **Google Meet REST
+   API**, and add the scopes `.../auth/gmail.readonly` and `.../auth/meetings.space.readonly` to the OAuth consent screen.
+   Gmail's is a *restricted* scope: unless the consent screen is *Internal*, connecting shows an "unverified app" warning
+   until Google verifies the app. Then connect the account again with **Allow Gmail** on Home, and allow everything Google
+   lists. The app checks the account when someone opens it and every hour from 9:30 to 18:30 India time; `ATS_HIRING_SYNC_CRON`
+   changes the times (`0 30 9-18 * * *`).
 6. **Onboarding Autopilot (ONB-41):** Onboarding → 🤖 Onboarding Autopilot → Set up → Turn on. It uses the same
    connected account.
 

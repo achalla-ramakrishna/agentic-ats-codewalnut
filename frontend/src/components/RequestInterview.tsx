@@ -77,7 +77,7 @@ export function RequestInterview({
     <div className="stack">
       <p className="muted" style={{ margin: 0 }}>
         Each candidate gets an email asking for 2–3 time windows. The interviewers (and the scheduler) get the profiles, and
-        pick a time from the windows on the <strong>Interviews</strong> page; the Google Meet invite then goes to everyone.
+        pick a time from the windows on the <strong>Hiring steps</strong> page; the Google Meet invite then goes to everyone.
         {IR_TEMPLATES.find((t) => t.key === template)?.round !== 'SCREENING' && (
           <>
             {' '}

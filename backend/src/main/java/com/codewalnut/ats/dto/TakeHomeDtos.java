@@ -1,9 +1,11 @@
 package com.codewalnut.ats.dto;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
@@ -23,6 +25,14 @@ public final class TakeHomeDtos {
             @Size(max = 100) String revision, @Min(1) @Max(16) int effortHours, @Min(1) @Max(30) int dueDays,
             @Size(max = 254) String reviewerEmail, @Size(max = 200) String reviewerGithub, boolean email) {}
 
+    /** ASMT-56: an assignment sent outside the app; handedInAt and url (a pull request or repository on GitHub) once work came back. */
+    public record Recorded(@NotNull UUID applicationId, @NotNull Instant sentAt, Instant handedInAt, @Size(max = 500) String url) {}
+
+    public record RecordRequest(@NotBlank String template, @NotEmpty @Size(max = 200) List<@Valid Recorded> assignments) {}
+
+    /** recorded: new or changed; handedIn: how many of those came back. */
+    public record RecordResult(int recorded, int handedIn, List<String> skipped) {}
+
     public record SendResult(int sent, List<String> skipped, String message) {}
 
     public record View(UUID id, UUID applicationId, UUID jobId, String jobTitle, String candidateName, String template,
@@ -31,7 +41,11 @@ public final class TakeHomeDtos {
             String prUrl, String candidateNotes, List<String> rubric, Map<String, Integer> scores, String reviewNotes,
             String verdict, String reviewedBy, Instant reviewedAt, String link, boolean canReview, ReviewDetail review,
             /** The viewer's own unfinished review; null when there is none. */
-            ReviewRequest draft) {}
+            ReviewRequest draft,
+            /** ASMT-56: sent outside the app and recorded here. */
+            boolean outside,
+            /** ASMT-58: the AI's reading of the code; null when there is none. */
+            CodeReviewDtos.Summary codeReview) {}
 
     /** ASMT-55: comments: per rubric area, for the areas that have one. ask: what the interviewer should ask about. */
     public record ReviewDetail(Map<String, String> comments, String good, String improve, String ask, String reason) {}

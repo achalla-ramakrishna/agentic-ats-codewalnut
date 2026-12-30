@@ -62,5 +62,6 @@ public final class WorkflowDtos {
     public record Timeline(UUID applicationId, String candidateName, String jobTitle, List<TimelineItem> items) {}
 
     /** how: CALL, WHATSAPP, EMAIL, MEETING, OTHER. */
-    public record LogContactRequest(@NotNull String how, @Size(max = 2000) String note) {}
+    /** step: the hiring step it was about (PIPE-61), optional. */
+    public record LogContactRequest(@NotNull String how, @Size(max = 2000) String note, com.codewalnut.ats.domain.HiringStep step) {}
 }

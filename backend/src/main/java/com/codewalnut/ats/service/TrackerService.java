@@ -9,6 +9,7 @@ import com.codewalnut.ats.domain.AuditAction;
 import com.codewalnut.ats.domain.Candidate;
 import com.codewalnut.ats.domain.Client;
 import com.codewalnut.ats.domain.DocumentKind;
+import com.codewalnut.ats.domain.HiringStep;
 import com.codewalnut.ats.domain.HiringType;
 import com.codewalnut.ats.domain.JobOpening;
 import com.codewalnut.ats.domain.JobStatus;
@@ -27,6 +28,7 @@ import com.codewalnut.ats.dto.TrackerDtos.ImportResult;
 import com.codewalnut.ats.dto.TrackerDtos.ImportRow;
 import com.codewalnut.ats.dto.TrackerDtos.JobResponse;
 import com.codewalnut.ats.dto.TrackerDtos.MoveStageRequest;
+import com.codewalnut.ats.dto.TrackerDtos.MoveToOpeningRequest;
 import com.codewalnut.ats.dto.TrackerDtos.UpdateClientRequest;
 import com.codewalnut.ats.dto.TrackerDtos.UpdateJobRequest;
 import com.codewalnut.ats.repository.ApplicationEventRepository;
@@ -448,6 +450,39 @@ public class TrackerService {
     }
 
     /**
+     * PIPE-11: the candidate was in the wrong opening. The same application goes to the other one with everything on it: stage,
+     * history, notes, tests, assignments and interviews (nothing changes in the calendar, and nobody is emailed). Not once a
+     * client sees them or there is an offer: those are for the opening they were made for.
+     */
+    @Transactional
+    public ApplicationResponse moveToOpening(AppUser actor, UUID applicationId, MoveToOpeningRequest request) {
+        accessPolicy.require(actor, Capability.MANAGE_JOBS);
+        Application application = application(applicationId);
+        JobOpening from = application.getJob();
+        JobOpening target = openJob(request.jobId());
+        String name = application.getCandidate().getName();
+        if (applicationRepository.existsByJobIdAndCandidateId(target.getId(), application.getCandidate().getId())) {
+            throw new ConflictException(name + " is already in " + target.getTitle());
+        }
+        if (shareRepository.findByApplicationId(applicationId).filter(s -> s.getRevokedAt() == null).isPresent()) {
+            throw new ConflictException("Stop sharing " + name + " with the client first, then move them.");
+        }
+        if (offerRepository.existsByApplicationIdAndStatusNotIn(applicationId, com.codewalnut.ats.domain.OfferStatus.OVER)) {
+            throw new ConflictException(name + " has an offer for " + from.getTitle() + ". Withdraw it first, or add them to the other opening instead.");
+        }
+        application.setJob(target);
+        applicationRepository.save(application);
+        String note = "Moved from " + describe(from) + " to " + describe(target)
+                + (StringUtils.hasText(request.note()) ? ": " + request.note().trim() : "");
+        eventRepository.save(ApplicationEvent.builder().application(application).type(ApplicationEventType.NOTE).note(note)
+                .actorEmail(actor.getEmail()).build());
+        auditService.record(actor, AuditAction.CANDIDATE_MOVED_TO_OPENING, "Application", applicationId,
+                Map.of("from", from.getId().toString(), "to", target.getId().toString()));
+        events.publishEvent(new MovedToOpening(applicationId));
+        return ApplicationResponse.from(application, note);
+    }
+
+    /**
      * Hiring type and client changes. An internal opening has no client; a client opening needs one.
      * Moving an opening to another client is refused while its candidates are still shared with the
      * current one, so the old client never keeps seeing an opening that is no longer theirs.
@@ -489,17 +524,28 @@ public class TrackerService {
 
     @Transactional
     public EventResponse addNote(AppUser actor, UUID applicationId, String text) {
+        return addNote(actor, applicationId, text, null);
+    }
+
+    /** step: the hiring step it is about (PIPE-61); null: whichever is under way. */
+    @Transactional
+    public EventResponse addNote(AppUser actor, UUID applicationId, String text, HiringStep step) {
         accessPolicy.require(actor, Capability.MANAGE_JOBS);
-        return EventResponse.from(recordNote(actor, application(applicationId), text));
+        return EventResponse.from(recordNote(actor, application(applicationId), text, step));
     }
 
     /** Adds to the candidate's history; the caller has checked that this person may. */
     @Transactional
     ApplicationEvent recordNote(AppUser actor, Application application, String text) {
+        return recordNote(actor, application, text, null);
+    }
+
+    private ApplicationEvent recordNote(AppUser actor, Application application, String text, HiringStep step) {
         application.setUpdatedAt(java.time.Instant.now());
         return eventRepository.save(ApplicationEvent.builder()
                 .application(application)
                 .type(ApplicationEventType.NOTE)
+                .step(step)
                 .note(text.trim())
                 .actorEmail(actor.getEmail())
                 .build());

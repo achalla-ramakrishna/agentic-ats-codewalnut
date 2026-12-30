@@ -74,6 +74,33 @@ class GoogleCalendarClientTest {
                 new MockHttpServletResponse());
     }
 
+    /** INT-55: reading what is on the calendar. */
+    @Test
+    void listsMeetingsWithTheirGuestsPageByPage() {
+        connect(Instant.now().plusSeconds(3000));
+        String list = GoogleCalendarClient.BASE_URL + "/calendars/primary/events?singleEvents=true&showDeleted=true&maxResults=250"
+                + "&timeMin=2030-01-01T00%3A00%3A00Z&timeMax=2030-02-01T00%3A00%3A00Z";
+        google.expect(requestTo(list)).andExpect(method(HttpMethod.GET)).andExpect(header("Authorization", "Bearer tok-123")).andRespond(withSuccess("""
+                {"nextPageToken":"p2","items":[
+                 {"id":"e1","status":"confirmed","summary":"Technical interview","updated":"2030-01-10T10:00:00.123Z","hangoutLink":"https://meet.google.com/abc-defg-hij",
+                  "htmlLink":"https://calendar.google.com/e1","organizer":{"email":"Hr@codewalnut.test"},
+                  "start":{"dateTime":"2030-01-15T11:00:00+05:30","timeZone":"Asia/Kolkata"},"end":{"dateTime":"2030-01-15T11:45:00+05:30"},
+                  "attendees":[{"email":"Asha@example.com","responseStatus":"declined"},{"email":"angel@codewalnut.test","optional":true},{"email":"room@example.com","resource":true}]},
+                 {"id":"e2","status":"confirmed","summary":"Holiday","start":{"date":"2030-01-20"},"end":{"date":"2030-01-21"}}]}""", MediaType.APPLICATION_JSON));
+        google.expect(requestTo(list + "&pageToken=p2"))
+                .andRespond(withSuccess("{\"items\":[{\"id\":\"e3\",\"status\":\"cancelled\",\"updated\":\"2030-01-11T10:00:00Z\"}]}", MediaType.APPLICATION_JSON));
+        List<CalendarClient.Meeting> all = client.meetings(Instant.parse("2030-01-01T00:00:00Z"), Instant.parse("2030-02-01T00:00:00Z"));
+        google.verify();
+        assertThat(all).extracting(CalendarClient.Meeting::id).containsExactly("e1", "e3"); // no all-day entries
+        CalendarClient.Meeting m = all.get(0);
+        assertThat(m.start()).isEqualTo(Instant.parse("2030-01-15T05:30:00Z"));
+        assertThat(m.organizer()).isEqualTo("hr@codewalnut.test");
+        assertThat(m.meetLink()).isEqualTo("https://meet.google.com/abc-defg-hij");
+        assertThat(m.guests()).containsExactly(new CalendarClient.Guest("asha@example.com", "declined", false),
+                new CalendarClient.Guest("angel@codewalnut.test", "needsAction", true));
+        assertThat(all.get(1).cancelled()).isTrue();
+    }
+
     @Test
     void notConnectedUntilTheUserGrantsAccess() {
         assertThat(client.status()).isEqualTo(new CalendarClient.Status(true, false));

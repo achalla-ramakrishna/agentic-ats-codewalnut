@@ -2,10 +2,14 @@ package com.codewalnut.ats.service;
 
 import com.codewalnut.ats.domain.AppUser;
 import com.codewalnut.ats.domain.AuditAction;
+import com.codewalnut.ats.domain.HiringStep;
 import com.codewalnut.ats.domain.Interview;
 import com.codewalnut.ats.domain.InterviewFeedback;
 import com.codewalnut.ats.domain.InterviewRound;
 import com.codewalnut.ats.domain.InterviewStatus;
+import com.codewalnut.ats.domain.Stage;
+import com.codewalnut.ats.domain.StepMark;
+import com.codewalnut.ats.domain.TakeHome;
 import com.codewalnut.ats.dto.FeedbackDtos.Competency;
 import com.codewalnut.ats.dto.FeedbackDtos.Detail;
 import com.codewalnut.ats.dto.FeedbackDtos.Extra;
@@ -20,6 +24,7 @@ import com.codewalnut.ats.dto.FeedbackDtos.RecentInterview;
 import com.codewalnut.ats.dto.InterviewDtos.InterviewResponse;
 import com.codewalnut.ats.repository.InterviewFeedbackRepository;
 import com.codewalnut.ats.repository.InterviewRepository;
+import com.codewalnut.ats.repository.TakeHomeRepository;
 import com.codewalnut.ats.security.AccessPolicy;
 import com.codewalnut.ats.security.Capability;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -65,6 +70,8 @@ public class InterviewFeedbackService {
     private final AdminUpdateService adminUpdates;
     private final InterviewPanels panels;
     private final InterviewVisibility visibility;
+    private final StepMarks stepMarks;
+    private final TakeHomeRepository takeHomes;
 
     @Transactional(readOnly = true)
     public InterviewFeedbackPage page(AppUser actor, UUID interviewId) {
@@ -191,12 +198,33 @@ public class InterviewFeedbackService {
         Map<UUID, List<InterviewFeedback>> byInterview = feedbackRepository.findByInterviewIdIn(started.stream().map(Interview::getId).toList())
                 .stream().collect(Collectors.groupingBy(InterviewFeedback::getInterviewId));
         Map<UUID, Set<String>> reviewers = panels.reviewers(started);
+        Set<UUID> settled = settled(started);
         return started.stream().map(i -> {
             List<InterviewFeedback> fs = submitted(byInterview.getOrDefault(i.getId(), List.of()));
             Set<String> owe = reviewers.get(i.getId());
             return new RecentInterview(InterviewResponse.from(i), fs.size(), Math.max(fs.size(), owe.size()), owe.contains(me),
-                    fs.stream().anyMatch(f -> f.getAuthorEmail().equals(me)), canSubmit(actor, i));
+                    fs.stream().anyMatch(f -> f.getAuthorEmail().equals(me)), canSubmit(actor, i), settled.contains(i.getId()));
         }).toList();
+    }
+
+    /** INT-55: the interviews whose result nobody waits for: the team said how it went, or the candidate is past it. */
+    private Set<UUID> settled(List<Interview> held) {
+        Set<UUID> ids = held.stream().map(i -> i.getApplication().getId()).collect(Collectors.toSet());
+        Map<UUID, Map<HiringStep, StepMark>> marks = stepMarks.of(ids);
+        Map<UUID, List<Interview>> all = interviewRepository.findByApplicationIdIn(ids).stream()
+                .filter(i -> i.getRound() != null && i.getStatus() != InterviewStatus.CANCELLED).collect(Collectors.groupingBy(i -> i.getApplication().getId()));
+        Set<UUID> handedIn = takeHomes.findByApplicationIdIn(ids).stream().filter(h -> h.getSubmittedAt() != null)
+                .map(TakeHome::getApplicationId).collect(Collectors.toSet());
+        return held.stream().filter(i -> {
+            UUID id = i.getApplication().getId();
+            Stage stage = i.getApplication().getStage();
+            Map<HiringStep, StepMark> said = marks.getOrDefault(id, Map.of());
+            return stage.isExit() || stage.current() == Stage.OFFER_SENT || stage.current() == Stage.JOINED
+                    || i.getRound() != null && (said.keySet().stream().anyMatch(s -> s.ordinal() >= StepMarks.step(i.getRound()).ordinal())
+                            || i.getRound() == InterviewRound.SCREENING && handedIn.contains(id)
+                            || all.getOrDefault(id, List.of()).stream().anyMatch(x -> x.getStartAt().isAfter(i.getStartAt())
+                                    && x.getRound().ordinal() >= i.getRound().ordinal()));
+        }).map(Interview::getId).collect(Collectors.toSet());
     }
 
     /** Interviews you were on that have ended (in the last 30 days) and still need your feedback. */
@@ -213,8 +241,11 @@ public class InterviewFeedbackService {
         Set<UUID> done = feedbackRepository.findByInterviewIdIn(ended.stream().map(Interview::getId).toList()).stream()
                 .filter(f -> f.getAuthorEmail().equals(me) && !f.isDraft()).map(InterviewFeedback::getInterviewId).collect(Collectors.toSet());
         Map<UUID, Set<String>> reviewers = panels.reviewers(ended);
-        return ended.stream().filter(i -> !done.contains(i.getId()) && reviewers.get(i.getId()).contains(me)).map(InterviewResponse::from)
-                .toList();
+        // INT-55: nobody booked it here, so once its result is known nobody is asked to write it down again.
+        List<Interview> found = ended.stream().filter(Interview::isFromCalendar).toList();
+        Set<UUID> settled = found.isEmpty() ? Set.of() : settled(found);
+        return ended.stream().filter(i -> !done.contains(i.getId()) && !settled.contains(i.getId()) && reviewers.get(i.getId()).contains(me))
+                .map(InterviewResponse::from).toList();
     }
 
     /** INT-50: the detailed form covers everything the opening must have, or says it wasn't discussed. */
