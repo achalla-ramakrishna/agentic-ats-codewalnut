@@ -980,6 +980,53 @@
   overflow-wrap: anywhere;
 }
 
+/* The day as a tracker: who, what comes next, and the status (PIPE-66, PIPE-67); on a phone they are below each other */
+.day-head {
+  display: none;
+  padding: 8px 0 4px;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+.day-next {
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.day-next-label {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+.day-note {
+  margin-top: 4px;
+}
+.day-update {
+  display: grid;
+  flex: 1 1 100%;
+  gap: 6px;
+  min-width: 0;
+  justify-items: start;
+}
+.day-update > .input,
+.day-update > .textarea,
+.day-update > .alert {
+  width: 100%;
+}
+@media (min-width: 900px) {
+  .day-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 28%) 220px;
+    align-items: start;
+  }
+  .day-next-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
 /* Feedback and review forms (INT-50, ASMT-55) */
 .scale-row {
   display: grid;

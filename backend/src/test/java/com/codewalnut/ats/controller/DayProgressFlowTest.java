@@ -11,12 +11,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import java.nio.charset.StandardCharsets;
-import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,7 +31,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
-/** PIPE-65: the progress of the day. Every test has a company of its own, so its day holds nothing else. Fake people only. */
+/** PIPE-65, PIPE-66, PIPE-67: the progress of the day, what comes next and the tracker. Every test has a company of its own, so its day holds nothing else. Fake people only. */
 @SpringBootTest
 @AutoConfigureMockMvc
 class DayProgressFlowTest {
@@ -101,8 +102,8 @@ class DayProgressFlowTest {
             aiInterview = JsonPath.read(ok(recruiter, post("/api/v1/ai-interviews"), "{\"jobId\":\"" + job + "\",\"durationMinutes\":60}"), "$.interview.summary.id");
         }
         String sent = ok(recruiter, post("/api/v1/ai-interviews/coffee-chats"), "{\"applicationIds\":[\"" + app + "\"],\"dueDays\":2,\"sendEmail\":false}");
-        jdbc.update("UPDATE assessment_invite SET assessment_id = UUID_TO_BIN(?), status = 'SUBMITTED', submitted_at = ?, evaluation = 'DONE', ai_score = ? "
-                + "WHERE id = UUID_TO_BIN(?)", aiInterview, Timestamp.from(Instant.now().minus(Duration.ofDays(daysAgo))), score, JsonPath.<String>read(sent, "$.sent[0]"));
+        jdbc.update("UPDATE assessment_invite SET assessment_id = UUID_TO_BIN(?), status = 'SUBMITTED', submitted_at = UTC_TIMESTAMP(6) - INTERVAL ? DAY, "
+                + "evaluation = 'DONE', ai_score = ? WHERE id = UUID_TO_BIN(?)", aiInterview, daysAgo, score, JsonPath.<String>read(sent, "$.sent[0]"));
     }
 
     /** Handed in by email just now, recorded, and read by the example reviewer: 78 of 100. */
@@ -129,6 +130,11 @@ class DayProgressFlowTest {
         return (List<String>) person.get("what");
     }
 
+    @SuppressWarnings("unchecked")
+    private List<String> next(String list, String name) throws Exception {
+        return (List<String>) person(day(), list, name).get("next");
+    }
+
     private List<String> onHome(String kind) throws Exception {
         return JsonPath.read(ok(recruiter, get("/api/v1/home"), null), "$.groups[?(@.kind=='" + kind + "')].items[*].title");
     }
@@ -148,32 +154,33 @@ class DayProgressFlowTest {
         Map<String, Object> asha = person(day, "waiting", "Asha");
         assertThat(what(asha)).singleElement().asString().matches("15 min call at \\d{1,2}:\\d{2} [AP]M, with admin");
         assertThat(asha).containsEntry("applicationId", app).containsEntry("jobTitle", "Day " + tag).containsEntry("step", "CALL")
-                .containsEntry("action", "Say how it went").containsEntry("outcome", null).containsEntry("link", null);
+                .containsEntry("outcome", null).containsEntry("feedback", null).containsEntry("note", null);
         joined(call, "Asha K (14 min), Day Admin (16 min)");
         assertThat(what(person(day(), "waiting", "Asha")).getFirst()).endsWith(", joined by Asha K (14 min), Day Admin (16 min)");
 
         mark(app, "CALL", "PASSED");
         day = day();
         assertThat(names(day, "waiting")).isEmpty();
-        assertThat(person(day, "others", "Asha")).containsEntry("outcome", "Passed").containsEntry("action", null).containsEntry("step", null);
+        assertThat(person(day, "others", "Asha")).containsEntry("outcome", "Passed").containsEntry("step", "CALL");
         assertThat(number(day, "calls")).isEqualTo(1);
     }
 
-    /** Whoever held a longer interview fills in its form; for their colleagues it is one answer. A no still needs the team's decision. */
+    /** Whoever held a longer interview may fill in its form too; for everybody it is one answer. A no still needs the team's decision. */
     @Test
-    void aLongerInterviewIsAnsweredOnItsForm() throws Exception {
+    void aLongerInterviewHasItsFormToo() throws Exception {
         String app = candidate("Ravi");
         String interview = held(app, "IN_PERSON", "recruiter");
-        assertThat(person(day(), "waiting", "Ravi")).containsEntry("action", "Give feedback").containsEntry("link", "/interviews/" + interview + "/feedback")
-                .containsEntry("step", null);
-        assertThat(person(ok(admin, get(PROGRESS), null), "waiting", "Ravi")).containsEntry("action", "Say how it went").containsEntry("step", "IN_PERSON");
+        assertThat(person(day(), "waiting", "Ravi")).containsEntry("feedback", "/interviews/" + interview + "/feedback")
+                .containsEntry("step", "IN_PERSON");
+        assertThat(person(ok(admin, get(PROGRESS), null), "waiting", "Ravi")).containsEntry("feedback", null).containsEntry("step", "IN_PERSON");
 
         answer(interview, "NO");
-        assertThat(person(day(), "waiting", "Ravi")).containsEntry("outcome", "Not accepted").containsEntry("action", "Say how it went");
+        assertThat(person(day(), "waiting", "Ravi")).containsEntry("outcome", "Not accepted").containsEntry("feedback", null);
         ok(recruiter, patch("/api/v1/applications/" + app + "/stage"), "{\"stage\":\"REJECTED\",\"note\":\"Not enough depth\"}");
         String day = day();
         assertThat(names(day, "waiting")).isEmpty();
-        assertThat(person(day, "others", "Ravi")).containsEntry("outcome", "Rejected").containsEntry("action", null);
+        assertThat(person(day, "others", "Ravi")).containsEntry("outcome", "Rejected").containsEntry("step", null);
+        assertThat(note(person(day, "others", "Ravi"))).containsEntry("text", "Not enough depth").containsEntry("by", "recruiter@" + domain);
         assertThat(number(day, "rejected")).isEqualTo(1);
 
         String good = candidate("Meena");
@@ -185,11 +192,17 @@ class DayProgressFlowTest {
     @Test
     void aCallNobodyJoinedNeedsANewTime() throws Exception {
         String app = candidate("Nila");
-        joined(held(app, "SCREENING", "admin"), "Nobody joined the Google Meet");
+        String call = held(app, "SCREENING", "admin");
+        joined(call, "Nobody joined the Google Meet");
         String day = day();
         assertThat(number(day, "calls")).isZero();
-        assertThat(person(day, "waiting", "Nila")).containsEntry("outcome", "Nobody joined").containsEntry("action", "Open")
-                .containsEntry("link", "/candidates/" + app).containsEntry("step", null);
+        assertThat(person(day, "waiting", "Nila")).containsEntry("outcome", "Nobody joined").containsEntry("step", "CALL");
+
+        daysAgo(call, 2);
+        assertThat(names(day(), "waiting")).containsExactly("Nila");
+        held(app, "SCREENING", "admin");
+        assertThat(what(person(day(), "waiting", "Nila"))).as("a new time replaces the one that didn't take place").singleElement().asString()
+                .matches("15 min call at .*, with admin");
     }
 
     @Test
@@ -197,7 +210,7 @@ class DayProgressFlowTest {
         String taken = candidate("Tara");
         tookAiInterview(taken, 76, 0);
         String before = candidate("Before");
-        tookAiInterview(before, 90, 1);
+        tookAiInterview(before, 90, 8);
         String coded = candidate("Kabir");
         handedIn(coded);
 
@@ -208,7 +221,7 @@ class DayProgressFlowTest {
         assertThat(number(day, "handedIn")).isEqualTo(1);
         Map<String, Object> tara = person(day, "waiting", "Tara");
         assertThat(what(tara)).containsExactly("AI interview: 76 out of 100");
-        assertThat(tara).containsEntry("step", "AI_INTERVIEW").containsEntry("action", "Say how it went");
+        assertThat(tara).containsEntry("step", "AI_INTERVIEW").containsEntry("feedback", null);
         Map<String, Object> kabir = person(day, "waiting", "Kabir");
         assertThat(what(kabir)).containsExactly("Coding assignment handed in");
         assertThat(kabir).containsEntry("step", "CODING");
@@ -223,9 +236,9 @@ class DayProgressFlowTest {
         assertThat(person(day, "others", "Kabir")).containsEntry("outcome", "Not passed");
     }
 
-    /** Home names nobody twice: today's are here, and what is left from another day is on Home's own lists. */
+    /** PIPE-67: someone stays for a week until they have a status. Home names nobody twice: older ones are on its own lists. */
     @Test
-    void onlyTodayAndNobodyTwice() throws Exception {
+    void peopleStayUntilSomebodyDecidesAndNobodyIsThereTwice() throws Exception {
         String asked = candidate("Omar");
         String own = candidate("Priya");
         String first = held(asked, "SCREENING", "admin");
@@ -234,14 +247,146 @@ class DayProgressFlowTest {
         assertThat(onHome("RESULTS")).isEmpty();
         assertThat(onHome("FEEDBACK")).isEmpty();
 
-        for (String interview : List.of(first, second)) {
-            jdbc.update("UPDATE interview SET start_at = start_at - INTERVAL 1 DAY, end_at = end_at - INTERVAL 1 DAY WHERE id = UUID_TO_BIN(?)", interview);
-        }
+        daysAgo(first, 2);
+        daysAgo(second, 2);
         String day = day();
+        assertThat(names(day, "waiting")).containsExactlyInAnyOrder("Omar", "Priya");
+        assertThat(what(person(day, "waiting", "Omar"))).singleElement().asString().matches("15 min call on \\d{1,2} \\w{3} at .*");
+        assertThat(number(day, "calls")).as("the numbers are today's").isZero();
+        assertThat(onHome("RESULTS")).isEmpty();
+        assertThat(onHome("FEEDBACK")).isEmpty();
+        mark(asked, "CALL", "PASSED");
+        assertThat(person(day(), "others", "Omar")).containsEntry("outcome", "Passed");
+        jdbc.update("UPDATE hiring_step_mark SET marked_at = marked_at - INTERVAL 1 DAY WHERE application_id = UUID_TO_BIN(?)", asked);
+        assertThat(day()).as("answered yesterday").doesNotContain("Omar");
+
+        daysAgo(second, 7);
+        day = day();
         assertThat(names(day, "waiting")).isEmpty();
-        assertThat(number(day, "calls")).isZero();
-        assertThat(onHome("RESULTS")).containsExactly("Omar");
         assertThat(onHome("FEEDBACK")).containsExactly("Priya");
+    }
+
+    /** PIPE-67: work handed in lately waits here and not also among who to contact first; someone who is out doesn't wait. */
+    @Test
+    void workOfTheLastDaysWaitsHereOnly() throws Exception {
+        String app = candidate("Kabir");
+        handedIn(app);
+        String takeHome = "UPDATE take_home SET submitted_at = submitted_at - INTERVAL ? DAY, sent_at = sent_at - INTERVAL ? DAY WHERE application_id = UUID_TO_BIN(?)";
+        jdbc.update(takeHome, 3, 3, app);
+        String day = day();
+        assertThat(what(person(day, "waiting", "Kabir")).getFirst()).matches("Coding assignment handed in on \\d{1,2} \\w{3}");
+        assertThat(number(day, "handedIn")).isZero();
+        assertThat(closest()).isEmpty();
+        jdbc.update(takeHome, 5, 5, app);
+        assertThat(names(day(), "waiting")).isEmpty();
+        assertThat(closest()).containsExactly("Kabir");
+
+        String taken = candidate("Tara");
+        tookAiInterview(taken, 76, 2);
+        assertThat(what(person(day(), "waiting", "Tara")).getFirst()).matches("AI interview on \\d{1,2} \\w{3}: 76 out of 100");
+        assertThat(closest()).doesNotContain("Tara");
+        ok(recruiter, patch("/api/v1/applications/" + taken + "/stage"), "{\"stage\":\"ON_HOLD\"}");
+        assertThat(names(day(), "waiting")).isEmpty();
+        assertThat(person(day(), "others", "Tara")).containsEntry("outcome", "On hold").containsEntry("step", null);
+    }
+
+    /** PIPE-67: the last note a person wrote, not the emails and recaps the app keeps by itself. */
+    @Test
+    void theLastNoteIsInTheRow() throws Exception {
+        String app = candidate("Asha");
+        held(app, "SCREENING", "admin");
+        ok(recruiter, post("/api/v1/applications/" + app + "/notes"), "{\"text\":\"Clear and keen\",\"step\":\"CALL\"}");
+        ok(recruiter, post("/api/v1/applications/" + app + "/notes"), "{\"text\":\"🎥 Meeting recap (Call with Asha): Four years of Java\"}");
+        assertThat(note(person(day(), "waiting", "Asha"))).containsEntry("text", "Clear and keen").containsEntry("by", "recruiter@" + domain);
+        ok(admin, put("/api/v1/applications/" + app + "/steps/CALL"), "{\"status\":\"PASSED\",\"note\":\"Strong in SQL\"}");
+        assertThat(note(person(day(), "others", "Asha"))).containsEntry("text", "Strong in SQL").containsEntry("by", "admin@" + domain);
+    }
+
+    private List<String> closest() throws Exception {
+        return JsonPath.read(ok(recruiter, get("/api/v1/home/start-of-day"), null), "$.closest.people[*].name");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> note(Map<String, Object> person) {
+        return (Map<String, Object>) person.get("note");
+    }
+
+    private void daysAgo(String interview, int days) {
+        jdbc.update("UPDATE interview SET start_at = start_at - INTERVAL ? DAY, end_at = end_at - INTERVAL ? DAY, created_at = created_at - INTERVAL ? DAY "
+                + "WHERE id = UUID_TO_BIN(?)", days, days, days, interview);
+    }
+
+    /** PIPE-66: from the first call to the in person interview, every row says what comes next and who does it. */
+    @Test
+    void everybodyHasANextStep() throws Exception {
+        String app = candidate("Asha");
+        held(app, "SCREENING", "admin");
+        assertThat(next("waiting", "Asha")).containsExactly("You decide: AI interview or reject");
+        mark(app, "CALL", "PASSED");
+        assertThat(next("others", "Asha")).containsExactly("You: send the AI interview");
+
+        tookAiInterview(app, 76, 0);
+        assertThat(next("waiting", "Asha")).containsExactly("You decide: coding assignment or reject");
+        jdbc.update("UPDATE assessment_invite SET assigned_reviewer_email = ? WHERE application_id = UUID_TO_BIN(?)", "ravi@" + domain, app);
+        assertThat(next("waiting", "Asha")).as("whoever looks at it may answer").containsExactly("You decide: coding assignment or reject");
+        mark(app, "AI_INTERVIEW", "PASSED");
+        assertThat(next("others", "Asha")).containsExactly("You: send the coding assignment");
+
+        handedIn(app);
+        assertThat(next("waiting", "Asha")).containsExactly("You decide: in person interview or reject");
+        mark(app, "CODING", "PASSED");
+        assertThat(next("others", "Asha")).containsExactly("You: book the in person interview");
+
+        String interview = held(app, "IN_PERSON", "recruiter");
+        assertThat(next("waiting", "Asha")).containsExactly("You decide: HR round or reject");
+        joined(interview, "Nobody joined the Google Meet");
+        assertThat(next("waiting", "Asha")).containsExactly("You: book a new time for the in person interview");
+        mark(app, "IN_PERSON", "PASSED");
+        assertThat(next("others", "Asha")).containsExactly("HR: book the HR round");
+        mark(app, "IN_PERSON", "NOT_PASSED");
+        assertThat(next("others", "Asha")).containsExactly("You: reject, or go on anyway");
+        mark(app, "IN_PERSON", "PASSED");
+        mark(app, "HR", "PASSED");
+        assertThat(next("others", "Asha")).containsExactly("HR: make the offer");
+        ok(recruiter, patch("/api/v1/applications/" + app + "/stage"), "{\"stage\":\"REJECTED\",\"note\":\"Position closed\"}");
+        assertThat(next("others", "Asha")).isEmpty();
+    }
+
+    /** PIPE-66: what the candidate still has to do is there too, also when the assignment went out from somebody's own mailbox. */
+    @Test
+    void whatTheCandidateHasToDoIsNamed() throws Exception {
+        String app = candidate("Omar");
+        held(app, "SCREENING", "admin");
+        Instant sent = Instant.now().minus(Duration.ofDays(1));
+        ok(recruiter, post("/api/v1/take-homes/recorded"), "{\"template\":\"GREENFIELD\",\"assignments\":[{\"applicationId\":\"" + app + "\",\"sentAt\":\"" + sent + "\"}]}");
+        String emailed = "Candidate: hand in the coding assignment, emailed on " + date(sent);
+        assertThat(next("waiting", "Omar")).containsExactly("You decide: AI interview or reject", emailed);
+        mark(app, "CALL", "PASSED");
+        ok(recruiter, post("/api/v1/ai-interviews/coffee-chats"), "{\"applicationIds\":[\"" + app + "\"],\"dueDays\":2,\"sendEmail\":false}");
+        String ai = JsonPath.read(ok(recruiter, post("/api/v1/ai-interviews"), "{\"jobId\":\"" + job + "\",\"durationMinutes\":60}"), "$.interview.summary.id");
+        jdbc.update("UPDATE assessment_invite SET assessment_id = UUID_TO_BIN(?) WHERE application_id = UUID_TO_BIN(?)", ai, app);
+        assertThat(next("others", "Omar")).hasSize(2).last().isEqualTo(emailed);
+        assertThat(next("others", "Omar").getFirst()).startsWith("Candidate: take the AI interview by ");
+        jdbc.update("UPDATE assessment_invite SET due_at = UTC_TIMESTAMP(6) - INTERVAL 1 DAY WHERE application_id = UUID_TO_BIN(?)", app);
+        assertThat(next("others", "Omar").getFirst()).isEqualTo("You: send the AI interview again, or reject. The link ended on " + date(sent));
+        mark(app, "AI_INTERVIEW", "SKIPPED");
+        assertThat(next("others", "Omar")).as("not sent a second time").containsExactly(emailed);
+    }
+
+    /** PIPE-66: code that can't be opened first needs an email, and then the candidate has to act. */
+    @Test
+    void closedCodeWaitsForTheCandidateOnceSomebodyWrote() throws Exception {
+        String app = candidate("Kabir");
+        handedIn(app);
+        ok(recruiter, post("/api/v1/take-homes/code-reviews"), null);
+        jdbc.update("UPDATE code_review c JOIN take_home t ON t.id = c.take_home_id SET c.status = 'BLOCKED', c.sheet_json = NULL WHERE t.application_id = UUID_TO_BIN(?)", app);
+        assertThat(next("waiting", "Kabir")).containsExactly("You: ask the candidate to make the code public");
+        ok(recruiter, post("/api/v1/applications/" + app + "/contacts"), "{\"how\":\"EMAIL\",\"note\":\"Asked for access\"}");
+        assertThat(next("waiting", "Kabir")).containsExactly("Candidate: make the code public. Last emailed on " + date(Instant.now()));
+    }
+
+    private static String date(Instant at) {
+        return DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH).format(at.atZone(ZoneId.of("Asia/Kolkata")));
     }
 
     /** Only the people who start the steps: not hiring managers, interviewers, HR, Finance or reviewers. */

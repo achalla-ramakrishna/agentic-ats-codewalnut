@@ -3,6 +3,7 @@ package com.codewalnut.ats.service;
 import com.codewalnut.ats.domain.AiInterviewVerdict;
 import com.codewalnut.ats.domain.AppUser;
 import com.codewalnut.ats.domain.Application;
+import com.codewalnut.ats.domain.ApplicationEvent;
 import com.codewalnut.ats.domain.ApplicationEventType;
 import com.codewalnut.ats.domain.Assessment;
 import com.codewalnut.ats.domain.AssessmentInvite;
@@ -11,18 +12,20 @@ import com.codewalnut.ats.domain.HiringStep;
 import com.codewalnut.ats.domain.Interview;
 import com.codewalnut.ats.domain.InterviewFeedback;
 import com.codewalnut.ats.domain.InterviewRound;
+import com.codewalnut.ats.domain.InterviewStatus;
 import com.codewalnut.ats.domain.Stage;
 import com.codewalnut.ats.domain.StepMark;
 import com.codewalnut.ats.domain.TakeHome;
 import com.codewalnut.ats.dto.CodeReviewDtos.Summary;
 import com.codewalnut.ats.dto.FeedbackDtos.RecentInterview;
+import com.codewalnut.ats.dto.HomeDtos.DayNote;
 import com.codewalnut.ats.dto.HomeDtos.DayPeople;
 import com.codewalnut.ats.dto.HomeDtos.DayPerson;
 import com.codewalnut.ats.dto.HomeDtos.Progress;
-import com.codewalnut.ats.dto.InterviewDtos.InterviewResponse;
 import com.codewalnut.ats.repository.ApplicationEventRepository;
 import com.codewalnut.ats.repository.ApplicationRepository;
 import com.codewalnut.ats.repository.AssessmentInviteRepository;
+import com.codewalnut.ats.repository.MessageRepository;
 import com.codewalnut.ats.repository.TakeHomeRepository;
 import com.codewalnut.ats.security.AccessPolicy;
 import com.codewalnut.ats.security.Capability;
@@ -42,13 +45,15 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * PIPE-65: the progress of the day, in India time: the calls and interviews that took place, the AI interviews taken, the
- * assignments sent and handed in, and who was decided about; first the people who wait for the hiring team's decision.
+ * assignments sent and handed in, and who was decided about; first the people who wait for the hiring team's decision, who stay for a
+ * week until somebody gives them a status (PIPE-67).
  * It reads what the app recorded: nothing is sent or changed here. No pay.
  */
 @Service
@@ -57,7 +62,11 @@ public class DayProgressService {
 
     static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
     private static final int SHOWN = 50;
+    /** How many days, today included, someone without an answer stays in the list. */
+    static final int KEPT_DAYS = 7;
+    private static final int NOTE = 300;
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH);
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH);
 
     private final AccessPolicy accessPolicy;
     private final InterviewFeedbackService feedback;
@@ -67,12 +76,13 @@ public class DayProgressService {
     private final ApplicationEventRepository events;
     private final AssessmentInviteRepository invites;
     private final TakeHomeRepository takeHomes;
+    private final MessageRepository messages;
 
     /**
-     * One thing that happened to someone today. outcome: its result in one or two words, null while there is none. open: the hiring
-     * team has to say how it went. link: a page to open for that instead of saying it on Home.
+     * One thing that happened to someone. outcome: its result in one or two words, null while there is none. open: the hiring
+     * team has to say how it went. form: the feedback form for it, when this person held it.
      */
-    private record Did(HiringStep step, Instant at, String text, String outcome, boolean open, String action, String link) {}
+    private record Did(HiringStep step, Instant at, String text, String outcome, boolean open, String form) {}
 
     @Transactional(readOnly = true)
     public Progress today(AppUser actor) {
@@ -80,11 +90,12 @@ public class DayProgressService {
         Instant now = Instant.now();
         LocalDate day = LocalDate.ofInstant(now, INDIA);
         Instant from = day.atStartOfDay(INDIA).toInstant();
+        Instant kept = keptFrom(day);
 
-        List<RecentInterview> held = feedback.recent(actor).stream().filter(r -> endedToday(r.interview(), now)).toList();
-        List<AssessmentInvite> taken = invites.findByStatusAndSubmittedAtGreaterThanEqual(AssessmentInvite.Status.SUBMITTED, from).stream()
+        List<RecentInterview> held = feedback.recent(actor).stream().filter(r -> tracked(r.interview().endAt(), now)).toList();
+        List<AssessmentInvite> taken = invites.findByStatusAndSubmittedAtGreaterThanEqual(AssessmentInvite.Status.SUBMITTED, kept).stream()
                 .filter(i -> i.getAssessment().getCategory() == Assessment.Category.INTERVIEW).toList();
-        List<TakeHome> handedIn = takeHomes.findBySubmittedAtGreaterThanEqual(from).stream().filter(h -> !TakeHome.CANCELLED.equals(h.getStatus())).toList();
+        List<TakeHome> handedIn = takeHomes.findBySubmittedAtGreaterThanEqual(kept).stream().filter(h -> !TakeHome.CANCELLED.equals(h.getStatus())).toList();
         Set<UUID> out = applications.findAllById(events.happenedTo(Set.of(ApplicationEventType.STAGE_CHANGED), from)).stream()
                 .filter(a -> a.getStage().isExit()).map(Application::getId).collect(Collectors.toSet());
 
@@ -98,27 +109,52 @@ public class DayProgressService {
 
         Map<UUID, List<Did>> did = new HashMap<>();
         Map<UUID, Application> byId = people.stream().collect(Collectors.toMap(Application::getId, a -> a));
-        int missed = 0;
+        int calls = 0;
         for (RecentInterview r : held) {
             Interview i = d.interviews().get(r.interview().id());
-            missed += OpeningDashboardService.missed(d, i) ? 1 : 0;
-            add(did, r.interview().applicationId(), interview(r, i, d));
+            calls += !i.getEndAt().isBefore(from) && !OpeningDashboardService.missed(d, i) ? 1 : 0;
+            add(did, r.interview().applicationId(), interview(r, i, d, from));
         }
-        taken.forEach(i -> add(did, i.getApplication().getId(), aiInterview(i, byId.get(i.getApplication().getId()), d)));
-        Map<UUID, Summary> scores = codeReviews.summaries(handedIn);
-        handedIn.forEach(h -> add(did, h.getApplicationId(), assignment(h, scores.get(h.getId()), byId.get(h.getApplicationId()), d)));
+        taken.forEach(i -> add(did, i.getApplication().getId(), aiInterview(i, byId.get(i.getApplication().getId()), d, from)));
+        Map<UUID, Summary> scores = codeReviews.summaries(Stream.concat(handedIn.stream(), people.stream().map(a -> OpeningDashboardService.coding(d, a))
+                .filter(h -> h != null && h.getSubmittedAt() != null)).collect(Collectors.toMap(TakeHome::getId, h -> h, (x, y) -> x)).values());
+        handedIn.forEach(h -> add(did, h.getApplicationId(), assignment(h, scores.get(h.getId()), byId.get(h.getApplicationId()), d, from)));
+        // Of the days before only what still waits for an answer.
+        did.forEach((id, all) -> all.removeIf(x -> x.at().isBefore(from) && (!x.open() || over(byId.get(id)))));
         people.forEach(a -> saidToday(a, d, from, did));
+        did.values().removeIf(List::isEmpty);
 
+        Map<UUID, NextStep.Closed> closed = closed(people, d, scores);
+        Map<UUID, DayNote> notes = notes(did.keySet(), out);
         List<Row> rows = people.stream().filter(a -> did.containsKey(a.getId()) || out.contains(a.getId()))
-                .map(a -> row(a, did.getOrDefault(a.getId(), List.of()), from)).sorted(Comparator.comparing(Row::at).reversed()).toList();
-        return new Progress(day, held.size() - missed, taken.size(), people(handedIn), (int) takeHomes.peopleSentSince(from),
+                .map(a -> row(a, d, did.getOrDefault(a.getId(), List.of()), closed.get(a.getId()), notes.get(a.getId()), from, now)).sorted(Comparator.comparing(Row::at).reversed()).toList();
+        return new Progress(day, calls, (int) taken.stream().filter(i -> !i.getSubmittedAt().isBefore(from)).count(),
+                people(handedIn.stream().filter(h -> !h.getSubmittedAt().isBefore(from)).toList()), (int) takeHomes.peopleSentSince(from),
                 (int) people.stream().filter(a -> out.contains(a.getId()) && a.getStage() == Stage.REJECTED).count(),
                 first(rows.stream().filter(Row::waiting).toList()), first(rows.stream().filter(r -> !r.waiting()).toList()));
     }
 
-    /** Home lists today's under the progress of the day, so its other lists leave them out. */
-    static boolean endedToday(InterviewResponse i, Instant now) {
-        return !i.endAt().isAfter(now) && LocalDate.ofInstant(i.endAt(), INDIA).equals(LocalDate.ofInstant(now, INDIA));
+    private static Instant keptFrom(LocalDate day) {
+        return day.minusDays(KEPT_DAYS - 1).atStartOfDay(INDIA).toInstant();
+    }
+
+    /** What happened at this moment is listed here until somebody says how it went, so Home's other lists leave it out. */
+    static boolean tracked(Instant at, Instant now) {
+        return !at.isAfter(now) && !at.isBefore(keptFrom(LocalDate.ofInstant(now, INDIA)));
+    }
+
+    /** The last note somebody of the team wrote about each of them. */
+    private Map<UUID, DayNote> notes(Collection<UUID> some, Collection<UUID> out) {
+        Set<UUID> ids = Stream.concat(some.stream(), out.stream()).collect(Collectors.toSet());
+        Map<UUID, DayNote> last = new HashMap<>();
+        for (ApplicationEvent e : ids.isEmpty() ? List.<ApplicationEvent>of() : events.findByApplicationIdIn(ids)) {
+            String text = StepNotes.written(e);
+            if (text != null) {
+                last.merge(e.getApplication().getId(), new DayNote(text.length() > NOTE ? text.substring(0, NOTE) + "…" : text, e.getActorEmail(), e.getCreatedAt()),
+                        (x, y) -> x.at().isAfter(y.at()) ? x : y);
+            }
+        }
+        return last;
     }
 
     private record Row(DayPerson person, boolean waiting, Instant at) {}
@@ -135,9 +171,24 @@ public class DayProgressService {
         did.computeIfAbsent(application, k -> new ArrayList<>()).add(what);
     }
 
-    private static Row row(Application a, List<Did> all, Instant from) {
-        Stage stage = a.getStage().current();
-        boolean over = a.getStage().isExit() || stage == Stage.OFFER_SENT || stage == Stage.JOINED;
+    /** PIPE-66: whose code can't be opened, and whether anybody emailed them since they handed it in. */
+    private Map<UUID, NextStep.Closed> closed(List<Application> people, Data d, Map<UUID, Summary> scores) {
+        Map<UUID, Instant> handedIn = people.stream().map(a -> OpeningDashboardService.coding(d, a))
+                .filter(h -> h != null && h.getSubmittedAt() != null && scores.containsKey(h.getId()) && CodeReview.BLOCKED.equals(scores.get(h.getId()).status()))
+                .collect(Collectors.toMap(TakeHome::getApplicationId, TakeHome::getSubmittedAt));
+        if (handedIn.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, Instant> emailed = Stream.concat(messages.lastEmailed(handedIn.keySet()).stream(), events.lastEmailed(handedIn.keySet()).stream())
+                .collect(Collectors.toMap(r -> (UUID) r[0], r -> (Instant) r[1], (x, y) -> x.isAfter(y) ? x : y));
+        return handedIn.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, e -> {
+            Instant last = emailed.get(e.getKey());
+            return new NextStep.Closed(last != null && last.isAfter(e.getValue()) ? last : null);
+        }));
+    }
+
+    private static Row row(Application a, Data d, List<Did> all, NextStep.Closed closed, DayNote note, Instant from, Instant now) {
+        boolean over = over(a);
         Comparator<Did> furthest = Comparator.comparing(Did::step).thenComparing(Did::at);
         Did open = over ? null : all.stream().filter(Did::open).max(furthest).orElse(null);
         Did last = open != null ? open : all.stream().max(furthest).orElse(null);
@@ -145,11 +196,25 @@ public class DayProgressService {
         Instant at = all.stream().map(Did::at).max(Instant::compareTo).orElse(a.getUpdatedAt() == null ? from : a.getUpdatedAt());
         return new Row(new DayPerson(a.getId(), a.getCandidate().getName(), a.getJob().getTitle(),
                 all.stream().sorted(Comparator.comparing(Did::at)).map(Did::text).toList(), outcome,
-                open == null || open.link() != null ? null : open.step().name(), open == null ? null : open.action(), open == null ? null : open.link()),
-                open != null, at);
+                NextStep.of(a, d, open == null ? null : open.step(), closed, now), over || last == null || d.offers().containsKey(a.getId()) ? null : last.step().name(),
+                open == null ? null : open.form(), note), open != null, at);
     }
 
-    private static Did interview(RecentInterview r, Interview i, Data d) {
+    private static boolean over(Application a) {
+        Stage stage = a.getStage().current();
+        return a.getStage().isExit() || stage == Stage.OFFER_SENT || stage == Stage.JOINED;
+    }
+
+    /** " at 3:10 PM" today, " on 29 Dec at 3:10 PM" another day. */
+    private static String when(Instant at, Instant from) {
+        return (at.isBefore(from) ? on(at, from) : "") + " at " + TIME.format(at.atZone(INDIA));
+    }
+
+    private static String on(Instant at, Instant from) {
+        return at.isBefore(from) ? " on " + DAY.format(at.atZone(INDIA)) : "";
+    }
+
+    private static Did interview(RecentInterview r, Interview i, Data d, Instant from) {
         InterviewRound round = i.getRound();
         Application a = i.getApplication();
         HiringStep step = StepMarks.step(round);
@@ -159,37 +224,41 @@ public class DayProgressService {
                 : said.isEmpty() ? null : AutopilotService.hire(said) ? "Accepted" : "Not accepted");
         String who = i.getJoined() != null ? (missed ? "" : ", joined by " + i.getJoined()) : i.interviewers().isEmpty() ? ""
                 : ", with " + i.interviewers().stream().map(e -> e.split("@")[0]).collect(Collectors.joining(", "));
-        // Whoever held a longer interview fills in its form; a short call only needs its result.
+        // Whoever held a longer interview may fill in its form; a short call only needs its result.
         boolean form = !missed && said.isEmpty() && round != InterviewRound.SCREENING && r.onPanel() && !r.mineSubmitted();
-        boolean page = missed || round == null;
-        return new Did(step, i.getStartAt(), (round == null ? "Interview" : round.getLabel()) + " at " + TIME.format(i.getStartAt().atZone(INDIA)) + who, outcome,
-                !r.settled() && !AutopilotService.hire(said), form ? "Give feedback" : page ? "Open" : "Say how it went",
-                form ? "/interviews/" + i.getId() + "/feedback" : page ? "/candidates/" + a.getId() : null);
+        return new Did(step, i.getEndAt(), (round == null ? "Interview" : round.getLabel()) + when(i.getStartAt(), from) + who, outcome,
+                !r.settled() && !AutopilotService.hire(said) && !again(d, i), form ? "/interviews/" + i.getId() + "/feedback" : null);
     }
 
-    private static Did aiInterview(AssessmentInvite i, Application a, Data d) {
+    /** The same round has a later meeting, so nobody asks about this one any more. */
+    private static boolean again(Data d, Interview i) {
+        return d.interviews().values().stream().anyMatch(o -> o.getApplication().getId().equals(i.getApplication().getId()) && o.getRound() == i.getRound()
+                && o.getStatus() != InterviewStatus.CANCELLED && o.getStartAt().isAfter(i.getStartAt()));
+    }
+
+    private static Did aiInterview(AssessmentInvite i, Application a, Data d, Instant from) {
         boolean call = i.getAssessment().getFormat() == Assessment.Format.CALL;
         HiringStep step = call ? HiringStep.CALL : HiringStep.AI_INTERVIEW;
         List<AiInterviewVerdict> said = d.verdicts().getOrDefault(i.getId(), List.of());
         boolean scored = i.getEvaluation() == AssessmentInvite.Evaluation.DONE;
         boolean further = call && (OpeningDashboardService.recorded(d, a, HiringStep.AI_INTERVIEW) || OpeningDashboardService.recorded(d, a, HiringStep.CODING));
-        return new Did(step, i.getSubmittedAt(), (call ? "AI Coffee Chat" : "AI interview") + (!scored ? " taken, not scored yet"
+        return new Did(step, i.getSubmittedAt(), (call ? "AI Coffee Chat" : "AI interview") + on(i.getSubmittedAt(), from) + (!scored ? " taken, not scored yet"
                 : i.getAiScore() == null ? " taken" : ": " + i.getAiScore() + " out of 100"),
                 marked(d, a, step, said.isEmpty() ? null : said.stream().map(v -> v.getDecision().label()).distinct().collect(Collectors.joining(", "))),
-                scored && said.isEmpty() && !further && nobodyDecided(d, a, step), "Say how it went", null);
+                scored && said.isEmpty() && !further && nobodyDecided(d, a, step), null);
     }
 
-    private static Did assignment(TakeHome h, Summary s, Application a, Data d) {
+    private static Did assignment(TakeHome h, Summary s, Application a, Data d, Instant from) {
         String score = s == null ? "" : s.score() != null ? ": AI score " + s.total() : CodeReview.BLOCKED.equals(s.status()) ? ", but the code can't be opened" : "";
-        return new Did(HiringStep.CODING, h.getSubmittedAt(), "Coding assignment handed in" + score, marked(d, a, HiringStep.CODING, h.verdictLabel()),
-                !TakeHome.REVIEWED.equals(h.getStatus()) && nobodyDecided(d, a, HiringStep.CODING), "Say how it went", null);
+        return new Did(HiringStep.CODING, h.getSubmittedAt(), "Coding assignment handed in" + on(h.getSubmittedAt(), from) + score, marked(d, a, HiringStep.CODING, h.verdictLabel()),
+                !TakeHome.REVIEWED.equals(h.getStatus()) && nobodyDecided(d, a, HiringStep.CODING), null);
     }
 
     /** The team said today how a step of another day went. */
     private static void saidToday(Application a, Data d, Instant from, Map<UUID, List<Did>> did) {
         d.marks().getOrDefault(a.getId(), Map.of()).forEach((step, mark) -> {
             if (!mark.getMarkedAt().isBefore(from) && did.getOrDefault(a.getId(), List.of()).stream().noneMatch(x -> x.step() == step)) {
-                add(did, a.getId(), new Did(step, mark.getMarkedAt(), step.getLabel(), mark.getStatus().getLabel(), false, null, null));
+                add(did, a.getId(), new Did(step, mark.getMarkedAt(), step.getLabel(), mark.getStatus().getLabel(), false, null));
             }
         });
     }

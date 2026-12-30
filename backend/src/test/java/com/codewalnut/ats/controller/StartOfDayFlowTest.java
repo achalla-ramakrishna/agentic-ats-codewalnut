@@ -121,11 +121,11 @@ class StartOfDayFlowTest {
         String coded = candidate("Coded");
         passed(coded, "CODING");
         String weak = candidate("Weak");
-        tookAiInterview(weak, 41, 3, null);
+        tookAiInterview(weak, 41, 11, null);
         String good = candidate("Good");
-        tookAiInterview(good, 72, 3, null);
+        tookAiInterview(good, 72, 11, null);
         String better = candidate("Better");
-        tookAiInterview(better, 88, 1, "reviewer@codewalnut.test");
+        tookAiInterview(better, 88, 9, "reviewer@codewalnut.test"); // the last days' are in the progress of the day (PIPE-67)
         String met = candidate("Met");
         passed(met, "IN_PERSON");
         String chosen = candidate("Chosen");
