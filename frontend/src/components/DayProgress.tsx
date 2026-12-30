@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { setStepStatus } from '../api/openingDashboard'
 import { addNote, getDayProgress, moveStage, type DayProgress as Progress, type ProgressPeople, type ProgressPerson } from '../api/tracker'
+import { DailyUpdates } from './DailyUpdates'
 import { useSyncVersion } from './HiringSync'
 import { Badge, Button, Card } from './ui'
 
@@ -29,6 +30,7 @@ export function DayProgress({ onSaved }: { onSaved?: () => void }) {
   const [day, setDay] = useState<Progress | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [writing, setWriting] = useState(false)
   const asked = useRef(0)
   const synced = useSyncVersion()
 
@@ -52,7 +54,13 @@ export function DayProgress({ onSaved }: { onSaved?: () => void }) {
 
   return (
     <Card>
-      <h2 className="list-title">Progress of the day</h2>
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <h2 className="list-title">Progress of the day</h2>
+        <Button size="sm" variant="secondary" onClick={() => setWriting(true)}>
+          Daily updates by email
+        </Button>
+      </div>
+      {writing && <DailyUpdates onClose={() => setWriting(false)} onSent={saved} />}
       {day && (
         <p className="muted" style={{ margin: '4px 0 12px' }}>
           {dayName(day.day)}

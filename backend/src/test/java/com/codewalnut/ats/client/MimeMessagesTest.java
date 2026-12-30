@@ -67,4 +67,20 @@ class MimeMessagesTest {
         String body = mime.substring(mime.indexOf("\r\n\r\n") + 4).replace("\r\n", "");
         assertThat(new String(Base64.getDecoder().decode(body), StandardCharsets.UTF_8)).isEqualTo("Namaste 🙏\r\nLine two");
     }
+
+    /** PIPE-68 */
+    @Test
+    void aLayoutGoesNextToTheText() {
+        String mime = MimeMessages.of(new MailClient.Email("a@example.com", "s", "Plain", java.util.List.of(), java.util.List.of(), "<p>Laid out ✓</p>"));
+        String boundary = mime.replaceAll("(?s).*multipart/alternative; boundary=\"([^\"]+)\".*", "$1");
+        String[] parts = mime.split("--" + java.util.regex.Pattern.quote(boundary));
+        assertThat(parts).hasSize(4);
+        assertThat(content(parts[1])).isEqualTo("Plain");
+        assertThat(parts[2]).contains("Content-Type: text/html; charset=UTF-8");
+        assertThat(content(parts[2])).isEqualTo("<p>Laid out ✓</p>");
+    }
+
+    private static String content(String part) {
+        return new String(Base64.getMimeDecoder().decode(part.substring(part.indexOf("\r\n\r\n"))), StandardCharsets.UTF_8);
+    }
 }

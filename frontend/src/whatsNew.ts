@@ -16,6 +16,21 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-30-daily-updates',
+    date: '2026-12-30',
+    title: '✉️ Daily updates by email, made for you',
+    summary:
+      'ATS Grove now writes the end of day emails from your tracker: one for a colleague about everyone, and one for each agency about the candidates it sent, and nobody else’s. You change what you like, look at the email, and approve it. Nothing goes out before you press Send.',
+    steps: [
+      'On Home, in “Progress of the day”, press “Daily updates by email”.',
+      'The first time, an admin adds who gets one. For an agency, find each candidate it sent and press Add. It is remembered.',
+      'Choose a name, and change the status, what is next or the notes where you want.',
+      'Press “See the email”, then “Approve and send”. It goes from your own Gmail.',
+    ],
+    link: { to: '/', label: 'Open Home' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-30-day-tracker',
     date: '2026-12-30',
     title: '✅ Progress of the day is now your tracker',

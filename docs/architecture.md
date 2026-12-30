@@ -65,6 +65,8 @@ Candidates (ADR-0058): `CandidateSearchService` finds people and `Happening` put
 where they are in one line, both from the records `OpeningDashboardService` loads
 for the hiring steps. `CandidateShareService` makes the PDFs (`CandidateSheets`)
 and emails them to colleagues; a shared answer is a copy in `shared_answer` (V78).
+`DailyUpdateService` makes the daily updates by email from the progress of the day (PIPE-68, ADR-0060): readers in
+`update_recipient`, what was written and sent in `daily_update`, and a candidate's agency in `candidate.agency_id` (V79).
 
 AI assistant (ADR-0009): `AssistantService` sends the opening's candidate
 names and stages plus the recruiter's instruction to Claude through

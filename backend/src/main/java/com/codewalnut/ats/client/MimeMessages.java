@@ -6,7 +6,7 @@ import java.util.Base64;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
-/** Builds a minimal RFC 5322 message, plain text with or without files, safe against header injection. */
+/** Builds a minimal RFC 5322 message, plain text with or without a layout and files, safe against header injection. */
 final class MimeMessages {
 
     private static final Pattern SAFE_ADDRESS = Pattern.compile("^[^@\\s,;<>\"()\\\\]+@[^@\\s,;<>\"()\\\\]+$");
@@ -27,10 +27,12 @@ final class MimeMessages {
         }
         String subject = email.subject() == null ? "" : email.subject().replaceAll("[\\r\\n\\t]+", " ").trim();
         String body = email.body() == null ? "" : email.body().replace("\r\n", "\n").replace("\n", "\r\n");
-        String text = "Content-Type: text/plain; charset=UTF-8\r\n"
-                + "Content-Transfer-Encoding: base64\r\n"
-                + "\r\n"
-                + lines(body.getBytes(StandardCharsets.UTF_8));
+        String text = part("text/plain", body);
+        if (email.html() != null) {
+            String either = "alt-" + UUID.randomUUID();
+            text = "Content-Type: multipart/alternative; boundary=\"" + either + "\"\r\n\r\n"
+                    + "--" + either + "\r\n" + text + "--" + either + "\r\n" + part("text/html", email.html()) + "--" + either + "--\r\n";
+        }
         String head = "To: " + email.to() + "\r\n"
                 + (email.cc().isEmpty() ? "" : "Cc: " + String.join(", ", email.cc()) + "\r\n")
                 + "Subject: =?UTF-8?B?" + base64(subject) + "?=\r\n"
@@ -46,6 +48,13 @@ final class MimeMessages {
             all.append("--").append(boundary).append("\r\n").append(file(a));
         }
         return all.append("--").append(boundary).append("--\r\n").toString();
+    }
+
+    private static String part(String type, String content) {
+        return "Content-Type: " + type + "; charset=UTF-8\r\n"
+                + "Content-Transfer-Encoding: base64\r\n"
+                + "\r\n"
+                + lines(content.getBytes(StandardCharsets.UTF_8));
     }
 
     private static String file(MailClient.Attachment a) {

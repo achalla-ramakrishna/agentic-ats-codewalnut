@@ -64,6 +64,10 @@ public class Candidate extends CompanyOwned {
     @Column(name = "emergency_contact", length = 300)
     private String emergencyContact;
 
+    /** The agency that sent them (PIPE-68), an {@link UpdateRecipient}; null: they came to us themselves, or nobody said. */
+    @Column(name = "agency_id")
+    private UUID agencyId;
+
     @Column(name = "profile_updated_at")
     private Instant profileUpdatedAt;
 

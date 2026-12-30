@@ -128,7 +128,7 @@ final class NextStep {
         return asked || reviewed || i.getAssignedReviewerEmail() == null ? decide(a, d, step) : who(i.getAssignedReviewerEmail()) + ": review " + name;
     }
 
-    private static boolean over(AssessmentInvite i, Instant now) {
+    static boolean over(AssessmentInvite i, Instant now) {
         return i.getStatus() == AssessmentInvite.Status.EXPIRED || i.getDueAt() != null && i.getDueAt().isBefore(now);
     }
 
@@ -187,7 +187,7 @@ final class NextStep {
     }
 
     /** The assignment they have and didn't hand in yet; null: none, or something was handed in. */
-    private static TakeHome open(Application a, Data d) {
+    static TakeHome open(Application a, Data d) {
         TakeHome h = OpeningDashboardService.coding(d, a);
         return h != null ? (h.getSubmittedAt() == null && !TakeHome.REVIEWED.equals(h.getStatus()) ? h : null)
                 : d.coding().getOrDefault(a.getId(), List.of()).stream().filter(TakeHome::isUnanswered).max(Comparator.comparing(TakeHome::getSentAt)).orElse(null);

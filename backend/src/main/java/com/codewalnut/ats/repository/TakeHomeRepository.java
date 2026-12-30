@@ -24,6 +24,10 @@ public interface TakeHomeRepository extends JpaRepository<TakeHome, UUID> {
     @Query("select count(distinct h.applicationId) from TakeHome h where h.sentAt >= :since and h.status <> 'CANCELLED'")
     long peopleSentSince(@Param("since") java.time.Instant since);
 
+    /** PIPE-68: who was sent an assignment since then. */
+    @Query("select distinct h.applicationId from TakeHome h where h.sentAt >= :since and h.status <> 'CANCELLED'")
+    List<UUID> sentSince(@Param("since") java.time.Instant since);
+
     /** When each of these candidates was last emailed an assignment outside the app (ASMT-56), for any opening: [applicationId, Instant]. */
     @Query("select a.id, max(h.sentAt) from Application a, Application b, TakeHome h where a.id in :applicationIds and b.candidate = a.candidate"
             + " and h.applicationId = b.id and h.outside = true group by a.id")
