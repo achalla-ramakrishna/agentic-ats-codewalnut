@@ -248,6 +248,18 @@ public class OpeningDashboardService {
                         || f.getAttendance() == InterviewFeedback.Attendance.INTERVIEWER_COULD_NOT_JOIN);
     }
 
+    /**
+     * INT-56: the in person interview didn't take place and the candidate has an assignment to hand in, so they are at the assignment.
+     * Once it is in, or the team decided about either step, they are where they were: waiting for a new time.
+     */
+    static boolean backToCoding(Data d, Application a) {
+        Interview iv = interview(d, a, InterviewRound.IN_PERSON);
+        TakeHome h = coding(d, a);
+        return iv != null && !iv.getStartAt().isAfter(Instant.now()) && missed(d, iv)
+                && h != null && h.getSubmittedAt() == null && !TakeHome.REVIEWED.equals(h.getStatus())
+                && decided(d, a, HiringStep.CODING) == null && decided(d, a, HiringStep.IN_PERSON) == null;
+    }
+
     private static String inviteStatus(AssessmentInvite i, Instant now) {
         if (i == null) {
             return null;
@@ -337,7 +349,7 @@ public class OpeningDashboardService {
         } else if (inPersonMark != null) {
             step = "In person interview · " + inPersonMark.getLabel();
             waiting = afterMark(inPersonMark, "HR (book the round)");
-        } else if (interviewText != null) {
+        } else if (interviewText != null && !backToCoding(d, a)) {
             step = (inPerson ? "In person interview · " : "Personal interview · ") + interviewText;
             waiting = roundWaitsOn(d, r, iv, fb, now, inPerson ? "HR (book the round)" : "You (decide)");
         } else if (codingMark != null) {
@@ -507,7 +519,7 @@ public class OpeningDashboardService {
         if (hr != null || started(d, a, InterviewRound.HR)) {
             return "HR";
         }
-        if (decided(d, a, HiringStep.IN_PERSON) != null || started(d, a, InterviewRound.IN_PERSON)) {
+        if (decided(d, a, HiringStep.IN_PERSON) != null || started(d, a, InterviewRound.IN_PERSON) && !backToCoding(d, a)) {
             return "IN_PERSON";
         }
         if (decided(d, a, HiringStep.CODING) != null || coding(d, a) != null) {

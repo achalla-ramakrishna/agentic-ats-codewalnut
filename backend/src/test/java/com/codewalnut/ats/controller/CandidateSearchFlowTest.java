@@ -130,14 +130,22 @@ class CandidateSearchFlowTest {
         jdbc.update("UPDATE interview SET joined = ? WHERE id = UUID_TO_BIN(?)", who, interview);
     }
 
-    /** A coding assignment that was handed in and read by the example reviewer: 78 of 100. */
-    private void handedIn(String app) throws Exception {
+    /** A coding assignment that is with the candidate; its public address. */
+    private String sent(String app) throws Exception {
         ok(RECRUITER, post("/api/v1/take-homes"), """
                 {"applicationIds":["%s"],"template":"GREENFIELD","revision":"main","effortHours":8,"dueDays":5,
                  "reviewerEmail":"hiring.manager@codewalnut.test","email":false}""".formatted(app));
         String link = JsonPath.<List<String>>read(ok(RECRUITER, get("/api/v1/take-homes?jobId=" + job), null), "$[?(@.applicationId=='" + app + "')].link").getFirst();
-        ok(null, post("/api/v1/public/assignment/" + link.substring(link.indexOf("assignment/") + "assignment/".length())),
-                "{\"prUrl\":\"https://github.com/asha/repo/pull/3\"}");
+        return "/api/v1/public/assignment/" + link.substring(link.indexOf("assignment/") + "assignment/".length());
+    }
+
+    /** One that was handed in and read by the example reviewer: 78 of 100. */
+    private void handedIn(String app) throws Exception {
+        handIn(sent(app));
+    }
+
+    private void handIn(String assignment) throws Exception {
+        ok(null, post(assignment), "{\"prUrl\":\"https://github.com/asha/repo/pull/3\"}");
     }
 
     private String text(MockHttpServletResponse pdf) throws Exception {
@@ -200,6 +208,31 @@ class CandidateSearchFlowTest {
         assertThat(waitingOn(app)).isEqualTo("Us (book it)");
         assertThat(names("&waitingOn=US")).contains("Asha Picked");
         assertThat(names("&waitingOn=CANDIDATE")).doesNotContain("Asha Picked");
+    }
+
+    /** INT-56: they were sent the assignment instead of a new time, so that is what we wait for; once it is in, we owe them the time. */
+    @Test
+    void anInterviewThatDidNotTakePlaceHoldsNobodyWhoHasTheAssignment() throws Exception {
+        String app = candidate("Asha Missed");
+        mark(app, "CALL", "PASSED");
+        String interview = held(app, "IN_PERSON");
+        ok(INTERVIEWER, put("/api/v1/interviews/" + interview + "/feedback"), "{\"attendance\":\"INTERVIEWER_COULD_NOT_JOIN\"}");
+        assertThat(happening(app)).startsWith("Step 4 - In person interview: it didn't take place on ").endsWith(", no new time booked");
+        assertThat(waitingOn(app)).isEqualTo("Us (new time)");
+
+        String assignment = sent(app);
+        assertThat(happening(app)).startsWith("Step 3 - Coding assignment: sent, not handed in yet, due ");
+        assertThat(waitingOn(app)).isEqualTo("Candidate");
+        assertThat(names("&step=CODING")).containsExactly("Asha Missed");
+        assertThat(names("&step=IN_PERSON")).isEmpty();
+        assertThat(names("&waitingOn=CANDIDATE")).containsExactly("Asha Missed");
+        // Their page still says what became of the interview.
+        String journey = ok(RECRUITER, get("/api/v1/applications/" + app + "/journey"), null);
+        assertThat((List<String>) JsonPath.read(journey, "$.steps[?(@.key=='IN_PERSON')].result")).containsExactly("Didn't take place");
+
+        handIn(assignment);
+        assertThat(happening(app)).startsWith("Step 4 - In person interview: it didn't take place on ").endsWith(", no new time booked");
+        assertThat(waitingOn(app)).isEqualTo("Us (new time)");
     }
 
     @Test

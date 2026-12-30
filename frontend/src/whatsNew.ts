@@ -16,6 +16,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-29-missed-interview',
+    date: '2026-12-29',
+    title: '🔧 A missed interview no longer hides the assignment',
+    summary:
+      'When an in person interview didn’t take place and the candidate has a coding assignment to hand in, they now show at Step 3, waiting on the candidate. Once it is handed in, they wait for a new interview time from us.',
+    steps: ['Open Candidates and choose Step 3 - Coding assignment.', 'If an interview didn’t happen, say so in its feedback form. That moves them back.'],
+    link: { to: '/candidates', label: 'Open Candidates' },
+    capability: 'VIEW_CANDIDATES',
+  },
+  {
     id: '2026-12-29-newer-repositories',
     date: '2026-12-29',
     title: '🔧 Code reviews read newer GitHub repositories',

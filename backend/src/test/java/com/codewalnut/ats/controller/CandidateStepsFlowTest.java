@@ -216,6 +216,28 @@ class CandidateStepsFlowTest {
         return one;
     }
 
+    /** INT-56: every page agrees, and only an interview that didn't take place lets them go back to the assignment. */
+    @Test
+    void aMissedInterviewLeavesThemAtTheAssignmentTheyHave() throws Exception {
+        ok(RECRUITER, post("/api/v1/take-homes"), """
+                {"applicationIds":["%s"],"template":"GREENFIELD","revision":"main","effortHours":6,"dueDays":5,"email":false}""".formatted(app));
+        assertThat(at()).isEqualTo("CODING");
+
+        String interview = held("IN_PERSON");
+        assertThat(at()).isEqualTo("IN_PERSON"); // it may have taken place: the interviewer says so
+        ok(INTERVIEWER, put("/api/v1/interviews/" + interview + "/feedback"), "{\"attendance\":\"CANDIDATE_NO_SHOW\"}");
+        assertThat(at()).isEqualTo("CODING");
+        assertThat(readyFor()).isEqualTo("waiting"); // for the candidate: nothing for the team to start
+        assertThat(ok(RECRUITER, get("/api/v1/hiring-flow").param("jobId", job).param("need", "CODING"), null))
+                .contains("Coding assignment · Sent").contains("\"waitingOn\":\"Candidate\"");
+
+        answer(interview, "NO"); // corrected: it did take place
+        assertThat(at()).isEqualTo("IN_PERSON");
+        ok(INTERVIEWER, put("/api/v1/interviews/" + interview + "/feedback"), "{\"attendance\":\"CANDIDATE_NO_SHOW\"}");
+        held("HR");
+        assertThat(at()).isEqualTo("HR"); // a later step counts first
+    }
+
     @Test
     void someoneOutIsAtNoStepAndAnOfferIsTheLastOne() throws Exception { // INT-56
         ok(RECRUITER, put("/api/v1/applications/" + app + "/steps/HR"), "{\"status\":\"PASSED\"}");
