@@ -20,7 +20,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     date: '2026-12-30',
     title: '📋 Progress of the day on Home',
     summary:
-      'Home shows what happened today: calls and interviews held, AI interviews taken, assignments sent and handed in, and who was rejected. First come the people who wait for your decision.',
+      'Home shows what happened today: calls and interviews held, AI interviews taken, assignments sent and handed in, and who was rejected. First come the people who wait for your decision. And once you say how a step went, it no longer says that feedback is due.',
     steps: [
       'Open Home and look at “Progress of the day”.',
       'Under “Waiting for your decision”, press “Say how it went” next to a name and choose Passed or Not passed. The candidate isn’t told.',

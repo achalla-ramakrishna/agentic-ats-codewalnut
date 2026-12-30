@@ -118,7 +118,7 @@ view, and every move is recorded for reporting.
 
 | Date | Change |
 | --- | --- |
-| 2026-12-30 | PIPE-65: Home shows the progress of the day and who waits for a decision; PIPE-56: today's meetings without a result moved there |
+| 2026-12-30 | PIPE-65: Home shows the progress of the day and who waits for a decision; PIPE-56: today's meetings without a result moved there; PIPE-58: a step with a status no longer says that feedback is due |
 | 2026-12-30 | PIPE-50, PIPE-54: nothing about new hires is read or shown here any more; onboarding has its own app (ADR-0059) |
 | 2026-12-29 | PIPE-62: an AI interview that was only sent is no longer called taken, and someone picked by hand waits for us |
 | 2026-12-29 | PIPE-62, PIPE-63, PIPE-64: Candidates says what is happening with everyone, with six filters, a PDF and sharing with colleagues (ADR-0058); PIPE-55: the stage filter gave way to them. A meeting nobody joined waits for a new time |
