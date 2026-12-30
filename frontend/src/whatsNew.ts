@@ -16,6 +16,21 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-30-will-they-join',
+    date: '2026-12-30',
+    title: '🤝 Will they join?',
+    summary:
+      'Each candidate’s page now has a highlighted box with what tells you whether they will join: when they can start, notice period, salaries, other offers. It fills itself with what they said in the AI interview, the HR round or their Naukri profile.',
+    steps: [
+      'Open a candidate. The box is at the top of the page.',
+      'Whatever says “Not known yet” is what to ask on the call.',
+      'Press “Fill in”, type what they told you, and press “Save”.',
+      'Only the hiring team sees the salaries. Interviewers and agencies don’t.',
+    ],
+    link: { to: '/candidates', label: 'Open Candidates' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-30-daily-updates',
     date: '2026-12-30',
     title: '✉️ Daily updates by email, made for you',

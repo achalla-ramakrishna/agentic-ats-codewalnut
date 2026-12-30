@@ -67,6 +67,7 @@ for the hiring steps. `CandidateShareService` makes the PDFs (`CandidateSheets`)
 and emails them to colleagues; a shared answer is a copy in `shared_answer` (V78).
 `DailyUpdateService` makes the daily updates by email from the progress of the day (PIPE-68, ADR-0060): readers in
 `update_recipient`, what was written and sent in `daily_update`, and a candidate's agency in `candidate.agency_id` (V79).
+`JoiningService` keeps what a person said about joining us in `joining_facts` (V80, CAND-13), and decides who sees the pay in it.
 
 AI assistant (ADR-0009): `AssistantService` sends the opening's candidate
 names and stages plus the recruiter's instruction to Claude through

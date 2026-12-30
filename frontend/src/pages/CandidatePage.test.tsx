@@ -58,6 +58,7 @@ function open(me: Me, list: JourneyStep[], extra: FakeRoute[] = [], at = '/candi
     { path: '/stages', body: [{ key: 'SOURCED', label: 'Applied / Sourced', exit: false }, { key: 'REJECTED', label: 'Rejected', exit: true }] },
     ...extra,
     { path: '/applications/a1/journey', body: journey(list) },
+    { path: '/applications/a1/joining', body: { seesPay: true, noticePeriod: { text: '30 days', from: 'AI interview', at: null }, savedBy: null, savedAt: null } },
     { path: '/applications/a1/interviews', body: [] },
     { path: '/applications/a1/messages', body: [] },
     { path: '/google/status', body: { available: true, calendarConnected: true, mailConnected: true, redirectUri: 'x' } },
