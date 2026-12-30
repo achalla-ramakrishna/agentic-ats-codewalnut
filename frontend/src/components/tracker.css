@@ -983,6 +983,7 @@
 /* The day as a tracker: who, what comes next, and the status (PIPE-66, PIPE-67); on a phone they are below each other */
 .day-head {
   display: none;
+  gap: 8px 16px;
   padding: 8px 0 4px;
   color: var(--color-text-muted);
   font-size: 14px;
