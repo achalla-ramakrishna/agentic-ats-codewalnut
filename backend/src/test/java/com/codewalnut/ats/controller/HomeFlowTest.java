@@ -32,7 +32,6 @@ class HomeFlowTest {
 
     private static final RequestPostProcessor RECRUITER = user("recruiter@codewalnut.test");
     private static final RequestPostProcessor HM = user("hiring.manager@codewalnut.test");
-    private static final RequestPostProcessor INTERVIEWER = user("interviewer@codewalnut.test");
     private static final RequestPostProcessor HR = user("people@codewalnut.test");
     private static final RequestPostProcessor FINANCE = user("approver@codewalnut.test");
 
@@ -40,11 +39,15 @@ class HomeFlowTest {
     private MockMvc mockMvc;
 
     private final String tag = UUID.randomUUID().toString().substring(0, 6);
+    /** Nobody else's test gives this interviewer work, as Home shows the first five of a list. */
+    private final String panel = "home." + tag + "@codewalnut.test";
+    private final RequestPostProcessor interviewer = user(panel);
     private String job;
     private String app;
 
     @BeforeEach
     void candidate() throws Exception {
+        ok(user("admin@codewalnut.test"), post("/api/v1/users"), "{\"email\":\"" + panel + "\",\"roles\":[\"INTERVIEWER\"]}");
         job = JsonPath.read(ok(RECRUITER, post("/api/v1/jobs"), "{\"title\":\"Home " + tag + "\",\"hiringType\":\"INTERNAL\"}"), "$.id");
         app = JsonPath.read(ok(RECRUITER, post("/api/v1/jobs/" + job + "/applications"), "{\"name\":\"Asha Home " + tag + "\",\"email\":\"asha.h."
                 + tag + "@gmail.com\",\"stage\":\"SOURCED\"}"), "$.id");
@@ -68,11 +71,11 @@ class HomeFlowTest {
     private String held(String round) throws Exception {
         return JsonPath.read(ok(RECRUITER, post("/api/v1/applications/" + app + "/interviews/log"), "{\"startAt\":\""
                 + Instant.now().minus(Duration.ofHours(2)) + "\",\"durationMinutes\":15,\"timeZone\":\"Asia/Kolkata\","
-                + "\"interviewerEmails\":[\"interviewer@codewalnut.test\"],\"round\":\"" + round + "\"}"), "$.id");
+                + "\"interviewerEmails\":[\"" + panel + "\"],\"round\":\"" + round + "\"}"), "$.id");
     }
 
     private void answer(String interview, String decision) throws Exception {
-        ok(INTERVIEWER, put("/api/v1/interviews/" + interview + "/feedback"), "{\"attendance\":\"HELD\",\"ratings\":[{\"competency\":\"Communication\","
+        ok(interviewer, put("/api/v1/interviews/" + interview + "/feedback"), "{\"attendance\":\"HELD\",\"ratings\":[{\"competency\":\"Communication\","
                 + "\"rating\":3}],\"recommendation\":\"" + decision + "\",\"reason\":\"Clear and keen\"}");
     }
 
@@ -87,12 +90,12 @@ class HomeFlowTest {
     @Test
     void theWorkMovesFromPersonToPerson() throws Exception {
         String interview = held("IN_PERSON");
-        assertThat(titles(INTERVIEWER, "FEEDBACK")).hasSize(1);
+        assertThat(titles(interviewer, "FEEDBACK")).hasSize(1);
         for (RequestPostProcessor other : List.of(HM, HR, FINANCE)) {
             assertThat(ok(other, get("/api/v1/home"), null)).doesNotContain(name());
         }
         answer(interview, "YES");
-        assertThat(titles(INTERVIEWER, "FEEDBACK")).isEmpty();
+        assertThat(titles(interviewer, "FEEDBACK")).isEmpty();
         assertThat(titles(HR, "HR_ROUNDS")).hasSize(1);
         assertThat(ok(FINANCE, get("/api/v1/home"), null)).doesNotContain(name());
 
