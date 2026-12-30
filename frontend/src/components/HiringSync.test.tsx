@@ -39,6 +39,8 @@ function open(me: Me, before: SyncState, after: SyncState, routes: FakeRoute[] =
     { path: '/hiring-sync', body: before },
     { method: 'POST', path: '/hiring-sync', body: after },
     { path: '/home/start-of-day', body: { closest: { total: 0, people: [] }, fresh: { total: 0, people: [] }, contacted: 0 } },
+    { path: '/home/progress', body: { day: '2026-12-30', calls: 0, aiInterviews: 0, handedIn: 0, assignmentsSent: 0, rejected: 0,
+      waiting: { total: 0, people: [] }, others: { total: 0, people: [] } } },
     { path: '/home', body: { groups: [] } },
   ])
   render(

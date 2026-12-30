@@ -211,6 +211,36 @@ export interface StartOfDay {
   contacted: number
 }
 export const getStartOfDay = (jobId?: string) => api<StartOfDay>(`/home/start-of-day${jobId ? `?jobId=${jobId}` : ''}`)
+
+/** PIPE-65: someone something happened to today. */
+export interface ProgressPerson {
+  applicationId: string
+  name: string
+  jobTitle: string
+  /** Each thing, in the order of the day. */
+  what: string[]
+  /** The result in one or two words; null while there is none. */
+  outcome: string | null
+  /** Only for people who wait for a decision: the step to say how it went, or a page to open instead (link). */
+  step: StartKey | null
+  action: string | null
+  link: string | null
+}
+export interface ProgressPeople {
+  total: number
+  people: ProgressPerson[]
+}
+export interface DayProgress {
+  day: string
+  calls: number
+  aiInterviews: number
+  handedIn: number
+  assignmentsSent: number
+  rejected: number
+  waiting: ProgressPeople
+  others: ProgressPeople
+}
+export const getDayProgress = () => api<DayProgress>('/home/progress')
 export const listClients = () => api<Client[]>('/clients')
 /** How an opening is hired for, in menu order. */
 export const HIRING_TYPES: { key: HiringType; label: string }[] = [

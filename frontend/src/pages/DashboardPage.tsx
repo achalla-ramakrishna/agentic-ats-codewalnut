@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getDashboard, getHome, type Dashboard, type HomeGroup } from '../api/tracker'
 import { useMe } from '../auth/AuthContext'
+import { DayProgress } from '../components/DayProgress'
 import { HiringSyncLine, useSyncVersion } from '../components/HiringSync'
 import { StageBar } from '../components/StageBar'
 import { StartOfDay } from '../components/StartOfDay'
@@ -11,7 +12,7 @@ import '../components/tracker.css'
 
 /**
  * PIPE-56: Home: what needs this person today, then the open openings for those who hire. The hiring team's day starts with
- * today's interviews and who to contact first (PIPE-59).
+ * today's interviews, the progress of the day (PIPE-65) and who to contact first (PIPE-59).
  */
 export function DashboardPage() {
   const me = useMe()
@@ -22,13 +23,14 @@ export function DashboardPage() {
   const [data, setData] = useState<Dashboard | null>(null)
   const { unseen, markAllSeen } = useWhatsNew()
   const synced = useSyncVersion()
+  const [saved, setSaved] = useState(0)
 
   useEffect(() => {
     getHome()
       .then((h) => setGroups(h.groups))
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not load what needs you'))
     if (hires) getDashboard().then(setData).catch(() => undefined)
-  }, [hires, synced])
+  }, [hires, synced, saved])
 
   return (
     <div className="stack">
@@ -60,7 +62,8 @@ export function DashboardPage() {
         </Card>
       )}
       {groups?.filter((g) => g.kind === 'INTERVIEWS').map(group)}
-      {startsSteps && <StartOfDay openings={data?.openJobs.filter((j) => j.status === 'OPEN') ?? []} />}
+      {startsSteps && <DayProgress onSaved={() => setSaved((n) => n + 1)} />}
+      {startsSteps && <StartOfDay openings={data?.openJobs.filter((j) => j.status === 'OPEN') ?? []} version={saved} />}
       {groups?.filter((g) => g.kind !== 'INTERVIEWS').map(group)}
       {data && (
         <Card>
