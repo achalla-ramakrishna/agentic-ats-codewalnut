@@ -3,6 +3,7 @@ package com.codewalnut.ats.service;
 import com.codewalnut.ats.domain.AppUser;
 import com.codewalnut.ats.domain.OfferStatus;
 import com.codewalnut.ats.domain.TakeHome;
+import com.codewalnut.ats.dto.FeedbackDtos.RecentInterview;
 import com.codewalnut.ats.dto.HomeDtos.Group;
 import com.codewalnut.ats.dto.HomeDtos.Home;
 import com.codewalnut.ats.dto.HomeDtos.Todo;
@@ -12,6 +13,7 @@ import com.codewalnut.ats.dto.OfferDtos.OfferList;
 import com.codewalnut.ats.dto.OfferDtos.OfferRow;
 import com.codewalnut.ats.security.AccessPolicy;
 import com.codewalnut.ats.security.Capability;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -19,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -54,17 +57,23 @@ public class HomeService {
     public Home home(AppUser actor) {
         accessPolicy.require(actor, Capability.VIEW_DASHBOARD);
         List<Group> groups = new ArrayList<>();
+        List<RecentInterview> held = accessPolicy.has(actor, Capability.MANAGE_JOBS) && accessPolicy.has(actor, Capability.VIEW_INTERVIEWS)
+                ? feedback.recent(actor) : List.of();
         if (accessPolicy.has(actor, Capability.VIEW_INTERVIEWS)) {
             boolean team = accessPolicy.has(actor, Capability.MANAGE_JOBS);
             add(groups, "INTERVIEWS", (team ? "Interviews" : "Your interviews") + " today and tomorrow", interviews(actor, team), "/interviews");
-            add(groups, "FEEDBACK", "Your feedback is due", feedback.due(actor).stream().map(i -> new Todo(i.candidateName(), about(i),
+            // PIPE-65: the hiring team says how today's went under the progress of the day.
+            Set<UUID> today = held.stream()
+                    .filter(r -> r.submitted() == 0 && !r.settled() && DayProgressService.endedToday(r.interview(), Instant.now()))
+                    .map(r -> r.interview().id()).collect(Collectors.toSet());
+            add(groups, "FEEDBACK", "Your feedback is due", feedback.due(actor).stream().filter(i -> !today.contains(i.id())).map(i -> new Todo(i.candidateName(), about(i),
                     "/interviews/" + i.id() + "/feedback", "Give feedback")).toList(), "/interviews");
         }
-        if (accessPolicy.has(actor, Capability.MANAGE_JOBS) && accessPolicy.has(actor, Capability.VIEW_INTERVIEWS)) {
-            // INT-55: they took place, and nobody said how they went; what waits for this person's own feedback is above.
-            add(groups, "RESULTS", "How did these go? Nobody has said yet", feedback.recent(actor).stream()
+        if (!held.isEmpty()) {
+            // INT-55: they took place, and nobody said how they went; what waits for this person's own feedback is above, and today's under the progress of the day.
+            add(groups, "RESULTS", "How did these go? Nobody has said yet", held.stream()
                     .filter(r -> r.submitted() < r.panelSize() && !r.settled() && !(r.onPanel() && !r.mineSubmitted())
-                            && r.interview().endAt().isBefore(java.time.Instant.now()))
+                            && r.interview().endAt().isBefore(Instant.now()) && !DayProgressService.endedToday(r.interview(), Instant.now()))
                     .map(r -> new Todo(r.interview().candidateName(), about(r.interview()), "/interviews", "Say how it went")).toList(), "/interviews");
         }
         if (accessPolicy.has(actor, Capability.APPROVE_OFFERS) || accessPolicy.has(actor, Capability.MANAGE_OFFERS)) {

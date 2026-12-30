@@ -16,6 +16,8 @@ function open(me: Me, groups: unknown[]) {
     { path: '/auth/session', body: { type: 'STAFF' } },
     { path: '/me', body: me },
     { path: '/home/start-of-day', body: { closest: { total: 0, people: [] }, fresh: { total: 0, people: [] }, contacted: 0 } },
+    { path: '/home/progress', body: { day: '2026-12-30', calls: 0, aiInterviews: 0, handedIn: 0, assignmentsSent: 0, rejected: 0,
+      waiting: { total: 0, people: [] }, others: { total: 0, people: [] } } },
     { path: '/home', body: { groups } },
     { path: '/dashboard', body: { recentActivity: [], openJobs: [{ id: 'j1', title: 'React Developer', client: null, hiringTypeLabel: 'Internal', status: 'OPEN',
       openings: 2, total: 12, stageCounts: {} }] } },
@@ -54,10 +56,10 @@ describe('Home (PIPE-56)', () => {
     expect(openings).toHaveTextContent('12 candidates · 2 needed')
     // PIPE-59: only the hiring team starts the steps.
     expect(screen.queryByRole('heading', { name: /Start your day/ })).not.toBeInTheDocument()
-    expect(mock.mock.calls.some(([url]) => String(url).includes('/home/start-of-day'))).toBe(false)
+    expect(mock.mock.calls.some(([url]) => /\/home\/(start-of-day|progress)/.test(String(url)))).toBe(false)
   })
 
-  it('starts the hiring team’s day with today’s interviews, then who to contact first (PIPE-59)', async () => {
+  it('starts the hiring team’s day with today’s interviews, the progress of the day (PIPE-65), then who to contact first (PIPE-59)', async () => {
     const todo = [{ title: 'Asha Example', detail: 'Today, 3:00 PM', link: '/x', action: 'Open' }]
     open({ ...interviewer, roles: ['RECRUITER'], capabilities: ['VIEW_DASHBOARD', 'VIEW_JOBS', 'MANAGE_JOBS'] }, [
       { kind: 'REPLIES', title: 'Waiting for a reply', total: 1, more: '/messages', items: todo },
@@ -65,8 +67,9 @@ describe('Home (PIPE-56)', () => {
     ])
     await screen.findByRole('list', { name: 'Waiting for a reply' })
     await screen.findByText('Nobody is waiting for you.')
+    await screen.findByText('Nobody from today waits for a decision.')
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
-      'Interviews today and tomorrow', 'Start your day: who to contact first', 'Waiting for a reply', 'Open openings',
+      'Interviews today and tomorrow', 'Progress of the day', 'Start your day: who to contact first', 'Waiting for a reply', 'Open openings',
     ])
   })
 })

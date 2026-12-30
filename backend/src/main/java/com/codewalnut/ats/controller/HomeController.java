@@ -1,8 +1,10 @@
 package com.codewalnut.ats.controller;
 
 import com.codewalnut.ats.dto.HomeDtos.Home;
+import com.codewalnut.ats.dto.HomeDtos.Progress;
 import com.codewalnut.ats.dto.HomeDtos.StartOfDay;
 import com.codewalnut.ats.security.CurrentUserService;
+import com.codewalnut.ats.service.DayProgressService;
 import com.codewalnut.ats.service.HomeService;
 import com.codewalnut.ats.service.StartOfDayService;
 import java.util.UUID;
@@ -18,6 +20,7 @@ public class HomeController {
 
     private final HomeService homes;
     private final StartOfDayService startOfDay;
+    private final DayProgressService progress;
     private final CurrentUserService currentUserService;
 
     @GetMapping("/api/v1/home")
@@ -29,5 +32,11 @@ public class HomeController {
     @GetMapping("/api/v1/home/start-of-day")
     public StartOfDay startOfDay(@RequestParam(required = false) UUID jobId) {
         return startOfDay.people(currentUserService.require(), jobId);
+    }
+
+    /** PIPE-65: what happened today, and who waits for the hiring team's decision. */
+    @GetMapping("/api/v1/home/progress")
+    public Progress progress() {
+        return progress.today(currentUserService.require());
     }
 }

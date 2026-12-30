@@ -21,6 +21,9 @@ public interface AssessmentInviteRepository extends JpaRepository<AssessmentInvi
 
     List<AssessmentInvite> findByStatus(AssessmentInvite.Status status);
 
+    /** PIPE-65: submitted since then. */
+    List<AssessmentInvite> findByStatusAndSubmittedAtGreaterThanEqual(AssessmentInvite.Status status, java.time.Instant since);
+
     /** Every invite to tests of one category (AI interviews: INTERVIEW), newest first. */
     List<AssessmentInvite> findByAssessmentCategoryOrderBySentAtDesc(Assessment.Category category);
 

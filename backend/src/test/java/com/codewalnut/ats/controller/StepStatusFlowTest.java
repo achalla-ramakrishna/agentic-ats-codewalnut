@@ -124,6 +124,19 @@ class StepStatusFlowTest {
         assertThat((List<Integer>) JsonPath.read(dash, "$.funnel[?(@.key=='ai')].count")).containsExactly(0);
     }
 
+    /** Once the team said how it went, no feedback is due any more: not on the step, and not in the opening's progress. */
+    @Test
+    void aMarkedCallNoLongerAsksForFeedback() throws Exception {
+        held("SCREENING");
+        assertThat((String) JsonPath.read(journey(), "$.steps[0].result")).isEqualTo("Done · feedback due");
+        mark("CALL", "PASSED");
+        assertThat((String) JsonPath.read(journey(), "$.steps[0].result")).isNull();
+        String dash = ok(RECRUITER, get("/api/v1/jobs/" + job + "/dashboard"), null);
+        assertThat(dash).contains("Passed").doesNotContain("feedback due");
+        ok(RECRUITER, delete(url("CALL")), null);
+        assertThat((String) JsonPath.read(journey(), "$.steps[0].result")).isEqualTo("Done · feedback due");
+    }
+
     @Test
     void theWholeFlowCanBeMarkedStepByStepAndCleared() throws Exception {
         mark("CALL", "NOT_PASSED");

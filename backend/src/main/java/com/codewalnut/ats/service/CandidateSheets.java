@@ -147,8 +147,7 @@ class CandidateSheets {
 
     static String stands(Step s) {
         String mark = s.mark() == null ? null : s.mark().getLabel();
-        // "Done · feedback due" is no longer true once the hiring team said how it went.
-        String result = s.result() == null || mark != null && s.result().contains("feedback due") ? null : s.result();
+        String result = s.result();
         return mark != null ? mark + (result == null ? "" : " (" + result + ")") : result != null ? result : "SKIPPED".equals(s.state()) ? "Skipped" : "Not started";
     }
 

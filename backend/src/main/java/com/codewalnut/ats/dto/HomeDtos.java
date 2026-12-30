@@ -1,6 +1,7 @@
 package com.codewalnut.ats.dto;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -35,4 +36,17 @@ public final class HomeDtos {
 
     /** closest: nearest to an offer first; fresh: the best matching résumés nobody called yet; contacted: left out, spoken to lately. */
     public record StartOfDay(People closest, People fresh, int contacted) {}
+
+    /**
+     * PIPE-65: someone something happened to today. what: each thing, in the order of the day; outcome: its result in one or two words,
+     * null: none yet. Only for people who wait for a decision: action, the words on the button; step, the hiring step to say how it
+     * went; link, the page to open instead when there is no step to say it about.
+     */
+    public record DayPerson(UUID applicationId, String name, String jobTitle, List<String> what, String outcome, String step, String action, String link) {}
+
+    /** total: how many there are; people: the first ones. */
+    public record DayPeople(int total, List<DayPerson> people) {}
+
+    /** PIPE-65: today so far, in India time. The numbers count people, except calls and AI interviews, which count each one. */
+    public record Progress(LocalDate day, int calls, int aiInterviews, int handedIn, int assignmentsSent, int rejected, DayPeople waiting, DayPeople others) {}
 }

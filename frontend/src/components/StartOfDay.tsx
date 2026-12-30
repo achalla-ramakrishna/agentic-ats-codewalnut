@@ -26,9 +26,9 @@ function wait(p: DayPerson): string | null {
 
 /**
  * PIPE-59: the hiring team's day starts here: who to contact first, why, and one button for what comes next. Nothing goes to
- * a candidate until the form behind the button is sent.
+ * a candidate until the form behind the button is sent. version: goes up when something elsewhere on Home changed who is on it.
  */
-export function StartOfDay({ openings }: { openings: { id: string; title: string }[] }) {
+export function StartOfDay({ openings, version = 0 }: { openings: { id: string; title: string }[]; version?: number }) {
   const [day, setDay] = useState<Day | null>(null)
   const [jobId, setJobId] = useState('')
   const [starting, setStarting] = useState<{ row: ApplicationRow; step: StartKey } | null>(null)
@@ -49,7 +49,7 @@ export function StartOfDay({ openings }: { openings: { id: string; title: string
       })
       .catch((e: unknown) => mine === asked.current && setError(failed(e, 'Could not load who to contact')))
   }, [jobId])
-  useEffect(load, [load, synced])
+  useEffect(load, [load, synced, version])
 
   async function start(p: DayPerson) {
     setError(null)

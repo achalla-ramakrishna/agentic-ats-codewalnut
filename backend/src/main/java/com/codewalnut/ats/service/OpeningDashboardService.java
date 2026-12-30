@@ -117,6 +117,8 @@ public class OpeningDashboardService {
 
     // ---- PIPE-58: what the hiring team said about a step ----
 
+    private static final String FEEDBACK_DUE = "Done · feedback due";
+
     static StepStatus marked(Data d, Application a, HiringStep step) {
         StepMark m = d.marks().getOrDefault(a.getId(), Map.of()).get(step);
         return m == null ? null : m.getStatus();
@@ -150,7 +152,12 @@ public class OpeningDashboardService {
 
     /** For the progress table: what happened, then what the hiring team said. */
     private static String withMark(String recorded, StepStatus mark) {
-        return mark == null ? recorded : recorded == null ? mark.getLabel() : recorded + " · " + mark.getLabel();
+        return mark == null ? recorded : answered(recorded) == null ? mark.getLabel() : recorded + " · " + mark.getLabel();
+    }
+
+    /** PIPE-58: what a step says besides the hiring team's own answer: no feedback is due once they said how it went. */
+    private static String answered(String recorded) {
+        return FEEDBACK_DUE.equals(recorded) ? null : recorded;
     }
 
     @Transactional(readOnly = true)
@@ -279,7 +286,7 @@ public class OpeningDashboardService {
         }
         return !fb.isEmpty() ? (AutopilotService.hire(fb) ? "Accepted" : "Not accepted")
                 : iv.getStartAt() != null && iv.getStartAt().isAfter(now) ? "On " + WHEN.format(iv.getStartAt().atZone(INDIA))
-                : missed(d, iv) ? (iv.nobodyJoined() ? "Nobody joined" : "Didn't take place") : "Done · feedback due";
+                : missed(d, iv) ? (iv.nobodyJoined() ? "Nobody joined" : "Didn't take place") : FEEDBACK_DUE;
     }
 
     private static String roundWaitsOn(Data d, InterviewRequest r, Interview iv, List<InterviewFeedback> fb, Instant now, String afterYes) {
@@ -710,7 +717,7 @@ public class OpeningDashboardService {
             StepMark m = d.marks().getOrDefault(a.getId(), Map.of()).get(s);
             if (m != null) {
                 Step was = steps.get(s.ordinal());
-                steps.set(s.ordinal(), new Step(was.key(), was.label(), m.getStatus() == StepStatus.SKIPPED ? "SKIPPED" : "DONE", was.result(),
+                steps.set(s.ordinal(), new Step(was.key(), was.label(), m.getStatus() == StepStatus.SKIPPED ? "SKIPPED" : "DONE", answered(was.result()),
                         m.who(), m.getMarkedAt(), was.links(), m.getStatus()).withScorecard(was.scorecard()));
             }
         }
