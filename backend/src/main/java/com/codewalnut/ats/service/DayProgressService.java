@@ -172,7 +172,7 @@ public class DayProgressService {
     }
 
     /** PIPE-66: whose code can't be opened, and whether anybody emailed them since they handed it in. */
-    private Map<UUID, NextStep.Closed> closed(List<Application> people, Data d, Map<UUID, Summary> scores) {
+    Map<UUID, NextStep.Closed> closed(List<Application> people, Data d, Map<UUID, Summary> scores) {
         Map<UUID, Instant> handedIn = people.stream().map(a -> OpeningDashboardService.coding(d, a))
                 .filter(h -> h != null && h.getSubmittedAt() != null && scores.containsKey(h.getId()) && CodeReview.BLOCKED.equals(scores.get(h.getId()).status()))
                 .collect(Collectors.toMap(TakeHome::getApplicationId, TakeHome::getSubmittedAt));
