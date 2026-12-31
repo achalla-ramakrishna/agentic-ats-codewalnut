@@ -17,10 +17,10 @@ const long = (days: number) => (days === 1 ? '1 day' : `${days} days`)
 const ago = (days: number) => (days === 0 ? 'today' : `${long(days)} ago`)
 
 /** "waiting 12 days"; someone new isn't waiting for an answer, they were added. */
-function wait(p: DayPerson): string | null {
+function wait(p: DayPerson, isNew: boolean): string | null {
   if (!p.since) return null
   const days = daysSince(p.since)
-  if (p.next === 'CALL') return `added ${ago(days)}`
+  if (isNew) return `added ${ago(days)}`
   return days === 0 ? 'since today' : `waiting ${long(days)}`
 }
 
@@ -61,8 +61,8 @@ export function StartOfDay({ openings, version = 0 }: { openings: { id: string; 
     }
   }
 
-  const list = (title: string, hint: string, people: DayPeople, empty: string) => (
-    <PeopleList key={`${title} ${jobId}`} title={title} hint={hint} people={people} empty={empty} onStart={(p) => void start(p)} onSpoke={canLog ? setSpoke : null} />
+  const list = (title: string, hint: string, people: DayPeople, empty: string, isNew = false) => (
+    <PeopleList key={`${title} ${jobId}`} title={title} hint={hint} people={people} empty={empty} isNew={isNew} onStart={(p) => void start(p)} onSpoke={canLog ? setSpoke : null} />
   )
 
   return (
@@ -98,7 +98,7 @@ export function StartOfDay({ openings, version = 0 }: { openings: { id: string; 
       {day && (
         <>
           {list('Closest to an offer', 'They wait for us.', day.closest, 'Nobody is waiting for you.')}
-          {list('New people who fit best', 'No call recorded yet.', day.fresh, 'Nobody new with a good match.')}
+          {list('New people who fit best', 'Nobody has called them yet. Those we never wrote to come first.', day.fresh, 'Nobody new with a good match.', true)}
         </>
       )}
       {starting && (
@@ -136,6 +136,7 @@ function PeopleList({
   hint,
   people,
   empty,
+  isNew,
   onStart,
   onSpoke,
 }: {
@@ -143,6 +144,7 @@ function PeopleList({
   hint: string
   people: DayPeople
   empty: string
+  isNew: boolean
   onStart: (p: DayPerson) => void
   onSpoke: ((p: DayPerson) => void) | null
 }) {
@@ -175,7 +177,7 @@ function PeopleList({
                   {p.emailedAt && <span title={new Date(p.emailedAt).toLocaleString()}> · emailed {ago(daysSince(p.emailedAt))}</span>}
                 </div>
                 <div className="muted">
-                  {[...p.why.slice(1), wait(p)].filter(Boolean).join(' · ')}
+                  {[...p.why.slice(1), wait(p, isNew)].filter(Boolean).join(' · ')}
                   {p.phone && (
                     <>
                       {' · '}

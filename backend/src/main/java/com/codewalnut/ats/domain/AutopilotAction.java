@@ -40,7 +40,7 @@ public class AutopilotAction extends CompanyOwned {
     @Column(name = "application_id", nullable = false)
     private UUID applicationId;
 
-    /** SEND_COFFEE_CHAT, SEND_AI_INTERVIEW, SEND_CODING, REQUEST_INTERVIEW, SCHEDULE_INTERVIEW, REMIND, REJECT. */
+    /** SEND_COFFEE_CHAT, SEND_AI_INTERVIEW, SEND_CODING, REQUEST_INTERVIEW, SCHEDULE_INTERVIEW, REMIND, REJECT; READ_EMAIL and ASKED (PIPE-71: they want an answer) from the inbox. */
     @Column(nullable = false, length = 30)
     private String kind;
 

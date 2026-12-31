@@ -8,12 +8,14 @@ import com.codewalnut.ats.domain.ApplicationEventType;
 import com.codewalnut.ats.domain.AssessmentInvite;
 import com.codewalnut.ats.domain.AutopilotAction;
 import com.codewalnut.ats.domain.HiringStep;
+import com.codewalnut.ats.domain.Interview;
 import com.codewalnut.ats.domain.InterviewFeedback;
 import com.codewalnut.ats.domain.InterviewRequest;
 import com.codewalnut.ats.domain.InterviewRound;
 import com.codewalnut.ats.domain.JobStatus;
 import com.codewalnut.ats.domain.StepMark;
 import com.codewalnut.ats.domain.TakeHome;
+import com.codewalnut.ats.dto.CodeReviewDtos.Summary;
 import com.codewalnut.ats.dto.HomeDtos.People;
 import com.codewalnut.ats.dto.HomeDtos.Person;
 import com.codewalnut.ats.dto.HomeDtos.StartOfDay;
@@ -58,8 +60,12 @@ public class StartOfDayService {
      */
     static final int GOOD_AI = 60;
     static final int GOOD_MATCH = 50;
+    /** From this AI score for the coding assignment on, of 100, the next move is to speak to them (PIPE-71). */
+    static final int GOOD_CODE = 70;
     /** Someone spoken to isn't listed again for this long. */
     static final Duration QUIET = Duration.ofDays(2);
+    /** What a candidate asked by email stays on top for this long, or until somebody was in touch with them. */
+    private static final Duration ASKED = Duration.ofDays(7);
     private static final List<ApplicationEventType> CONTACT = List.of(ApplicationEventType.CONTACT_LOGGED, ApplicationEventType.EMAIL_SENT,
             ApplicationEventType.WHATSAPP_SENT);
 
@@ -71,10 +77,11 @@ public class StartOfDayService {
     private final MessageRepository messages;
     private final TakeHomeRepository takeHomes;
     private final InterviewReviews reviews;
+    private final CodeReviewService codeReviews;
 
     /** Why someone is on the list, nearest to an offer first. contact: the next move is to speak to them. */
     enum Reason {
-        GAVE_TIMES(false), HR(true), IN_PERSON(true), CODE_REVIEW(false), CODING(true), AI_REVIEW(false), AI_INTERVIEW(true), CALL(true);
+        ASKED(false), GAVE_TIMES(false), HR(true), IN_PERSON(true), GOOD_CODE(true), CODE_REVIEW(false), CODING(true), AI_REVIEW(false), AI_INTERVIEW(true), CALL(true);
 
         private final boolean contact;
 
@@ -90,6 +97,11 @@ public class StartOfDayService {
             long at = row.since() == null ? 0 : row.since().toEpochMilli();
             return reason == Reason.CALL ? -at : at;
         }
+
+        /** New people nobody wrote to yet come before those who had an email and didn't get further (PIPE-71). */
+        private boolean written() {
+            return reason == Reason.CALL && row.emailedAt() != null;
+        }
     }
 
     @Transactional(readOnly = true)
@@ -103,20 +115,38 @@ public class StartOfDayService {
         Set<UUID> spokenTo = events.happenedTo(CONTACT, Instant.now().minus(QUIET));
         String codingPage = accessPolicy.has(actor, Capability.REVIEW_AI_INTERVIEWS) ? "/reviews?show=coding" : "/coding-assignments";
 
-        StartOfDay day = ranked(all.stream().filter(a -> !a.getStage().isExit() && !maybeOut.contains(a.getId()))
-                .map(a -> find(a, d, codingPage)).filter(Objects::nonNull).toList(), spokenTo);
-        return new StartOfDay(day.closest(), withLastEmail(day.fresh()), day.contacted());
+        List<Application> inPlay = all.stream().filter(a -> !a.getStage().isExit() && !maybeOut.contains(a.getId())).toList();
+        Map<UUID, Summary> scores = codeReviews.summaries(inPlay.stream().map(a -> OpeningDashboardService.coding(d, a))
+                .filter(h -> h != null && TakeHome.SUBMITTED.equals(h.getStatus())).toList());
+        Map<UUID, AutopilotAction> asked = unanswered();
+        return ranked(withLastEmail(inPlay.stream().map(a -> asked.containsKey(a.getId()) ? asked(a, d, asked.get(a.getId())) : find(a, d, scores, codingPage))
+                .filter(Objects::nonNull).toList()), spokenTo);
+    }
+
+    /** PIPE-71: who asked something by email and heard nothing from us since: the last thing they asked. */
+    private Map<UUID, AutopilotAction> unanswered() {
+        Map<UUID, AutopilotAction> asked = actions.findByKindAndCreatedAtAfterOrderByCreatedAtAsc("ASKED", Instant.now().minus(ASKED)).stream()
+                .collect(Collectors.toMap(AutopilotAction::getApplicationId, x -> x, (first, last) -> last));
+        if (!asked.isEmpty()) {
+            Stream.concat(events.lastContacted(asked.keySet(), CONTACT).stream(), messages.lastEmailed(asked.keySet()).stream()).forEach(r ->
+                    asked.computeIfPresent((UUID) r[0], (id, x) -> ((Instant) r[1]).isBefore(x.getCreatedAt()) ? x : null));
+        }
+        return asked;
+    }
+
+    private Found asked(Application a, Data d, AutopilotAction what) {
+        return page(a, d, Reason.ASKED, 0, what.getCreatedAt(), what.getDetail(), "Answer", "/candidates/" + a.getId());
     }
 
     /** Most new people got a first email already: whoever calls them should know. */
-    private People withLastEmail(People people) {
-        if (people.people().isEmpty()) {
-            return people;
+    private List<Found> withLastEmail(List<Found> found) {
+        List<UUID> ids = found.stream().filter(f -> f.reason() == Reason.CALL).map(f -> f.who().getId()).toList();
+        if (ids.isEmpty()) {
+            return found;
         }
-        List<UUID> ids = people.people().stream().map(Person::applicationId).toList();
         Map<UUID, Instant> at = Stream.of(messages.lastEmailed(ids), takeHomes.lastEmailed(ids), events.lastEmailed(ids)).flatMap(List::stream)
                 .collect(Collectors.toMap(r -> (UUID) r[0], r -> (Instant) r[1], (a, b) -> a.isAfter(b) ? a : b));
-        return new People(people.total(), people.people().stream().map(p -> p.emailed(at.get(p.applicationId()))).toList());
+        return found.stream().map(f -> f.reason() == Reason.CALL ? new Found(f.who(), f.reason(), f.score(), f.row().emailed(at.get(f.who().getId()))) : f).toList();
     }
 
     static StartOfDay ranked(List<Found> found, Set<UUID> spokenTo) {
@@ -124,7 +154,8 @@ public class StartOfDayService {
         List<Person> fresh = new ArrayList<>();
         Set<UUID> listed = new HashSet<>(); // someone in two openings is one person to call
         int contacted = 0;
-        for (Found f : found.stream().sorted(Comparator.comparing(Found::reason).thenComparing(Comparator.comparingInt(Found::score).reversed())
+        for (Found f : found.stream().sorted(Comparator.comparing(Found::reason).thenComparing(Found::written)
+                .thenComparing(Comparator.comparingInt(Found::score).reversed())
                 .thenComparingLong(Found::turn)).toList()) {
             if (!listed.add(f.who().getCandidate().getId())) {
                 continue;
@@ -143,7 +174,7 @@ public class StartOfDayService {
     }
 
     /** Null: nothing for the hiring team to do now, or not strong enough to start the day with. */
-    private Found find(Application a, Data d, String codingPage) {
+    private Found find(Application a, Data d, Map<UUID, Summary> scores, String codingPage) {
         for (InterviewRound round : List.of(InterviewRound.HR, InterviewRound.IN_PERSON, InterviewRound.SCREENING)) {
             InterviewRequest r = OpeningDashboardService.request(d, a, round);
             if (r != null && r.getInterviewId() == null && InterviewRequest.WINDOWS_GIVEN.equals(r.getStatus())
@@ -161,8 +192,7 @@ public class StartOfDayService {
             // The last days' work waits in the progress of the day, right above (PIPE-67).
             boolean waits = TakeHome.SUBMITTED.equals(h.getStatus()) && !later(a, d, HiringStep.CODING)
                     && !DayProgressService.tracked(h.getSubmittedAt(), Instant.now());
-            return !waits ? null : page(a, d, Reason.CODE_REVIEW, 0, h.getSubmittedAt(), "Handed in the coding assignment, "
-                    + reviewedBy(h.getReviewerEmail()), "Open the review", codingPage);
+            return waits ? coded(a, d, h, scores.get(h.getId()), codingPage) : null;
         }
         AssessmentInvite ai = OpeningDashboardService.ai(d, a);
         if (OpeningDashboardService.taken(ai) && ai.getAiScore() != null && ai.getAiScore() >= GOOD_AI && verdicts(d, ai).isEmpty()
@@ -171,6 +201,29 @@ public class StartOfDayService {
                     + reviewedBy(ai.getAssignedReviewerEmail()), "See the answers", "/ai-reviews/" + ai.getId());
         }
         return null;
+    }
+
+    /** PIPE-71: once the AI scored the work, a good score means speaking to them, not waiting for somebody to review it. */
+    private Found coded(Application a, Data d, TakeHome h, Summary s, String codingPage) {
+        if (s == null || s.score() == null) {
+            return page(a, d, Reason.CODE_REVIEW, 0, h.getSubmittedAt(), "Handed in the coding assignment, "
+                    + (s != null && s.problem() != null ? "but the AI couldn't review it" : reviewedBy(h.getReviewerEmail())), "Open the review", codingPage);
+        }
+        int score = s.most() == null || s.most() == 0 ? s.score() : Math.round(100f * s.score() / s.most());
+        String why = "Coding assignment " + s.total() + " from the AI";
+        if (score < GOOD_CODE) {
+            return page(a, d, Reason.CODE_REVIEW, score, h.getSubmittedAt(), why, "Open the review", codingPage);
+        }
+        InterviewRequest asked = OpeningDashboardService.request(d, a, InterviewRound.SCREENING);
+        Interview call = OpeningDashboardService.interview(d, a, InterviewRound.SCREENING);
+        if (asked != null && asked.getInterviewId() == null && !InterviewRequest.CANCELLED.equals(asked.getStatus())
+                || call != null && call.getEndAt().isAfter(Instant.now())) {
+            return null; // the call is being arranged or booked
+        }
+        boolean spoken = OpeningDashboardService.decided(d, a, HiringStep.CALL) != null || OpeningDashboardService.taken(OpeningDashboardService.chat(d, a))
+                || call != null && !OpeningDashboardService.missed(d, call);
+        return start(a, d, Reason.GOOD_CODE, score, new Said(why + (spoken ? "" : ", nobody has spoken to them"), h.getSubmittedAt()),
+                spoken ? HiringStep.IN_PERSON : HiringStep.CALL, spoken ? "Book interview" : "Arrange the call");
     }
 
     /** The hiring team can start this step now. */

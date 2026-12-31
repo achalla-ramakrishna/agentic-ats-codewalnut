@@ -16,6 +16,20 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-31-who-to-call',
+    date: '2026-12-31',
+    title: '📞 Who to contact first follows the scores',
+    summary:
+      '“Start your day” now puts people with good code at the top, best score first, and says whether somebody has spoken to them. Whoever asked you something by email comes before everyone until they have an answer. New people we never wrote to come first in their list. And “Not passed” is now simply “Rejected”.',
+    steps: [
+      'Open Home and look at “Closest to an offer”.',
+      'Press “Answer”, “Arrange the call” or “Book interview”. Nothing goes out before you send it.',
+      'To reject at a step, press “Update status” on the candidate’s page, choose “Rejected” and write why. The candidate isn’t told.',
+    ],
+    link: { to: '/', label: 'Open Home' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-31-day-table',
     date: '2026-12-31',
     title: '📊 Progress of the day as one table',

@@ -56,6 +56,16 @@ class StartOfDayRankingTest {
         assertThat(day.closest().people()).isEmpty();
     }
 
+    /** PIPE-71: fresh people first; a mail nobody got further from doesn't make somebody fresh. */
+    @Test
+    void newPeopleNobodyWroteToComeFirst() {
+        Found written = found(someone(), "95, emailed", Reason.CALL, 95, 1);
+        StartOfDay day = StartOfDayService.ranked(List.of(
+                new Found(written.who(), written.reason(), written.score(), written.row().emailed(NOW.minusSeconds(86400L * 12))),
+                found(someone(), "70, never emailed", Reason.CALL, 70, 9)), Set.of());
+        assertThat(names(day.fresh().people())).containsExactly("70, never emailed", "95, emailed");
+    }
+
     @Test
     void someoneInTwoOpeningsIsListedOnceWhereTheyAreFurthest() {
         Candidate both = someone();

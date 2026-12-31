@@ -37,6 +37,11 @@ public interface ApplicationEventRepository extends Repository<ApplicationEvent,
             + " and (e.note like '%Email from %(“%' or e.note like '%Meeting recap (%'))) group by a.candidate.id")
     List<Object[]> lastInTouch(@Param("candidateIds") Collection<UUID> candidateIds, @Param("types") Collection<ApplicationEventType> types);
 
+    /** PIPE-71: when somebody of the team was last in touch with each of these candidates, about any opening: [applicationId, Instant]. */
+    @Query("select a.id, max(e.createdAt) from Application a, ApplicationEvent e where a.id in :applicationIds and e.application.candidate = a.candidate"
+            + " and e.type in :types group by a.id")
+    List<Object[]> lastContacted(@Param("applicationIds") Collection<UUID> applicationIds, @Param("types") Collection<ApplicationEventType> types);
+
     /** The candidates one of these happened to since then. */
     @Query("select distinct e.application.id from ApplicationEvent e where e.type in :types and e.createdAt > :since")
     Set<UUID> happenedTo(@Param("types") Collection<ApplicationEventType> types, @Param("since") Instant since);
