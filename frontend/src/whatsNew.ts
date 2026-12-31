@@ -16,6 +16,21 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-30-day-tracker',
+    date: '2026-12-30',
+    title: '✅ Progress of the day is now your tracker',
+    summary:
+      'Each row of “Progress of the day” on Home now says what the next step is and who does it. You can change the status and add a note right there. Whoever waits for your decision stays in the list for a week, until you give them a status.',
+    steps: [
+      'Open Home and look at “Progress of the day”.',
+      'Read “Next step” next to a name, for example “You decide: HR round or reject” or “Candidate: take the AI interview by 2 Jan”.',
+      'Choose a status: Passed, On hold or Rejected. Write a note if you like, and press Save. The candidate isn’t told.',
+      'To write a note only, press “Add a note”.',
+    ],
+    link: { to: '/', label: 'Open Home' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-30-progress-of-the-day',
     date: '2026-12-30',
     title: '📋 Progress of the day on Home',

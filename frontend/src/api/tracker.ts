@@ -217,14 +217,18 @@ export interface ProgressPerson {
   applicationId: string
   name: string
   jobTitle: string
-  /** Each thing, in the order of the day. */
+  /** Each thing, in order. */
   what: string[]
   /** The result in one or two words; null while there is none. */
   outcome: string | null
-  /** Only for people who wait for a decision: the step to say how it went, or a page to open instead (link). */
+  /** What has to happen next and who does it; empty once they are out. */
+  next: string[]
+  /** PIPE-67: the step whose status can change in the row; null once they are out, have joined or have an offer. */
   step: StartKey | null
-  action: string | null
-  link: string | null
+  /** The feedback form this person may still fill in. */
+  feedback: string | null
+  /** The last note somebody of the team wrote; by is their email. */
+  note: { text: string; by: string | null; at: string } | null
 }
 export interface ProgressPeople {
   total: number

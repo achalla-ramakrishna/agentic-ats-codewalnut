@@ -62,18 +62,18 @@ public class HomeService {
         if (accessPolicy.has(actor, Capability.VIEW_INTERVIEWS)) {
             boolean team = accessPolicy.has(actor, Capability.MANAGE_JOBS);
             add(groups, "INTERVIEWS", (team ? "Interviews" : "Your interviews") + " today and tomorrow", interviews(actor, team), "/interviews");
-            // PIPE-65: the hiring team says how today's went under the progress of the day.
-            Set<UUID> today = held.stream()
-                    .filter(r -> r.submitted() == 0 && !r.settled() && DayProgressService.endedToday(r.interview(), Instant.now()))
+            // PIPE-65: the hiring team says how these went in the progress of the day.
+            Set<UUID> tracked = held.stream()
+                    .filter(r -> r.submitted() == 0 && !r.settled() && DayProgressService.tracked(r.interview().endAt(), Instant.now()))
                     .map(r -> r.interview().id()).collect(Collectors.toSet());
-            add(groups, "FEEDBACK", "Your feedback is due", feedback.due(actor).stream().filter(i -> !today.contains(i.id())).map(i -> new Todo(i.candidateName(), about(i),
+            add(groups, "FEEDBACK", "Your feedback is due", feedback.due(actor).stream().filter(i -> !tracked.contains(i.id())).map(i -> new Todo(i.candidateName(), about(i),
                     "/interviews/" + i.id() + "/feedback", "Give feedback")).toList(), "/interviews");
         }
         if (!held.isEmpty()) {
-            // INT-55: they took place, and nobody said how they went; what waits for this person's own feedback is above, and today's under the progress of the day.
+            // INT-55: they took place, and nobody said how they went; what waits for this person's own feedback is above, and the last days' in the progress of the day.
             add(groups, "RESULTS", "How did these go? Nobody has said yet", held.stream()
                     .filter(r -> r.submitted() < r.panelSize() && !r.settled() && !(r.onPanel() && !r.mineSubmitted())
-                            && r.interview().endAt().isBefore(Instant.now()) && !DayProgressService.endedToday(r.interview(), Instant.now()))
+                            && r.interview().endAt().isBefore(Instant.now()) && !DayProgressService.tracked(r.interview().endAt(), Instant.now()))
                     .map(r -> new Todo(r.interview().candidateName(), about(r.interview()), "/interviews", "Say how it went")).toList(), "/interviews");
         }
         if (accessPolicy.has(actor, Capability.APPROVE_OFFERS) || accessPolicy.has(actor, Capability.MANAGE_OFFERS)) {

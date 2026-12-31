@@ -158,13 +158,15 @@ public class StartOfDayService {
         }
         TakeHome h = OpeningDashboardService.coding(d, a);
         if (h != null && OpeningDashboardService.decided(d, a, HiringStep.CODING) == null) {
-            boolean waits = TakeHome.SUBMITTED.equals(h.getStatus()) && !later(a, d, HiringStep.CODING);
+            // The last days' work waits in the progress of the day, right above (PIPE-67).
+            boolean waits = TakeHome.SUBMITTED.equals(h.getStatus()) && !later(a, d, HiringStep.CODING)
+                    && !DayProgressService.tracked(h.getSubmittedAt(), Instant.now());
             return !waits ? null : page(a, d, Reason.CODE_REVIEW, 0, h.getSubmittedAt(), "Handed in the coding assignment, "
                     + reviewedBy(h.getReviewerEmail()), "Open the review", codingPage);
         }
         AssessmentInvite ai = OpeningDashboardService.ai(d, a);
         if (OpeningDashboardService.taken(ai) && ai.getAiScore() != null && ai.getAiScore() >= GOOD_AI && verdicts(d, ai).isEmpty()
-                && !later(a, d, HiringStep.AI_INTERVIEW)) {
+                && !later(a, d, HiringStep.AI_INTERVIEW) && !DayProgressService.tracked(ai.getSubmittedAt(), Instant.now())) {
             return page(a, d, Reason.AI_REVIEW, ai.getAiScore(), ai.getSubmittedAt(), "Did well in the AI interview, "
                     + reviewedBy(ai.getAssignedReviewerEmail()), "See the answers", "/ai-reviews/" + ai.getId());
         }

@@ -39,6 +39,8 @@ class StepNotes {
     private static final Pattern EMAIL_IN = Pattern.compile("(?s)^📧 Email from (.+?) \\((“.*?”)\\): (.*)$");
     private static final Pattern RECAP = Pattern.compile("(?s)^🎥 Meeting recap \\((.*?)\\): (.*)$");
     private static final String OFFER = "OFFER";
+    /** How a move to another opening is kept in the history. */
+    static final String MOVED = "Moved from ";
 
     private final MessageRepository messages;
 
@@ -70,6 +72,15 @@ class StepNotes {
         }
         return steps.stream().map(s -> s.with(all.stream().filter(p -> s.key().equals(p.step())).map(Placed::note)
                 .sorted(Comparator.comparing(StepNote::at).reversed()).toList())).toList();
+    }
+
+    /** PIPE-67: what somebody of the team wrote themself: a note, why a step went as it did, or why someone is out. Null for the rest. */
+    static String written(ApplicationEvent e) {
+        if (e.getType() == ApplicationEventType.STAGE_CHANGED) {
+            return e.getToStage() != null && e.getToStage().isExit() && StringUtils.hasText(e.getNote()) ? e.getNote() : null;
+        }
+        StepNote n = e.getNote() != null && e.getNote().startsWith(MOVED) ? null : note(e, null);
+        return n == null || !"Note".equals(n.how()) ? null : n.text();
     }
 
     /** Null for what isn't something said, sent or noted. */

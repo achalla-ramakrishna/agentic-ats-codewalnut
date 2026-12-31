@@ -472,7 +472,7 @@ public class TrackerService {
         }
         application.setJob(target);
         applicationRepository.save(application);
-        String note = "Moved from " + describe(from) + " to " + describe(target)
+        String note = StepNotes.MOVED + describe(from) + " to " + describe(target)
                 + (StringUtils.hasText(request.note()) ? ": " + request.note().trim() : "");
         eventRepository.save(ApplicationEvent.builder().application(application).type(ApplicationEventType.NOTE).note(note)
                 .actorEmail(actor.getEmail()).build());

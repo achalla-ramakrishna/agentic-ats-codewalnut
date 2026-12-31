@@ -38,11 +38,17 @@ public final class HomeDtos {
     public record StartOfDay(People closest, People fresh, int contacted) {}
 
     /**
-     * PIPE-65: someone something happened to today. what: each thing, in the order of the day; outcome: its result in one or two words,
-     * null: none yet. Only for people who wait for a decision: action, the words on the button; step, the hiring step to say how it
-     * went; link, the page to open instead when there is no step to say it about.
+     * PIPE-65: someone something happened to today, or lately without an answer yet. what: each thing, in order; outcome: its result in
+     * one or two words, null: none yet;
+     * next (PIPE-66): what has to happen next and who does it, empty once they are out.
+     * step (PIPE-67): the hiring step whose status can change on Home, null: none, as they are out, have joined or have an offer; feedback:
+     * the page of the feedback form this person may still fill in, null: none; note: the last one somebody of the team wrote.
      */
-    public record DayPerson(UUID applicationId, String name, String jobTitle, List<String> what, String outcome, String step, String action, String link) {}
+    public record DayPerson(UUID applicationId, String name, String jobTitle, List<String> what, String outcome, List<String> next, String step,
+            String feedback, DayNote note) {}
+
+    /** by: their email. */
+    public record DayNote(String text, String by, Instant at) {}
 
     /** total: how many there are; people: the first ones. */
     public record DayPeople(int total, List<DayPerson> people) {}
