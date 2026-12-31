@@ -43,9 +43,10 @@ public final class HomeDtos {
      * next (PIPE-66): what has to happen next and who does it, empty once they are out.
      * step (PIPE-67): the hiring step whose status can change on Home, null: none, as they are out, have joined or have an offer; feedback:
      * the page of the feedback form this person may still fill in, null: none; note: the last one somebody of the team wrote.
+     * status and tone (PIPE-69): how they stand, as in the daily update, and its colour; starts: when they can start, null: not known.
      */
-    public record DayPerson(UUID applicationId, String name, String jobTitle, List<String> what, String outcome, List<String> next, String step,
-            String feedback, DayNote note) {}
+    public record DayPerson(UUID applicationId, String name, String phone, String jobTitle, String status, String tone, List<String> what, String outcome,
+            List<String> next, String step, String feedback, String starts, DayNote note) {}
 
     /** by: their email. */
     public record DayNote(String text, String by, Instant at) {}

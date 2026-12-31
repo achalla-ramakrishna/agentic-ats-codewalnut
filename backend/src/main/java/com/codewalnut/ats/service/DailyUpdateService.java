@@ -4,12 +4,10 @@ import com.codewalnut.ats.client.MailClient;
 import com.codewalnut.ats.domain.AppUser;
 import com.codewalnut.ats.domain.Application;
 import com.codewalnut.ats.domain.ApplicationEventType;
-import com.codewalnut.ats.domain.Assessment;
 import com.codewalnut.ats.domain.AssessmentInvite;
 import com.codewalnut.ats.domain.AuditAction;
 import com.codewalnut.ats.domain.Candidate;
 import com.codewalnut.ats.domain.DailyUpdate;
-import com.codewalnut.ats.domain.InterviewStatus;
 import com.codewalnut.ats.domain.Stage;
 import com.codewalnut.ats.domain.TakeHome;
 import com.codewalnut.ats.domain.UpdateRecipient;
@@ -21,16 +19,12 @@ import com.codewalnut.ats.dto.DailyUpdateDtos.SaveRequest;
 import com.codewalnut.ats.dto.DailyUpdateDtos.Update;
 import com.codewalnut.ats.dto.DailyUpdateDtos.UpdateRow;
 import com.codewalnut.ats.dto.DailyUpdateDtos.Updates;
-import com.codewalnut.ats.dto.HomeDtos.DayNote;
 import com.codewalnut.ats.dto.HomeDtos.DayPerson;
 import com.codewalnut.ats.dto.HomeDtos.Progress;
 import com.codewalnut.ats.repository.ApplicationEventRepository;
 import com.codewalnut.ats.repository.ApplicationRepository;
-import com.codewalnut.ats.repository.AssessmentInviteRepository;
 import com.codewalnut.ats.repository.CandidateRepository;
 import com.codewalnut.ats.repository.DailyUpdateRepository;
-import com.codewalnut.ats.repository.InterviewRepository;
-import com.codewalnut.ats.repository.TakeHomeRepository;
 import com.codewalnut.ats.repository.UpdateRecipientRepository;
 import com.codewalnut.ats.security.AccessPolicy;
 import com.codewalnut.ats.security.Capability;
@@ -46,7 +40,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -74,7 +67,7 @@ public class DailyUpdateService {
     private static final DateTimeFormatter LONG_DAY = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH);
     private static final Pattern ADDRESS = Pattern.compile("^[^@\\s,;<>\"()\\\\]+@[^@\\s,;<>\"()\\\\]+\\.[^@\\s,;<>\"()\\\\]+$");
     private static final Pattern COMPANY_FORM = Pattern.compile("(?i)[\\s,]+(corporation|corp|inc|ltd|limited|llc|pvt|private|technologies|solutions)\\b\\.?");
-    /** How far ahead a meeting is still news, and how long somebody who is out stays in an agency's first update. */
+    /** How long somebody who is out stays in an agency's first update. */
     private static final Duration WEEK = Duration.ofDays(7);
     private static final int MOST = 200;
 
@@ -86,9 +79,6 @@ public class DailyUpdateService {
     private final TrackerService tracker;
     private final ApplicationRepository applications;
     private final ApplicationEventRepository events;
-    private final AssessmentInviteRepository invites;
-    private final TakeHomeRepository takeHomes;
-    private final InterviewRepository interviews;
     private final CandidateRepository candidates;
     private final UpdateRecipientRepository recipients;
     private final DailyUpdateRepository updates;
@@ -132,21 +122,9 @@ public class DailyUpdateService {
         return Stream.concat(now.waiting().people().stream(), now.others().people().stream()).collect(Collectors.toMap(DayPerson::applicationId, p -> p, (x, y) -> x));
     }
 
-    /** Who is in the progress of the day, then who was sent something today, then who has a meeting in the next days. */
+    /** Everyone in the progress of the day, in its order. */
     private List<Application> everyone(Progress now) {
-        Set<UUID> ids = new LinkedHashSet<>();
-        now.waiting().people().forEach(p -> ids.add(p.applicationId()));
-        now.others().people().forEach(p -> ids.add(p.applicationId()));
-        Instant from = now.day().atStartOfDay(DayProgressService.INDIA).toInstant();
-        Set<UUID> besides = new LinkedHashSet<>(takeHomes.sentSince(from));
-        invites.findBySentAtGreaterThanEqual(from).stream().filter(i -> i.getAssessment().getCategory() == Assessment.Category.INTERVIEW
-                && i.getStatus() != AssessmentInvite.Status.CANCELLED).forEach(i -> besides.add(i.getApplication().getId()));
-        Instant until = Instant.now().plus(WEEK);
-        interviews.findByStatusAndEndAtAfterOrderByStartAtAsc(InterviewStatus.SCHEDULED, Instant.now()).stream().filter(i -> i.getStartAt().isBefore(until))
-                .forEach(i -> besides.add(i.getApplication().getId()));
-        besides.removeAll(ids);
-        List<Application> more = ordered(besides).stream().filter(a -> !a.getStage().isExit()).toList();
-        return Stream.concat(ordered(ids).stream(), more.stream()).limit(MOST).toList();
+        return ordered(Stream.concat(now.waiting().people().stream(), now.others().people().stream()).map(DayPerson::applicationId).distinct().toList());
     }
 
     /** Everyone the agency sent who is still in the process, and who left it since the last update they got. */
@@ -179,7 +157,7 @@ public class DailyUpdateService {
             DayPerson p = r.isEveryone() ? tracked.get(a.getId()) : null; // the same words as in the tracker
             List<String> next = p != null ? p.next() : NextStep.of(a, d, null, closed.get(a.getId()), now);
             return row(r, a, UpdateWords.status(a, d, !r.isEveryone(), now), r.isEveryone() ? UpdateWords.nextForColleague(next) : UpdateWords.nextForAgency(next),
-                    r.isEveryone() ? facts(a, d, scores, p == null ? null : p.note()) : "");
+                    r.isEveryone() ? facts(a, d, scores, p) : "");
         }).toList();
     }
 
@@ -188,14 +166,15 @@ public class DailyUpdateService {
         return new UpdateRow(a.getId(), c.getName(), r.isEveryone() ? c.getPhone() : null, r.isEveryone() ? a.getJob().getTitle() : null, status, next, notes);
     }
 
-    /** For a colleague: the scores there are, and the last note somebody of the team wrote. Without pay. */
-    private static String facts(Application a, Data d, Map<UUID, Summary> scores, DayNote note) {
+    /** For a colleague: the scores there are, when they can start, and the last note somebody of the team wrote. Without pay. */
+    private static String facts(Application a, Data d, Map<UUID, Summary> scores, DayPerson p) {
         AssessmentInvite ai = OpeningDashboardService.ai(d, a);
         TakeHome h = OpeningDashboardService.coding(d, a);
         Summary code = h == null ? null : scores.get(h.getId());
         return Stream.of(ai == null || ai.getAiScore() == null ? "" : "AI interview " + ai.getAiScore() + " out of 100.",
                         code == null || code.score() == null ? "" : "Code " + code.total() + ".",
-                        note == null ? "" : PayWords.leaveOutAmounts(note.text()).strip()).filter(s -> !s.isEmpty()).collect(Collectors.joining(" "));
+                        p == null || p.starts() == null ? "" : p.starts() + ".",
+                        p == null || p.note() == null ? "" : PayWords.leaveOutAmounts(p.note().text()).strip()).filter(s -> !s.isEmpty()).collect(Collectors.joining(" "));
     }
 
     private Update view(UpdateRecipient r, DailyUpdate u) {

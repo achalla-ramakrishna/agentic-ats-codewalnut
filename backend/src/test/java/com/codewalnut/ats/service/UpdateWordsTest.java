@@ -27,11 +27,12 @@ class UpdateWordsTest {
     @Test
     void theColourFollowsTheWords() {
         assertThat(List.of("Rejected", "15 min call not passed", "Not selected")).allMatch(s -> UpdateWords.tone(s).equals("STOP"));
-        assertThat(List.of("On hold", "Under review", "Coding assignment overdue", "15 min call didn't take place")).allMatch(s -> UpdateWords.tone(s).equals("WAIT"));
-        assertThat(List.of("Ready for the HR round", "Offer stage", "Joined")).allMatch(s -> UpdateWords.tone(s).equals("GOOD"));
+        assertThat(List.of("On hold", "Under review", "Coding assignment overdue", "15 min call didn't take place",
+                "15 min call done", "AI interview done, coding assignment overdue", "Decision pending")).allMatch(s -> UpdateWords.tone(s).equals("WAIT"));
+        assertThat(List.of("Ready for the HR round", "Coding assignment received", "Offer stage", "Joined")).allMatch(s -> UpdateWords.tone(s).equals("GOOD"));
         assertThat(UpdateWords.tone("In person interview on 31 Dec, 3:00 PM")).isEqualTo("DATE");
-        assertThat(List.of("AI interview sent", "", "Anything")).allMatch(s -> UpdateWords.tone(s).equals("PLAIN"));
-        assertThat(UpdateWords.tone(null)).isEqualTo("PLAIN");
+        assertThat(List.of("AI interview sent", "AI interview done, coding assignment sent", "New profile", "Anything")).allMatch(s -> UpdateWords.tone(s).equals("WORK"));
+        assertThat(UpdateWords.tone(null)).isEqualTo(UpdateWords.tone(" ")).isEqualTo("PLAIN");
     }
 
     @Test

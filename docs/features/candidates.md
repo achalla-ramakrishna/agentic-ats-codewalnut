@@ -48,6 +48,7 @@ and shows their full history across jobs and clients.
 | CAND-10 | Contact details and CTC are hidden from roles not allowed to see them (e.g. Interviewers). | MVP |
 | CAND-11 | Talent pool: candidates who opted in stay searchable after rejection; saved searches; bulk re-engagement email. | v1 |
 | CAND-12 | Bulk import from spreadsheet (see [admin-and-settings.md](admin-and-settings.md)). | MVP |
+| CAND-13 | **Will they join?** A highlighted box at the top of a candidate's page (`GET` / `PUT /applications/{id}/joining`; `joining_facts`, V80): can join from, notice period, current salary, expected salary, other offers, and good to know. It is kept for the person, whichever opening they are in. The hiring team writes it down (`MANAGE_JOBS`) in their own words. A part nobody wrote down shows what the candidate said elsewhere, and where and when: in the HR round (INT-51), else in an AI interview (AINT-05), else in their job portal profile (PIPE-16); else it says *Not known yet*. Both salaries, and amounts in the other texts, are for people who hire or work with offers (`MANAGE_JOBS`, `MANAGE_OFFERS`, `APPROVE_OFFERS`); others who see candidates get the rest without them, and interviewers, reviewers, clients and agencies get none of it. It isn't in the Candidates list, a shared PDF, the daily updates or what Ask ATS reads. Saving it, and each time salaries are shown, is audited, without the amounts. | Done |
 
 ## Business rules
 
@@ -92,3 +93,4 @@ and shows their full history across jobs and clients.
 | Date | Change |
 | --- | --- |
 | 2026-09-25 | Created from SPEC.md |
+| 2026-12-30 | CAND-13: "Will they join?" on a candidate's page |

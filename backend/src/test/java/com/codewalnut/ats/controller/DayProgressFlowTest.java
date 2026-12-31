@@ -302,6 +302,56 @@ class DayProgressFlowTest {
         assertThat(note(person(day(), "others", "Asha"))).containsEntry("text", "Strong in SQL").containsEntry("by", "admin@" + domain);
     }
 
+    /** PIPE-69: a status in words with a colour, the phone, and when they can start, never with an amount of pay. */
+    @Test
+    void everyRowSaysHowTheyStandAndWhenTheyCanStart() throws Exception {
+        String app = candidate("Asha");
+        held(app, "SCREENING", "admin");
+        Map<String, Object> asha = person(day(), "waiting", "Asha");
+        assertThat(asha).containsEntry("status", "15 min call done").containsEntry("tone", "WAIT").containsEntry("starts", null);
+        jdbc.update("UPDATE candidate c JOIN application a ON a.candidate_id = c.id SET c.phone = '+919000000001' WHERE a.id = UUID_TO_BIN(?)", app);
+        assertThat(person(day(), "waiting", "Asha")).containsEntry("phone", "+919000000001");
+
+        ok(recruiter, put("/api/v1/applications/" + app + "/joining"), "{\"noticePeriod\":\"30 days. Wants 20 LPA\",\"expectedPay\":\"20 LPA\"}");
+        assertThat(person(day(), "waiting", "Asha")).containsEntry("starts", "Notice period: 30 days");
+        ok(recruiter, put("/api/v1/applications/" + app + "/joining"), "{\"availableFrom\":\"Immediately\",\"noticePeriod\":\"None\"}");
+        assertThat(person(day(), "waiting", "Asha")).containsEntry("starts", "Can start: Immediately");
+
+        mark(app, "CALL", "NOT_PASSED");
+        assertThat(person(day(), "others", "Asha")).containsEntry("status", "15 min call not passed").containsEntry("tone", "STOP");
+        mark(app, "CALL", "PASSED");
+        assertThat(person(day(), "others", "Asha")).containsEntry("status", "Ready for the AI interview").containsEntry("tone", "GOOD");
+    }
+
+    /** PIPE-69: whoever has something to do or a meeting ahead is in the table too, for a week, until they are out. */
+    @Test
+    void whoIsUnderWayIsThereToo() throws Exception {
+        String sent = candidate("Omar");
+        Instant threeDaysAgo = Instant.now().minus(Duration.ofDays(3));
+        ok(recruiter, post("/api/v1/take-homes/recorded"), "{\"template\":\"GREENFIELD\",\"assignments\":[{\"applicationId\":\"" + sent + "\",\"sentAt\":\"" + threeDaysAgo + "\"}]}");
+        String booked = candidate("Meena");
+        String interview = held(booked, "IN_PERSON", "recruiter");
+        jdbc.update("UPDATE interview SET start_at = start_at + INTERVAL 3 DAY, end_at = end_at + INTERVAL 3 DAY WHERE id = UUID_TO_BIN(?)", interview);
+        candidate("Quiet");
+
+        String day = day();
+        assertThat(names(day, "waiting")).isEmpty();
+        assertThat(names(day, "others")).as("who has a meeting comes first").containsExactly("Meena", "Omar");
+        Map<String, Object> meena = person(day, "others", "Meena");
+        assertThat(meena).containsEntry("tone", "DATE").containsEntry("step", "IN_PERSON").containsEntry("outcome", null);
+        assertThat((String) meena.get("status")).matches("In person interview on \\d{1,2} \\w{3}, \\d{1,2}:\\d{2} [AP]M");
+        assertThat(person(day, "others", "Omar")).as("sent before anybody called them").containsEntry("status", "Coding assignment sent")
+                .containsEntry("tone", "WORK").containsEntry("step", "CALL");
+        assertThat(what(person(day, "others", "Omar"))).isEmpty();
+
+        jdbc.update("UPDATE take_home SET sent_at = sent_at - INTERVAL 5 DAY WHERE application_id = UUID_TO_BIN(?)", sent);
+        jdbc.update("UPDATE interview SET start_at = start_at + INTERVAL 7 DAY, end_at = end_at + INTERVAL 7 DAY WHERE id = UUID_TO_BIN(?)", interview);
+        assertThat(names(day(), "others")).isEmpty();
+        jdbc.update("UPDATE take_home SET sent_at = sent_at + INTERVAL 5 DAY WHERE application_id = UUID_TO_BIN(?)", sent);
+        ok(recruiter, patch("/api/v1/applications/" + sent + "/stage"), "{\"stage\":\"REJECTED\",\"note\":\"Position closed\"}");
+        assertThat(person(day(), "others", "Omar")).as("out today").containsEntry("status", "Rejected").containsEntry("tone", "STOP").containsEntry("step", null);
+    }
+
     private List<String> closest() throws Exception {
         return JsonPath.read(ok(recruiter, get("/api/v1/home/start-of-day"), null), "$.closest.people[*].name");
     }

@@ -21,6 +21,7 @@ import { StageSelect } from '../components/StageSelect'
 import { TestsSection } from '../components/TestsSection'
 import { Button, Card, PageHeader } from '../components/ui'
 import { useStages } from '../components/useStages'
+import { WillTheyJoin } from '../components/WillTheyJoin'
 import '../components/tracker.css'
 
 const CHANNEL: Record<string, MessageChannel> = { candidate: 'CANDIDATE', client: 'CLIENT', team: 'TEAM' }
@@ -105,6 +106,7 @@ export function CandidatePage() {
         }
       />
       <StageBox row={row} canEdit={canEdit} canMessage={canMessage} journey={journey} onMoved={load} onEmail={(t) => show('candidate', t)} />
+      <WillTheyJoin key={row.id} applicationId={row.id} canEdit={canEdit} />
       <div className="page-tabs" role="tablist" aria-label="Candidate sections">
         {tabs.map(([key, text]) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => show(key)}>
