@@ -126,6 +126,7 @@ view, and every move is recorded for reporting.
 
 | Date | Change |
 | --- | --- |
+| 2026-12-31 | PIPE-73: the call somebody was asked for comes first for people who took the AI Coffee Chat or had a call before, too |
 | 2026-12-31 | PIPE-73: *Change status* lists the hiring steps in order and the button follows; booked meetings have a button; whoever was asked for free times isn't asked again |
 | 2026-12-31 | PIPE-72: the progress of the day has everyone on the way to an offer, the closest first, with an action and its button, a search, filters and an order; the second card on Home is only for new people |
 | 2026-12-31 | PIPE-70: not passing a step and being rejected are the same; PIPE-71: who to contact first follows the code scores, unanswered emails and who was never written to |

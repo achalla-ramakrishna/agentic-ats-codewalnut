@@ -16,6 +16,19 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-31-your-calls',
+    date: '2026-12-31',
+    title: '📞 Your calls are 15 min calls',
+    summary:
+      'A meeting with a candidate in Google Calendar is an in person interview only when an interviewer takes it. What you hold yourself is the 15 min call, whatever its title. Earlier calls are put right by themselves.',
+    steps: [
+      'Open Home: the people you spoke to are back at the step they are really at.',
+      'For an in person interview, invite the interviewer to the meeting or press “Book interview”.',
+    ],
+    link: { to: '/', label: 'Open Home' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-31-status-steps',
     date: '2026-12-31',
     title: '✅ The status is the hiring step, and the button follows it',

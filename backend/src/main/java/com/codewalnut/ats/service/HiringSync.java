@@ -190,6 +190,7 @@ public class HiringSync {
                 log.warn("Couldn't record calendar event {}: {}", m.id(), e.getMessage());
             }
         }
+        changes.addAll(calendarInterviews.calls(owner));
         return null;
     }
 
