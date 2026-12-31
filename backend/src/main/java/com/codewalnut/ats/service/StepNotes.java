@@ -41,6 +41,9 @@ class StepNotes {
     private static final String OFFER = "OFFER";
     /** How a move to another opening is kept in the history. */
     static final String MOVED = "Moved from ";
+    /** INT-55: how the calendar check says that a meeting was another round than it was kept as. */
+    static final String MEETING = "The meeting on ";
+    static final String ANOTHER_ROUND = ", not the ";
 
     private final MessageRepository messages;
 
@@ -81,7 +84,7 @@ class StepNotes {
         }
         // What the candidate changed on their own page is in the history too, and isn't the team's word about them.
         boolean theirs = e.getActorEmail() != null && e.getActorEmail().equalsIgnoreCase(e.getApplication().getCandidate().getEmail());
-        StepNote n = theirs || e.getNote() != null && e.getNote().startsWith(MOVED) ? null : note(e, null);
+        StepNote n = theirs || e.getNote() != null && (e.getNote().startsWith(MOVED) || e.getNote().startsWith(MEETING) && e.getNote().contains(ANOTHER_ROUND)) ? null : note(e, null);
         return n == null || !"Note".equals(n.how()) ? null : n.text();
     }
 

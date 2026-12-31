@@ -26,6 +26,7 @@ import com.codewalnut.ats.dto.HomeDtos.DayAction;
 import com.codewalnut.ats.dto.HomeDtos.DayNote;
 import com.codewalnut.ats.dto.HomeDtos.DayPeople;
 import com.codewalnut.ats.dto.HomeDtos.DayPerson;
+import com.codewalnut.ats.dto.HomeDtos.Glance;
 import com.codewalnut.ats.dto.HomeDtos.Progress;
 import com.codewalnut.ats.repository.ApplicationEventRepository;
 import com.codewalnut.ats.repository.ApplicationRepository;
@@ -87,6 +88,7 @@ public class DayProgressService {
     private final CodeReviewService codeReviews;
     private final JoiningService joining;
     private final StartOfDayService startOfDay;
+    private final AtAGlance atAGlance;
     private final ApplicationRepository applications;
     private final ApplicationEventRepository events;
     private final AssessmentInviteRepository invites;
@@ -154,9 +156,10 @@ public class DayProgressService {
         List<Application> listed = Stream.of(today.stream(), more.stream(), near.keySet().stream().map(byId::get)).flatMap(x -> x).filter(Objects::nonNull).distinct().toList();
         Map<UUID, DayNote> notes = notes(listed.stream().map(Application::getId).collect(Collectors.toSet()));
         Map<UUID, String> starts = joining.starts(listed, d);
+        Map<UUID, Glance> glances = atAGlance.of(listed, d, scores, starts, now);
         String codingPage = startOfDay.codingPage(actor);
         Function<Application, Row> row = a -> row(a, d, new Known(did.getOrDefault(a.getId(), List.of()), near.get(a.getId()), closed.get(a.getId()), notes.get(a.getId()),
-                starts.get(a.getId()), asked.get(a.getId()), percent(OpeningDashboardService.coding(d, a), scores), codingPage), from, now);
+                starts.get(a.getId()), asked.get(a.getId()), percent(OpeningDashboardService.coding(d, a), scores), codingPage, glances.get(a.getId())), from, now);
         List<Row> rows = Stream.concat(today.stream().map(row).sorted(Comparator.comparing(Row::at).reversed()), more.stream().map(row)).toList();
         return new Progress(day, calls, (int) taken.stream().filter(i -> !i.getSubmittedAt().isBefore(from)).count(),
                 people(handedIn.stream().filter(h -> !h.getSubmittedAt().isBefore(from)).toList()), (int) takeHomes.peopleSentSince(from),
@@ -165,12 +168,16 @@ public class DayProgressService {
                 first(near.keySet().stream().map(byId::get).filter(Objects::nonNull).map(row).toList()));
     }
 
-    /** Someone the day itself says nothing about: what is known about them, and since when they wait. */
-    private record Near(List<String> facts, Instant since) {}
+    /** Someone the day itself says nothing about: what is known about them, since when they wait, and the step whose result is still missing. */
+    private record Near(List<String> facts, Instant since, HiringStep missing) {
+        Near(List<String> facts, Instant since) {
+            this(facts, since, null);
+        }
+    }
 
     /**
      * PIPE-72: who is on the way to an offer: those CodeWalnut keeps waiting, then those who were asked for free times, and (PIPE-73) whoever
-     * is at the HR round or the offer.
+     * is at the HR round or the offer, or had the in person interview, however long ago, until somebody says how it went.
      */
     private Map<UUID, Near> near(AppUser actor, List<Application> inPlay, Data d, Map<UUID, AutopilotAction> asked) {
         Map<UUID, Near> near = new LinkedHashMap<>();
@@ -187,6 +194,13 @@ public class DayProgressService {
                 String at = OpeningDashboardService.place(a, d);
                 if (HiringStep.HR.name().equals(at) || OpeningDashboardService.OFFER.equals(at)) {
                     near.putIfAbsent(a.getId(), new Near(List.of(), a.getUpdatedAt()));
+                }
+                Interview met = OpeningDashboardService.interview(d, a, InterviewRound.IN_PERSON);
+                if (HiringStep.IN_PERSON.name().equals(at) && met != null && met.getEndAt().isBefore(Instant.now())
+                        && OpeningDashboardService.decided(d, a, HiringStep.IN_PERSON) == null) {
+                    near.putIfAbsent(a.getId(), new Near(List.of(InterviewRound.IN_PERSON.getLabel() + " on " + DAY.format(met.getStartAt().atZone(INDIA))
+                            + (OpeningDashboardService.missed(d, met) ? ", it didn't take place"
+                            : OpeningDashboardService.feedback(d, a, InterviewRound.IN_PERSON).isEmpty() ? ", no result yet" : ", not accepted")), met.getEndAt(), HiringStep.IN_PERSON));
                 }
             }
         }
@@ -263,7 +277,8 @@ public class DayProgressService {
     }
 
     /** What the row of one person is made from. */
-    private record Known(List<Did> did, Near near, NextStep.Closed closed, DayNote note, String starts, AutopilotAction asked, Integer score, String codingPage) {}
+    private record Known(List<Did> did, Near near, NextStep.Closed closed, DayNote note, String starts, AutopilotAction asked, Integer score, String codingPage,
+            Glance glance) {}
 
     private static Row row(Application a, Data d, Known k, Instant from, Instant now) {
         List<Did> all = k.did();
@@ -276,7 +291,7 @@ public class DayProgressService {
         String status = UpdateWords.status(a, d, false, now);
         // Somebody nothing happened to yet: the step they are at, so a result that came another way can be said in the row.
         String place = last == null ? OpeningDashboardService.place(a, d) : last.step().name();
-        List<NextStep.Next> moves = NextStep.moves(a, d, open == null ? null : open.step(), k.closed(), now);
+        List<NextStep.Next> moves = NextStep.moves(a, d, open != null ? open.step() : k.near() == null ? null : k.near().missing(), k.closed(), now);
         boolean asked = k.asked() != null && !moves.isEmpty();
         if (asked) {
             moves = Stream.concat(Stream.of(NextStep.answer(a, k.asked().getDetail())), moves.stream()).toList();
@@ -289,7 +304,7 @@ public class DayProgressService {
                 UpdateWords.tone(status), what, outcome, moves.stream().map(NextStep.Next::text).toList(),
                 over || OpeningDashboardService.OFFER.equals(place) || d.offers().containsKey(a.getId()) ? null : place, open == null ? null : open.form(), k.starts(),
                 k.note(), actions, moves.stream().anyMatch(NextStep.Next::decide), NextStep.turn(moves).name(), NextStep.distance(a, d, now), asked, k.score(), since,
-                Stream.of(HiringStep.values()).filter(s -> OpeningDashboardService.marked(d, a, s) == StepStatus.PASSED).map(HiringStep::name).toList()),
+                Stream.of(HiringStep.values()).filter(s -> OpeningDashboardService.marked(d, a, s) == StepStatus.PASSED).map(HiringStep::name).toList(), k.glance()),
                 open != null, at);
     }
 

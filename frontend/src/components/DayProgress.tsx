@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { setStepStatus } from '../api/openingDashboard'
 import type { StartKey } from '../api/openingDashboard'
-import { addNote, getApplication, getDayProgress, moveStage, type ApplicationRow, type DayAction, type DayProgress as Progress, type ProgressPerson, type Tone, type Turn } from '../api/tracker'
+import { addNote, getApplication, getDayProgress, moveStage, type ApplicationRow, type DayAction, type DayProgress as Progress, type Glance, type ProgressPerson, type Tone, type Turn } from '../api/tracker'
 import { StartStep } from './CandidateSteps'
 import { DailyUpdates } from './DailyUpdates'
 import { everyone, ORDER, type Order } from './dayOrder'
@@ -23,11 +23,16 @@ const LEGEND: [Tone, string][] = [
 ]
 const Dot = ({ tone }: { tone: Tone }) => (tone === 'PLAIN' ? null : <span className={`day-dot day-dot-${tone.toLowerCase()}`} aria-hidden="true" />)
 
-/** PIPE-73: what a person's status can become in the row: a hiring step they passed, in the order of the steps, or on hold or rejected. */
-const PASSES = HIRING_STEPS.flatMap(({ key, label }) => (key === 'OFFER' ? [] : [{ key, label }]))
-type Status = StartKey | 'ON_HOLD' | 'REJECTED'
-const statusName = (key: Status) =>
-  key === 'ON_HOLD' ? 'On hold' : key === 'REJECTED' ? 'Rejected' : `${PASSES.find((s) => s.key === key)!.label} passed`
+/**
+ * PIPE-73: what a person's status can become in the row: a hiring step they passed or failed, in the order of the steps, or on hold or
+ * rejected. Failing a step rejects them (PIPE-70), so it needs a reason too.
+ */
+const STEPS = HIRING_STEPS.flatMap(({ key, label }) => (key === 'OFFER' ? [] : [{ key, label }]))
+type Status = `${StartKey} ${'passed' | 'failed'}` | 'ON_HOLD' | 'REJECTED'
+const stepLabel = (key: StartKey) => STEPS.find((s) => s.key === key)!.label
+const parts = (s: Status) => s.split(' ') as [StartKey, 'passed' | 'failed']
+const statusName = (s: Status) => (s === 'ON_HOLD' ? 'On hold' : s === 'REJECTED' ? 'Rejected' : `${stepLabel(parts(s)[0])} ${parts(s)[1]}`)
+const rejects = (s: Status | '') => s === 'REJECTED' || s.endsWith(' failed')
 
 /** PIPE-72: who has to act, as the filter says it. */
 const TURNS: [Turn, string][] = [
@@ -38,7 +43,7 @@ const TURNS: [Turn, string][] = [
 ]
 
 const words = (p: ProgressPerson) =>
-  [p.name, p.phone?.replace(/[\s-]/g, ''), p.phone, p.jobTitle, p.status, ...p.next, ...p.what, p.starts, p.note?.text].filter(Boolean).join(' ').toLowerCase()
+  [p.name, p.phone?.replace(/[\s-]/g, ''), p.phone, p.jobTitle, p.status, ...p.next, ...p.what, p.glance.background, ...p.glance.fits, ...p.glance.risks, p.starts, p.note?.text].filter(Boolean).join(' ').toLowerCase()
 
 /** The day is a date without a time, so it reads the same wherever the browser is. */
 const dayName = (day: string) =>
@@ -49,7 +54,7 @@ const shortDay = (at: string) => new Date(at).toLocaleDateString('en-GB', { day:
  * PIPE-65: what happened today. PIPE-69, PIPE-72: one numbered table of everybody on the way to an offer, the nearest first, each with a
  * coloured status, the action that is needed with its button, and notes; with a search, two filters and the order. PIPE-67: a tracker: the
  * status changes and a note is added in the row. Looking at it sends nothing and changes nothing.
- * PIPE-73: the statuses are the hiring steps in order, and the button follows the status.
+ * PIPE-73: the statuses are the hiring steps in order, and the button follows the status. PIPE-74: the notes start with what a decision needs.
  * onSaved: something was saved, so the rest of Home can catch up. version: changes when Scout did something (ASK-14).
  */
 export function DayProgress({ onSaved, version }: { onSaved?: () => void; version?: number }) {
@@ -283,9 +288,10 @@ function Row({
     try {
       if (status === '') await addNote(p.applicationId, text, p.step ?? undefined)
       else if (status === 'ON_HOLD' || status === 'REJECTED') await moveStage(p.applicationId, status, text || undefined)
-      else await setStepStatus(p.applicationId, status, 'PASSED', text || undefined)
+      else await setStepStatus(p.applicationId, parts(status)[0], rejects(status) ? 'NOT_PASSED' : 'PASSED', text || undefined)
       close()
-      onSaved(`${p.name}: ${status === '' ? 'note saved.' : `${statusName(status)}. The candidate isn’t told.`}`)
+      const out = rejects(status) && status !== 'REJECTED' ? ', so they are rejected' : ''
+      onSaved(`${p.name}: ${status === '' ? 'note saved.' : `${statusName(status)}${out}. The candidate isn’t told.`}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save this')
     } finally {
@@ -301,9 +307,9 @@ function Row({
         autoFocus
         rows={2}
         maxLength={2000}
-        required={status === '' || status === 'REJECTED'}
+        required={status === '' || rejects(status)}
         aria-label={`Note about ${p.name}`}
-        placeholder={status === 'REJECTED' ? 'Why? (needed)' : status === '' ? 'Your note' : 'Your note (optional)'}
+        placeholder={status === 'REJECTED' ? 'Why? (needed)' : rejects(status) ? 'Why? (needed: this rejects them)' : status === '' ? 'Your note' : 'Your note (optional)'}
         value={note}
         onChange={(e) => setNote(e.target.value)}
       />
@@ -347,10 +353,14 @@ function Row({
         {p.step && (
           <select className="input" aria-label={`Change the status of ${p.name}`} value={status} onChange={(e) => setStatus(e.target.value as Status | '')}>
             <option value="">Change status</option>
-            {PASSES.map(({ key }) => (
-              <option key={key} value={key} disabled={p.passed.includes(key)}>
-                {p.passed.includes(key) ? `${statusName(key)} ✓` : statusName(key)}
-              </option>
+            {STEPS.map(({ key }) => (
+              <Fragment key={key}>
+                <option value={`${key} passed`} disabled={p.passed.includes(key)}>
+                  {statusName(`${key} passed`)}
+                  {p.passed.includes(key) && ' ✓'}
+                </option>
+                <option value={`${key} failed`}>{statusName(`${key} failed`)}</option>
+              </Fragment>
             ))}
             <option value="ON_HOLD">{statusName('ON_HOLD')}</option>
             <option value="REJECTED">{statusName('REJECTED')}</option>
@@ -368,7 +378,7 @@ function Row({
           (p.actions.length > 0 || p.reject) && (
             <div className="row day-actions">
               {p.actions.map((a, i) => (
-                <Action key={a.label} action={a} name={p.name} main={i === 0 && p.turn === 'US'} onStart={(step) => onStart(p, step)} onPassed={() => setStatus(p.step!)} />
+                <Action key={a.label} action={a} name={p.name} main={i === 0 && p.turn === 'US'} onStart={(step) => onStart(p, step)} onPassed={() => setStatus(`${p.step!} passed`)} />
               ))}
               {p.reject && p.step && (
                 <Button size="sm" variant="secondary" className="day-reject" aria-label={`Reject: ${p.name}`} onClick={() => setStatus('REJECTED')}>
@@ -381,14 +391,10 @@ function Row({
       </div>
       <div className="day-notes">
         <span className="day-label">Notes</span>
-        {p.what.map((w) => (
-          <div key={w}>{w}</div>
-        ))}
-        {p.outcome && p.step && p.what.length > 0 && <div>Result: {p.outcome}</div>}
-        {p.starts && <div>{p.starts}</div>}
+        <AtAGlance name={p.name} glance={p.glance} out={p.turn === 'OUT'} />
         {p.note && (
           <div>
-            Note: {p.note.text}{' '}
+            <b>Note:</b> {p.note.text}{' '}
             <span className="muted">
               ({p.note.by ? `${p.note.by.split('@')[0]}, ` : ''}
               {shortDay(p.note.at)})
@@ -411,6 +417,38 @@ function Row({
         )}
       </div>
     </li>
+  )
+}
+
+/** PIPE-74: every hiring step with its score, then why they suit the opening, what to know first, and how soon they can join. */
+function AtAGlance({ name, glance: g, out }: { name: string; glance: Glance; out: boolean }) {
+  return (
+    <>
+      <dl className="day-steps" aria-label={`Hiring steps of ${name}`}>
+        {g.steps.map((s) => (
+          <div key={s.step} className={`day-step-${s.state.toLowerCase()}`}>
+            <dt>{stepLabel(s.step)}</dt>
+            <dd>{s.text}</dd>
+          </div>
+        ))}
+      </dl>
+      {g.background && <div>{g.background}</div>}
+      {g.fits.length > 0 && (
+        <div>
+          <b>Why they suit:</b> {g.fits.join('. ')}
+        </div>
+      )}
+      {g.risks.length > 0 && (
+        <div>
+          <b>Know before deciding:</b> {g.risks.join('. ')}
+        </div>
+      )}
+      {(g.joins || !out) && (
+        <div>
+          <b>Can join:</b> {g.joins ?? 'not known, ask them'}
+        </div>
+      )}
+    </>
   )
 }
 

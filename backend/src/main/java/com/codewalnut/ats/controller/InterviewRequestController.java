@@ -6,6 +6,7 @@ import com.codewalnut.ats.dto.InterviewRequestDtos.PublicView;
 import com.codewalnut.ats.dto.InterviewRequestDtos.ScheduleRequest;
 import com.codewalnut.ats.dto.InterviewRequestDtos.View;
 import com.codewalnut.ats.dto.InterviewRequestDtos.WindowsRequest;
+import com.codewalnut.ats.dto.JoiningDtos.JoiningRequest;
 import com.codewalnut.ats.security.CurrentUserService;
 import com.codewalnut.ats.service.InterviewRequestService;
 import jakarta.validation.Valid;
@@ -64,6 +65,12 @@ public class InterviewRequestController {
     @PostMapping("/api/v1/public/interview-window/{token}")
     public PublicView give(@PathVariable String token, @Valid @RequestBody WindowsRequest request) {
         return requests.giveWindows(token, request.windows(), request.note());
+    }
+
+    /** CAND-14: when they can join and what they expect. */
+    @PostMapping("/api/v1/public/interview-window/{token}/joining")
+    public PublicView joining(@PathVariable String token, @Valid @RequestBody JoiningRequest request) {
+        return requests.answerJoining(token, request);
     }
 
     private static String base() {

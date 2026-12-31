@@ -1,6 +1,7 @@
 package com.codewalnut.ats.service;
 
 import com.codewalnut.ats.client.InterviewAgent;
+import com.codewalnut.ats.client.ResumeInsight;
 import com.codewalnut.ats.domain.AiInterviewVerdict;
 import com.codewalnut.ats.domain.AppUser;
 import com.codewalnut.ats.domain.Application;
@@ -14,6 +15,7 @@ import com.codewalnut.ats.domain.InterviewRequest;
 import com.codewalnut.ats.domain.InterviewRound;
 import com.codewalnut.ats.domain.JobStatus;
 import com.codewalnut.ats.domain.StepMark;
+import com.codewalnut.ats.domain.StepStatus;
 import com.codewalnut.ats.domain.TakeHome;
 import com.codewalnut.ats.dto.CodeReviewDtos.Summary;
 import com.codewalnut.ats.dto.HomeDtos.People;
@@ -30,6 +32,7 @@ import com.codewalnut.ats.security.Capability;
 import com.codewalnut.ats.service.OpeningDashboardService.Data;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -78,6 +81,8 @@ public class StartOfDayService {
     private final TakeHomeRepository takeHomes;
     private final InterviewReviews reviews;
     private final CodeReviewService codeReviews;
+    private final AtAGlance atAGlance;
+    private final JoiningService joining;
 
     /** Why someone is on the list, nearest to an offer first. contact: the next move is to speak to them. */
     enum Reason {
@@ -98,7 +103,7 @@ public class StartOfDayService {
             return reason == Reason.CALL ? -at : at;
         }
 
-        /** New people nobody wrote to yet come before those who had an email and didn't get further (PIPE-71). */
+        /** Of equally good new people those nobody wrote to yet come before those who had an email and didn't get further (PIPE-71). */
         private boolean written() {
             return reason == Reason.CALL && row.emailedAt() != null;
         }
@@ -109,7 +114,7 @@ public class StartOfDayService {
         accessPolicy.require(actor, Capability.MANAGE_JOBS);
         List<Application> all = applications.inOpenings(JobStatus.OPEN, jobId, null);
         Data d = dashboards.load(all.stream().map(Application::getId).collect(Collectors.toSet()));
-        return ranked(withLastEmail(found(actor, all, d, unanswered())), events.happenedTo(CONTACT, Instant.now().minus(QUIET)));
+        return ranked(withLastEmail(bestFirst(found(actor, all, d, unanswered()), d)), events.happenedTo(CONTACT, Instant.now().minus(QUIET)));
     }
 
     /**
@@ -124,15 +129,30 @@ public class StartOfDayService {
 
     private List<Found> found(AppUser actor, List<Application> all, Data d, Map<UUID, AutopilotAction> asked) {
         // Someone decides on these first (PIPE-43): calling them now would cross that.
-        Set<UUID> maybeOut = actions.findByKindAndStatus("REJECT", AutopilotAction.PROPOSED).stream().map(AutopilotAction::getApplicationId)
-                .collect(Collectors.toSet());
+        Map<UUID, Instant> maybeOut = actions.findByKindAndStatus("REJECT", AutopilotAction.PROPOSED).stream()
+                .collect(Collectors.toMap(AutopilotAction::getApplicationId, AutopilotAction::getCreatedAt, (x, y) -> x.isAfter(y) ? x : y));
         String codingPage = codingPage(actor);
 
-        List<Application> inPlay = all.stream().filter(a -> !a.getStage().isExit() && !maybeOut.contains(a.getId())).toList();
+        List<Application> inPlay = all.stream().filter(a -> !a.getStage().isExit() && !(maybeOut.containsKey(a.getId()) && nothingSince(maybeOut.get(a.getId()), a, d))).toList();
         Map<UUID, Summary> scores = codeReviews.summaries(inPlay.stream().map(a -> OpeningDashboardService.coding(d, a))
                 .filter(h -> h != null && TakeHome.SUBMITTED.equals(h.getStatus())).toList());
         return inPlay.stream().map(a -> asked.containsKey(a.getId()) ? asked(a, d, asked.get(a.getId())) : find(a, d, scores, codingPage))
                 .filter(Objects::nonNull).toList();
+    }
+
+    /**
+     * A rejection the Autopilot suggested is out of date once they handed in their work, took the AI interview, came to a call or an
+     * interview, or passed a step after it: then they count like everybody else. The suggestion itself stays for somebody to answer.
+     */
+    private static boolean nothingSince(Instant suggested, Application a, Data d) {
+        TakeHome h = OpeningDashboardService.coding(d, a);
+        Stream<Instant> work = Stream.of(OpeningDashboardService.chat(d, a), OpeningDashboardService.ai(d, a)).filter(OpeningDashboardService::taken)
+                .map(AssessmentInvite::getSubmittedAt);
+        Stream<Instant> meetings = Stream.of(InterviewRound.values()).map(r -> OpeningDashboardService.interview(d, a, r))
+                .filter(i -> i != null && i.getEndAt().isBefore(Instant.now()) && !OpeningDashboardService.missed(d, i)).map(Interview::getEndAt);
+        Stream<Instant> passed = d.marks().getOrDefault(a.getId(), Map.of()).values().stream().filter(m -> m.getStatus() == StepStatus.PASSED).map(StepMark::getMarkedAt);
+        return Stream.of(Stream.ofNullable(h == null ? null : h.getSubmittedAt()), work, meetings, passed).flatMap(x -> x)
+                .noneMatch(at -> at != null && at.isAfter(suggested));
     }
 
     String codingPage(AppUser actor) {
@@ -154,6 +174,25 @@ public class StartOfDayService {
         return page(a, d, Reason.ASKED, 0, what.getCreatedAt(), what.getDetail(), "Answer", "/candidates/" + a.getId());
     }
 
+    /** PIPE-75: new people by résumé match, good projects and how soon they can join; the row says what is known of each. */
+    private List<Found> bestFirst(List<Found> found, Data d) {
+        List<Application> fresh = found.stream().filter(f -> f.reason() == Reason.CALL).map(Found::who).toList();
+        Map<UUID, ResumeInsight> resumes = atAGlance.resumes(fresh.stream().map(Application::getId).toList());
+        Map<UUID, String> starts = joining.starts(fresh, d);
+        LocalDate today = LocalDate.now(DayProgressService.INDIA);
+        return found.stream().map(f -> {
+            if (f.reason() != Reason.CALL) {
+                return f;
+            }
+            UUID id = f.who().getId();
+            BestFirst.Projects projects = BestFirst.projects(f.who().getJob(), resumes.get(id));
+            List<String> why = new ArrayList<>(f.row().why());
+            why.add(1, projects == null ? "No résumé yet" : projects.text());
+            return new Found(f.who(), f.reason(), BestFirst.points(f.score(), projects == null ? null : projects.percent(),
+                    AtAGlance.days(AtAGlance.joins(starts.get(id), today), today)), f.row().because(why));
+        }).toList();
+    }
+
     /** Most new people got a first email already: whoever calls them should know. */
     private List<Found> withLastEmail(List<Found> found) {
         List<UUID> ids = found.stream().filter(f -> f.reason() == Reason.CALL).map(f -> f.who().getId()).toList();
@@ -170,9 +209,9 @@ public class StartOfDayService {
         List<Person> fresh = new ArrayList<>();
         Set<UUID> listed = new HashSet<>(); // someone in two openings is one person to call
         int contacted = 0;
-        for (Found f : found.stream().sorted(Comparator.comparing(Found::reason).thenComparing(Found::written)
+        for (Found f : found.stream().sorted(Comparator.comparing(Found::reason)
                 .thenComparing(Comparator.comparingInt(Found::score).reversed())
-                .thenComparingLong(Found::turn)).toList()) {
+                .thenComparing(Found::written).thenComparingLong(Found::turn)).toList()) {
             if (!listed.add(f.who().getCandidate().getId())) {
                 continue;
             }
@@ -361,9 +400,9 @@ public class StartOfDayService {
     }
 
     /** How well they fit the opening: from their résumé, else from the job portal's profile they were imported with (PIPE-16). */
-    private record Match(int percent, String text) {}
+    record Match(int percent, String text) {}
 
-    private static Match match(Application a, Data d, PortalProfile portal) {
+    static Match match(Application a, Data d, PortalProfile portal) {
         Integer fit = d.fit().get(a.getId());
         if (fit != null) {
             return new Match(fit, "Résumé match " + fit + "%");

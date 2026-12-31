@@ -157,7 +157,7 @@ class StartOfDayFlowTest {
         fit(ok, 50);
         String day = day();
         assertThat(names(day, "fresh")).containsExactly("Strong", "Okay");
-        assertThat((List<String>) JsonPath.read(day, "$.fresh.people[0].why")).containsExactly("Résumé match 91%");
+        assertThat((List<String>) JsonPath.read(day, "$.fresh.people[0].why")).containsExactly("Résumé match 91%", "No résumé yet");
         assertThat((String) JsonPath.read(day, "$.fresh.people[0].next")).isEqualTo("CALL");
         assertThat(names(day, "closest")).isEmpty();
     }
@@ -173,8 +173,27 @@ class StartOfDayFlowTest {
         profile(candidate("Poor"), 30);
         String day = day();
         assertThat(names(day, "fresh")).containsExactly("Imported", "Both");
-        assertThat((List<String>) JsonPath.read(day, "$.fresh.people[0].why")).containsExactly("Naukri match 85%", "6 Years", "Notice: 15 Days or less");
+        assertThat((List<String>) JsonPath.read(day, "$.fresh.people[0].why")).containsExactly("Naukri match 85%", "No résumé yet", "6 Years", "Notice: 15 Days or less");
         assertThat((List<String>) JsonPath.read(day, "$.fresh.people[1].why")).first().isEqualTo("Résumé match 60%"); // the résumé says more
+    }
+
+    /** PIPE-75: of people who fit about as well, those with good projects come first, then those who can join soon. */
+    @Test
+    void newPeopleWithGoodProjectsAndAShortNoticeComeFirst() throws Exception {
+        String soon = candidate("Soon");
+        profile(soon, 80);
+        String built = candidate("Built");
+        fit(built, 78);
+        jdbc.update("UPDATE candidate_insight SET data = ? WHERE application_id = UUID_TO_BIN(?)",
+                "{\"projects\":[{\"name\":\"Ordering system\",\"summary\":\"Java with Spring Boot, React and Kafka\"}]}", built);
+        jdbc.update("UPDATE job_opening SET description = 'Java, Spring Boot, React and Kafka' WHERE id = (SELECT job_id FROM application WHERE id = UUID_TO_BIN(?))", built);
+        String plain = candidate("Plain");
+        fit(plain, 82);
+        String best = candidate("Best");
+        fit(best, 99);
+        String day = day();
+        assertThat(names(day, "fresh")).containsExactly("Built", "Soon", "Best", "Plain");
+        assertThat((List<String>) JsonPath.read(day, "$.fresh.people[0].why")).containsExactly("Résumé match 78%", "Good projects: Ordering system (Spring Boot, React, Kafka, Java)");
     }
 
     /** Whoever calls them knows we wrote before, also about another opening; the candidate's own messages don't count. */
@@ -196,11 +215,11 @@ class StartOfDayFlowTest {
         profile(never, 70);
 
         String day = day();
-        assertThat(names(day, "fresh")).containsExactly("Never", "Here", "Elsewhere");
+        assertThat(names(day, "fresh")).containsExactly("Here", "Elsewhere", "Never");
         List<String> at = JsonPath.read(day, "$.fresh.people[*].emailedAt");
-        assertThat(Math.round(Duration.between(Instant.parse(at.get(1)), Instant.now()).toHours() / 24.0)).isEqualTo(5);
-        assertThat(Math.round(Duration.between(Instant.parse(at.get(2)), Instant.now()).toHours() / 24.0)).isEqualTo(7);
-        assertThat(at.get(0)).isNull();
+        assertThat(Math.round(Duration.between(Instant.parse(at.get(0)), Instant.now()).toHours() / 24.0)).isEqualTo(5);
+        assertThat(Math.round(Duration.between(Instant.parse(at.get(1)), Instant.now()).toHours() / 24.0)).isEqualTo(7);
+        assertThat(at.get(2)).isNull();
         // A coding assignment sent from someone's own mailbox counts too (ASMT-56).
         ok(RECRUITER, post("/api/v1/take-homes/recorded"), "{\"template\":\"GREENFIELD\",\"assignments\":[{\"applicationId\":\"" + never
                 + "\",\"sentAt\":\"" + Instant.now().minus(Duration.ofDays(4)) + "\"}]}");
@@ -279,6 +298,23 @@ class StartOfDayFlowTest {
         assertThat(names(day(), "closest")).containsExactly("Stays");
         ok(RECRUITER, patch("/api/v1/jobs/" + job), "{\"status\":\"CLOSED\"}");
         assertThat(names(day(), "closest")).isEmpty();
+    }
+
+    /** PIPE-59: what the Autopilot suggested before they handed in their work or passed a step doesn't hide them any more. */
+    @Test
+    void anOldSuggestionToRejectHidesNobodyWhoWentOn() throws Exception {
+        String good = handedIn("Late", 85, 12);
+        String nothing = handedIn("Before", 80, 12);
+        String spoken = candidate("Called");
+        String never = candidate("Never");
+        for (String app : List.of(good, nothing, spoken, never)) {
+            jdbc.update("INSERT INTO autopilot_action (id, job_id, application_id, kind, status, created_at, company_id) SELECT UUID_TO_BIN(UUID()), job_id, id, "
+                    + "'REJECT', 'PROPOSED', ?, company_id FROM application WHERE id = UUID_TO_BIN(?)",
+                    java.sql.Timestamp.from(Instant.now().minus(Duration.ofDays(app.equals(nothing) ? 11 : 13))), app);
+        }
+        assertThat(names(day(), "closest")).containsExactly("Late");
+        passed(spoken, "CALL");
+        assertThat(names(day(), "closest")).containsExactly("Late", "Called");
     }
 
     /** The day also starts with who holds which interview: everyone's for the hiring team, their own for other people (PIPE-56). */

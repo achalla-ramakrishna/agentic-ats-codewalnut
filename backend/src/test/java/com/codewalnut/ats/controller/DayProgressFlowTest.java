@@ -301,6 +301,9 @@ class DayProgressFlowTest {
         ok(recruiter, post("/api/v1/applications/" + app + "/notes"), "{\"text\":\"Clear and keen\",\"step\":\"CALL\"}");
         ok(recruiter, post("/api/v1/applications/" + app + "/notes"), "{\"text\":\"🎥 Meeting recap (Call with Asha): Four years of Java\"}");
         assertThat(note(person(day(), "waiting", "Asha"))).containsEntry("text", "Clear and keen").containsEntry("by", "recruiter@" + domain);
+        // INT-55: neither is what the calendar check wrote when it put a meeting right.
+        ok(recruiter, post("/api/v1/applications/" + app + "/notes"), "{\"text\":\"The meeting on Mon 28 Dec, 3:00 PM is the 15 min call, not the in person interview.\"}");
+        assertThat(note(person(day(), "waiting", "Asha"))).containsEntry("text", "Clear and keen");
         ok(admin, put("/api/v1/applications/" + app + "/steps/CALL"), "{\"status\":\"PASSED\",\"note\":\"Strong in SQL\"}");
         assertThat(note(person(day(), "others", "Asha"))).containsEntry("text", "Strong in SQL").containsEntry("by", "admin@" + domain);
     }
@@ -325,6 +328,55 @@ class DayProgressFlowTest {
         ok(recruiter, patch("/api/v1/applications/" + app + "/stage"), "{\"stage\":\"SOURCED\"}");
         mark(app, "CALL", "PASSED");
         assertThat(person(day(), "others", "Asha")).containsEntry("status", "Ready for the AI interview").containsEntry("tone", "GOOD");
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> glance(String list, String name) throws Exception {
+        return (Map<String, Object>) person(day(), list, name).get("glance");
+    }
+
+    /** Each hiring step of the glance as "CALL DONE done on 31 Dec". */
+    @SuppressWarnings("unchecked")
+    private static List<String> steps(Map<String, Object> glance) {
+        return ((List<Map<String, String>>) glance.get("steps")).stream().map(s -> s.get("step") + " " + s.get("state") + " " + s.get("text")).toList();
+    }
+
+    /** PIPE-74: every hiring step with its score, why they suit the opening, what to know before deciding, and how soon they can join. */
+    @Test
+    void theNotesSayWhatADecisionNeeds() throws Exception {
+        String app = candidate("Asha");
+        String today = date(Instant.now());
+        held(app, "SCREENING", "admin");
+        assertThat(steps(glance("waiting", "Asha"))).containsExactly("CALL DONE done on " + today, "AI_INTERVIEW NEXT not sent", "CODING NEXT not sent",
+                "IN_PERSON NEXT not yet", "HR NEXT not yet");
+        assertThat(glance("waiting", "Asha")).containsEntry("background", null).containsEntry("fits", List.of()).containsEntry("risks", List.of()).containsEntry("joins", null);
+
+        tookAiInterview(app, 45, 0);
+        handedIn(app);
+        ok(recruiter, put("/api/v1/applications/" + app + "/joining"), "{\"noticePeriod\":\"90 days\",\"otherOffers\":\"One from Acme. They offered 20 LPA\"}");
+        jdbc.update("""
+                INSERT INTO candidate_insight (id, application_id, status, data, created_at, updated_at, company_id)
+                SELECT UUID_TO_BIN(UUID()), id, 'DONE', ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), company_id FROM application WHERE id = UUID_TO_BIN(?)""",
+                "{\"currentRole\":\"Developer, Acme\",\"location\":\"Pune\",\"experienceMonths\":60,\"strengths\":[\"Kafka in production.\",\"Mentored two juniors\",\"A third one\"],"
+                        + "\"gaps\":[\"MongoDB modelling: not evident in résumé\"]}", app);
+        ok(recruiter, post("/api/v1/take-homes/code-reviews"), null);
+        Map<String, Object> asha = glance("waiting", "Asha");
+        assertThat(steps(asha)).contains("AI_INTERVIEW DONE 45 of 100", "CODING DONE 78 of 100");
+        assertThat(asha).containsEntry("background", "5 years · Developer, Acme · Pune").containsEntry("fits", List.of("Kafka in production", "Mentored two juniors"));
+        assertThat(asha.get("risks").toString()).contains("AI interview below 60").contains("Can't join within two months").contains("Other offers: One from Acme").doesNotContain("20 LPA").doesNotContain("Code below");
+        assertThat(asha.get("joins").toString()).startsWith("90 days of notice, about ");
+        assertThat((Integer) asha.get("best")).as("PIPE-75: no match known, 78 for the code, too long a notice").isEqualTo(20);
+        ok(recruiter, put("/api/v1/applications/" + app + "/joining"), "{\"noticePeriod\":\"15 days\"}");
+        assertThat(glance("waiting", "Asha")).containsEntry("risks", List.of("AI interview below 60", "Not on the résumé: MongoDB modelling")).containsEntry("best", 35);
+
+        String interview = held(app, "IN_PERSON", "dhruv");
+        assertThat(steps(glance("waiting", "Asha"))).contains("IN_PERSON NOW done on " + today + " with Dhruv, no result yet");
+        joined(interview, "Nobody joined the Google Meet");
+        assertThat(steps(glance("waiting", "Asha"))).contains("IN_PERSON NOW nobody joined on " + today);
+        mark(app, "AI_INTERVIEW", "SKIPPED");
+        mark(app, "CODING", "PASSED");
+        mark(app, "IN_PERSON", "NOT_PASSED");
+        assertThat(steps(glance("others", "Asha"))).contains("AI_INTERVIEW SKIPPED 45 of 100, skipped", "CODING DONE 78 of 100, passed", "IN_PERSON FAILED failed");
     }
 
     /** PIPE-69: whoever has something to do or a meeting ahead is in the table too, for a week, until they are out. */
@@ -509,6 +561,22 @@ class DayProgressFlowTest {
         assertThat(ravi).containsEntry("turn", "CANDIDATE").containsEntry("reject", false);
         assertThat(actions(ravi)).singleElement().satisfies(x -> assertThat(x).containsEntry("label", "Remind")
                 .containsEntry("link", "/candidates/" + app + "?tab=candidate&template=remind_both"));
+    }
+
+    /** PIPE-72: nobody drops off Home because the result of the interview was never written down, also not when a rejection was suggested before it. */
+    @Test
+    void anInterviewWithoutAResultStaysUntilSomebodySaysHowItWent() throws Exception {
+        String app = candidate("Isha");
+        daysAgo(held(app, "IN_PERSON", "admin"), 20);
+        jdbc.update("INSERT INTO autopilot_action (id, job_id, application_id, kind, status, created_at, company_id) SELECT UUID_TO_BIN(UUID()), job_id, id, "
+                + "'REJECT', 'PROPOSED', UTC_TIMESTAMP(6) - INTERVAL 25 DAY, company_id FROM application WHERE id = UUID_TO_BIN(?)", app);
+        assertThat(names(day(), "closest")).containsExactly("Isha");
+        Map<String, Object> isha = person(day(), "closest", "Isha");
+        assertThat(isha).containsEntry("status", "In person interview done").containsEntry("step", "IN_PERSON").containsEntry("turn", "US");
+        assertThat(what(isha)).singleElement().asString().matches("In person interview on \\d{1,2} [A-Z][a-z]+, no result yet");
+        assertThat(next("closest", "Isha")).containsExactly("You decide: HR round or reject");
+        mark(app, "IN_PERSON", "NOT_PASSED");
+        assertThat(names(day(), "closest")).isEmpty();
     }
 
     /** PIPE-72: whoever was asked for free times doesn't drop out of the table while we wait for them. */

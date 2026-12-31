@@ -79,6 +79,13 @@ public class InterviewRequest extends CompanyOwned {
     @Column(name = "windows_at")
     private Instant windowsAt;
 
+    /** CAND-14: the candidate's own answers about joining us, as a JoiningRequest. Holds pay, so only JoiningService reads it. */
+    @Column(name = "joining_json", columnDefinition = "TEXT")
+    private String joiningJson;
+
+    @Column(name = "joining_at")
+    private Instant joiningAt;
+
     @Column(name = "interview_id")
     private UUID interviewId;
 

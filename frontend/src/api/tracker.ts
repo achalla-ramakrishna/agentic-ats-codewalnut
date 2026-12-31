@@ -253,6 +253,22 @@ export interface ProgressPerson {
   passed: StartKey[]
   /** When they started to wait. */
   since: string | null
+  glance: Glance
+}
+/** PIPE-74: what a decision about somebody needs, in the Notes column. */
+export interface Glance {
+  /** The five hiring steps in order, each with where it stands and its score. */
+  steps: { step: StartKey; state: 'DONE' | 'NOW' | 'NEXT' | 'SKIPPED' | 'FAILED'; text: string }[]
+  /** Years, role and place in one line. */
+  background: string | null
+  /** Why they suit the opening. */
+  fits: string[]
+  /** What to know before deciding. */
+  risks: string[]
+  /** How soon they can start. */
+  joins: string | null
+  /** PIPE-75: of 100, by résumé match, projects or code, and how soon they can join: only for the order. */
+  best: number
 }
 /** Who has to act: CodeWalnut, the candidate, nobody before a booked meeting or a score, or they are on hold, rejected or have joined. */
 export type Turn = 'US' | 'CANDIDATE' | 'BOOKED' | 'NOBODY' | 'OUT'

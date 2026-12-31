@@ -72,7 +72,8 @@ export function StartOfDay({ openings, version = 0 }: { openings: { id: string; 
         )}
       </div>
       <p className="muted" style={{ margin: '4px 0 0' }}>
-        They fit best and nobody has called them. Those we never wrote to come first. Nothing goes to a candidate until you send it.
+        Nobody has called them yet. In order of résumé match, good projects and who can join soonest. Nothing goes to a candidate until you
+        send it.
       </p>
       {notice && (
         <div role="status" className="alert alert-info">

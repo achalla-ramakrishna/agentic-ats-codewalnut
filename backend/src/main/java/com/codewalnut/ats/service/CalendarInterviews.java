@@ -174,7 +174,7 @@ class CalendarInterviews {
         if (round == i.getRound()) {
             return;
         }
-        String text = "The meeting on " + when(i, i.getStartAt()) + " is the " + OpeningDashboardService.roundName(round) + ", not the "
+        String text = StepNotes.MEETING + when(i, i.getStartAt()) + " is the " + OpeningDashboardService.roundName(round) + StepNotes.ANOTHER_ROUND
                 + OpeningDashboardService.roundName(i.getRound()) + ".";
         i.setRound(round);
         interviews.save(i);

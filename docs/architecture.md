@@ -72,6 +72,8 @@ and emails them to colleagues; a shared answer is a copy in `shared_answer` (V78
 `DailyUpdateService` makes the daily updates by email from it (PIPE-68, ADR-0060): readers in
 `update_recipient`, what was written and sent in `daily_update`, and a candidate's agency in `candidate.agency_id` (V79).
 `JoiningService` keeps what a person said about joining us in `joining_facts` (V80, CAND-13), and decides who sees the pay in it.
+The candidate's own answers before the call are on `interview_request` (V82, CAND-14); only `JoiningService` reads them.
+`BestFirst` is the order of PIPE-75: match, projects, joining. `AtAGlance` puts together what each row of the table says about somebody: steps with scores, why they suit, what to know, when they can join (PIPE-74).
 
 AI assistant (ADR-0009): `AssistantService` sends the opening's candidate
 names and stages plus the recruiter's instruction to Claude through

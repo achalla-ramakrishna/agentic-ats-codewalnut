@@ -11,7 +11,7 @@ import { fakeFetch, type FakeRoute } from '../test/fakeFetch'
 const asha: ProgressPerson = {
   applicationId: 'a1', name: 'Asha Rao', phone: null, jobTitle: 'Java Developer', status: '15 min call done', tone: 'WAIT', starts: null, what: [], outcome: null,
   next: ['You: book the in person interview'], step: 'IN_PERSON', feedback: null, note: null, jobId: 'j1', actions: [], reject: true, turn: 'US', distance: 2, asked: false, score: 88,
-  passed: [], since: '2026-12-30T09:30:00Z',
+  passed: [], since: '2026-12-30T09:30:00Z', glance: { steps: [], background: null, fits: [], risks: [], joins: null, best: 0 },
 }
 const progress = (...people: ProgressPerson[]) => ({
   day: '2026-12-31', calls: 0, aiInterviews: 0, handedIn: 0, assignmentsSent: 0, rejected: 0,

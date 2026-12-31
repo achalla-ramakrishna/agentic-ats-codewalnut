@@ -6,6 +6,7 @@ import com.codewalnut.ats.domain.Application;
 import com.codewalnut.ats.domain.AssessmentInvite;
 import com.codewalnut.ats.domain.AuditAction;
 import com.codewalnut.ats.domain.Interview;
+import com.codewalnut.ats.domain.InterviewRequest;
 import com.codewalnut.ats.domain.InterviewRound;
 import com.codewalnut.ats.domain.InterviewStatus;
 import com.codewalnut.ats.domain.JoiningFacts;
@@ -17,11 +18,16 @@ import com.codewalnut.ats.dto.TrackerDtos.PortalProfile;
 import com.codewalnut.ats.repository.ApplicationRepository;
 import com.codewalnut.ats.repository.AssessmentInviteRepository;
 import com.codewalnut.ats.repository.InterviewRepository;
+import com.codewalnut.ats.repository.InterviewRequestRepository;
 import com.codewalnut.ats.repository.JoiningFactsRepository;
 import com.codewalnut.ats.security.AccessPolicy;
 import com.codewalnut.ats.security.Capability;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -39,7 +45,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * CAND-13 "Will they join?": when they can start, their notice, their salary now and what they expect, and other offers. What the hiring
- * team wrote down counts first; a part nobody wrote down shows what the candidate said elsewhere, and where. Salaries go only to people
+ * team wrote down counts first; a part nobody wrote down shows what the candidate said elsewhere, and where: in the HR round, in their form
+ * before the call (CAND-14), in an AI interview or on a job portal. Salaries go only to people
  * who may see pay, and reading them is audited.
  */
 @Service
@@ -51,19 +58,30 @@ public class JoiningService {
     private static final Pattern NOT_SAID = Pattern.compile(
             "(?i)\\W*(?:n/?a|none|nil|unknown|not (?:said|stated|given|mentioned|specified|provided|discussed|disclosed|available|applicable|asked)\\b.*)?\\W*");
 
+    /** An answer that means there is none. On the form that is worth knowing: no other offer, no notice to serve. */
+    private static final Pattern NONE = Pattern.compile("(?i)\\W*(?:no|none|nil|zero|0|n/?a|not applicable|no other offers?|no offers?|0 days?)\\W*");
+    static final String NO_OFFERS = "No other offers";
+    private static final String NO_NOTICE = "No notice period";
+
     private static final int STARTS = 120;
 
     private final JoiningFactsRepository facts;
     private final ApplicationRepository applications;
     private final InterviewRepository interviews;
     private final AssessmentInviteRepository invites;
+    private final InterviewRequestRepository requests;
     private final InterviewFeedbackService feedback;
     private final InterviewReviews reviews;
     private final AccessPolicy accessPolicy;
     private final AuditService auditService;
+    private final ObjectMapper objectMapper;
 
     /** What they said in one place. */
-    private record Said(String from, Instant at, String available, String notice, String expectedPay) {}
+    private record Said(String from, Instant at, String available, String notice, String expectedPay, String currentPay, String otherOffers, String goodToKnow) {
+        Said(String from, Instant at, String available, String notice, String expectedPay) {
+            this(from, at, available, notice, expectedPay, null, null, null);
+        }
+    }
 
     @Transactional
     public Joining of(AppUser actor, UUID applicationId) {
@@ -103,16 +121,79 @@ public class JoiningService {
         for (Application a : people) {
             JoiningFacts f = written.getOrDefault(a.getCandidate().getId(), new JoiningFacts());
             List<Said> said = new ArrayList<>();
+            form(d.requests().getOrDefault(a.getId(), List.of()), said);
             d.invites().getOrDefault(a.getId(), List.of()).forEach(i -> aiInterview(i, said));
             profile(a, said);
             Fact notice = first(f.getNoticePeriod(), f, said, Said::notice);
-            String text = f.getAvailableFrom() != null ? "Can start: " + f.getAvailableFrom() : notice != null ? "Notice period: " + notice.text() : null;
+            Fact available = first(f.getAvailableFrom(), f, said, Said::available);
+            String text = available != null ? "Can start: " + available.text() : notice != null ? "Notice period: " + notice.text() : null;
             if (text != null) {
                 String line = PayWords.leaveOutAmounts(text.replaceAll("\\s+", " ")).replace(PayWords.LEFT_OUT, "").strip().replaceAll("[.\\s]+$", "");
                 starts.put(a.getId(), line.length() > STARTS ? line.substring(0, STARTS).strip() + "…" : line);
             }
         }
         return starts;
+    }
+
+    /** PIPE-74: who has another offer, by application, as the team wrote it down or the candidate answered. Whoever has none isn't in it. */
+    Map<UUID, String> otherOffers(Collection<Application> people, OpeningDashboardService.Data d) {
+        Map<UUID, JoiningFacts> written = facts.findByCandidateIdIn(people.stream().map(a -> a.getCandidate().getId()).collect(Collectors.toSet())).stream()
+                .collect(Collectors.toMap(JoiningFacts::getCandidateId, f -> f));
+        Map<UUID, String> offers = new HashMap<>();
+        for (Application a : people) {
+            JoiningFacts f = written.getOrDefault(a.getCandidate().getId(), new JoiningFacts());
+            List<Said> said = new ArrayList<>();
+            form(d.requests().getOrDefault(a.getId(), List.of()), said);
+            Fact offer = first(f.getOtherOffers(), f, said, Said::otherOffers);
+            if (offer != null && !NONE.matcher(offer.text()).matches()) {
+                offers.put(a.getId(), offer.text());
+            }
+        }
+        return offers;
+    }
+
+    // ---- CAND-14: the candidate's own form ----
+
+    /** They answered the questions, for whichever opening. */
+    boolean answered(UUID candidateId) {
+        return requests.findByApplicationIdIn(applications.findByCandidateIdOrderByCreatedAtDesc(candidateId).stream().map(Application::getId).toList()).stream()
+                .anyMatch(r -> r.getJoiningJson() != null);
+    }
+
+    /** What has to be answered is there, and "none" says what there is none of. */
+    static JoiningRequest complete(JoiningRequest a) {
+        String notice = needed("noticePeriod", "your notice period", a.noticePeriod());
+        String offers = needed("otherOffers", "whether you have other offers", a.otherOffers());
+        return new JoiningRequest(day(needed("availableFrom", "when you can join", a.availableFrom())), NONE.matcher(notice).matches() ? NO_NOTICE : notice,
+                text(a.currentPay()), needed("expectedPay", "the salary you expect", a.expectedPay()), NONE.matcher(offers).matches() ? NO_OFFERS : offers,
+                text(a.goodToKnow()));
+    }
+
+    private static String needed(String field, String what, String given) {
+        if (text(given) == null) {
+            throw new IllegalArgumentException(field + ": please tell us " + what);
+        }
+        return text(given);
+    }
+
+    /** "2027-01-15" from the page reads as "15 Jan 2027". */
+    private static String day(String given) {
+        try {
+            return DAY.format(LocalDate.parse(given));
+        } catch (DateTimeParseException e) {
+            return given;
+        }
+    }
+
+    private void form(Collection<InterviewRequest> asked, List<Said> said) {
+        asked.stream().filter(r -> r.getJoiningJson() != null).forEach(r -> {
+            try {
+                JoiningRequest a = objectMapper.readValue(r.getJoiningJson(), JoiningRequest.class);
+                said.add(new Said("candidate's form", r.getJoiningAt(), a.availableFrom(), a.noticePeriod(), a.expectedPay(), a.currentPay(), a.otherOffers(), a.goodToKnow()));
+            } catch (JsonProcessingException e) {
+                // Nothing to show then: the other places still count.
+            }
+        });
     }
 
     private Application application(UUID id) {
@@ -124,13 +205,13 @@ public class JoiningService {
         JoiningFacts f = facts.findByCandidateId(candidateId).orElseGet(JoiningFacts::new);
         List<Said> said = said(candidateId);
         boolean pay = seesPay(actor);
-        Fact current = pay ? wrote(f.getCurrentPay(), f) : null;
+        Fact current = pay ? first(f.getCurrentPay(), f, said, Said::currentPay) : null;
         Fact expected = pay ? first(f.getExpectedPay(), f, said, Said::expectedPay) : null;
         if (current != null || expected != null) {
             auditService.record(actor, AuditAction.JOINING_PAY_VIEWED, "Candidate", candidateId, Map.of("applicationId", a.getId()));
         }
         return new Joining(shown(first(f.getAvailableFrom(), f, said, Said::available), pay), shown(first(f.getNoticePeriod(), f, said, Said::notice), pay),
-                current, expected, shown(wrote(f.getOtherOffers(), f), pay), shown(wrote(f.getGoodToKnow(), f), pay), pay, f.getSavedBy(), f.getSavedAt());
+                current, expected, shown(first(f.getOtherOffers(), f, said, Said::otherOffers), pay), shown(first(f.getGoodToKnow(), f, said, Said::goodToKnow), pay), pay, f.getSavedBy(), f.getSavedAt());
     }
 
     /** The people who hire, and those who write or approve offers. */
@@ -139,7 +220,7 @@ public class JoiningService {
                 || accessPolicy.has(actor, Capability.APPROVE_OFFERS);
     }
 
-    /** The HR round first, then the AI interviews, latest first, then the job portal's profile. */
+    /** The HR round first, then their form before the call, then the AI interviews, latest first, then the job portal's profile. */
     private List<Said> said(UUID candidateId) {
         List<Application> all = applications.findByCandidateIdOrderByCreatedAtDesc(candidateId);
         List<Said> said = new ArrayList<>();
@@ -152,6 +233,7 @@ public class JoiningService {
                                 hr.expectedPay()));
                     }
                 });
+        form(requests.findByApplicationIdIn(all.stream().map(Application::getId).toList()), said);
         for (AssessmentInvite i : invites.findByApplicationCandidateIdOrderBySentAtDesc(candidateId)) {
             aiInterview(i, said);
         }
