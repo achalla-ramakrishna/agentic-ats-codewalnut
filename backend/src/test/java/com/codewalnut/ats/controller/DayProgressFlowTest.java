@@ -562,6 +562,25 @@ class DayProgressFlowTest {
         assertThat((List<String>) person(day(), "closest", "Lata").get("next")).containsExactly("You decide: in person interview or reject");
     }
 
+    /** PIPE-73: whoever took the AI Coffee Chat and was asked for a call all the same has a call to book, also when their code can't be opened. */
+    @Test
+    void aCallAfterTheCoffeeChatIsBookedFirst() throws Exception {
+        String app = candidate("Kabir");
+        ok(recruiter, post("/api/v1/ai-interviews/coffee-chats"), "{\"applicationIds\":[\"" + app + "\"],\"dueDays\":2,\"sendEmail\":false}");
+        jdbc.update("UPDATE assessment_invite SET status = 'SUBMITTED', submitted_at = UTC_TIMESTAMP(6), evaluation = 'DONE', ai_score = 61 "
+                + "WHERE application_id = UUID_TO_BIN(?)", app);
+        handedIn(app);
+        ok(recruiter, post("/api/v1/take-homes/code-reviews"), null);
+        jdbc.update("UPDATE code_review c JOIN take_home t ON t.id = c.take_home_id SET c.status = 'BLOCKED', c.sheet_json = NULL WHERE t.application_id = UUID_TO_BIN(?)", app);
+        assertThat(next("waiting", "Kabir")).containsExactly("You: ask the candidate to make the code public");
+        askedForTimes(app, "SCREENING");
+        assertThat(next("waiting", "Kabir")).containsExactly("Candidate: send free times for the 15 min call");
+        jdbc.update("UPDATE interview_request SET status = 'WINDOWS_GIVEN' WHERE application_id = UUID_TO_BIN(?)", app);
+        Map<String, Object> kabir = person(day(), "waiting", "Kabir");
+        assertThat((List<String>) kabir.get("next")).containsExactly("You: book the 15 min call, the candidate gave free times");
+        assertThat(labels(kabir)).containsExactly("Pick a time");
+    }
+
     /** PIPE-73: a step that was dealt with yesterday leaves the next one to do, up to the offer: nobody falls out of the table in between. */
     @Test
     void nobodyFallsOutOnceAStepIsDealtWith() throws Exception {

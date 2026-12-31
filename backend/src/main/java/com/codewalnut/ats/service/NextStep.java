@@ -259,8 +259,8 @@ final class NextStep {
                     ? Next.page("You: remind the candidate or reject. The coding assignment was due on " + day(h.getDueAt()), "Remind", write(a, "remind_coding")).orReject()
                     : Next.page("Candidate: hand in the coding assignment by " + day(h.getDueAt()), "Remind", write(a, "remind_coding"));
         }
-        // The call that comes before an in person interview is on its way already.
-        if (!spoken(a, d) && arranged(a, d, HiringStep.CALL, now)) {
+        // The call that comes before an in person interview is on its way already, also after the AI Coffee Chat or an earlier call.
+        if (!OpeningDashboardService.started(d, a, InterviewRound.IN_PERSON) && arranged(a, d, HiringStep.CALL, now)) {
             return round(a, d, HiringStep.CALL, InterviewRound.SCREENING, asked, now);
         }
         if (closed != null) {
