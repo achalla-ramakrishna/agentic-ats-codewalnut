@@ -10,6 +10,7 @@ import com.codewalnut.ats.domain.ApplicationEvent;
 import com.codewalnut.ats.domain.ApplicationEventType;
 import com.codewalnut.ats.domain.Candidate;
 import com.codewalnut.ats.domain.Interview;
+import com.codewalnut.ats.domain.InterviewRequest;
 import com.codewalnut.ats.domain.InterviewRound;
 import com.codewalnut.ats.domain.InterviewStatus;
 import com.codewalnut.ats.domain.Role;
@@ -18,6 +19,7 @@ import com.codewalnut.ats.dto.HiringSyncDtos.Change;
 import com.codewalnut.ats.repository.ApplicationEventRepository;
 import com.codewalnut.ats.repository.ApplicationRepository;
 import com.codewalnut.ats.repository.InterviewRepository;
+import com.codewalnut.ats.repository.InterviewRequestRepository;
 import com.codewalnut.ats.security.Members;
 import java.time.DateTimeException;
 import java.time.Duration;
@@ -27,6 +29,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -48,12 +51,14 @@ class CalendarInterviews {
     private static final Pattern NOT_HIRING = Pattern.compile("\\b(induction|onboarding|joining|orientation|documentation)\\b");
     private static final Pattern CALL = Pattern.compile("\\b(15[ -]?min\\w*|intro|introductory|introduction|coffee chat|screening)\\b");
     private static final Pattern HR = Pattern.compile("(?<!\\d)(?<!\\d )\\b(hr|human resources?)\\b");
+    private static final String BOOKED = " booked in Google Calendar";
     /** A meeting with more candidates than this is a group session, not an interview. */
     private static final int GROUP = 3;
 
     private final InterviewRepository interviews;
     private final ApplicationRepository applications;
     private final ApplicationEventRepository events;
+    private final InterviewRequestRepository requests;
     private final CandidateMatch match;
     private final TrackerService tracker;
     private final Members members;
@@ -112,15 +117,15 @@ class CalendarInterviews {
                 || (over && (app.getStage().isExit() || "declined".equals(guest.response())))) {
             return null;
         }
-        InterviewRound round = round(title, Duration.between(m.start(), m.end()));
         List<String> interviewers = interviewers(m);
+        InterviewRound round = round(title, Duration.between(m.start(), m.end()), interviewers);
         Interview i = interviews.save(Interview.builder().application(app).title(cut(title, 200)).round(round).startAt(m.start()).endAt(m.end())
                 .timeZone(zone(m.timeZone()).getId()).interviewerEmails(interviewers.isEmpty() ? null : cut(String.join(",", interviewers), 2600))
                 .status(InterviewStatus.SCHEDULED).meetLink(cut(m.meetLink(), 500)).calendarEventId(m.id()).calendarLink(cut(m.htmlLink(), 1000))
                 .organizerEmail(m.organizer() == null ? actor.getEmail() : m.organizer()).fromCalendar(true).build());
         history(actor, i, ApplicationEventType.INTERVIEW_SCHEDULED, "In Google Calendar: " + title + ", " + when(i, m.start()), !over);
         if (round != InterviewRound.SCREENING && app.getStage().current() == Stage.SOURCED) {
-            tracker.recordStage(actor, app, Stage.SELECTED_FOR_INTERVIEW, round.getLabel() + " booked in Google Calendar");
+            tracker.recordStage(actor, app, Stage.SELECTED_FOR_INTERVIEW, round.getLabel() + BOOKED);
         }
         changes.add(Change.of("INTERVIEW", candidate.getName() + ": " + round.getLabel() + (over ? " was on " : " booked for ") + when(i, m.start())
                 + ".", app.getId()));
@@ -150,8 +155,50 @@ class CalendarInterviews {
         if (i.isFromCalendar()) {
             List<String> interviewers = interviewers(m);
             i.setInterviewerEmails(interviewers.isEmpty() ? null : cut(String.join(",", interviewers), 2600));
+            named(actor, i, changes);
         }
         interviews.save(i);
+    }
+
+    /** Every in person interview found in the calendar that is a call of the hiring team becomes one, however long ago it was. */
+    @Transactional
+    List<Change> calls(AppUser actor) {
+        List<Change> changes = new ArrayList<>();
+        interviews.findByFromCalendarTrueAndRound(InterviewRound.IN_PERSON).forEach(i -> named(actor, i, changes));
+        return changes;
+    }
+
+    /** The round follows who takes the meeting, and so does the stage when only the meeting had moved it. */
+    private void named(AppUser actor, Interview i, List<Change> changes) {
+        InterviewRound round = round(i.getTitle(), Duration.between(i.getStartAt(), i.getEndAt()), i.interviewers());
+        if (round == i.getRound()) {
+            return;
+        }
+        String text = "The meeting on " + when(i, i.getStartAt()) + " is the " + OpeningDashboardService.roundName(round) + ", not the "
+                + OpeningDashboardService.roundName(i.getRound()) + ".";
+        i.setRound(round);
+        interviews.save(i);
+        Application app = i.getApplication();
+        history(actor, i, ApplicationEventType.NOTE, text, false);
+        if (round == InterviewRound.SCREENING) {
+            if (app.getStage() == Stage.SELECTED_FOR_INTERVIEW && !interviewed(app)) {
+                events.findByApplicationIdOrderByCreatedAtDesc(app.getId()).stream().filter(e -> e.getToStage() != null).findFirst()
+                        .filter(e -> e.getToStage() == Stage.SELECTED_FOR_INTERVIEW && e.getFromStage() != null
+                                && e.getNote() != null && e.getNote().endsWith(BOOKED))
+                        .ifPresent(e -> tracker.recordStage(actor, app, e.getFromStage(), "It was the " + OpeningDashboardService.roundName(round)));
+            }
+        } else if (app.getStage().current() == Stage.SOURCED) {
+            tracker.recordStage(actor, app, Stage.SELECTED_FOR_INTERVIEW, round.getLabel() + BOOKED);
+        }
+        changes.add(Change.of("INTERVIEW", app.getCandidate().getName() + ": " + text, app.getId()));
+    }
+
+    /** They have, or were asked for times for, an interview that isn't the 15 min call. */
+    private boolean interviewed(Application app) {
+        return interviews.findByApplicationIdIn(List.of(app.getId())).stream()
+                .anyMatch(x -> x.getStatus() != InterviewStatus.CANCELLED && x.getRound() != InterviewRound.SCREENING)
+                || requests.findByApplicationIdIn(List.of(app.getId())).stream()
+                .anyMatch(r -> !InterviewRequest.CANCELLED.equals(r.getStatus()) && r.getRound() != InterviewRound.SCREENING);
     }
 
     private void answered(AppUser actor, Interview i, String reply, Instant now, List<Change> changes) {
@@ -211,6 +258,20 @@ class CalendarInterviews {
         List<String> known = members.activeUsers().stream().filter(u -> u.rolesView().contains(Role.INTERVIEWER))
                 .map(u -> u.getEmail().toLowerCase(Locale.ROOT)).filter(others::contains).toList();
         return known.isEmpty() ? others : known;
+    }
+
+    /**
+     * An in person interview is taken by an interviewer: a colleague with that role, or one who doesn't work in the app. What the rest
+     * of the team holds is the 15 min call, whatever it is called and however long it is; the HR round says so in its title.
+     */
+    private InterviewRound round(String title, Duration length, List<String> interviewers) {
+        InterviewRound round = round(title, length);
+        if (round != InterviewRound.IN_PERSON || interviewers.isEmpty()) {
+            return round;
+        }
+        Set<String> team = members.activeUsers().stream().filter(u -> !u.rolesView().contains(Role.INTERVIEWER))
+                .map(u -> u.getEmail().toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
+        return team.containsAll(interviewers) ? InterviewRound.SCREENING : round;
     }
 
     static InterviewRound round(String title, Duration length) {

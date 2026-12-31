@@ -19,6 +19,9 @@ public interface InterviewRepository extends JpaRepository<Interview, UUID> {
     List<Interview> findByStatusAndJoinedIsNullAndCalendarEventIdNotNullAndMeetLinkNotNullAndEndAtBetween(InterviewStatus status, Instant from,
             Instant to);
 
+    /** INT-55: found in the calendar and kept as this round. */
+    List<Interview> findByFromCalendarTrueAndRound(com.codewalnut.ats.domain.InterviewRound round);
+
     List<Interview> findByRoundIn(java.util.Collection<com.codewalnut.ats.domain.InterviewRound> rounds);
 
     List<Interview> findByStatusAndEndAtAfterOrderByStartAtAsc(InterviewStatus status, Instant after);

@@ -237,9 +237,13 @@ public class OpeningDashboardService {
         if (r != null) {
             return r.getInterviewId() == null ? null : d.interviews().get(r.getInterviewId());
         }
-        return d.interviews().values().stream().filter(i -> i.getRound() == round && i.getApplication().getId().equals(a.getId())
+        List<Interview> all = d.interviews().values().stream().filter(i -> i.getRound() == round && i.getApplication().getId().equals(a.getId())
                         && i.getStatus() != com.codewalnut.ats.domain.InterviewStatus.CANCELLED)
-                .max(Comparator.comparing(Interview::getStartAt)).orElse(null);
+                .sorted(Comparator.comparing(Interview::getStartAt).reversed()).toList();
+        Interview last = all.isEmpty() ? null : all.get(0);
+        // A 15 min call that took place counts, also when nobody came to a later one.
+        return round == InterviewRound.SCREENING && last != null && missed(d, last)
+                ? all.stream().filter(i -> !missed(d, i)).findFirst().orElse(last) : last;
     }
 
     static List<InterviewFeedback> feedback(Data d, Application a, InterviewRound round) {

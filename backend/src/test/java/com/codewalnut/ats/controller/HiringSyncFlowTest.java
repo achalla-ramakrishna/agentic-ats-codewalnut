@@ -293,6 +293,58 @@ class HiringSyncFlowTest {
         assertThat(JsonPath.<List<Boolean>>read(ok(get("/api/v1/interviews/recent"), null), "$[?(@.interview.applicationId=='" + app + "')].settled")).containsExactly(true);
     }
 
+    /** INT-55: only an interviewer takes an in person interview; what the hiring team holds is the 15 min call. */
+    @Test
+    void whatTheHiringTeamHoldsIsThe15MinCallWhateverItIsCalled() throws Exception {
+        String mine = candidate("Mina");
+        String outside = candidate("Otto");
+        Instant start = now.plus(Duration.ofDays(2));
+        calendar.put(meeting("mine", "Interview with Mina", start, 60, "accepted", email("Mina"), "recruiter@codewalnut.test"));
+        calendar.put(meeting("outside", "Technical interview with Otto", start, 60, "accepted", email("Otto"), "recruiter@codewalnut.test", "architect." + tag + "@codewalnut.test"));
+        assertThat(texts(check())).anyMatch(t -> t.startsWith("Mina: 15 min call booked for ")).anyMatch(t -> t.startsWith("Otto: In person interview booked for "));
+        assertThat(JsonPath.<List<String>>read(interviews(mine), "$[*].round")).containsExactly("SCREENING");
+        assertThat(stage(mine)).isEqualTo("SOURCED");
+        assertThat(JsonPath.<List<String>>read(interviews(outside), "$[*].round")).containsExactly("IN_PERSON"); // someone who isn't in the app
+        assertThat(stage(outside)).isEqualTo("SELECTED_FOR_INTERVIEW");
+
+        // An interviewer joins the invitation: now it is one.
+        calendar.put(meeting("mine", "Interview with Mina", start, 60, "accepted", email("Mina"), "recruiter@codewalnut.test", ASKED));
+        assertThat(texts(check())).anyMatch(t -> t.startsWith("Mina: The meeting on ") && t.endsWith(" is the in person interview, not the 15 min call."));
+        assertThat(JsonPath.<List<String>>read(interviews(mine), "$[*].round")).containsExactly("IN_PERSON");
+        assertThat(stage(mine)).isEqualTo("SELECTED_FOR_INTERVIEW");
+        assertThat(texts(check())).isEmpty();
+    }
+
+    /** INT-55: those kept as an in person interview before are put right too, also when the calendar isn't read that far back. */
+    @Test
+    void anOldCallKeptAsAnInterviewIsPutRightWithTheStageItMoved() throws Exception {
+        String lead = "lead." + tag + "@codewalnut.test";
+        String app = candidate("Olga");
+        String chosen = candidate("Cora");
+        ok(patch("/api/v1/applications/" + chosen + "/stage"), "{\"stage\":\"SELECTED_FOR_INTERVIEW\",\"note\":\"Good code\"}");
+        Instant start = now.minus(Duration.ofDays(3));
+        calendar.put(meeting("first", "CodeWalnut introductory call | Java", start.minus(Duration.ofDays(1)), 15, "accepted", email("Olga"), "recruiter@codewalnut.test"));
+        calendar.put(meeting("old", "Interview with Olga", start, 60, "accepted", email("Olga"), lead));
+        calendar.put(meeting("chosen", "Interview with Cora", start, 60, "accepted", email("Cora"), lead));
+        meets.held("https://meet.google.com/first" + tag, new Person("Olga", Duration.ofMinutes(12)));
+        check();
+        assertThat(stage(app)).isEqualTo("SELECTED_FOR_INTERVIEW");
+
+        call(user("admin@codewalnut.test"), post("/api/v1/users"), "{\"email\":\"" + lead + "\",\"name\":\"Lead\",\"roles\":[\"RECRUITER\"]}", 200);
+        calendar.clearMeetings();
+        int mails = outbox.sent().size();
+        assertThat(texts(check())).anyMatch(t -> t.startsWith("Olga: The meeting on ") && t.endsWith(" is the 15 min call, not the in person interview."));
+        assertThat(JsonPath.<List<String>>read(interviews(app), "$[*].round")).containsOnly("SCREENING");
+        assertThat(stage(app)).isEqualTo("SOURCED");
+        assertThat(stage(chosen)).isEqualTo("SELECTED_FOR_INTERVIEW"); // somebody chose her: that stays
+        assertThat(outbox.sent()).hasSize(mails);
+        // The first call took place, so the second one, which nobody joined, doesn't undo it.
+        String steps = ok(get("/api/v1/applications/" + app + "/journey"), null);
+        assertThat(JsonPath.<List<String>>read(steps, "$.steps[?(@.key=='CALL')].result")).noneMatch(r -> r.startsWith("Nobody"));
+        assertThat(JsonPath.<List<String>>read(steps, "$.steps[?(@.key=='IN_PERSON')].state")).containsExactly("NEXT");
+        assertThat(texts(check())).isEmpty();
+    }
+
     @Test
     void anInterviewRecordedByHandIsLinkedInsteadOfListedTwice() throws Exception {
         String app = candidate("Hand");
