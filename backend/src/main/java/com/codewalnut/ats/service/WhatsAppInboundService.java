@@ -46,6 +46,7 @@ public class WhatsAppInboundService {
     private final CandidateRepository candidateRepository;
     private final ApplicationRepository applicationRepository;
     private final MessageRepository messageRepository;
+    private final org.springframework.context.ApplicationEventPublisher events;
     private final ObjectMapper objectMapper;
 
     public boolean enabled() {
@@ -123,7 +124,7 @@ public class WhatsAppInboundService {
         }
         Application application = latest.get();
         Candidate c = candidate.get();
-        messageRepository.save(Message.builder()
+        Message saved = messageRepository.save(Message.builder()
                 .application(application)
                 .channel(MessageChannel.CANDIDATE)
                 .authorType(MessageAuthorType.CANDIDATE)
@@ -134,6 +135,7 @@ public class WhatsAppInboundService {
                 .whatsappMessageId(id)
                 .build());
         application.setUpdatedAt(Instant.now());
+        events.publishEvent(new ChatEmails.CandidateWrote(saved.getId(), null));
     }
 
     /** Numbers are stored as typed (e.g. 9000011111 or +919000011111); WhatsApp sends 919000011111. */

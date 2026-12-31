@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * Ask ATS without AI, for the dev and demo profiles (ADR-0021): picks one lookup from keywords and
+ * Scout without AI, for the dev and demo profiles (ADR-0021): picks one lookup from keywords and
  * lists what it returns. Enough to try the chat and its links; real questions need Claude.
  */
 public class RuleBasedAskClient implements AskClient {
@@ -43,8 +43,26 @@ public class RuleBasedAskClient implements AskClient {
     @Override
     public Answer answer(List<Turn> history, String guide, List<ToolSpec> tools, ToolBox toolBox) {
         // Drop the "[Asked by …]" line the service adds for the AI.
-        String q = history.get(history.size() - 1).text().replaceFirst("^\\[Asked by [^\\]]*\\]\\n", "").toLowerCase(Locale.ROOT);
+        String asked = history.get(history.size() - 1).text().replaceFirst("^\\[Asked by [^\\]]*\\]\\n", "");
+        java.util.regex.Matcher chat = CHAT.matcher(asked);
+        String about = chat.find() ? chat.group(1) : null;
+        String q = asked.replaceFirst("(?s)^<chat>.*?</chat>\\n", "").toLowerCase(Locale.ROOT);
         try {
+            java.util.regex.Matcher send = SEND.matcher(q);
+            if (send.matches()) {
+                String type = send.group(1).startsWith("ai") ? "SEND_AI_INTERVIEW" : "SEND_ASSIGNMENT";
+                return new Answer(propose(about != null && send.group(2) == null ? List.of(about) : List.of(), send.group(2), Map.of("type", type), toolBox),
+                        List.of("search_candidates", "propose_actions"));
+            }
+            if (about != null) {
+                Map<String, Object> c = read(toolBox.call("get_candidate", Map.of("applicationId", about)));
+                return new Answer(c.get("name") + ": " + c.get("happening"), List.of("get_candidate"));
+            }
+            if (q.contains("call first") || q.contains("my day") || q.contains("closest to an offer")) {
+                return new Answer(list(toolBox.call("day_table", Map.of()), "people", "Closest to an offer first",
+                        r -> "[" + r.get("name") + "](/candidates/" + r.get("applicationId") + "): " + String.join("; ", texts(r.get("action")))),
+                        List.of("day_table"));
+            }
             java.util.regex.Matcher move = MOVE.matcher(q);
             if (move.matches()) {
                 return new Answer(proposeMoves(move.group(1), move.group(2), toolBox), List.of("search_candidates", "propose_actions"));
@@ -92,9 +110,18 @@ public class RuleBasedAskClient implements AskClient {
         if (stage == null) {
             return "Which stage? For example: move Asha to shortlisted.";
         }
+        return propose(List.of(), who, Map.of("type", "MOVE_STAGE", "stage", stage), toolBox);
+    }
+
+    private static final Pattern CHAT = Pattern.compile("(?s)^<chat>.*?applicationId ([0-9a-f-]{36}).*?</chat>");
+    private static final Pattern SEND = Pattern.compile("send (?:the )?(ai interview|(?:coding )?assignment)(?: to (.+?))?[.!]?");
+
+    /** The same action for each of these people, found by name, as cards. */
+    private String propose(List<String> ids, String who, Map<String, Object> what, ToolBox toolBox) {
         List<Map<String, Object>> actions = new ArrayList<>();
+        ids.forEach(id -> actions.add(with(what, id)));
         List<String> notFound = new ArrayList<>();
-        for (String name : who.split("\\s*(,|\\band\\b|&)\\s*")) {
+        for (String name : (who == null ? "" : who).split("\\s*(,|\\band\\b|&)\\s*")) {
             if (name.isBlank()) {
                 continue;
             }
@@ -104,7 +131,7 @@ public class RuleBasedAskClient implements AskClient {
             if (found.isEmpty()) {
                 notFound.add(name.strip());
             } else {
-                actions.add(Map.of("type", "MOVE_STAGE", "applicationId", String.valueOf(found.get(0).get("applicationId")), "stage", stage));
+                actions.add(with(what, String.valueOf(found.get(0).get("applicationId"))));
             }
         }
         List<String> out = new ArrayList<>();
@@ -119,6 +146,17 @@ public class RuleBasedAskClient implements AskClient {
         out.add("");
         out.add("_Answered without AI (dev mode)._");
         return String.join("\n", out);
+    }
+
+    private static Map<String, Object> with(Map<String, Object> what, String applicationId) {
+        Map<String, Object> m = new java.util.HashMap<>(what);
+        m.put("applicationId", applicationId);
+        return m;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<String> texts(Object list) {
+        return list == null ? List.of() : (List<String>) list;
     }
 
     private String candidates(String json) {

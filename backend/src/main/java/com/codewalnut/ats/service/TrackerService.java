@@ -79,6 +79,7 @@ public class TrackerService {
     private final ClientShareRepository shareRepository;
     private final org.springframework.context.ApplicationEventPublisher events;
     private final com.codewalnut.ats.repository.OfferRepository offerRepository;
+    private final com.codewalnut.ats.repository.StepMarkRepository stepMarks;
 
     // ---- clients ----
 
@@ -393,6 +394,10 @@ public class TrackerService {
         }
         application.setStage(to);
         applicationRepository.saveAndFlush(application);
+        if (from == Stage.REJECTED) {
+            // PIPE-70: a step they were rejected at is open again.
+            stepMarks.deleteByApplicationIdAndStatus(application.getId(), com.codewalnut.ats.domain.StepStatus.NOT_PASSED);
+        }
         eventRepository.save(ApplicationEvent.builder()
                 .application(application)
                 .type(ApplicationEventType.STAGE_CHANGED)

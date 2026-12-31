@@ -16,7 +16,7 @@ record UpdateEmail(String to, String from, String intro, List<UpdateRow> rows, S
             "DATE", "background:#f1e8fd;color:#4c1d95;", "WAIT", "background:#fff0de;color:#7c3a00;", "STOP", "background:#fde5e5;color:#8a1616;",
             "PLAIN", "color:#1f2933;");
     private static final Map<String, String> DOTS = Map.of("WORK", "🔵 ", "GOOD", "🟢 ", "DATE", "🟣 ", "WAIT", "🟠 ", "STOP", "🔴 ", "PLAIN", "");
-    private static final String LEGEND = "🔵 Under way · 🟢 Work received or step passed · 🟣 Interview booked · 🟠 Needs action or on hold · 🔴 Not passed or rejected";
+    private static final String LEGEND = "🔵 Under way · 🟢 Work received or step passed · 🟣 Interview booked · 🟠 Needs action or on hold · 🔴 Rejected";
     private static final Map<String, String> HEADS = new LinkedHashMap<>();
 
     static {

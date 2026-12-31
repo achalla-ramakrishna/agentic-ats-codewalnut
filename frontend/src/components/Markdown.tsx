@@ -2,7 +2,7 @@ import { Fragment, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 
 /**
- * A small, safe Markdown renderer for Ask ATS answers: paragraphs, headings, bullet and numbered
+ * A small, safe Markdown renderer for Scout's answers: paragraphs, headings, bullet and numbered
  * lists, tables, **bold**, _italic_, `code` and links. App links (/jobs/…) stay in the app; other
  * links open in a new tab; anything else is plain text (no HTML is ever injected).
  */

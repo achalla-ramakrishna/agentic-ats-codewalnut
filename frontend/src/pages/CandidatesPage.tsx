@@ -7,6 +7,7 @@ import { useMe } from '../auth/AuthContext'
 import { AnswerCard, SharedAnswerCard } from '../components/AnswerCard'
 import { HIRING_STEPS } from '../components/hiringSteps'
 import { PdfAndShare } from '../components/PdfAndShare'
+import { SCOUT } from '../components/scoutName'
 import { Button, Card, PageHeader } from '../components/ui'
 import '../components/tracker.css'
 import './CandidatesPage.css'
@@ -14,7 +15,7 @@ import './CandidatesPage.css'
 const NO_FILTERS: CandidateSearch = { q: '', jobId: '', step: '', waitingOn: '', status: 'ACTIVE', minScore: '', quietDays: '' }
 const KEYS = Object.keys(NO_FILTERS) as (keyof CandidateSearch)[]
 
-/** A question isn't a name to look for: it waits for Ask AI. */
+/** A question isn't a name to look for: it waits for Ask Scout. */
 const isQuestion = (text: string) => text.includes('?') || text.trim().split(/\s+/).length > 4
 
 function daysAgo(iso: string | null) {
@@ -26,7 +27,7 @@ function daysAgo(iso: string | null) {
 
 /**
  * PIPE-55, PIPE-62: everyone across the openings, what is happening with each, and who has to act. One box finds a person or asks the
- * AI (ASK-10). The search and the answer stay in the address, so Back returns to them and a shared link opens the same.
+ * AI, Scout (ASK-10). The search and the answer stay in the address, so Back returns to them and a shared link opens the same.
  */
 export function CandidatesPage() {
   const me = useMe()
@@ -117,7 +118,7 @@ export function CandidatesPage() {
       setTyped('')
       change({ q: '', chat: next.id, answer: null })
     } catch (e) {
-      setAskError(e instanceof Error ? e.message : 'The AI could not answer. Please try again.')
+      setAskError(e instanceof Error ? e.message : 'Scout could not answer. Please try again.')
     } finally {
       setAsking(false)
     }
@@ -165,13 +166,13 @@ export function CandidatesPage() {
           onChange={(e) => setTyped(e.target.value)}
         />
         <Button type="button" disabled={!typed.trim() || asking || !canAsk} onClick={() => void ask()}>
-          {asking ? 'Looking it up…' : 'Ask AI'}
+          {asking ? 'Looking it up…' : `${SCOUT} Ask Scout`}
         </Button>
       </form>
-      {!canAsk && isQuestion(typed) && <p className="muted">Ask AI isn&apos;t switched on yet. You can still search by name, email or phone.</p>}
+      {!canAsk && isQuestion(typed) && <p className="muted">Scout isn&apos;t switched on yet. You can still search by name, email or phone.</p>}
       {asking && (
         <p className="muted" role="status">
-          The AI is reading the steps, scores, notes and emails. This can take up to a minute.
+          Scout is reading the steps, scores, notes and emails. This can take up to a minute.
         </p>
       )}
       {askError && (

@@ -16,6 +16,63 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-31-scout',
+    date: '2026-12-31',
+    title: '🧭 Meet Scout: tell it what to do',
+    summary:
+      'Ask ATS is now Scout, the AI agent of ATS Grove. It is at the top of Home, says who to start with, and prepares what you tell it: pass a step, send the AI interview or the coding assignment, ask for free times, book an interview, write to a candidate or a colleague. You press “Do it”.',
+    steps: [
+      'Open Home. Scout says who is closest to an offer and what is needed.',
+      'Type what you want, such as “The call with Asha went well, send her the coding assignment”, and press “Tell Scout”.',
+      'Read the cards, then press “Do it” on each, or “Skip”. Nothing is sent or changed before that.',
+      'In a candidate’s “Messages”, choose “Team only”, write and press “Ask Scout”. Your team sees the answer, the candidate never does.',
+    ],
+    link: { to: '/', label: 'Open Home' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
+    id: '2026-12-31-chat-links',
+    date: '2026-12-31',
+    title: '💬 Chat with candidates and colleagues, by email too',
+    summary:
+      'Write in the chat and the other person gets an email with a link that opens the same chat. Their answer comes back to the chat and to your email. Emails from Gmail are in the chat too.',
+    steps: [
+      'Open a candidate, then “Messages”. Write to them: the email has the link to the chat.',
+      'Choose “Team only” to write to colleagues, and add who should get it by email, such as the interviewer.',
+      'They press the link, read it and answer in the same chat. The candidate never sees “Team only”.',
+    ],
+    link: { to: '/messages', label: 'Open Messages' },
+    capability: 'MESSAGE_CANDIDATES',
+  },
+  {
+    id: '2026-12-31-action-table',
+    date: '2026-12-31',
+    title: '✅ An action for everyone, closest to an offer first',
+    summary:
+      '“Progress of the day” now has everyone on the way to an offer, the closest at the top. Each row says what has to be done and has the button for it. You can search, filter and change the order.',
+    steps: [
+      'Open Home. The first row is the person closest to an offer who needs you.',
+      'Press the button in “Action”, such as “Book interview”, “Send assignment”, “Remind” or “Reject”. Nothing goes out before you send the form.',
+      'Use “Needs you” to see only the people who wait for you, or search for a name.',
+    ],
+    link: { to: '/', label: 'Open Home' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
+    id: '2026-12-31-who-to-call',
+    date: '2026-12-31',
+    title: '📞 Who to contact first follows the scores',
+    summary:
+      '“Start your day” now puts people with good code at the top, best score first, and says whether somebody has spoken to them. Whoever asked you something by email comes before everyone until they have an answer. New people we never wrote to come first in their list. And “Not passed” is now simply “Rejected”.',
+    steps: [
+      'Open Home and look at “Closest to an offer”.',
+      'Press “Answer”, “Arrange the call” or “Book interview”. Nothing goes out before you send it.',
+      'To reject at a step, press “Update status” on the candidate’s page, choose “Rejected” and write why. The candidate isn’t told.',
+    ],
+    link: { to: '/', label: 'Open Home' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-31-day-table',
     date: '2026-12-31',
     title: '📊 Progress of the day as one table',

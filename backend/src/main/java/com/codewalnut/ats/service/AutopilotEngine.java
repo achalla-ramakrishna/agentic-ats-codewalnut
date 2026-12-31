@@ -93,6 +93,10 @@ public class AutopilotEngine {
 
     /** The app's address for links in emails, when running outside a request. */
     String baseUrl(String fromRequest) {
+        return address(fromRequest, publicUrl);
+    }
+
+    static String address(String fromRequest, String publicUrl) {
         if (fromRequest != null) {
             return fromRequest;
         }
@@ -108,10 +112,7 @@ public class AutopilotEngine {
 
     /** Runs work with Gmail and Calendar as the connected Autopilot account (or the dev stand-ins). */
     <T> T asAccount(Supplier<T> work) {
-        if (!(mailClient instanceof com.codewalnut.ats.client.GmailClient)) {
-            return work.get(); // dev, demo and tests: the stand-in mailer and calendar
-        }
-        return GoogleAccess.actingAs(google.accessToken(), work);
+        return google.acting(mailClient, work);
     }
 
     private AppUser owner(AutopilotSetting s) {

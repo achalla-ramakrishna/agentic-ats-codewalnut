@@ -8,6 +8,7 @@ import com.codewalnut.ats.domain.AppUser;
 import com.codewalnut.ats.domain.Application;
 import com.codewalnut.ats.domain.ApplicationEvent;
 import com.codewalnut.ats.domain.ApplicationEventType;
+import com.codewalnut.ats.domain.AskConversation;
 import com.codewalnut.ats.domain.AuditAction;
 import com.codewalnut.ats.domain.CandidateAccount;
 import com.codewalnut.ats.domain.ClientContact;
@@ -18,11 +19,13 @@ import com.codewalnut.ats.dto.MessageDtos.CandidateMessageResponse;
 import com.codewalnut.ats.dto.MessageDtos.InboxItem;
 import com.codewalnut.ats.dto.MessageDtos.MessageResponse;
 import com.codewalnut.ats.dto.MessageDtos.PostMessageRequest;
+import com.codewalnut.ats.dto.MessageDtos.TeamChat;
 import com.codewalnut.ats.dto.MessageDtos.WhatsAppStatusResponse;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import com.codewalnut.ats.repository.ApplicationEventRepository;
 import com.codewalnut.ats.repository.ApplicationRepository;
+import com.codewalnut.ats.repository.AskConversationRepository;
 import com.codewalnut.ats.repository.MessageRepository;
 import com.codewalnut.ats.security.AccessPolicy;
 import com.codewalnut.ats.security.Capability;
@@ -31,10 +34,16 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -58,6 +67,10 @@ public class MessageService {
     private final WhatsAppClient whatsAppClient;
     private final WhatsAppProperties whatsAppProperties;
     private final ClientPortalService clientPortalService;
+    private final ChatPeople people;
+    private final AskConversationRepository chats;
+    private final ChatEmails chatEmails;
+    private final ApplicationEventPublisher events;
     private final AccessPolicy accessPolicy;
     private final AuditService auditService;
 
@@ -65,16 +78,56 @@ public class MessageService {
 
     @Transactional(readOnly = true)
     public List<MessageResponse> thread(AppUser actor, UUID applicationId, MessageChannel channel) {
+        if (channel == MessageChannel.TEAM) {
+            Application application = teamChatOf(actor, applicationId);
+            List<Message> chat = people.visible(actor, application);
+            // ASK-13: what Scout prepared is for whoever asked.
+            Set<UUID> own = chats.findByOwnerEmailAndIdIn(actor.getEmail(), chat.stream().map(Message::getAskConversationId).filter(Objects::nonNull).toList())
+                    .stream().map(AskConversation::getId).collect(Collectors.toSet());
+            return chat.stream().map(m -> MessageResponse.from(m).forAsker(own)).toList();
+        }
         accessPolicy.require(actor, Capability.MESSAGE_CANDIDATES);
         application(applicationId);
-        return messageRepository.findByApplicationIdAndChannelOrderByCreatedAtAsc(applicationId, channel).stream()
-                .map(MessageResponse::from)
-                .toList();
+        Stream<MessageResponse> written = messageRepository.findByApplicationIdAndChannelOrderByCreatedAtAsc(applicationId, channel).stream()
+                .map(MessageResponse::from);
+        return (channel == MessageChannel.CANDIDATE ? Stream.concat(written, mailbox(applicationId)) : written)
+                .sorted(Comparator.comparing(MessageResponse::createdAt)).toList();
     }
 
-    /** portalUrl: where the candidate signs in to read and reply; included in emails. */
+    /** MSG-30: the emails between the connected Gmail and the candidate, as the history keeps them. Never on the candidate's page. */
+    private Stream<MessageResponse> mailbox(UUID applicationId) {
+        return eventRepository.findByApplicationIdOrderByCreatedAtDesc(applicationId).stream().flatMap(e -> {
+            StepNotes.Mail m = StepNotes.mail(e);
+            return m == null ? Stream.empty() : Stream.of(new MessageResponse(e.getId(), MessageChannel.CANDIDATE,
+                    m.in() ? MessageAuthorType.CANDIDATE : MessageAuthorType.STAFF, m.in() ? e.getApplication().getCandidate().getEmail() : e.getActorEmail(),
+                    null, m.subject(), m.text(), true, null, e.getCreatedAt(), null, List.of(), List.of(), true, null));
+        });
+    }
+
+    /** MSG-29: the team chat for whoever takes part in it, and whom they can write to. */
+    @Transactional(readOnly = true)
+    public TeamChat teamChat(AppUser actor, UUID applicationId) {
+        Application application = teamChatOf(actor, applicationId);
+        return new TeamChat(application.getCandidate().getName(), application.getJob().getTitle(), people.choices(actor, application));
+    }
+
+    /** Someone who doesn't take part is refused before they learn whether the candidate exists. */
+    Application teamChatOf(AppUser actor, UUID applicationId) {
+        Application application = applicationRepository.findById(applicationId).orElse(null);
+        if (application == null) {
+            accessPolicy.require(actor, Capability.MESSAGE_CANDIDATES);
+            throw new NotFoundException("Application not found");
+        }
+        people.require(actor, application);
+        return application;
+    }
+
+    /** portalUrl: where the candidate signs in to read and reply; emails have the link to this very chat (MSG-27). */
     @Transactional
     public MessageResponse post(AppUser actor, UUID applicationId, PostMessageRequest request, String portalUrl) {
+        if (request.channel() == MessageChannel.TEAM) {
+            return postToTeam(actor, teamChatOf(actor, applicationId), request, portalUrl);
+        }
         accessPolicy.require(actor, Capability.MESSAGE_CANDIDATES);
         Application application = application(applicationId);
         if (request.channel() == MessageChannel.CLIENT && application.getJob().getClient() == null) {
@@ -102,14 +155,14 @@ public class MessageService {
             subject = StringUtils.hasText(request.subject())
                     ? request.subject().strip()
                     : "Your application for " + application.getJob().getTitle() + " at CodeWalnut";
-            providerId = mailClient.send(new MailClient.Email(to, subject, emailBody(body, to, portalUrl)));
+            providerId = mailClient.send(new MailClient.Email(to, subject, emailBody(body, to, ChatEmails.candidateChat(portalUrl, applicationId))));
         }
         List<String> warnings = new ArrayList<>();
         String whatsappStatus = null;
         String whatsappId = null;
         String whatsappLink = null;
         if (whatsapp) {
-            String text = body + "\n\nReply here or see your application at " + portalUrl;
+            String text = body + "\n\nReply here or in the chat: " + ChatEmails.candidateChat(portalUrl, applicationId);
             if (whatsAppClient.apiEnabled()) {
                 try {
                     whatsappId = whatsAppClient.send(new WhatsAppClient.Outgoing(phone,
@@ -142,9 +195,7 @@ public class MessageService {
                 .whatsappStatus(whatsappStatus)
                 .whatsappMessageId(whatsappId)
                 .build());
-        if (request.channel() != MessageChannel.TEAM) {
-            application.setUpdatedAt(Instant.now());
-        }
+        application.setUpdatedAt(Instant.now());
         if (email) {
             eventRepository.save(ApplicationEvent.builder()
                     .application(application)
@@ -167,6 +218,36 @@ public class MessageService {
                     Map.of("applicationId", applicationId, "via", "SENT".equals(whatsappStatus) ? "api" : "click-to-chat"));
         }
         return MessageResponse.sent(message, whatsappLink, warnings);
+    }
+
+    /** MSG-29: saved first of all; whoever was chosen also gets it by email with a link to the chat. */
+    private MessageResponse postToTeam(AppUser actor, Application application, PostMessageRequest request, String baseUrl) {
+        String body = request.body().strip();
+        List<AppUser> chosen = people.chosen(actor, application, request.colleagues());
+        Set<String> warnings = new LinkedHashSet<>();
+        boolean emailed = false;
+        for (AppUser to : chosen) {
+            String problem = chatEmails.tell(actor, to, application, body, baseUrl);
+            if (problem == null) {
+                emailed = true;
+            } else {
+                warnings.add(problem);
+            }
+        }
+        Message message = messageRepository.save(Message.builder()
+                .application(application)
+                .channel(MessageChannel.TEAM)
+                .authorType(MessageAuthorType.STAFF)
+                .authorEmail(actor.getEmail())
+                .authorName(actor.getName())
+                .body(body)
+                .emailed(emailed)
+                .sentTo(chosen.isEmpty() ? null : chosen.stream().map(u -> ChatPeople.lower(u.getEmail())).collect(Collectors.joining(",")))
+                .build());
+        if (emailed) {
+            auditService.record(actor, AuditAction.EMAIL_SENT, "Message", message.getId(), Map.of("applicationId", application.getId()));
+        }
+        return MessageResponse.sent(message, null, List.copyOf(warnings));
     }
 
     public WhatsAppStatusResponse whatsAppStatus(AppUser actor) {
@@ -255,7 +336,7 @@ public class MessageService {
     }
 
     @Transactional
-    public CandidateMessageResponse candidatePost(CandidateAccount account, UUID applicationId, String text) {
+    public CandidateMessageResponse candidatePost(CandidateAccount account, UUID applicationId, String text, String baseUrl) {
         Application application = own(account, applicationId);
         long recent = messageRepository.countByApplicationIdAndChannelAndAuthorTypeAndCreatedAtAfter(applicationId,
                 MessageChannel.CANDIDATE, MessageAuthorType.CANDIDATE, Instant.now().minus(Duration.ofHours(1)));
@@ -273,6 +354,7 @@ public class MessageService {
         Instant now = Instant.now();
         application.setCandidateReadAt(now);
         application.setUpdatedAt(now);
+        events.publishEvent(new ChatEmails.CandidateWrote(message.getId(), baseUrl));
         return CandidateMessageResponse.from(message);
     }
 
@@ -300,9 +382,9 @@ public class MessageService {
         return applicationRepository.findById(id).orElseThrow(() -> new NotFoundException("Application not found"));
     }
 
-    static String emailBody(String body, String to, String portalUrl) {
-        return body + "\n\n--\nYou can reply to this email, or sign in at " + portalUrl
-                + " with your Google account (" + to + ") to see your messages and application status.";
+    static String emailBody(String body, String to, String chatUrl) {
+        return body + "\n\n--\nAnswer in the chat: " + chatUrl + "\nSign in with your Google account (" + to
+                + ") to read and write there, or simply reply to this email.";
     }
 
     private static String preview(String body) {

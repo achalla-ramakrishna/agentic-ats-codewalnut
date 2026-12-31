@@ -2,7 +2,7 @@ package com.codewalnut.ats.client;
 
 import java.util.List;
 
-/** Ask ATS without an AI key: off. */
+/** Scout without an AI key: off. */
 public class DisabledAskClient implements AskClient {
 
     @Override
@@ -17,6 +17,6 @@ public class DisabledAskClient implements AskClient {
 
     @Override
     public Answer answer(List<Turn> history, String guide, List<ToolSpec> tools, ToolBox toolBox) {
-        throw new CalendarException("Ask ATS needs the AI to be set up (ANTHROPIC_API_KEY).");
+        throw new CalendarException("Scout needs the AI to be set up (ANTHROPIC_API_KEY).");
     }
 }

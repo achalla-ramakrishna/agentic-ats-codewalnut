@@ -10,9 +10,9 @@ import {
   type ChatMessage,
   type ConversationSummary,
 } from '../api/ask'
-import { getWhatsAppStatus } from '../api/messages'
 import { ActionCards } from '../components/ActionCards'
 import { Markdown } from '../components/Markdown'
+import { SCOUT } from '../components/scoutName'
 import { Button } from '../components/ui'
 import './AskPage.css'
 
@@ -25,8 +25,8 @@ function when(iso: string) {
 }
 
 /**
- * Ask ATS (docs/features/ai-assistance.md, ASK-01…ASK-05): a chat about openings, candidates,
- * interviews, feedback and tests, with each person's past chats on the left. It only reads.
+ * Scout (docs/features/ai-assistance.md, ASK-01…ASK-12): a chat about openings, candidates, interviews,
+ * feedback and tests, with each person's past chats on the left. What it prepares waits for a click.
  */
 export function AskPage() {
   const [params, setParams] = useSearchParams()
@@ -41,13 +41,6 @@ export function AskPage() {
   const box = useRef<HTMLTextAreaElement>(null)
   /** The chat just created by asking: its messages are already here. */
   const justAsked = useRef<string | null>(null)
-
-  const [waApi, setWaApi] = useState(false)
-  useEffect(() => {
-    getWhatsAppStatus()
-      .then((s) => setWaApi(s.apiEnabled))
-      .catch(() => setWaApi(false))
-  }, [])
 
   useEffect(() => {
     getAskStatus()
@@ -93,7 +86,7 @@ export function AskPage() {
     } catch (e) {
       setMessages((m) => m.slice(0, -1))
       setQuestion(q)
-      setError(e instanceof Error ? e.message : 'Ask ATS could not answer. Please try again.')
+      setError(e instanceof Error ? e.message : 'Scout could not answer. Please try again.')
     } finally {
       setBusy(false)
       box.current?.focus()
@@ -152,17 +145,19 @@ export function AskPage() {
         </nav>
       </aside>
 
-      <section className="ask-main" aria-label="Ask ATS">
+      <section className="ask-main" aria-label="Scout">
         <div className="ask-thread" aria-live="polite">
           {messages.length === 0 && !busy && (
             <div className="ask-welcome">
-              <h1>Ask ATS</h1>
+              <h1>
+                {SCOUT} Scout
+              </h1>
               <p className="muted">
-                Ask about openings, candidates, interviews, feedback and tests, or how to do something in the ATS. It looks up the
-                live data you can see and only reads; nothing is changed.
+                Ask about openings, candidates, interviews, feedback and tests, or tell me what to do. I look up what you can see
+                and prepare the steps. Nothing is sent or changed until you click Do it.
               </p>
               {status && !status.available && (
-                <div className="alert alert-info">Ask ATS isn&apos;t switched on yet: the AI key needs to be set up.</div>
+                <div className="alert alert-info">Scout isn&apos;t switched on yet: the AI key needs to be set up.</div>
               )}
               {status?.available && (
                 <div className="ask-suggestions">
@@ -184,7 +179,7 @@ export function AskPage() {
               <div key={i} className="ask-msg ask-msg-assistant">
                 <Markdown text={m.text} />
                 {m.actions && m.actions.length > 0 && chatId && (
-                  <ActionCards conversationId={chatId} actions={m.actions} waApi={waApi} onChange={(c) => setMessages(c.messages)} />
+                  <ActionCards conversationId={chatId} actions={m.actions} onChange={(c) => setMessages(c.messages)} />
                 )}
               </div>
             ),
@@ -207,7 +202,7 @@ export function AskPage() {
             ref={box}
             className="input"
             aria-label="Your question"
-            placeholder="Ask anything about the ATS… e.g. Who is shortlisted for the Java openings?"
+            placeholder="Tell Scout what to do, or ask… e.g. Who is shortlisted for the Java openings?"
             rows={2}
             value={question}
             disabled={status?.available === false}
@@ -219,7 +214,7 @@ export function AskPage() {
           </Button>
         </form>
         <p className="muted ask-note">
-          Answers come from the AI using live ATS data you&apos;re allowed to see. Check anything important before acting on it.
+          Scout is an AI and sees what you may see. Check anything important before acting on it.
         </p>
       </section>
     </div>

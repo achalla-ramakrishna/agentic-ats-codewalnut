@@ -19,7 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** The Ask ATS tool loop against a local stand-in for the Messages API (no network, no key). */
+/** Scout's tool loop against a local stand-in for the Messages API (no network, no key). */
 class ClaudeAskClientTest {
 
     private final ObjectMapper json = new ObjectMapper();
@@ -87,7 +87,7 @@ class ClaudeAskClientTest {
 
         JsonNode first = requests.get(0);
         assertThat(first.at("/model").asText()).isEqualTo("claude-opus-5-5");
-        assertThat(first.at("/system/0/text").asText()).contains("Ask ATS", "GUIDE TEXT");
+        assertThat(first.at("/system/0/text").asText()).contains("You are Scout", "GUIDE TEXT");
         assertThat(first.at("/system/0/cache_control/type").asText()).isEqualTo("ephemeral");
         assertThat(first.at("/tools/0/name").asText()).isEqualTo("search_candidates");
         assertThat(first.at("/tools/0/input_schema/properties/stage/type").asText()).isEqualTo("string");

@@ -24,24 +24,38 @@ public final class MessageDtos {
             @Size(max = 300) String subject,
             boolean sendEmail,
             boolean sendWhatsApp,
-            @jakarta.validation.constraints.Pattern(regexp = "[a-z_]{1,40}") String templateKey) {
+            @jakarta.validation.constraints.Pattern(regexp = "[a-z_]{1,40}") String templateKey,
+            /** TEAM only (MSG-29): the colleagues who get it by email with a link to the chat. */
+            @Size(max = 10) java.util.List<@NotBlank @Size(max = 254) String> colleagues) {
 
         public PostMessageRequest(MessageChannel channel, String body, String subject, boolean sendEmail, boolean sendWhatsApp) {
-            this(channel, body, subject, sendEmail, sendWhatsApp, null);
+            this(channel, body, subject, sendEmail, sendWhatsApp, null, null);
+        }
+
+        public PostMessageRequest(MessageChannel channel, String body, String subject, boolean sendEmail, boolean sendWhatsApp,
+                String templateKey) {
+            this(channel, body, subject, sendEmail, sendWhatsApp, templateKey, null);
         }
     }
+
+    /** MSG-29: the team chat about a candidate, for whoever takes part in it. people: whom they can write to. */
+    public record TeamChat(String candidateName, String jobTitle, java.util.List<ChatPerson> people) {}
+
+    /** inChat: they wrote in this chat, or were sent a message in it. */
+    public record ChatPerson(String email, String name, boolean inChat) {}
 
     public record CandidatePostRequest(@NotBlank @Size(max = 5_000) String body) {}
 
     /**
      * whatsapp: delivery status (see Message). whatsappLink and warnings are only set when sending:
      * the link opens WhatsApp with the text ready (when the Business API isn't set up), and
-     * warnings say which channel failed when another one worked.
+     * warnings say which channel failed when another one worked. sentTo: the colleagues a team message was sent to (MSG-29).
+     * fromMailbox: an email read from the connected Gmail, not written here (MSG-30).
      */
     public record MessageResponse(
             UUID id, MessageChannel channel, MessageAuthorType authorType, String authorEmail, String authorName,
             String subject, String body, boolean emailed, String whatsapp, Instant createdAt, String whatsappLink,
-            java.util.List<String> warnings) {
+            java.util.List<String> warnings, java.util.List<String> sentTo, boolean fromMailbox, UUID askConversationId) {
 
         public static MessageResponse from(Message m) {
             return sent(m, null, java.util.List.of());
@@ -50,7 +64,13 @@ public final class MessageDtos {
         public static MessageResponse sent(Message m, String whatsappLink, java.util.List<String> warnings) {
             return new MessageResponse(m.getId(), m.getChannel(), m.getAuthorType(), m.getAuthorEmail(),
                     m.getAuthorName(), m.getSubject(), m.getBody(), m.isEmailed(), m.getWhatsappStatus(),
-                    m.getCreatedAt(), whatsappLink, warnings);
+                    m.getCreatedAt(), whatsappLink, warnings, m.sentTo(), false, m.getAskConversationId());
+        }
+
+        /** ASK-13: the chat with the actions Scout prepared, only for whoever asked. */
+        public MessageResponse forAsker(java.util.Set<UUID> own) {
+            return askConversationId == null || own.contains(askConversationId) ? this : new MessageResponse(id, channel, authorType, authorEmail, authorName,
+                    subject, body, emailed, whatsapp, createdAt, whatsappLink, warnings, sentTo, fromMailbox, null);
         }
     }
 

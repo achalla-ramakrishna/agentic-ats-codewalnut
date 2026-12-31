@@ -44,7 +44,7 @@ Decided in ADR-0006. Simpler than MSG-01…07: no system sender, no mailbox sync
 
 | ID | Requirement | Priority |
 | --- | --- | --- |
-| MSG-09 | Each candidate panel has **Chat with candidate** and **Team chat** tabs for Admins, Recruiters, Hiring Managers and Account Managers (`MESSAGE_CANDIDATES`). Interviewers and Approvers have neither. | Done |
+| MSG-09 | Each candidate panel has **Chat with candidate** and **Team chat** tabs for Admins, Recruiters, Hiring Managers and Account Managers (`MESSAGE_CANDIDATES`). Interviewers and Approvers have neither, except as MSG-29 says. | Done |
 | MSG-10 | Staff can also email a candidate message from their own Gmail (`gmail.send` only), with an editable subject and body. Templates: blank, application received, screening, shortlisted, request documents, selected, not progressing. | Done |
 | MSG-11 | After moving a candidate to Screening, Shortlisted, Selected or Rejected, the pipeline offers "Let them know?" and opens the candidate chat with the matching template. Nothing is sent automatically. | Done |
 | MSG-12 | Emails go only to the candidate's address on file (chosen by the server), as plain text, with no header injection; each ends with how to reply in the candidate page. | Done |
@@ -53,9 +53,19 @@ Decided in ADR-0006. Simpler than MSG-01…07: no system sender, no mailbox sync
 | MSG-15 | Candidates see their conversation per application in their candidate page, with a "new" count, and can reply (≤ 5 000 characters, 20 per hour per application). They never see the team chat or staff email addresses. | Done |
 | MSG-16 | **Messages** page: candidate conversations, those awaiting our reply first; the dashboard lists candidates waiting for a reply. | Done |
 | MSG-17 | Conversations are append-only and refresh every 20–30 seconds while open. | Done |
-| MSG-18 | Candidate replies to emails flow back into the ATS (mailbox sync, MSG-04). | v1 |
+| MSG-18 | Candidate replies to emails flow back into the ATS (mailbox sync, MSG-04). | Done (PIPE-50, MSG-30) |
 | MSG-19 | Automatic emails without a staff session (acknowledgement on apply, MSG-03) via a system sender. | v1 |
-| MSG-20 | Email or chat notification to staff when a candidate replies; @mentions in team chat. | v1 |
+| MSG-20 | Email or chat notification to staff when a candidate replies; @mentions in team chat. | Done (MSG-28, MSG-29) |
+
+### One chat, by email and in the app (2026-12-31)
+
+| ID | Requirement | Priority |
+| --- | --- | --- |
+| MSG-27 | **The email has a link to the chat.** A message emailed to a candidate ends with a link that opens that very conversation (`/?chat=<application>`). They sign in with their Google account, land in it, read and answer. Signed in with another address, they are told so and see nothing of it. WhatsApp messages have the same link. | Done |
+| MSG-28 | **An answer comes by email too.** When a candidate writes in the chat or on WhatsApp, whoever of the team wrote to them last gets an email with the text and a link to that chat; when nobody did, whoever made the opening, else the owner of the connected Google account. It goes out from the connected account after the message is saved, so a problem with Google never loses a message. Several messages within ten minutes are one email. | Done |
+| MSG-29 | **The team chat reaches colleagues.** Under a team message you choose who gets it by email, with a link to the chat; whoever is in the chat already is chosen. It is sent from the writer's own Gmail, else from the connected account; the message is saved either way, and it says when an email didn't go out. The hiring team (`MESSAGE_CANDIDATES`) reads the whole team chat. Anyone else of the company, such as an interviewer, takes part once they interview the candidate (and the interview isn't cancelled) or were sent a message in it: they read only what was sent to them and what they wrote, and can write to the hiring team and to who is in their chat (`/chat/<application>`, not in any menu; also on the interview's page). They never reach the candidate's or the client's conversation. | Done |
+| MSG-30 | **Emails are in the chat.** The conversation with a candidate also shows the emails between the connected Gmail and them, both ways, as the history keeps them (PIPE-50, PIPE-61), marked "by email". Only the team sees them there: the candidate's page has what was written in the app. | Done |
+| MSG-31 | **Connect Google once.** The owner of the company's connected Google account sends and books from it without connecting again after each sign-in. Nobody else can, nor while viewing as somebody, and reading the inbox stays background work. When Google refuses it, they are asked to connect as before. | Done |
 
 ### WhatsApp (shipped 2026-10-02)
 
@@ -91,10 +101,14 @@ Decided in ADR-0008. Supersedes MSG-08 for WhatsApp (SMS stays Later).
   candidate's conversation returns 404.
 - **MSG-AC5** Given team chat messages, then the candidate's view contains
   none of them.
+- **MSG-AC6** Given an interviewer who was sent one message of a team chat, then
+  they read that message and not the others.
+- **MSG-AC7** Given a colleague who doesn't take part in a chat, then they get
+  403 for it, and someone of another company 404.
 
-Tests: `MessageFlowTest`, `GmailClientTest`, `MimeMessagesTest`, `WhatsAppFlowTest`,
+Tests: `MessageFlowTest`, `GoogleAccessTest`, `GmailClientTest`, `MimeMessagesTest`, `WhatsAppFlowTest`,
 `WhatsAppWebhookTest`, `WhatsAppCloudClientTest`, `PhoneNumbersTest` (backend);
-`Conversation.test.tsx`, `CandidateThread.test.tsx`, `JobDetailPage.test.tsx`
+`Conversation.test.tsx`, `CandidateThread.test.tsx`, `CandidateHomePage.test.tsx`, `JobDetailPage.test.tsx`
 (frontend).
 
 - **MSG-AC1** Given a confidential client job, when an acknowledgement is sent,
@@ -110,7 +124,8 @@ Tests: `MessageFlowTest`, `GmailClientTest`, `MimeMessagesTest`, `WhatsAppFlowTe
 
 Built: `GET/POST /applications/{id}/messages?channel=CANDIDATE|TEAM|CLIENT`,
 `GET /whatsapp/status`, `GET/POST /webhooks/whatsapp` (Meta, signature-checked),
-`GET /messages/inbox`, `GET/POST /candidate/applications/{id}/messages`,
+`GET /applications/{id}/team-chat` (who can be written to), `GET /messages/inbox`,
+`GET/POST /candidate/applications/{id}/messages`,
 `GET /google/status`, `GET /google/connect?returnTo=`.
 
 Planned:
@@ -125,6 +140,7 @@ Planned:
 
 | Date | Change |
 | --- | --- |
+| 2026-12-31 | One chat by email and in the app: links that open the chat, answers by email, colleagues in the team chat, Gmail emails among the messages, connect Google once (MSG-27…MSG-31) |
 | 2026-09-25 | Created from SPEC.md |
 | 2026-10-02 | WhatsApp from the candidate conversation: click-to-chat now, Business API and replies when configured (MSG-21…MSG-25, ADR-0008) |
 | 2026-10-01 | Client chat per shared candidate (`CLIENT` channel, CLA-10); the Request documents template points candidates to upload in their page |

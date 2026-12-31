@@ -48,7 +48,7 @@ application ids), works out the last contact, unanswered candidate messages and
 a rule-based next step, and merges events and messages into a per-candidate
 timeline. Calls outside the app are `CONTACT_LOGGED` events.
 
-Ask ATS (ADR-0021): `AskService` exposes read-only tools (openings, candidates,
+Scout, the AI agent (ADR-0021, ADR-0061; "Ask" in the code): `AskService` exposes read-only tools (openings, candidates,
 one candidate in full, opening profiles, interviews, tests, recent activity) that
 call `TrackerService`, `InterviewService`, `InterviewFeedbackService`,
 `AssessmentInviteService` and `ResumeIntelligenceService` as the asking user, so
@@ -59,7 +59,10 @@ user in `ask_conversation` (V22), questions and answers only. Actions (ADR-0023)
 the `propose_actions` tool goes to `AskActionService`, which validates and stores
 proposals with the answer; `POST /ask/conversations/{id}/actions/{actionId}` runs
 one through the normal service as the clicking user. Every lookup's result goes
-through `PayWords`, so pay never reaches the model (ASK-10).
+through `PayWords`, so pay never reaches the model (ASK-10). An action runs in a
+transaction of its own, so a failed one leaves only its reason on the card.
+`ScoutInChat` answers in the team chat about a candidate (ASK-13): a `message`
+by `SCOUT` with the id of the asker's own conversation, which holds the cards.
 
 Candidates (ADR-0058): `CandidateSearchService` finds people and `Happening` puts
 where they are in one line, both from the records `OpeningDashboardService` loads

@@ -111,10 +111,10 @@ class CandidateSheets {
     }
 
     byte[] answer(String question, String answer, Instant at, String by, String base) {
-        StringBuilder h = start("Ask AI", stamp(by));
+        StringBuilder h = start("Scout's answer", stamp(by));
         h.append("<table class=\"band\"><tr><td><b>").append(esc(PayWords.leaveOutAmounts(question))).append("</b><br/><span class=\"small\">Answered on ").append(TIME.format(at.atZone(INDIA)))
                 .append("</span></td></tr></table>").append(MarkdownHtml.of(PayWords.leaveOutAmounts(answer), ScoreSheetRenderer::esc, base))
-                .append("<p class=\"small\" style=\"margin-top: 8pt;\">Written by the AI from what ATS Grove knew at that moment. Check anything important before acting on it.</p>");
+                .append("<p class=\"small\" style=\"margin-top: 8pt;\">Written by Scout, the AI agent of ATS Grove, from what it knew at that moment. Check anything important before acting on it.</p>");
         return end(h);
     }
 

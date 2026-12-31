@@ -201,6 +201,27 @@ class HiringSyncFlowTest {
         assertThat(ok(get("/api/v1/applications/" + app + "/history"), null)).contains("Email from Busy");
     }
 
+    /** PIPE-71: what a candidate asks by email is the first thing on Home until somebody has answered them. */
+    @Test
+    void whoAsksSomethingByEmailIsFirstOnHomeUntilTheyAreAnswered() throws Exception {
+        String app = candidate("Asker");
+        String day = "/api/v1/home/start-of-day";
+        inbox.add("q1" + tag, email("Asker"), "Re: Your AI Coffee Chat", "Could I please get a couple of days more to finish?", now.minus(Duration.ofHours(3)), Map.of());
+        check();
+        String home = ok(get(day).param("jobId", job), null);
+        assertThat((String) JsonPath.read(home, "$.closest.people[0].why[0]")).isEqualTo("Asks for more time.");
+        assertThat((String) JsonPath.read(home, "$.closest.people[0].action")).isEqualTo("Answer");
+        assertThat((String) JsonPath.read(home, "$.closest.people[0].link")).isEqualTo("/candidates/" + app);
+
+        // Written before they asked: that is no answer. Then one from the mailbox, after it.
+        inbox.addSent("a1" + tag, email("Asker"), "Your AI Coffee Chat", "Please take it this week.", now.minus(Duration.ofHours(5)));
+        check();
+        assertThat(JsonPath.<List<String>>read(ok(get(day).param("jobId", job), null), "$.closest.people[*].name")).containsExactly("Asker");
+        inbox.addSent("a2" + tag, email("Asker"), "Re: Your AI Coffee Chat", "You have until Monday.", now.minus(Duration.ofHours(1)));
+        check();
+        assertThat(JsonPath.<List<String>>read(ok(get(day).param("jobId", job), null), "$.closest.people[*].name")).isEmpty();
+    }
+
     @Test
     void interviewsBookedInTheCalendarAreBookedMovedDeclinedAndCancelledHereToo() throws Exception {
         String app = candidate("Tara");

@@ -196,16 +196,53 @@ class StartOfDayFlowTest {
         profile(never, 70);
 
         String day = day();
-        assertThat(names(day, "fresh")).containsExactly("Here", "Elsewhere", "Never");
+        assertThat(names(day, "fresh")).containsExactly("Never", "Here", "Elsewhere");
         List<String> at = JsonPath.read(day, "$.fresh.people[*].emailedAt");
-        assertThat(Math.round(Duration.between(Instant.parse(at.get(0)), Instant.now()).toHours() / 24.0)).isEqualTo(5);
-        assertThat(Math.round(Duration.between(Instant.parse(at.get(1)), Instant.now()).toHours() / 24.0)).isEqualTo(7);
-        assertThat(at.get(2)).isNull();
+        assertThat(Math.round(Duration.between(Instant.parse(at.get(1)), Instant.now()).toHours() / 24.0)).isEqualTo(5);
+        assertThat(Math.round(Duration.between(Instant.parse(at.get(2)), Instant.now()).toHours() / 24.0)).isEqualTo(7);
+        assertThat(at.get(0)).isNull();
         // A coding assignment sent from someone's own mailbox counts too (ASMT-56).
         ok(RECRUITER, post("/api/v1/take-homes/recorded"), "{\"template\":\"GREENFIELD\",\"assignments\":[{\"applicationId\":\"" + never
                 + "\",\"sentAt\":\"" + Instant.now().minus(Duration.ofDays(4)) + "\"}]}");
         at = JsonPath.read(day(), "$.fresh.people[*].emailedAt");
         assertThat(Duration.between(Instant.parse(at.get(2)), Instant.now()).toDays()).isEqualTo(4);
+    }
+
+    /** Handed it in that many days ago; the AI gave this score, or couldn't open the code (score null). */
+    private String handedIn(String name, Integer score, int daysAgo) throws Exception {
+        String app = candidate(name);
+        ok(RECRUITER, post("/api/v1/take-homes/recorded"), "{\"template\":\"GREENFIELD\",\"assignments\":[{\"applicationId\":\"" + app + "\",\"sentAt\":\""
+                + Instant.now().minus(Duration.ofDays(daysAgo + 2)) + "\",\"handedInAt\":\"" + Instant.now().minus(Duration.ofDays(daysAgo))
+                + "\",\"url\":\"https://github.com/example/" + name.toLowerCase() + tag + "/pull/1\"}]}");
+        jdbc.update("INSERT INTO code_review (id, take_home_id, status, problem, sheet_json, requested_at, finished_at, version, company_id) SELECT "
+                + "UUID_TO_BIN(UUID()), id, ?, ?, ?, NOW(6), ?, 1, company_id FROM take_home WHERE application_id = UUID_TO_BIN(?)", score == null ? "BLOCKED" : "DONE",
+                score == null ? "The repository is private" : null, score == null ? null : "{\"score\":" + score + ",\"most\":100,\"scores\":[],\"warnings\":[],\"workUrl\":\"https://github.com/example/x/pull/1\"}",
+                score == null ? null : java.sql.Timestamp.from(Instant.now()), app);
+        return app;
+    }
+
+    /** PIPE-71: the AI's score says whom to speak to; the work isn't "waiting for a review" any more. */
+    @Test
+    void goodCodeMeansSpeakingToThemBestScoreFirst() throws Exception {
+        handedIn("Fair", 62, 12);
+        handedIn("Closed", null, 14);
+        String good = handedIn("Good", 70, 12);
+        String best = handedIn("Best", 91, 9);
+        passed(good, "CALL");
+        String day = day();
+        assertThat(names(day, "closest")).containsExactly("Best", "Good", "Fair", "Closed");
+        assertThat((List<String>) JsonPath.read(day, "$.closest.people[*].action")).containsExactly("Arrange the call", "Book interview", "Open the review",
+                "Open the review");
+        assertThat((List<String>) JsonPath.read(day, "$.closest.people[*].why[0]")).containsExactly(
+                "Coding assignment 91/100 from the AI, nobody has spoken to them", "Coding assignment 70/100 from the AI", "Coding assignment 62/100 from the AI",
+                "Handed in the coding assignment, but the AI couldn't review it");
+
+        // Once a call is booked nobody has to contact them.
+        ok(RECRUITER, post("/api/v1/applications/" + best + "/interviews/log"), "{\"startAt\":\"" + Instant.now().minus(Duration.ofHours(2))
+                + "\",\"durationMinutes\":15,\"timeZone\":\"Asia/Kolkata\",\"interviewerEmails\":[\"interviewer@codewalnut.test\"],\"round\":\"SCREENING\"}");
+        assertThat((List<String>) JsonPath.read(day(), "$.closest.people[?(@.name=='Best')].action")).containsExactly("Book interview");
+        jdbc.update("UPDATE interview SET start_at = NOW(6) + INTERVAL 1 DAY, end_at = NOW(6) + INTERVAL 25 HOUR WHERE application_id = UUID_TO_BIN(?)", best);
+        assertThat(names(day(), "closest")).containsExactly("Good", "Fair", "Closed");
     }
 
     @Test
@@ -230,7 +267,7 @@ class StartOfDayFlowTest {
         String out = candidate("Out");
         passed(out, "CALL");
         String failed = candidate("Failed");
-        ok(RECRUITER, put("/api/v1/applications/" + failed + "/steps/CALL"), "{\"status\":\"NOT_PASSED\"}");
+        ok(RECRUITER, put("/api/v1/applications/" + failed + "/steps/CALL"), "{\"status\":\"NOT_PASSED\",\"note\":\"No Java yet\"}");
         String proposed = candidate("Proposed");
         passed(proposed, "CALL");
         String stays = candidate("Stays");

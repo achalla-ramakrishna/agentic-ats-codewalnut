@@ -26,7 +26,7 @@ const conversation = (actions: ProposedAction[]) => ({
 function renderCards(actions: ProposedAction[], onChange = vi.fn()) {
   render(
     <MemoryRouter>
-      <ActionCards conversationId="c1" actions={actions} waApi={false} onChange={onChange} />
+      <ActionCards conversationId="c1" actions={actions} onChange={onChange} />
     </MemoryRouter>,
   )
   return onChange
@@ -47,6 +47,22 @@ describe('ActionCards (ASK-06…ASK-09)', () => {
     const posts = fetch.mock.calls.filter(([, init]) => init?.method === 'POST')
     expect(posts.map(([url]) => String(url))).toEqual(['/api/v1/ask/conversations/c1/actions/x1', '/api/v1/ask/conversations/c1/actions/x2'])
     expect(JSON.parse(posts[0][1]!.body as string)).toMatchObject({ decision: 'do' })
+  })
+
+  it('ASK-12: keeps the card and offers to connect Google when that is missing', async () => {
+    fakeFetch([{ method: 'POST', path: '/ask/conversations/c1/actions/x4', status: 428, body: { error: 'Connect your Google account' } }])
+    const onChange = renderCards([{ ...base, id: 'x4', type: 'SEND_ASSIGNMENT', summary: 'Email Asha Rao the coding assignment', params: {} }])
+    expect(screen.getByText(/^Coding assignment ·/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Do it' }))
+    expect(await screen.findByRole('button', { name: 'Connect Google (Calendar & Gmail)' })).toBeInTheDocument()
+    expect(screen.getByText(/Nothing was sent/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Do it' })).toBeEnabled()
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('ASK-12: lets you edit a message to a colleague', () => {
+    renderCards([{ ...base, id: 'x5', type: 'TELL_COLLEAGUE', summary: 'Write to Dina about Asha Rao', params: { body: 'Please look at the code', colleagues: 'dina@codewalnut.test' } }])
+    expect(screen.getByRole('textbox', { name: 'Message about Asha Rao' })).toHaveValue('Please look at the code')
   })
 
   it('lets you edit a WhatsApp message, then opens WhatsApp with it', async () => {

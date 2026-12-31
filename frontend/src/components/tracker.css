@@ -1075,6 +1075,28 @@
   background: var(--tone-stop);
   color: var(--tone-stop-text);
 }
+.day-tools {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.day-tools > * {
+  width: 100%;
+  min-width: 0;
+}
+@media (min-width: 700px) {
+  .day-tools {
+    grid-template-columns: minmax(200px, 2fr) repeat(auto-fit, minmax(150px, 1fr));
+  }
+}
+.day-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.day-reject {
+  color: var(--color-danger);
+}
 .day-notes > .row {
   margin-top: 4px;
 }
@@ -1485,4 +1507,9 @@
 .will-they-join textarea {
   min-height: 64px;
   font: inherit;
+}
+
+/* ASK-11: Scout at the top of Home. */
+.scout p {
+  margin: 0;
 }

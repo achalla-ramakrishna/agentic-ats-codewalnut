@@ -1,6 +1,9 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { decideAction, type Conversation, type ProposedAction } from '../api/ask'
+import { ApiError } from '../api/client'
+import { getWhatsAppStatus } from '../api/messages'
+import { ConnectGoogle } from './ConnectGoogle'
 import { Badge, Button } from './ui'
 
 const TYPE_LABEL: Record<ProposedAction['type'], string> = {
@@ -10,6 +13,12 @@ const TYPE_LABEL: Record<ProposedAction['type'], string> = {
   REMIND_TEST: 'Test reminder',
   MESSAGE: 'Message',
   SHARE_WITH_CLIENT: 'Share with client',
+  PASS_STEP: 'Hiring step',
+  SEND_AI_INTERVIEW: 'AI interview',
+  SEND_ASSIGNMENT: 'Coding assignment',
+  ASK_FOR_TIMES: 'Ask for free times',
+  BOOK_INTERVIEW: 'Interview',
+  TELL_COLLEAGUE: 'Message to a colleague',
 }
 
 const STATUS_TONE = { DONE: 'primary', FAILED: 'danger', SKIPPED: 'neutral', PENDING: 'neutral' } as const
@@ -19,25 +28,34 @@ const STATUS_LABEL = { DONE: 'Done', FAILED: 'Failed', SKIPPED: 'Skipped', PENDI
 const opensWhatsApp = (a: ProposedAction, waApi: boolean) => !waApi && a.params.sendWhatsApp === 'true'
 
 /**
- * Cards for the actions Ask ATS proposed (ASK-06…ASK-09). Each runs only when the person clicks
+ * Cards for the actions Scout prepared (ASK-06…ASK-09, ASK-12). Each runs only when the person clicks
  * Do it; messages can be edited first. Results stay on the card.
  */
 export function ActionCards({
   conversationId,
   actions,
-  waApi,
   onChange,
 }: {
   conversationId: string
   actions: ProposedAction[]
-  waApi: boolean
   onChange: (c: Conversation) => void
 }) {
+  const { pathname, search } = useLocation()
+  const [waApi, setWaApi] = useState(false)
+  const [needsGoogle, setNeedsGoogle] = useState(false)
   const [edits, setEdits] = useState<Record<string, { subject?: string; body?: string }>>({})
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const pending = actions.filter((a) => a.status === 'PENDING')
   const batchable = pending.filter((a) => !opensWhatsApp(a, waApi))
+  const byWhatsApp = pending.some((a) => a.params.sendWhatsApp === 'true')
+
+  useEffect(() => {
+    if (!byWhatsApp) return
+    getWhatsAppStatus()
+      .then((s) => setWaApi(s.apiEnabled))
+      .catch(() => setWaApi(false))
+  }, [byWhatsApp])
 
   async function decide(a: ProposedAction, decision: 'do' | 'skip') {
     setError(null)
@@ -52,11 +70,13 @@ export function ActionCards({
       } else {
         tab?.close()
       }
+      setNeedsGoogle(false)
       onChange(out.conversation)
       return true
     } catch (e) {
       tab?.close()
-      setError(e instanceof Error ? e.message : 'That did not work')
+      if (e instanceof ApiError && e.status === 428) setNeedsGoogle(true)
+      else setError(e instanceof Error ? e.message : 'That did not work')
       return false
     } finally {
       setBusy(null)
@@ -86,6 +106,7 @@ export function ActionCards({
           WhatsApp messages open one at a time: click Do it on each.
         </span>
       )}
+      {needsGoogle && <ConnectGoogle status={null} purpose="Nothing was sent: this goes out from your own Google account. Then click Do it again." returnTo={pathname + search} />}
       {error && (
         <div role="alert" className="alert alert-error">
           {error}
@@ -93,7 +114,7 @@ export function ActionCards({
       )}
       {actions.map((a) => {
         const edit = edits[a.id] ?? {}
-        const isMessage = a.type === 'MESSAGE'
+        const isMessage = a.type === 'MESSAGE' || a.type === 'TELL_COLLEAGUE'
         return (
           <div key={a.id} className={`ask-action ask-action-${a.status.toLowerCase()}`} aria-label={a.summary}>
             <div className="row" style={{ gap: 8, justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -121,7 +142,7 @@ export function ActionCards({
                 )}
                 <textarea
                   className="input"
-                  aria-label={`Message to ${a.candidateName}`}
+                  aria-label={`Message ${a.type === 'MESSAGE' ? 'to' : 'about'} ${a.candidateName}`}
                   rows={4}
                   style={{ fontFamily: 'inherit' }}
                   value={edit.body ?? a.params.body ?? ''}

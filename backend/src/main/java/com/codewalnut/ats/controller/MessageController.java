@@ -6,10 +6,12 @@ import com.codewalnut.ats.dto.MessageDtos.CandidatePostRequest;
 import com.codewalnut.ats.dto.MessageDtos.InboxItem;
 import com.codewalnut.ats.dto.MessageDtos.MessageResponse;
 import com.codewalnut.ats.dto.MessageDtos.PostMessageRequest;
+import com.codewalnut.ats.dto.MessageDtos.TeamChat;
 import com.codewalnut.ats.dto.MessageDtos.WhatsAppStatusResponse;
 import com.codewalnut.ats.security.CurrentCandidateService;
 import com.codewalnut.ats.security.CurrentUserService;
 import com.codewalnut.ats.service.MessageService;
+import com.codewalnut.ats.service.ScoutInChat;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -29,6 +31,7 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 public class MessageController {
 
     private final MessageService messageService;
+    private final ScoutInChat scout;
     private final CurrentUserService currentUserService;
     private final CurrentCandidateService currentCandidateService;
 
@@ -40,8 +43,23 @@ public class MessageController {
     @PostMapping("/api/v1/applications/{id}/messages")
     @ResponseStatus(HttpStatus.CREATED)
     public MessageResponse post(@PathVariable UUID id, @Valid @RequestBody PostMessageRequest request) {
-        String portal = ServletUriComponentsBuilder.fromCurrentContextPath().path("/").toUriString();
-        return messageService.post(currentUserService.require(), id, request, portal);
+        return messageService.post(currentUserService.require(), id, request, portal());
+    }
+
+    /** ASK-13: Scout answers the message this person just wrote in the team chat. */
+    @PostMapping("/api/v1/applications/{id}/messages/{messageId}/scout")
+    @ResponseStatus(HttpStatus.CREATED)
+    public MessageResponse scout(@PathVariable UUID id, @PathVariable UUID messageId) {
+        return scout.answer(currentUserService.require(), id, messageId);
+    }
+
+    @GetMapping("/api/v1/applications/{id}/team-chat")
+    public TeamChat teamChat(@PathVariable UUID id) {
+        return messageService.teamChat(currentUserService.require(), id);
+    }
+
+    private static String portal() {
+        return ServletUriComponentsBuilder.fromCurrentContextPath().path("/").toUriString();
     }
 
     @GetMapping("/api/v1/whatsapp/status")
@@ -62,6 +80,6 @@ public class MessageController {
     @PostMapping("/api/v1/candidate/applications/{id}/messages")
     @ResponseStatus(HttpStatus.CREATED)
     public CandidateMessageResponse candidatePost(@PathVariable UUID id, @Valid @RequestBody CandidatePostRequest request) {
-        return messageService.candidatePost(currentCandidateService.require(), id, request.body());
+        return messageService.candidatePost(currentCandidateService.require(), id, request.body(), portal());
     }
 }

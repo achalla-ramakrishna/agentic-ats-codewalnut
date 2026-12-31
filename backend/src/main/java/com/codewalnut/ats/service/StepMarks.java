@@ -44,7 +44,7 @@ import org.springframework.util.StringUtils;
 /**
  * PIPE-58: the hiring team says how a step went when the app can't know it, or to decide sooner: a call made by phone, an AI
  * interview nobody reviewed yet, a step that isn't needed. It counts wherever the flow looks at that step, until someone clears it
- * or starts the step again. It never changes what an interviewer or a reviewer answered.
+ * or starts the step again. It never changes what an interviewer or a reviewer answered. Not passing a step is being rejected (PIPE-70).
  */
 @Service
 @RequiredArgsConstructor
@@ -59,6 +59,7 @@ public class StepMarks {
     private final InterviewRepository interviews;
     private final OfferRepository offers;
     private final AccessPolicy accessPolicy;
+    private final TrackerService tracker;
 
     @Transactional
     public void set(AppUser actor, UUID applicationId, HiringStep step, StepStatus status, String note) {
@@ -66,6 +67,10 @@ public class StepMarks {
         if (step == HiringStep.HR && status == StepStatus.SKIPPED) {
             throw new IllegalArgumentException("The HR round can't be skipped, because HR makes the offer after it. If it took place outside "
                     + "ATS Grove, choose Passed");
+        }
+        boolean rejected = status == StepStatus.NOT_PASSED;
+        if (rejected && !StringUtils.hasText(note)) {
+            throw new IllegalArgumentException("note: please give a reason when moving to " + Stage.REJECTED.getLabel());
         }
         StepMark m = marks.findByApplicationIdAndStep(applicationId, step)
                 .orElseGet(() -> StepMark.builder().application(a).step(step).build());
@@ -75,6 +80,9 @@ public class StepMarks {
         m.setMarkedAt(Instant.now().truncatedTo(ChronoUnit.MICROS));
         marks.saveAndFlush(m);
         history(actor, a, step, step.getLabel() + ": " + status.getLabel() + (StringUtils.hasText(note) ? "\n" + note.strip() : ""));
+        if (rejected) {
+            tracker.recordStage(actor, a, Stage.REJECTED, note.strip());
+        }
     }
 
     /** Back to what the app recorded itself. */

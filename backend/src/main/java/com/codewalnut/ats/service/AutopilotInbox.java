@@ -367,9 +367,15 @@ public class AutopilotInbox {
         } else if ("RESCHEDULE".equals(intent)) {
             outcome += " Flagged: asks to reschedule.";
             asks = " asks for another time.";
+        } else if ("QUESTION".equals(intent)) {
+            asks = " asks: " + summary;
         }
         if (asks != null) {
             changes.add(Change.of("ASKS", candidate.getName() + asks, app.getId()));
+            // PIPE-71: whoever starts their day sees it until somebody has answered.
+            String said = asks.strip();
+            hiringActions.save(AutopilotAction.builder().jobId(app.getJob().getId()).applicationId(app.getId()).kind("ASKED").refKey("asked:" + m.id())
+                    .status(AutopilotAction.DONE).detail(Character.toUpperCase(said.charAt(0)) + said.substring(1)).createdAt(m.at()).doneAt(Instant.now()).build());
         } else if (work == null) {
             changes.add(Change.of("REPLY", candidate.getName() + " wrote: " + summary, app.getId()));
         }

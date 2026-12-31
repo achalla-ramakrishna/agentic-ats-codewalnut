@@ -79,7 +79,9 @@ class StepNotes {
         if (e.getType() == ApplicationEventType.STAGE_CHANGED) {
             return e.getToStage() != null && e.getToStage().isExit() && StringUtils.hasText(e.getNote()) ? e.getNote() : null;
         }
-        StepNote n = e.getNote() != null && e.getNote().startsWith(MOVED) ? null : note(e, null);
+        // What the candidate changed on their own page is in the history too, and isn't the team's word about them.
+        boolean theirs = e.getActorEmail() != null && e.getActorEmail().equalsIgnoreCase(e.getApplication().getCandidate().getEmail());
+        StepNote n = theirs || e.getNote() != null && e.getNote().startsWith(MOVED) ? null : note(e, null);
         return n == null || !"Note".equals(n.how()) ? null : n.text();
     }
 
@@ -105,6 +107,20 @@ class StepNotes {
             }
             default -> null;
         };
+    }
+
+    /** MSG-30: an email between our mailbox and the candidate. in: they wrote it. */
+    record Mail(boolean in, String subject, String text) {}
+
+    /** The email this entry of the history keeps; null for anything else. */
+    static Mail mail(ApplicationEvent e) {
+        StepNote n = e.getType() == ApplicationEventType.CONTACT_LOGGED || e.getType() == ApplicationEventType.NOTE ? note(e, null) : null;
+        if (n == null || !"Email".equals(n.how())) {
+            return null;
+        }
+        String text = n.text() == null ? "" : n.text();
+        int end = text.startsWith("“") ? text.indexOf('”') : -1;
+        return end < 0 ? new Mail(n.in(), null, text) : new Mail(n.in(), text.substring(1, end), text.substring(end + 1).strip());
     }
 
     /** "15 min call: Passed" is about the 15 min call. */

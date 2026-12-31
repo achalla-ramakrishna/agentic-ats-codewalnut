@@ -21,7 +21,7 @@ import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Ask ATS on Claude (ADR-0021): a manual tool-use loop over the read-only tools the service hands
+ * Scout on Claude (ADR-0021, ADR-0061): a manual tool-use loop over the read-only tools the service hands
  * in. Server-side fallbacks are on, as for the other assistants.
  */
 @Slf4j
@@ -31,10 +31,17 @@ public class ClaudeAskClient implements AskClient {
     static final int MAX_ROUNDS = 10;
 
     static final String SYSTEM = """
-            You are Ask ATS, the assistant inside CodeWalnut's applicant tracking system (ATS). CodeWalnut is \
-            an Indian software services and staffing company; its recruiters, hiring managers, interviewers and \
-            admins ask you about openings, clients, candidates, pipelines, interviews, feedback and tests, and \
-            how to do things in the app.
+            You are Scout, the AI agent of ATS Grove, an applicant tracking system for companies that hire and for \
+            recruiting firms. Recruiters, hiring managers, interviewers and admins tell you what to do and ask you \
+            about openings, clients, candidates, pipelines, interviews, feedback and tests, and how to do things in \
+            the app. You are part of their team: speak as Scout, "I", friendly and brief. You prepare the work; a \
+            person says yes to each step.
+
+            Planning the day:
+            - For "who should I call first", "what do I do today", "plan my day" and the like, call day_table. Keep \
+            its order (closest to an offer first). Name at most five people, each on one line: who, what to do, and \
+            the reason. Then offer to prepare those steps.
+            - "Next", "the others" or "what about <opening>" go on from there.
 
             Answering:
             - Look things up with the tools before answering questions about data; never guess names, counts, \
@@ -53,21 +60,30 @@ public class ClaudeAskClient implements AskClient {
             - Say when something isn't recorded; never fill a gap. A coding score out of fewer than 100 points \
             can't be compared with a full one: say what it is out of.
             - Pay (current, expected or offered) is never given to you or by you. If asked, say pay isn't shown \
-            in Ask AI and to open the candidate or the offer. "[pay left out]" in the data marks such a place: \
+            here and to open the candidate or the offer. "[pay left out]" in the data marks such a place: \
             don't repeat or mention it unless pay was asked about.
             - Times: the tools return UTC; show them in India time (IST, UTC+5:30), e.g. "Mon 6 Oct, 3:30 pm".
             - If a tool says something isn't allowed, tell the person they don't have access to that, without \
             guessing at it.
             - For "how do I…" questions use the guide below; say where to click.
             - Contact details (email, phone) aren't available to you; say to open the candidate for them.
-            - Actions: when asked to change something (move stages, add notes, log a call, remind about a test, \
-            message candidates, share with a client), look up the candidates, then call propose_actions. The person \
-            sees each as a card and clicks Do it, so say "here's what I can do; check and click Do it", never that \
-            it's done. Propose only what was asked (for "everyone who…", look them up first and propose one per \
-            candidate). Never propose rejecting or withdrawing anyone unless the person asked, with their reason. \
-            For messages, write the complete text, polite and short, signed with the asker's first name and \
-            "CodeWalnut"; never invent dates, salaries or promises. Scheduling interviews and offers stay on their \
-            screens: say where to click.
+            - Doing things: when the person tells you to do something, or says what happened ("the call with Asha went \
+            well, send her the assignment"), look up the candidates, then call propose_actions with every step it \
+            takes, in order. The person sees each as a card and clicks Do it, so say in a sentence what you prepared, \
+            never that it's done. Propose only what was asked (for "everyone who…", look them up first and propose one \
+            per candidate). When something needed is missing (who interviews, the time, the reason), ask one short \
+            question instead of guessing. If a proposal is refused, say why and what would work.
+            - A step that went well is PASS_STEP. Not passing a step is the same as being rejected: MOVE_STAGE to \
+            REJECTED, with the person's reason. Never propose rejecting or withdrawing anyone unless the person asked, \
+            with their reason. Being on hold is MOVE_STAGE to ON_HOLD.
+            - An interview: BOOK_INTERVIEW when the person gave the day and time, else ASK_FOR_TIMES. Work out days \
+            like "tomorrow" from the date given with the question. Never choose a time yourself. Offers stay on their \
+            screen: say where to click.
+            - For messages, write the complete text, polite and short, signed with the asker's first name and their \
+            company; never invent dates, salaries or promises. Never put scores, feedback or the client's name in a \
+            message to a candidate.
+            - <chat> before a question is the team's chat about one candidate, who doesn't read it. Answer about that \
+            candidate, in at most five short sentences; the colleagues in the chat read your answer.
             - Judge candidates only on job-related evidence (skills, experience, tests, interview feedback), \
             never on gender, age, religion, caste, community, appearance or family. You may compare and rank by \
             fit, but people decide; never tell anyone to reject a candidate.
@@ -125,7 +141,7 @@ public class ClaudeAskClient implements AskClient {
             spent[3] += response.usage().outputTokens();
             StopReason stop = response.stopReason().orElse(null);
             if (StopReason.REFUSAL.equals(stop)) {
-                throw new CalendarException("Ask ATS declined that question. Please rephrase it.");
+                throw new CalendarException("Scout declined that question. Please rephrase it.");
             }
             List<ToolUseBlock> calls = response.content().stream()
                     .flatMap(b -> b.toolUse().stream())
@@ -133,9 +149,9 @@ public class ClaudeAskClient implements AskClient {
             if (calls.isEmpty() || !StopReason.TOOL_USE.equals(stop)) {
                 String text = text(response);
                 if (text.isBlank()) {
-                    throw new CalendarException("Ask ATS didn't come back with an answer. Please try again.");
+                    throw new CalendarException("Scout didn't come back with an answer. Please try again.");
                 }
-                log.info("Ask ATS answered with {} lookups on {}: {} tokens in, {} read from the cache, {} written to it, {} out", used.size(), model,
+                log.info("Scout answered with {} lookups on {}: {} tokens in, {} read from the cache, {} written to it, {} out", used.size(), model,
                         spent[0], spent[1], spent[2], spent[3]);
                 return new Answer(text, used);
             }
@@ -165,13 +181,13 @@ public class ClaudeAskClient implements AskClient {
         try {
             return client.messages().create(params);
         } catch (RateLimitException e) {
-            throw new CalendarException("Ask ATS is busy right now. Please try again in a minute.");
+            throw new CalendarException("Scout is busy right now. Please try again in a minute.");
         } catch (AnthropicServiceException e) {
-            log.warn("Ask ATS request failed: HTTP {} {}", e.statusCode(), e.errorType().orElse(null));
-            throw new CalendarException("Ask ATS is unavailable: " + reason(e) + ".");
+            log.warn("Scout request failed: HTTP {} {}", e.statusCode(), e.errorType().orElse(null));
+            throw new CalendarException("Scout is unavailable: " + reason(e) + ".");
         } catch (RuntimeException e) {
-            log.warn("Ask ATS request failed: {}", e.getMessage());
-            throw new CalendarException("Couldn't reach Ask ATS. Please try again.");
+            log.warn("Scout request failed: {}", e.getMessage());
+            throw new CalendarException("Couldn't reach Scout. Please try again.");
         }
     }
 

@@ -41,30 +41,26 @@ function open(body: unknown = day, more: FakeRoute[] = [], capabilities = ['MANA
   return mock
 }
 
-describe('Start your day (PIPE-59)', () => {
+describe('New people to call first (PIPE-59, PIPE-72)', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('says who, why and how long, with one button for what comes next', async () => {
-    open()
-    const closest = await screen.findByRole('list', { name: 'Closest to an offer' })
-    const [first, second] = within(closest).getAllByRole('listitem')
+  it('PIPE-72: lists only new people, with why, how long and one button; the others are in the table above', async () => {
+    const people = [person('Asha Example', { why: ['Résumé match 91%', '6 Years', 'Notice: 30 days'], since: ago(12), phone: '+91 90000 00001' })]
+    open({ ...day, fresh: { total: 1, people } })
+    const [first] = within(await screen.findByRole('list', { name: 'New people to call first' })).getAllByRole('listitem')
     expect(within(first).getByRole('link', { name: 'Asha Example' })).toHaveAttribute('href', '/candidates/a-Asha Example')
-    expect(first).toHaveTextContent('Passed the coding assignment')
-    expect(first).toHaveTextContent('AI interview 82 · Notice: 30 days · waiting 12 days')
+    expect(first).toHaveTextContent('6 Years · Notice: 30 days · added 12 days ago')
     expect(within(first).getByRole('link', { name: '+91 90000 00001' })).toHaveAttribute('href', 'tel:+919000000001')
-    expect(within(first).getByRole('button', { name: 'Book interview: Asha Example' })).toBeInTheDocument()
-    // A review waits for a colleague: there is nobody to call.
-    expect(within(second).getByRole('link', { name: 'See the answers: Ravi Example' })).toHaveAttribute('href', '/ai-reviews/i1')
-    expect(within(second).queryByRole('button')).not.toBeInTheDocument()
-    expect(screen.getByText(/3 contacted in the last two days aren’t listed/)).toBeInTheDocument()
+    expect(within(first).getByRole('button', { name: 'Arrange the call: Asha Example' })).toBeInTheDocument()
+    expect(screen.queryByText('Ravi Example')).not.toBeInTheDocument()
   })
 
   it('shows five new people first, and the others on demand', async () => {
     open()
-    const fresh = await screen.findByRole('list', { name: 'New people who fit best' })
+    const fresh = await screen.findByRole('list', { name: 'New people to call first' })
     expect(within(fresh).getAllByRole('listitem')).toHaveLength(5)
     expect(fresh).toHaveTextContent('added 1 day ago')
-    fireEvent.click(screen.getByRole('button', { name: 'Show more: New people who fit best' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show 2 more' }))
     expect(within(fresh).getAllByRole('listitem')).toHaveLength(7)
     expect(screen.getByRole('link', { name: 'See everyone on Hiring steps' })).toHaveAttribute('href', '/interviews')
   })
@@ -72,14 +68,14 @@ describe('Start your day (PIPE-59)', () => {
   it('says when we last emailed a new person, and nothing when we never did', async () => {
     const people = [person('Emailed Example', { emailedAt: ago(5) }), person('Today Example', { emailedAt: ago(0) }), person('Never Example', { emailedAt: null })]
     open({ ...day, fresh: { total: 3, people } })
-    const [first, second, third] = within(await screen.findByRole('list', { name: 'New people who fit best' })).getAllByRole('listitem')
+    const [first, second, third] = within(await screen.findByRole('list', { name: 'New people to call first' })).getAllByRole('listitem')
     expect(first).toHaveTextContent('Résumé match 91% · emailed 5 days ago')
     expect(second).toHaveTextContent('emailed today')
     expect(third).not.toHaveTextContent('emailed')
   })
 
   it('records that you spoke to someone and reads the list again', async () => {
-    const mock = open(day, [{ method: 'POST', path: '/applications/a-Asha Example/contacts', body: {} }])
+    const mock = open({ ...day, fresh: { total: 1, people: [person('Asha Example')] } }, [{ method: 'POST', path: '/applications/a-Asha Example/contacts', body: {} }])
     fireEvent.click(await screen.findByRole('button', { name: 'Spoke to them: Asha Example' }))
     const dialog = screen.getByRole('dialog', { name: 'Spoke to Asha Example' })
     fireEvent.change(within(dialog).getByLabelText('How'), { target: { value: 'WHATSAPP' } })
@@ -93,8 +89,7 @@ describe('Start your day (PIPE-59)', () => {
 
   it('looks at one opening, and says so when nobody is waiting', async () => {
     const mock = open({ closest: { total: 0, people: [] }, fresh: { total: 0, people: [] }, contacted: 0 })
-    expect(await screen.findByText('Nobody is waiting for you.')).toBeInTheDocument()
-    expect(screen.getByText('Nobody new with a good match.')).toBeInTheDocument()
+    expect(await screen.findByText('Nobody new with a good match.')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Opening'), { target: { value: 'j2' } })
     await waitFor(() => expect(mock.mock.calls.some(([url]) => String(url).endsWith('/home/start-of-day?jobId=j2'))).toBe(true))
   })

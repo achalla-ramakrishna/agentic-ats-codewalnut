@@ -77,7 +77,7 @@ describe('AskPage (ASK-01…ASK-04)', () => {
     fakeFetch([
       { path: '/ask/status', body: { available: true, suggestions: [] } },
       { path: '/ask/conversations', body: [] },
-      { method: 'POST', path: '/ask', status: 502, body: { error: 'Ask ATS is busy right now.' } },
+      { method: 'POST', path: '/ask', status: 502, body: { error: 'Scout is busy right now.' } },
     ])
     renderPage()
     await userEvent.type(await screen.findByLabelText('Your question'), 'who joined?')

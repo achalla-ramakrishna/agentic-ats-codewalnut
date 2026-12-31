@@ -213,6 +213,7 @@ export function CandidatePage() {
             key={`${channel}-${params.get('template') ?? ''}`}
             applicationId={row.id}
             channel={CHANNEL[channel]}
+            asksScout={canMessage}
             candidateName={row.name}
             candidateEmail={row.email}
             candidatePhone={row.phone}

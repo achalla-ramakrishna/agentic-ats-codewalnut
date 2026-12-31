@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Ask ATS (ASK-01…, ADR-0021): answers a staff member's question about the ATS, looking things up
+ * Scout (ASK-01…, ADR-0021, ADR-0061): answers a staff member's question about the ATS, looking things up
  * with read-only tools that the caller supplies. The tools run as the person asking, so the answer
  * can only contain what they could already see in the app.
  */

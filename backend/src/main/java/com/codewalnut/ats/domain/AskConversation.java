@@ -13,7 +13,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.UuidGenerator;
 
-/** One person's chat with Ask ATS (ASK-01…). Private to its owner. */
+/** One person's chat with Scout (ASK-01…). Private to its owner. */
 @Entity
 @Table(name = "ask_conversation")
 @Getter

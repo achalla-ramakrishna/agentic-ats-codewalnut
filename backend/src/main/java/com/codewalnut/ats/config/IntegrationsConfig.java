@@ -74,8 +74,8 @@ public class IntegrationsConfig {
     @Bean
     @Profile("!dev & !demo")
     public GoogleAccess googleAccess(ObjectProvider<ClientRegistrationRepository> registrations,
-            OAuth2AuthorizedClientRepository authorizedClients) {
-        return new GoogleAccess(registrations.getIfAvailable(), authorizedClients);
+            OAuth2AuthorizedClientRepository authorizedClients, com.codewalnut.ats.client.AutopilotGoogle connected) {
+        return new GoogleAccess(registrations.getIfAvailable(), authorizedClients, connected::ownToken);
     }
 
     @Bean
@@ -197,7 +197,7 @@ public class IntegrationsConfig {
         return new RuleBasedAskClient(objectMapper);
     }
 
-    /** Ask ATS on Claude when ANTHROPIC_API_KEY is set; otherwise it is off. */
+    /** Scout on Claude when ANTHROPIC_API_KEY is set; otherwise it is off. */
     @Bean
     @Profile("!dev & !demo")
     public AskClient askClient(@Value("${ANTHROPIC_API_KEY:}") String apiKey,

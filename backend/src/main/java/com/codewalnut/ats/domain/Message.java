@@ -75,8 +75,20 @@ public class Message extends CompanyOwned {
     @Column(name = "whatsapp_message_id", length = 255)
     private String whatsappMessageId;
 
+    /** MSG-29: the colleagues a team message was sent to: lower-case emails, comma separated; null for nobody. */
+    @Column(name = "sent_to", length = 2600)
+    private String sentTo;
+
+    /** ASK-13: on an answer by Scout, the Ask conversation with the actions it prepared. */
+    @Column(name = "ask_conversation_id")
+    private UUID askConversationId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    public java.util.List<String> sentTo() {
+        return sentTo == null || sentTo.isBlank() ? java.util.List.of() : java.util.List.of(sentTo.split(","));
+    }
 
     @PrePersist
     void onCreate() {

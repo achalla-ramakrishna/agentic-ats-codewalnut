@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.codewalnut.ats.client.FakeMailClient;
 import com.jayway.jsonpath.JsonPath;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -41,6 +42,8 @@ class StepStatusFlowTest {
 
     @Autowired
     private MockMvc mockMvc;
+    @Autowired
+    private FakeMailClient outbox;
 
     private final String tag = UUID.randomUUID().toString().substring(0, 6);
     private String job;
@@ -139,9 +142,7 @@ class StepStatusFlowTest {
 
     @Test
     void theWholeFlowCanBeMarkedStepByStepAndCleared() throws Exception {
-        mark("CALL", "NOT_PASSED");
-        assertThat(readyFor()).isEqualTo("waiting"); // someone decides
-        assertThat((String) JsonPath.read(journey(), "$.waitingOn")).isEqualTo("You (decide)");
+        mark("CALL", "PASSED");
         ok(RECRUITER, delete(url("CALL")), null);
         assertThat(readyFor()).isEqualTo("CALL");
         assertThat(states(journey())).containsOnly("NEXT");
@@ -160,6 +161,28 @@ class StepStatusFlowTest {
         String j = journey();
         assertThat(states(j)).containsExactly("SKIPPED", "DONE", "SKIPPED", "DONE", "DONE", "NEXT", "NEXT");
         assertThat((String) JsonPath.read(j, "$.waitingOn")).isEqualTo("HR (make the offer)");
+    }
+
+    /** PIPE-70: not passing a step and being rejected are the same, with the same rule: a reason. */
+    @Test
+    void whoeverDoesNotPassAStepIsRejected() throws Exception {
+        assertThat(call(RECRUITER, put(url("CALL")), body("NOT_PASSED", null), 400)).contains("give a reason");
+        assertThat(call(RECRUITER, put(url("CALL")), body("NOT_PASSED", "  "), 400)).contains("give a reason");
+        assertThat((String) JsonPath.read(journey(), "$.stage")).isEqualTo("Applied / Sourced");
+        assertThat((String) JsonPath.read(journey(), "$.steps[0].mark")).isNull();
+
+        int mails = outbox.sent().size();
+        ok(RECRUITER, put(url("CALL")), body("NOT_PASSED", "No Java yet"));
+        String j = journey();
+        assertThat((String) JsonPath.read(j, "$.stage")).isEqualTo("Rejected");
+        assertThat((String) JsonPath.read(j, "$.steps[0].mark")).isEqualTo("NOT_PASSED");
+        assertThat((List<String>) JsonPath.read(j, "$.events[*].detail")).contains("15 min call: Rejected\nNo Java yet");
+        assertThat(outbox.sent()).as("the candidate isn't told").hasSize(mails);
+
+        // Taken back: the step is open again, not still "Rejected".
+        ok(RECRUITER, patch("/api/v1/applications/" + app + "/stage"), "{\"stage\":\"SOURCED\"}");
+        assertThat((String) JsonPath.read(journey(), "$.steps[0].mark")).isNull();
+        assertThat(readyFor()).isEqualTo("CALL");
     }
 
     @Test
@@ -186,14 +209,15 @@ class StepStatusFlowTest {
         mark("IN_PERSON", "PASSED");
         assertThat(hrToBook()).hasSize(1);
         assertThat(hrToBook().get(0).get("interviewId")).isNull();
-        mark("IN_PERSON", "NOT_PASSED");
+        ok(RECRUITER, delete(url("IN_PERSON")), null);
         assertThat(hrToBook()).isEmpty();
 
         String inPerson = held("IN_PERSON");
         answer(inPerson, "YES");
         assertThat(hrToBook()).hasSize(1);
-        mark("IN_PERSON", "NOT_PASSED"); // the decision is the hiring team's
+        ok(RECRUITER, put(url("IN_PERSON")), body("NOT_PASSED", "Not for this role")); // the decision is the hiring team's
         assertThat(hrToBook()).isEmpty();
+        ok(RECRUITER, patch("/api/v1/applications/" + app + "/stage"), "{\"stage\":\"SELECTED_FOR_INTERVIEW\"}");
         mark("IN_PERSON", "PASSED");
         assertThat(hrToBook().get(0).get("interviewId")).isEqualTo(inPerson);
 
@@ -209,7 +233,7 @@ class StepStatusFlowTest {
         String made = ok(HR, post("/api/v1/applications/" + app + "/offers"), offer);
         assertThat((String) JsonPath.read(made, "$.offer.status")).isEqualTo("DRAFT");
         // From here the offer leads.
-        assertThat(call(RECRUITER, put(url("HR")), body("NOT_PASSED", null), 409)).contains("already has an offer");
+        assertThat(call(RECRUITER, put(url("HR")), body("NOT_PASSED", "Too late"), 409)).contains("already has an offer");
         call(RECRUITER, delete(url("HR")), null, 409);
     }
 
@@ -237,10 +261,11 @@ class StepStatusFlowTest {
                  "interviewers":["hiring.manager@codewalnut.test"],"schedulerEmail":null,"interviewMinutes":30,"interviewersPerInterview":1,
                  "pickBySkill":false,"remindAfterDays":2,"rejectEnabled":true,"rejectAsk":true,"notifyEmails":["recruiter@codewalnut.test"]}""");
         String run = "/api/v1/jobs/" + job + "/autopilot/run";
-        mark("CALL", "NOT_PASSED");
+        ok(RECRUITER, put(url("CALL")), body("NOT_PASSED", "No Java yet"));
         String stopped = ok(RECRUITER, post(run), null);
         assertThat((Integer) JsonPath.read(stopped, "$.done")).isZero();
         assertThat((Integer) JsonPath.read(stopped, "$.proposed")).isZero();
+        ok(RECRUITER, patch("/api/v1/applications/" + app + "/stage"), "{\"stage\":\"SOURCED\"}");
         mark("CALL", "PASSED");
         ok(RECRUITER, post(run), null);
         // No Coffee Chat for someone who was already called; the next step needs their résumé first (INT-47).

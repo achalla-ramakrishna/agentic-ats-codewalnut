@@ -800,7 +800,7 @@ export function JobDetailPage() {
         />
         {assistantOn && (
           <Button variant="secondary" disabled={asking || !query.trim()} onClick={() => void onAsk()} title="Ctrl+Enter">
-            {asking ? 'Thinking…' : '✨ Ask AI'}
+            {asking ? 'Thinking…' : '🧭 Ask Scout'}
           </Button>
         )}
         {rows && filtering && (

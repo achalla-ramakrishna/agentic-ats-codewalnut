@@ -237,6 +237,28 @@ export interface ProgressPerson {
   starts: string | null
   /** The last note somebody of the team wrote; by is their email. */
   note: { text: string; by: string | null; at: string } | null
+  jobId: string
+  /** PIPE-72: what to press for what comes next, the most important first. */
+  actions: DayAction[]
+  /** Rejecting them is the other way on. */
+  reject: boolean
+  turn: Turn
+  /** How far from an offer: the nearest has the lowest. */
+  distance: number
+  /** They asked something by email and wait for an answer. */
+  asked: boolean
+  /** The AI's score for their code, of 100. */
+  score: number | null
+  /** When they started to wait. */
+  since: string | null
+}
+/** Who has to act: CodeWalnut, the candidate, nobody before a booked meeting or a score, or they are on hold, rejected or have joined. */
+export type Turn = 'US' | 'CANDIDATE' | 'BOOKED' | 'NOBODY' | 'OUT'
+/** start: the hiring step whose form it opens, else link: a page; neither: the step was passed. */
+export interface DayAction {
+  label: string
+  start: StartKey | null
+  link: string | null
 }
 export interface ProgressPeople {
   total: number
@@ -251,6 +273,8 @@ export interface DayProgress {
   rejected: number
   waiting: ProgressPeople
   others: ProgressPeople
+  /** PIPE-72: everyone else on the way to an offer who waits for us or was asked for free times. */
+  closest: ProgressPeople
 }
 export const getDayProgress = () => api<DayProgress>('/home/progress')
 export const listClients = () => api<Client[]>('/clients')

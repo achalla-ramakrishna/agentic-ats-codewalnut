@@ -3,10 +3,12 @@ package com.codewalnut.ats.service;
 import com.codewalnut.ats.client.AskClient;
 import com.codewalnut.ats.client.AskClient.ToolSpec;
 import com.codewalnut.ats.client.AskClient.Turn;
+import com.codewalnut.ats.client.CalendarNotConnectedException;
 import com.codewalnut.ats.domain.AppUser;
 import com.codewalnut.ats.domain.Application;
 import com.codewalnut.ats.domain.ApplicationEventType;
 import com.codewalnut.ats.domain.AskConversation;
+import com.codewalnut.ats.domain.Company;
 import com.codewalnut.ats.domain.JobStatus;
 import com.codewalnut.ats.domain.Stage;
 import com.codewalnut.ats.domain.TakeHome;
@@ -21,6 +23,8 @@ import com.codewalnut.ats.dto.CandidateSearchDtos.Found;
 import com.codewalnut.ats.dto.CandidateSearchDtos.Search;
 import com.codewalnut.ats.dto.CandidateSearchDtos.Status;
 import com.codewalnut.ats.dto.CodeReviewDtos;
+import com.codewalnut.ats.dto.HomeDtos.DayPerson;
+import com.codewalnut.ats.dto.HomeDtos.Progress;
 import com.codewalnut.ats.dto.InterviewDtos.InterviewResponse;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Step;
 import com.codewalnut.ats.dto.TrackerDtos.ApplicationResponse;
@@ -28,8 +32,11 @@ import com.codewalnut.ats.dto.TrackerDtos.EventResponse;
 import com.codewalnut.ats.dto.TrackerDtos.JobResponse;
 import com.codewalnut.ats.repository.ApplicationRepository;
 import com.codewalnut.ats.repository.AskConversationRepository;
+import com.codewalnut.ats.repository.CompanyRepository;
 import com.codewalnut.ats.security.AccessPolicy;
 import com.codewalnut.ats.security.Capability;
+import com.codewalnut.ats.security.CompanyContext;
+import com.codewalnut.ats.security.Members;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -38,8 +45,11 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -54,7 +64,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 /**
- * Ask ATS (ASK-01…ASK-05, ADR-0021): a chat where staff ask about openings, candidates, interviews,
+ * Scout, the AI agent of ATS Grove (ASK-01…ASK-05, ASK-11, ADR-0021, ADR-0061): a chat where staff ask about openings, candidates, interviews,
  * feedback and tests. The AI looks things up through read-only tools that call the same services
  * as the screens, as the person asking, so an answer never shows more than they could see. Chats
  * are private to their owner.
@@ -65,10 +75,13 @@ public class AskService {
 
     static final int MAX_TURNS_SENT = 20;
     static final int MAX_LIST = 100;
+    private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
+    private static final DateTimeFormatter NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, h:mm a", Locale.ENGLISH);
     private static final int NOTES_A_STEP = 8;
     private static final int NOTE_LENGTH = 900;
 
     static final List<String> SUGGESTIONS = List.of(
+            "Who should I call first today, and why?",
             "Who is waiting on us, and for what?",
             "Whose coding assignment scored 80 or more, and what happens next with each?",
             "Which openings are open, and how many candidates are in each?",
@@ -90,6 +103,9 @@ public class AskService {
     private final OpeningDashboardService dashboards;
     private final CodeReviewService codeReviews;
     private final AskActionService actions;
+    private final DayProgressService day;
+    private final CompanyRepository companies;
+    private final Members members;
     private final AccessPolicy accessPolicy;
     private final ObjectMapper objectMapper;
     private final String guide = resource("assistant/ats-guide.md");
@@ -121,9 +137,17 @@ public class AskService {
         conversations.delete(own(actor, id));
     }
 
+    /** ASK-13: where a question was asked: what it is about, and what was said there before, for the AI only. */
+    record About(String title, String context) {}
+
     /** Answers the question (in a new chat, or continuing one) and saves both. */
     @Transactional
     public Conversation ask(AppUser actor, UUID conversationId, String question) {
+        return ask(actor, conversationId, question, null);
+    }
+
+    @Transactional
+    Conversation ask(AppUser actor, UUID conversationId, String question, About about) {
         accessPolicy.require(actor, Capability.VIEW_DASHBOARD);
         String q = question.strip();
         AskConversation chat = conversationId == null ? null : own(actor, conversationId);
@@ -131,8 +155,9 @@ public class AskService {
         List<Turn> history = new ArrayList<>();
         messages.stream().skip(Math.max(0, messages.size() - MAX_TURNS_SENT))
                 .forEach(m -> history.add(new Turn("user".equals(m.role()), withActions(m))));
-        // Who is asking (for signing messages); sent to the model, not stored in the chat.
-        history.add(new Turn(true, "[Asked by " + Objects.requireNonNullElse(actor.getName(), actor.getEmail()) + "]\n" + q));
+        // Who is asking (for signing messages), and when it is; sent to the model, not stored in the chat.
+        history.add(new Turn(true, "[Asked by " + (Objects.requireNonNullElse(actor.getName(), actor.getEmail()) + " of " + company()).replace("]", ")")
+                + ". It is " + NOW.format(Instant.now().atZone(INDIA)) + " in India]\n" + (about == null ? "" : "<chat>\n" + about.context() + "\n</chat>\n") + q));
 
         List<ProposedAction> proposed = new ArrayList<>();
         AskClient.Answer answer = askClient.answer(history, guide, ALL_TOOLS, (name, input) -> "propose_actions".equals(name)
@@ -143,7 +168,7 @@ public class AskService {
         messages.add(new ChatMessage("user", q, now));
         messages.add(new ChatMessage("assistant", answer.text(), Instant.now(), proposed.isEmpty() ? null : proposed));
         if (chat == null) {
-            chat = AskConversation.builder().ownerEmail(actor.getEmail()).title(title(q)).createdAt(now).build();
+            chat = AskConversation.builder().ownerEmail(actor.getEmail()).title(title(about == null ? q : about.title() + ": " + q)).createdAt(now).build();
         }
         chat.setMessagesJson(write(messages));
         chat.setUpdatedAt(Instant.now());
@@ -155,7 +180,8 @@ public class AskService {
     public ActionOutcome decide(AppUser actor, UUID conversationId, String actionId, String decision, String subject, String body,
             String portalUrl) {
         accessPolicy.require(actor, Capability.VIEW_DASHBOARD);
-        AskConversation chat = own(actor, conversationId);
+        // Locked, so a second click waits and then finds the action done.
+        AskConversation chat = conversations.findForUpdate(conversationId, actor.getEmail()).orElseThrow(() -> new NotFoundException("Chat not found"));
         List<ChatMessage> messages = new ArrayList<>(read(chat));
         for (int i = 0; i < messages.size(); i++) {
             ChatMessage m = messages.get(i);
@@ -179,6 +205,8 @@ public class AskService {
                         AskActionService.Done done = actions.execute(actor, action, subject, body, portalUrl);
                         link = done.whatsappLink();
                         list.set(j, action.finish("DONE", done.result(), actor.getEmail()));
+                    } catch (CalendarNotConnectedException e) {
+                        throw e; // nothing was done: the card waits until Google is connected
                     } catch (RuntimeException e) {
                         list.set(j, action.finish("FAILED", e.getMessage() == null ? "It didn't work" : e.getMessage(), actor.getEmail()));
                     }
@@ -269,6 +297,17 @@ public class AskService {
                                     List.of("active", "urgent", "reply", "never", "quiet", "closed")),
                             "jobId", str("Only this opening (optional)")),
                     List.of()),
+            new ToolSpec("day_table",
+                    "The table on Home, in its order, the closest to an offer first: everyone on the way to an offer and everyone something happened "
+                            + "with today, each with how they stand, the action that is needed, who has to act, the coding score, what happened and the last "
+                            + "note. Use it for 'who should I call first', 'what do I do today', 'who is closest to an offer'.",
+                    Map.of("whoActs", oneOf("Who has to act; default US", List.of("US", "CANDIDATE", "BOOKED", "OUT", "ALL")),
+                            "jobId", str("Only this opening (optional)")),
+                    List.of()),
+            new ToolSpec("colleagues",
+                    "The people of the team, with their email and whether they interview. Use it to find who takes an interview or who a message is for.",
+                    Map.of(),
+                    List.of()),
             new ToolSpec("recent_activity",
                     "The latest changes across all openings: stage moves, notes, candidates added (newest first, up to 25).",
                     Map.of(),
@@ -295,6 +334,8 @@ public class AskService {
             case "list_interviews" -> listInterviews(actor, Objects.requireNonNullElse(text(input, "when"), "upcoming"));
             case "test_results" -> testResults(actor, text(input, "jobId"));
             case "follow_ups" -> followUps(actor, Objects.requireNonNullElse(text(input, "filter"), "active"), text(input, "jobId"));
+            case "day_table" -> dayTable(actor, Objects.requireNonNullElse(text(input, "whoActs"), "US").toUpperCase(Locale.ROOT), text(input, "jobId"));
+            case "colleagues" -> colleagues(actor);
             case "recent_activity" -> recentActivity(actor);
             default -> throw new IllegalArgumentException("Unknown lookup " + name);
         };
@@ -586,6 +627,62 @@ public class AskService {
         return json(Map.of("filter", filter, "counts", board.counts(), "candidates", rows));
     }
 
+    /** ASK-11: the same people in the same order as the table on Home (PIPE-72). */
+    private String dayTable(AppUser actor, String whoActs, String jobId) {
+        allow(actor, Capability.MANAGE_JOBS, "the progress of the day");
+        Progress p = day.today(actor);
+        List<DayPerson> found = java.util.stream.Stream.of(p.waiting(), p.others(), p.closest()).flatMap(x -> x.people().stream())
+                .filter(x -> "ALL".equals(whoActs) || whoActs.equals(x.turn()))
+                .filter(x -> jobId == null || jobId.equals(x.jobId().toString()))
+                .sorted(NEAREST).toList();
+        List<Map<String, Object>> rows = found.stream().limit(MAX_LIST).map(x -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("applicationId", x.applicationId());
+            m.put("name", x.name());
+            m.put("opening", x.jobTitle());
+            m.put("status", x.status());
+            m.put("action", x.next());
+            m.put("whoActs", x.turn());
+            if (x.step() != null) {
+                m.put("step", x.step());
+            }
+            if (x.score() != null) {
+                m.put("codingScore", x.score());
+            }
+            if (x.asked()) {
+                m.put("wroteToUs", true);
+            }
+            if (!x.what().isEmpty()) {
+                m.put("happened", x.what());
+            }
+            if (x.outcome() != null) {
+                m.put("result", x.outcome());
+            }
+            if (x.starts() != null) {
+                m.put("canStart", x.starts());
+            }
+            if (x.note() != null) {
+                m.put("lastNote", cut(x.note().text(), 300));
+            }
+            m.put("since", x.since());
+            return m;
+        }).toList();
+        return json(Map.of("day", p.day(), "count", found.size(), "people", rows, "today", Map.of("callsAndInterviewsHeld", p.calls(), "aiInterviewsTaken", p.aiInterviews(),
+                "assignmentsSent", p.assignmentsSent(), "assignmentsHandedIn", p.handedIn(), "rejected", p.rejected())));
+    }
+
+    private static final Comparator<DayPerson> NEAREST = Comparator.comparingInt(DayPerson::distance)
+            .thenComparing(x -> !"US".equals(x.turn())).thenComparing(x -> !x.asked())
+            .thenComparing(DayPerson::score, Comparator.nullsLast(Comparator.reverseOrder()))
+            .thenComparing(DayPerson::since, Comparator.nullsLast(Comparator.naturalOrder()));
+
+    private String colleagues(AppUser actor) {
+        allow(actor, Capability.VIEW_CANDIDATES, "the team");
+        return json(Map.of("colleagues", members.activeUsers().stream().filter(u -> !members.capabilitiesOf(u).isEmpty())
+                .map(u -> Map.of("name", Objects.requireNonNullElse(u.getName(), u.getEmail()), "email", u.getEmail(),
+                        "interviews", accessPolicy.has(u, Capability.VIEW_INTERVIEWS), "you", u.getEmail().equalsIgnoreCase(actor.getEmail()))).toList()));
+    }
+
     private String recentActivity(AppUser actor) {
         allow(actor, Capability.VIEW_CANDIDATES, "candidates");
         return json(Map.of("activity", tracker.dashboard(actor).recentActivity().stream().map(e -> {
@@ -598,6 +695,10 @@ public class AskService {
     }
 
     // ---- helpers ----
+
+    private String company() {
+        return companies.findById(CompanyContext.resolve()).map(Company::getName).orElse("the company");
+    }
 
     /** A lookup the asker can't do comes back as a plain message, not an audited denial. */
     private void allow(AppUser actor, Capability capability, String what) {

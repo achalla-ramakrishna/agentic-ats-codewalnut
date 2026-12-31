@@ -13,6 +13,7 @@ import com.codewalnut.ats.domain.Offer;
 import com.codewalnut.ats.domain.Stage;
 import com.codewalnut.ats.domain.StepStatus;
 import com.codewalnut.ats.domain.TakeHome;
+import com.codewalnut.ats.dto.HomeDtos.DayAction;
 import com.codewalnut.ats.service.OpeningDashboardService.Data;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
@@ -23,7 +24,7 @@ import java.util.stream.Stream;
 
 /**
  * PIPE-66: what has to happen next with a candidate and who does it, in plain words: "Candidate: take the AI interview by 2 Jan" or
- * "You decide: HR round or reject". "You" is the hiring team. Never says anything about pay.
+ * "You decide: HR round or reject". "You" is the hiring team. Never says anything about pay. PIPE-72: and the button that does it.
  */
 final class NextStep {
 
@@ -32,7 +33,87 @@ final class NextStep {
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH);
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("d MMM, h:mm a", Locale.ENGLISH);
-    private static final String AGAIN = "You: reject, or go on anyway";
+
+    /**
+     * text: what has to happen and who does it. action: the words on the button that does it, null: nothing to press; start: the hiring step
+     * its form starts, else link: the page it opens; neither: it says that the step was passed. decide: rejecting them is the other way on.
+     */
+    record Next(String text, Turn turn, String action, String start, String link, boolean decide) {
+
+        private static Next said(String text, Turn turn) {
+            return new Next(text, turn, null, null, null, false);
+        }
+
+        private static Next start(String text, HiringStep step, String action) {
+            return new Next(text, Turn.US, action, step.name(), null, false);
+        }
+
+        static Next page(String text, String action, String link) {
+            return new Next(text, text.startsWith("Candidate:") ? Turn.CANDIDATE : Turn.US, action, null, link, false);
+        }
+
+        private Next orReject() {
+            return new Next(text, turn, action, start, link, true);
+        }
+    }
+
+    /** Who has to act. US: CodeWalnut, whoever it is there; BOOKED: a meeting is coming; NOBODY: a score is on its way; OUT: on hold, rejected or joined. */
+    enum Turn { US, CANDIDATE, BOOKED, NOBODY, OUT }
+
+    static Turn turn(List<Next> moves) {
+        return moves.stream().map(Next::turn).min(Comparator.naturalOrder()).orElse(Turn.OUT);
+    }
+
+    /** What to press, each once; two things they still have to do are one reminder. */
+    static List<DayAction> actions(Application a, List<Next> moves) {
+        List<Next> all = moves.stream().filter(m -> m.action() != null).toList();
+        boolean both = all.stream().filter(m -> m.turn() == Turn.CANDIDATE).map(Next::link).distinct().count() > 1;
+        return all.stream().map(m -> new DayAction(m.action(), m.start(), both && m.turn() == Turn.CANDIDATE ? write(a, "remind_both") : m.link())).distinct().toList();
+    }
+
+    /**
+     * How far someone is from an offer: 0 is at it, and each hiring step back is further. At the same step, who finished it comes before who is
+     * in the middle of it, and both before who still has to start it.
+     */
+    static int distance(Application a, Data d, Instant now) {
+        if (a.getStage().isExit()) {
+            return Integer.MAX_VALUE;
+        }
+        String at = OpeningDashboardService.place(a, d);
+        if (at == null || OpeningDashboardService.OFFER.equals(at)) {
+            return 0;
+        }
+        HiringStep step = HiringStep.valueOf(at);
+        int back = 3 * (HiringStep.values().length - step.ordinal());
+        return at.equals(OpeningDashboardService.nextStep(a, d)) || OpeningDashboardService.decided(d, a, step) == StepStatus.NOT_PASSED ? back + 2
+                : done(a, d, step, now) ? back : back + 1;
+    }
+
+    private static boolean done(Application a, Data d, HiringStep step, Instant now) {
+        TakeHome h = OpeningDashboardService.coding(d, a);
+        return switch (step) {
+            case CALL -> OpeningDashboardService.taken(OpeningDashboardService.chat(d, a)) || held(a, d, InterviewRound.SCREENING, now);
+            case AI_INTERVIEW -> OpeningDashboardService.taken(OpeningDashboardService.ai(d, a));
+            case CODING -> h != null && h.getSubmittedAt() != null;
+            case IN_PERSON -> held(a, d, InterviewRound.IN_PERSON, now);
+            case HR -> held(a, d, InterviewRound.HR, now);
+        };
+    }
+
+    private static boolean held(Application a, Data d, InterviewRound round, Instant now) {
+        Interview i = OpeningDashboardService.interview(d, a, round);
+        return i != null && i.getEndAt().isBefore(now) && !OpeningDashboardService.missed(d, i);
+    }
+
+    /** They asked something by email and nobody answered (PIPE-71). */
+    static Next answer(Application a, String asked) {
+        return Next.page("You: answer their email. " + asked, "Answer", "/candidates/" + a.getId() + "?tab=candidate");
+    }
+
+    /** Opens the chat with the candidate with a message ready to send (MSG-10). */
+    private static String write(Application a, String template) {
+        return "/candidates/" + a.getId() + "?tab=candidate&template=" + template;
+    }
 
     private NextStep() {}
 
@@ -41,6 +122,11 @@ final class NextStep {
      * asked: the step the hiring team is asked to say how it went; null: none.
      */
     static List<String> of(Application a, Data d, HiringStep asked, Closed closed, Instant now) {
+        return moves(a, d, asked, closed, now).stream().map(Next::text).toList();
+    }
+
+    /** The same, with what to press. */
+    static List<Next> moves(Application a, Data d, HiringStep asked, Closed closed, Instant now) {
         String at = OpeningDashboardService.place(a, d);
         if (at == null) {
             return List.of();
@@ -51,21 +137,37 @@ final class NextStep {
         HiringStep step = asked != null ? asked : HiringStep.valueOf(at);
         boolean toStart = asked == null && at.equals(OpeningDashboardService.nextStep(a, d));
         // An assignment that went out by email isn't sent again.
-        String next = toStart ? (step == HiringStep.CODING && open(a, d) != null ? null : start(step)) : underWay(a, d, step, asked != null, closed, now);
-        return AGAIN.equals(next) ? List.of(next) : Stream.concat(Stream.ofNullable(next), alsoOpen(a, d, step, toStart, now).stream()).distinct().toList();
+        Next next = toStart ? (step == HiringStep.CODING && open(a, d) != null ? null : start(step)) : underWay(a, d, step, asked != null, closed, now);
+        return next != null && next.text().equals(AGAIN) ? List.of(next)
+                : Stream.concat(Stream.ofNullable(next), alsoOpen(a, d, step, toStart, now).stream()).distinct().toList();
     }
 
-    private static String start(HiringStep step) {
-        return switch (step) {
+    private static Next start(HiringStep step) {
+        return Next.start(switch (step) {
             case CALL -> "You: arrange the 15 min call";
             case AI_INTERVIEW -> "You: send the AI interview";
             case CODING -> "You: send the coding assignment";
             case IN_PERSON -> "You: book the in person interview";
             case HR -> "HR: book the HR round";
+        }, step, action(step));
+    }
+
+    /** The words on the button that starts a step. */
+    private static String action(HiringStep step) {
+        return switch (step) {
+            case CALL -> "Arrange the call";
+            case AI_INTERVIEW -> "Send AI interview";
+            case CODING -> "Send assignment";
+            case IN_PERSON -> "Book interview";
+            case HR -> "Book HR round";
         };
     }
 
-    private static String offer(Application a, Data d) {
+    private static Next offer(Application a, Data d) {
+        return Next.page(offered(a, d), "Open offers", "/offers");
+    }
+
+    private static String offered(Application a, Data d) {
         Offer o = d.offers().get(a.getId());
         if (o == null) {
             return a.getStage().current() == Stage.OFFER_SENT ? "Candidate: answer the offer" : "HR: make the offer";
@@ -81,10 +183,17 @@ final class NextStep {
         };
     }
 
-    private static String underWay(Application a, Data d, HiringStep step, boolean asked, Closed closed, Instant now) {
+    private static final String AGAIN = "You: reject, or go on anyway";
+
+    private static Next again(Application a, Data d, HiringStep step) {
+        HiringStep then = after(a, d, step);
+        return then == null || has(a, d, then) ? Next.said(AGAIN, Turn.US).orReject() : Next.start(AGAIN, then, action(then)).orReject();
+    }
+
+    private static Next underWay(Application a, Data d, HiringStep step, boolean asked, Closed closed, Instant now) {
         StepStatus mark = OpeningDashboardService.decided(d, a, step);
         if (mark == StepStatus.NOT_PASSED) {
-            return AGAIN;
+            return again(a, d, step);
         }
         return switch (step) {
             case CALL -> OpeningDashboardService.started(d, a, InterviewRound.SCREENING) ? round(a, d, step, InterviewRound.SCREENING, asked, now)
@@ -96,68 +205,104 @@ final class NextStep {
         };
     }
 
-    private static String round(Application a, Data d, HiringStep step, InterviewRound round, boolean asked, Instant now) {
+    private static Next round(Application a, Data d, HiringStep step, InterviewRound round, boolean asked, Instant now) {
         String name = OpeningDashboardService.roundName(round);
         InterviewRequest r = OpeningDashboardService.request(d, a, round);
         Interview i = OpeningDashboardService.interview(d, a, round);
         if (i == null) {
-            return r == null ? decide(a, d, step) : InterviewRequest.WINDOWS_GIVEN.equals(r.getStatus()) ? "You: book the " + name + ", the candidate gave free times"
-                    : "Candidate: send free times for the " + name;
+            return r == null ? decide(a, d, step) : InterviewRequest.WINDOWS_GIVEN.equals(r.getStatus())
+                    ? Next.page("You: book the " + name + ", the candidate gave free times", "Pick a time", "/interviews")
+                    : Next.page("Candidate: send free times for the " + name, "Remind", write(a, "remind_times"));
         }
         if (i.getStartAt().isAfter(now)) {
-            return "declined".equals(i.getCandidateReply()) ? "You: find a new time for the " + name + ", the candidate declined"
-                    : Character.toUpperCase(name.charAt(0)) + name.substring(1) + " on " + TIME.format(i.getStartAt().atZone(INDIA));
+            return "declined".equals(i.getCandidateReply()) ? Next.start("You: find a new time for the " + name + ", the candidate declined", step, "Book a new time")
+                    : Next.said(Character.toUpperCase(name.charAt(0)) + name.substring(1) + " on " + TIME.format(i.getStartAt().atZone(INDIA)), Turn.BOOKED);
         }
         if (OpeningDashboardService.missed(d, i)) {
-            return "You: book a new time for the " + name;
+            return Next.start("You: book a new time for the " + name, step, "Book a new time").orReject();
         }
         boolean said = !OpeningDashboardService.feedback(d, a, round).isEmpty();
-        return said ? AGAIN : asked || round == InterviewRound.SCREENING ? decide(a, d, step) : "Interviewer: say how the " + name + " went";
+        return said ? again(a, d, step) : asked || round == InterviewRound.SCREENING ? decide(a, d, step) : Next.said("Interviewer: say how the " + name + " went", Turn.US);
     }
 
-    private static String aiInterview(Application a, Data d, HiringStep step, AssessmentInvite i, String name, boolean asked, Instant now) {
+    private static Next aiInterview(Application a, Data d, HiringStep step, AssessmentInvite i, String name, boolean asked, Instant now) {
         if (!OpeningDashboardService.taken(i)) {
             boolean started = i.getStatus() == AssessmentInvite.Status.STARTED;
-            return !started && over(i, now) ? "You: send " + name + " again, or reject. The link ended" + (i.getDueAt() == null ? "" : " on " + day(i.getDueAt()))
-                    : "Candidate: " + (started ? "finish " : "take ") + name + (i.getDueAt() == null ? "" : " by " + day(i.getDueAt()));
+            return !started && over(i, now)
+                    ? Next.start("You: send " + name + " again, or reject. The link ended" + (i.getDueAt() == null ? "" : " on " + day(i.getDueAt())), step, "Send it again").orReject()
+                    : Next.page("Candidate: " + (started ? "finish " : "take ") + name + (i.getDueAt() == null ? "" : " by " + day(i.getDueAt())), "Remind",
+                            write(a, step == HiringStep.CALL ? "remind_chat" : "remind_ai"));
         }
         if (i.getEvaluation() != AssessmentInvite.Evaluation.DONE) {
-            return "Wait for the score of " + name;
+            return Next.said("Wait for the score of " + name, Turn.NOBODY);
         }
         boolean reviewed = !d.verdicts().getOrDefault(i.getId(), List.of()).isEmpty();
-        return asked || reviewed || i.getAssignedReviewerEmail() == null ? decide(a, d, step) : who(i.getAssignedReviewerEmail()) + ": review " + name;
+        return asked || reviewed || i.getAssignedReviewerEmail() == null ? decide(a, d, step)
+                : Next.page(who(i.getAssignedReviewerEmail()) + ": review " + name, "See the answers", "/ai-reviews/" + i.getId());
     }
 
     static boolean over(AssessmentInvite i, Instant now) {
         return i.getStatus() == AssessmentInvite.Status.EXPIRED || i.getDueAt() != null && i.getDueAt().isBefore(now);
     }
 
-    private static String coding(Application a, Data d, TakeHome h, boolean asked, Closed closed, Instant now) {
+    private static Next coding(Application a, Data d, TakeHome h, boolean asked, Closed closed, Instant now) {
         if (TakeHome.REVIEWED.equals(h.getStatus())) {
-            return AGAIN;
+            return again(a, d, HiringStep.CODING);
         }
         if (h.getSubmittedAt() == null) {
-            return h.getDueAt().isBefore(now) ? "You: remind the candidate or reject. The coding assignment was due on " + day(h.getDueAt())
-                    : "Candidate: hand in the coding assignment by " + day(h.getDueAt());
+            return h.getDueAt().isBefore(now)
+                    ? Next.page("You: remind the candidate or reject. The coding assignment was due on " + day(h.getDueAt()), "Remind", write(a, "remind_coding")).orReject()
+                    : Next.page("Candidate: hand in the coding assignment by " + day(h.getDueAt()), "Remind", write(a, "remind_coding"));
         }
         if (closed != null) {
-            return closed.emailed() == null ? "You: ask the candidate to make the code public"
-                    : "Candidate: make the code public. Last emailed on " + day(closed.emailed());
+            return closed.emailed() == null ? Next.page("You: ask the candidate to make the code public", "Ask them", write(a, "code_public")).orReject()
+                    : Next.page("Candidate: make the code public. Last emailed on " + day(closed.emailed()), "Remind", write(a, "code_public"));
         }
-        return asked || h.getReviewerEmail() == null ? decide(a, d, HiringStep.CODING) : who(h.getReviewerEmail()) + ": review the code";
+        // The call that comes before an in person interview is on its way already.
+        InterviewRequest call = OpeningDashboardService.request(d, a, InterviewRound.SCREENING);
+        Interview booked = OpeningDashboardService.interview(d, a, InterviewRound.SCREENING);
+        if (!spoken(a, d) && (call != null && booked == null || booked != null && booked.getEndAt().isAfter(now))) {
+            return round(a, d, HiringStep.CALL, InterviewRound.SCREENING, asked, now);
+        }
+        return asked || h.getReviewerEmail() == null ? decide(a, d, HiringStep.CODING)
+                : Next.page(who(h.getReviewerEmail()) + ": review the code", "Open the review", REVIEWS);
+    }
+
+    static final String REVIEWS = "/reviews?show=coding";
+
+    /** Somebody, or the AI Coffee Chat, has spoken to them, or the team said how the call went. */
+    static boolean spoken(Application a, Data d) {
+        return OpeningDashboardService.marked(d, a, HiringStep.CALL) != null || OpeningDashboardService.taken(OpeningDashboardService.chat(d, a))
+                || held(a, d, InterviewRound.SCREENING, Instant.now()) || OpeningDashboardService.started(d, a, InterviewRound.IN_PERSON);
     }
 
     /** The first step after this one that isn't behind them yet, or no. */
-    private static String decide(Application a, Data d, HiringStep step) {
-        String then = Stream.of(HiringStep.values()).filter(s -> s.compareTo(step) > 0 && !behind(a, d, s)).findFirst()
-                .map(s -> switch (s) {
-                    case CALL -> "15 min call";
-                    case AI_INTERVIEW -> "AI interview";
-                    case CODING -> "coding assignment";
-                    case IN_PERSON -> "in person interview";
-                    case HR -> "HR round";
-                }).orElse("offer");
-        return "You decide: " + then + " or reject";
+    private static Next decide(Application a, Data d, HiringStep step) {
+        HiringStep then = after(a, d, step);
+        if (then != null && has(a, d, then)) {
+            return new Next("You decide: go on or reject", Turn.US, "Go on", null, null, true); // what comes next is with them already
+        }
+        String text = "You decide: " + (then == null ? "offer" : switch (then) {
+            case CALL -> "15 min call";
+            case AI_INTERVIEW -> "AI interview";
+            case CODING -> "coding assignment";
+            case IN_PERSON -> "in person interview";
+            case HR -> "HR round";
+        }) + " or reject";
+        return (then == null ? Next.page(text, "Open offers", "/offers") : Next.start(text, then, action(then))).orReject();
+    }
+
+    /** They were sent this step's AI interview or assignment and have to do it: it isn't sent twice. */
+    private static boolean has(Application a, Data d, HiringStep step) {
+        AssessmentInvite ai = OpeningDashboardService.ai(d, a);
+        return step == HiringStep.CODING ? open(a, d) != null
+                : step == HiringStep.AI_INTERVIEW && ai != null && !OpeningDashboardService.taken(ai) && !over(ai, Instant.now());
+    }
+
+    /** Null: the offer. PIPE-72: nobody meets for a longer interview before somebody spoke to them, however good the code is. */
+    private static HiringStep after(Application a, Data d, HiringStep step) {
+        HiringStep then = Stream.of(HiringStep.values()).filter(s -> s.compareTo(step) > 0 && !behind(a, d, s)).findFirst().orElse(null);
+        return then == HiringStep.IN_PERSON && !spoken(a, d) ? HiringStep.CALL : then;
     }
 
     private static boolean behind(Application a, Data d, HiringStep step) {
@@ -173,7 +318,7 @@ final class NextStep {
     }
 
     /** The AI interview or the assignment, when they have it already and are asked about another step. */
-    private static List<String> alsoOpen(Application a, Data d, HiringStep step, boolean toStart, Instant now) {
+    private static List<Next> alsoOpen(Application a, Data d, HiringStep step, boolean toStart, Instant now) {
         AssessmentInvite ai = OpeningDashboardService.ai(d, a);
         TakeHome h = open(a, d);
         boolean before = step.compareTo(HiringStep.CODING) < 0 || step == HiringStep.CODING && toStart;
@@ -183,7 +328,7 @@ final class NextStep {
                         ? "Candidate: take the AI interview" + (ai.getDueAt() == null ? "" : " by " + day(ai.getDueAt())) : "",
                 before && h != null && OpeningDashboardService.marked(d, a, HiringStep.CODING) == null
                         ? "Candidate: hand in the coding assignment" + (h.isUnanswered() ? ", emailed on " + day(h.getSentAt()) : " by " + day(h.getDueAt())) : "")
-                .filter(s -> !s.isEmpty()).toList();
+                .filter(s -> !s.isEmpty()).map(s -> Next.page(s, "Remind", write(a, s.contains("AI interview") ? "remind_ai" : "remind_coding"))).toList();
     }
 
     /** The assignment they have and didn't hand in yet; null: none, or something was handed in. */

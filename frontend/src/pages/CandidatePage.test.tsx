@@ -194,6 +194,18 @@ describe('CandidatePage (PIPE-54)', () => {
     expect(sent(mock, '/steps/CALL')).toEqual([{ status: 'PASSED', note: 'Spoke by phone' }])
   })
 
+  it('rejects at a step only with a reason (PIPE-70)', async () => {
+    const mock = open(recruiter, steps, [{ method: 'PUT', path: '/applications/a1/steps/CALL', status: 204 }])
+    await userEvent.click(await screen.findByRole('button', { name: 'Update status: 15 min call' }))
+    const dialog = within(screen.getByRole('dialog', { name: '15 min call: Asha Example' }))
+    await userEvent.click(dialog.getByRole('radio', { name: /^Rejected/ }))
+    expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+    await userEvent.type(dialog.getByLabelText(/Why are they rejected/), 'No Java yet')
+    await userEvent.click(dialog.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Asha is rejected at the 15 min call. To undo it, change their stage.')).toBeInTheDocument()
+    expect(sent(mock, '/steps/CALL')).toEqual([{ status: 'NOT_PASSED', note: 'No Java yet' }])
+  })
+
   it('shows the status someone gave, and clears it', async () => {
     const mock = open(
       recruiter,
@@ -201,7 +213,7 @@ describe('CandidatePage (PIPE-54)', () => {
       [{ method: 'DELETE', path: '/applications/a1/steps/CALL', status: 204 }],
     )
     const items = within(await screen.findByRole('list', { name: 'Hiring steps' })).getAllByRole('listitem')
-    expect(items[0]).toHaveTextContent('Not passed')
+    expect(items[0]).toHaveTextContent('Rejected')
     await userEvent.click(within(items[0]).getByRole('button', { name: 'Update status: 15 min call' }))
     await userEvent.click(screen.getByRole('button', { name: 'Clear this status' }))
     expect(await screen.findByText(/follows what happened in the app/)).toBeInTheDocument()

@@ -168,7 +168,7 @@ public class CandidateShareService {
 
     private Sheet answer(AppUser actor, View v, String base) {
         SharedAnswerView a = v.sharedAnswerId() != null ? shared(actor, v.sharedAnswerId()) : latest(actor, required(v.conversationId(), "conversationId"));
-        return new Sheet("Ask-AI-answer.pdf", sheets.answer(a.question(), a.answer(), a.sharedAt(), name(actor), base), "Ask AI: " + PayWords.leaveOutAmounts(a.question()), null);
+        return new Sheet("Scout-answer.pdf", sheets.answer(a.question(), a.answer(), a.sharedAt(), name(actor), base), "Scout: " + PayWords.leaveOutAmounts(a.question()), null);
     }
 
     /** The newest answer in one of your own chats; nobody else's can be opened. */
