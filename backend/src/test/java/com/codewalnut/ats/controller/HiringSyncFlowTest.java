@@ -345,6 +345,32 @@ class HiringSyncFlowTest {
         assertThat(texts(check())).isEmpty();
     }
 
+    /** INT-55, PIPE-67: after a call of the hiring team, Home asks for the step that comes next and not for the HR round. */
+    @Test
+    void homeGoesOnFromTheCallAndNotFromAnInterview() throws Exception {
+        String called = candidate("Cleo");
+        String coded = candidate("Dora");
+        Instant sent = now.minus(Duration.ofDays(3));
+        ok(put("/api/v1/applications/" + coded + "/steps/CALL"), "{\"status\":\"PASSED\"}");
+        ok(post("/api/v1/take-homes/recorded"), "{\"template\":\"GREENFIELD\",\"assignments\":[{\"applicationId\":\"" + coded + "\",\"sentAt\":\"" + sent
+                + "\",\"handedInAt\":\"" + sent.plus(Duration.ofDays(1)) + "\",\"url\":\"https://github.com/example/dora-" + tag + "/pull/1\"}]}");
+        Instant start = now.minus(Duration.ofHours(30));
+        calendar.put(meeting("cleo", "Interview with Cleo", start, 45, "accepted", email("Cleo"), "recruiter@codewalnut.test"));
+        calendar.put(meeting("dora", "Interview with Dora", start, 45, "accepted", email("Dora"), "recruiter@codewalnut.test"));
+        meets.held("https://meet.google.com/cleo" + tag, new Person("Cleo", Duration.ofMinutes(20)), new Person("Dev Recruiter", Duration.ofMinutes(21)));
+        meets.held("https://meet.google.com/dora" + tag, new Person("Dora", Duration.ofMinutes(22)), new Person("Dev Recruiter", Duration.ofMinutes(22)));
+        check();
+        String home = ok(get("/api/v1/home/progress"), null);
+        assertThat(row(home, called, "status")).containsExactly("15 min call done");
+        assertThat(row(home, coded, "status")).containsExactly("Coding assignment received");
+        assertThat(JsonPath.<List<List<String>>>read(home, "$..people[?(@.applicationId=='" + coded + "')].next")).allSatisfy(n -> assertThat(n).contains("You decide: in person interview or reject"));
+        assertThat(row(home, called, "what[*]")).isNotEmpty().noneMatch(d -> d.startsWith("In person interview")).anyMatch(d -> d.startsWith("15 min call"));
+    }
+
+    private static List<String> row(String home, String app, String what) {
+        return JsonPath.<List<String>>read(home, "$..people[?(@.applicationId=='" + app + "')]." + what).stream().distinct().toList();
+    }
+
     @Test
     void anInterviewRecordedByHandIsLinkedInsteadOfListedTwice() throws Exception {
         String app = candidate("Hand");
