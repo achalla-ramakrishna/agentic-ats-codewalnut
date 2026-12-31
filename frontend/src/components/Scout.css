@@ -1,0 +1,118 @@
+/* ASK-14: Scout at the bottom right of every page; it lies under the forms that open over a page. */
+.scout-open {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-5);
+  z-index: 15;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: var(--color-primary-text);
+  box-shadow: 0 6px 20px rgb(16 24 20 / 0.24);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.scout-open:hover {
+  background: var(--color-primary-hover);
+}
+.scout-panel {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-5);
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  width: 420px;
+  height: min(620px, calc(100vh - 2 * var(--space-5)));
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: 0 12px 40px rgb(16 24 20 / 0.24);
+  overflow: hidden;
+}
+.scout-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+.scout-head h2 {
+  margin: 0 auto 0 0;
+  font-size: var(--text-lg);
+}
+.scout-thread {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  padding: var(--space-4);
+  overflow-y: auto;
+}
+.scout-thread p {
+  margin: 0;
+}
+.scout-thread .table-wrap,
+.scout-thread .md-table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.scout-try {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.scout-try .stage-chip {
+  text-align: left;
+  white-space: normal;
+}
+.scout-form {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-1);
+  border-top: 1px solid var(--color-border);
+}
+.scout-form textarea {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  font-family: inherit;
+}
+.scout-note {
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-3);
+  font-size: var(--text-xs);
+}
+/* The last thing on a page can be scrolled clear of the button. */
+.main.with-scout {
+  padding-bottom: 96px;
+}
+
+@media (max-width: 760px) {
+  .scout-open {
+    right: var(--space-4);
+    bottom: var(--space-4);
+  }
+  .scout-panel {
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    height: min(620px, 85vh);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+}
+@media print {
+  .scout-open,
+  .scout-panel {
+    display: none;
+  }
+}

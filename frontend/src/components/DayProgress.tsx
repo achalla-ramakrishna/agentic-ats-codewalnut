@@ -5,6 +5,7 @@ import type { StartKey } from '../api/openingDashboard'
 import { addNote, getApplication, getDayProgress, moveStage, type ApplicationRow, type DayAction, type DayProgress as Progress, type ProgressPerson, type Tone, type Turn } from '../api/tracker'
 import { StartStep } from './CandidateSteps'
 import { DailyUpdates } from './DailyUpdates'
+import { everyone, ORDER, type Order } from './dayOrder'
 import { HIRING_STEPS } from './hiringSteps'
 import { useSyncVersion } from './HiringSync'
 import { Button, Card } from './ui'
@@ -22,9 +23,11 @@ const LEGEND: [Tone, string][] = [
 ]
 const Dot = ({ tone }: { tone: Tone }) => (tone === 'PLAIN' ? null : <span className={`day-dot day-dot-${tone.toLowerCase()}`} aria-hidden="true" />)
 
-/** PIPE-67: what a person's status can become in the row. Passed is about the step they are at. */
-const STATUS = ['PASSED', 'ON_HOLD', 'REJECTED'] as const
-type Status = (typeof STATUS)[number]
+/** PIPE-73: what a person's status can become in the row: a hiring step they passed, in the order of the steps, or on hold or rejected. */
+const PASSES = HIRING_STEPS.flatMap(({ key, label }) => (key === 'OFFER' ? [] : [{ key, label }]))
+type Status = StartKey | 'ON_HOLD' | 'REJECTED'
+const statusName = (key: Status) =>
+  key === 'ON_HOLD' ? 'On hold' : key === 'REJECTED' ? 'Rejected' : `${PASSES.find((s) => s.key === key)!.label} passed`
 
 /** PIPE-72: who has to act, as the filter says it. */
 const TURNS: [Turn, string][] = [
@@ -34,24 +37,8 @@ const TURNS: [Turn, string][] = [
   ['OUT', 'On hold or rejected'],
 ]
 
-const time = (at: string | null) => (at ? new Date(at).getTime() : Number.MAX_SAFE_INTEGER)
-const first = (a: boolean, b: boolean) => Number(b) - Number(a)
-const byScore = (a: ProgressPerson, b: ProgressPerson) => (b.score ?? -1) - (a.score ?? -1)
-/** PIPE-72: nearest to an offer first; at the same distance who needs us, who asked something, the best code, the longest wait. */
-const nearest = (a: ProgressPerson, b: ProgressPerson) =>
-  a.distance - b.distance || first(a.turn === 'US', b.turn === 'US') || first(a.asked, b.asked) || byScore(a, b) || time(a.since) - time(b.since)
-const ORDER = {
-  near: ['Closest to an offer', nearest],
-  wait: ['Waiting longest', (a, b) => first(a.turn !== 'OUT', b.turn !== 'OUT') || time(a.since) - time(b.since)],
-  score: ['Best coding score', (a, b) => byScore(a, b) || nearest(a, b)],
-  name: ['Name', (a, b) => a.name.localeCompare(b.name)],
-} as const satisfies Record<string, readonly [string, (a: ProgressPerson, b: ProgressPerson) => number]>
-type Order = keyof typeof ORDER
-
 const words = (p: ProgressPerson) =>
   [p.name, p.phone?.replace(/[\s-]/g, ''), p.phone, p.jobTitle, p.status, ...p.next, ...p.what, p.starts, p.note?.text].filter(Boolean).join(' ').toLowerCase()
-
-const all = (d: Progress) => [...d.waiting.people, ...d.others.people, ...d.closest.people]
 
 /** The day is a date without a time, so it reads the same wherever the browser is. */
 const dayName = (day: string) =>
@@ -62,10 +49,10 @@ const shortDay = (at: string) => new Date(at).toLocaleDateString('en-GB', { day:
  * PIPE-65: what happened today. PIPE-69, PIPE-72: one numbered table of everybody on the way to an offer, the nearest first, each with a
  * coloured status, the action that is needed with its button, and notes; with a search, two filters and the order. PIPE-67: a tracker: the
  * status changes and a note is added in the row. Looking at it sends nothing and changes nothing.
- * onSaved: something was saved, so the rest of Home can catch up. onNeeds: who needs the hiring team, the closest to an offer first, for
- * Scout (ASK-11). version: changes when something was done elsewhere on Home.
+ * PIPE-73: the statuses are the hiring steps in order, and the button follows the status.
+ * onSaved: something was saved, so the rest of Home can catch up. version: changes when Scout did something (ASK-14).
  */
-export function DayProgress({ onSaved, onNeeds, version }: { onSaved?: () => void; onNeeds?: (people: ProgressPerson[]) => void; version?: number }) {
+export function DayProgress({ onSaved, version }: { onSaved?: () => void; version?: number }) {
   const [day, setDay] = useState<Progress | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -81,10 +68,9 @@ export function DayProgress({ onSaved, onNeeds, version }: { onSaved?: () => voi
         if (mine !== asked.current) return
         setDay(d)
         setError(null)
-        onNeeds?.(all(d).filter((p) => p.turn === 'US').sort(nearest))
       })
       .catch((e: unknown) => mine === asked.current && setError(e instanceof Error ? e.message : 'Could not load the progress of the day'))
-  }, [onNeeds])
+  }, [])
   useEffect(load, [load, synced, version])
 
   function saved(message: string) {
@@ -103,7 +89,7 @@ export function DayProgress({ onSaved, onNeeds, version }: { onSaved?: () => voi
     }
   }
 
-  const everybody = day ? all(day) : []
+  const everybody = day ? everyone(day) : []
 
   return (
     <Card>
@@ -281,8 +267,6 @@ function Row({
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const step = HIRING_STEPS.find((s) => s.key === p.step)?.label
-  const label = (key: Status) => (key === 'PASSED' ? `${step} passed` : key === 'ON_HOLD' ? 'On hold' : 'Rejected')
 
   function close() {
     setStatus('')
@@ -298,10 +282,10 @@ function Row({
     setError(null)
     try {
       if (status === '') await addNote(p.applicationId, text, p.step ?? undefined)
-      else if (status === 'PASSED') await setStepStatus(p.applicationId, p.step!, status, text || undefined)
-      else await moveStage(p.applicationId, status, text || undefined)
+      else if (status === 'ON_HOLD' || status === 'REJECTED') await moveStage(p.applicationId, status, text || undefined)
+      else await setStepStatus(p.applicationId, status, 'PASSED', text || undefined)
       close()
-      onSaved(`${p.name}: ${status === '' ? 'note saved.' : `${label(status)}. The candidate isn’t told.`}`)
+      onSaved(`${p.name}: ${status === '' ? 'note saved.' : `${statusName(status)}. The candidate isn’t told.`}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save this')
     } finally {
@@ -311,7 +295,7 @@ function Row({
 
   const form = (
     <form className="day-update" onSubmit={(e) => void save(e)}>
-      {status !== '' && <strong>{label(status)}</strong>}
+      {status !== '' && <strong>{statusName(status)}</strong>}
       <textarea
         className="textarea form-text"
         autoFocus
@@ -363,11 +347,13 @@ function Row({
         {p.step && (
           <select className="input" aria-label={`Change the status of ${p.name}`} value={status} onChange={(e) => setStatus(e.target.value as Status | '')}>
             <option value="">Change status</option>
-            {STATUS.map((key) => (
-              <option key={key} value={key}>
-                {label(key)}
+            {PASSES.map(({ key }) => (
+              <option key={key} value={key} disabled={p.passed.includes(key)}>
+                {p.passed.includes(key) ? `${statusName(key)} ✓` : statusName(key)}
               </option>
             ))}
+            <option value="ON_HOLD">{statusName('ON_HOLD')}</option>
+            <option value="REJECTED">{statusName('REJECTED')}</option>
           </select>
         )}
       </div>
@@ -382,7 +368,7 @@ function Row({
           (p.actions.length > 0 || p.reject) && (
             <div className="row day-actions">
               {p.actions.map((a, i) => (
-                <Action key={a.label} action={a} name={p.name} main={i === 0 && p.turn === 'US'} onStart={(step) => onStart(p, step)} onPassed={() => setStatus('PASSED')} />
+                <Action key={a.label} action={a} name={p.name} main={i === 0 && p.turn === 'US'} onStart={(step) => onStart(p, step)} onPassed={() => setStatus(p.step!)} />
               ))}
               {p.reject && p.step && (
                 <Button size="sm" variant="secondary" className="day-reject" aria-label={`Reject: ${p.name}`} onClick={() => setStatus('REJECTED')}>

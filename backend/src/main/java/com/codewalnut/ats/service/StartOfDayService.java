@@ -232,8 +232,9 @@ public class StartOfDayService {
         }
         InterviewRequest asked = OpeningDashboardService.request(d, a, InterviewRound.SCREENING);
         Interview call = OpeningDashboardService.interview(d, a, InterviewRound.SCREENING);
-        if (asked != null && asked.getInterviewId() == null && !InterviewRequest.CANCELLED.equals(asked.getStatus())
-                || call != null && call.getEndAt().isAfter(Instant.now())) {
+        if (OpeningDashboardService.decided(d, a, HiringStep.CALL) == null
+                && (asked != null && asked.getInterviewId() == null && !InterviewRequest.CANCELLED.equals(asked.getStatus())
+                || call != null && call.getEndAt().isAfter(Instant.now()))) {
             return null; // the call is being arranged or booked
         }
         boolean spoken = OpeningDashboardService.decided(d, a, HiringStep.CALL) != null || OpeningDashboardService.taken(OpeningDashboardService.chat(d, a))

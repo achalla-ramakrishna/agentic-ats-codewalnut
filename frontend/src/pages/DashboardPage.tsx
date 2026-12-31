@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getDashboard, getHome, type Dashboard, type HomeGroup, type ProgressPerson } from '../api/tracker'
+import { getDashboard, getHome, type Dashboard, type HomeGroup } from '../api/tracker'
 import { useMe } from '../auth/AuthContext'
 import { DayProgress } from '../components/DayProgress'
 import { HiringSyncLine, useSyncVersion } from '../components/HiringSync'
-import { ScoutBox } from '../components/ScoutBox'
+import { useScout } from '../components/scoutContext'
 import { StageBar } from '../components/StageBar'
 import { StartOfDay } from '../components/StartOfDay'
 import { Card, PageHeader } from '../components/ui'
@@ -13,7 +13,7 @@ import '../components/tracker.css'
 
 /**
  * PIPE-56: Home: what needs this person today, then the open openings for those who hire. The hiring team's day starts with
- * Scout (ASK-11), today's interviews, the progress of the day (PIPE-65) and who to contact first (PIPE-59).
+ * today's interviews, the progress of the day (PIPE-65) and who to contact first (PIPE-59). Scout is at the bottom right (ASK-14).
  */
 export function DashboardPage() {
   const me = useMe()
@@ -25,8 +25,7 @@ export function DashboardPage() {
   const { unseen, markAllSeen } = useWhatsNew()
   const synced = useSyncVersion()
   const [saved, setSaved] = useState(0)
-  const [done, setDone] = useState(0)
-  const [needs, setNeeds] = useState<ProgressPerson[] | null>(null)
+  const { version: done } = useScout()
 
   useEffect(() => {
     getHome()
@@ -58,7 +57,6 @@ export function DashboardPage() {
           {error}
         </div>
       )}
-      {startsSteps && <ScoutBox name={me.name} needs={needs} onDone={() => setDone((n) => n + 1)} />}
       {!groups && !error && <p className="muted">Loading…</p>}
       {groups?.length === 0 && !startsSteps && (
         <Card>
@@ -66,7 +64,7 @@ export function DashboardPage() {
         </Card>
       )}
       {groups?.filter((g) => g.kind === 'INTERVIEWS').map(group)}
-      {startsSteps && <DayProgress onSaved={() => setSaved((n) => n + 1)} onNeeds={setNeeds} version={done} />}
+      {startsSteps && <DayProgress onSaved={() => setSaved((n) => n + 1)} version={done} />}
       {startsSteps && <StartOfDay openings={data?.openJobs.filter((j) => j.status === 'OPEN') ?? []} version={saved + done} />}
       {groups?.filter((g) => g.kind !== 'INTERVIEWS').map(group)}
       {data && (

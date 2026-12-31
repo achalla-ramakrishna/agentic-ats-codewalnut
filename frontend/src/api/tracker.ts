@@ -249,6 +249,8 @@ export interface ProgressPerson {
   asked: boolean
   /** The AI's score for their code, of 100. */
   score: number | null
+  /** PIPE-73: the hiring steps somebody said they passed. */
+  passed: StartKey[]
   /** When they started to wait. */
   since: string | null
 }

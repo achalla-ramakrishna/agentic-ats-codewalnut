@@ -8,7 +8,7 @@ import { DayProgress } from './DayProgress'
 const person = (name: string, more: Partial<ProgressPerson> = {}): ProgressPerson => ({
   applicationId: `a-${name}`, name, phone: null, jobTitle: 'Java Developer', status: '15 min call done', tone: 'WAIT', starts: null, what: ['15 min call at 3:00 PM, with ravi'], outcome: null, next: ['You decide: AI interview or reject'],
   step: 'CALL', feedback: null, note: null, jobId: 'j1', actions: [{ label: 'Send AI interview', start: 'AI_INTERVIEW', link: null }], reject: true, turn: 'US',
-  distance: 15, asked: false, score: null, since: '2026-12-30T09:30:00Z', ...more,
+  distance: 15, asked: false, score: null, passed: [], since: '2026-12-30T09:30:00Z', ...more,
 })
 const day: Progress = {
   day: '2026-12-30', calls: 9, aiInterviews: 2, handedIn: 1, assignmentsSent: 4, rejected: 1,
@@ -155,12 +155,14 @@ describe('Progress of the day (PIPE-65)', () => {
       of(
         person('Asha', { step: 'AI_INTERVIEW' }),
         person('Ravi', { step: 'AI_INTERVIEW', next: ['You decide: go on or reject'], actions: [{ label: 'Go on', start: null, link: null }, { label: 'Remind', start: null, link: remind }] }),
-        person('Booked', { turn: 'BOOKED', actions: [], reject: false }),
+        person('Booked', { turn: 'BOOKED', actions: [{ label: 'Open interview', start: null, link: '/interviews/i1/feedback' }], reject: false }),
       ),
     )
     expect(await screen.findByRole('button', { name: 'Send AI interview: Asha' })).toHaveClass('btn-primary')
     expect(screen.getByRole('link', { name: 'Remind: Ravi' })).toHaveAttribute('href', remind)
     expect(screen.queryByRole('button', { name: 'Reject: Booked' })).not.toBeInTheDocument()
+    // PIPE-73: a booked interview opens from the row.
+    expect(screen.getByRole('link', { name: 'Open interview: Booked' })).toHaveAttribute('href', '/interviews/i1/feedback')
 
     fireEvent.click(screen.getByRole('button', { name: 'Go on: Ravi' }))
     expect(screen.getByText('AI interview passed', { selector: 'form strong' })).toBeInTheDocument()
@@ -192,7 +194,7 @@ describe('Progress of the day (PIPE-65)', () => {
   it('PIPE-67: saves a status with a note from the row, says so, and loads the day again', async () => {
     const onSaved = vi.fn()
     const mock = open(day, onSaved)
-    await choose('PASSED')
+    await choose('AI_INTERVIEW')
     write(' Good depth ')
     save()
     expect(await screen.findByRole('status')).toHaveTextContent('Asha: AI interview passed. The candidate isn’t told.')
@@ -200,6 +202,44 @@ describe('Progress of the day (PIPE-65)', () => {
     expect(sent(mock, 'PUT')).toEqual(['/applications/a-Asha/steps/AI_INTERVIEW', { status: 'PASSED', note: 'Good depth' }])
     await waitFor(() => expect(mock.mock.calls.filter(([url]) => String(url).endsWith('/home/progress'))).toHaveLength(2))
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+  })
+
+  it('PIPE-73: the statuses are the hiring steps in order, and a step that was passed can’t be chosen again', async () => {
+    open(of(person('Asha', { step: 'IN_PERSON', passed: ['CALL', 'CODING'] })))
+    const list = await screen.findByRole('combobox', { name: 'Change the status of Asha' })
+    expect(within(list).getAllByRole<HTMLOptionElement>('option').map((o) => [o.textContent, o.disabled])).toEqual([
+      ['Change status', false],
+      ['15 min call passed ✓', true],
+      ['AI interview passed', false],
+      ['Coding assignment passed ✓', true],
+      ['In person interview passed', false],
+      ['HR round passed', false],
+      ['On hold', false],
+      ['Rejected', false],
+    ])
+  })
+
+  it('PIPE-73: saves the step that was chosen, whatever step they are at, and the button follows', async () => {
+    const asha = person('Asha', { step: 'AI_INTERVIEW', next: ['You: send the AI interview'], reject: false })
+    const after = { ...asha, step: 'HR' as const, passed: ['IN_PERSON' as const], next: ['HR: book the HR round'], actions: [{ label: 'Book HR round', start: 'HR' as const, link: null }] }
+    let saved = false
+    const mock = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'PUT') saved = true
+      return init?.method === 'PUT' ? new Response(null, { status: 204 }) : new Response(JSON.stringify(of(saved ? after : asha)), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    })
+    vi.stubGlobal('fetch', mock)
+    render(
+      <MemoryRouter>
+        <DayProgress />
+      </MemoryRouter>,
+    )
+    expect(await screen.findByRole('button', { name: 'Send AI interview: Asha' })).toBeInTheDocument()
+    await choose('IN_PERSON')
+    expect(screen.getByText('In person interview passed', { selector: 'form strong' })).toBeInTheDocument()
+    save()
+    expect(await screen.findByRole('button', { name: 'Book HR round: Asha' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Send AI interview: Asha' })).not.toBeInTheDocument()
+    expect(sent(mock as unknown as ReturnType<typeof open>, 'PUT')).toEqual(['/applications/a-Asha/steps/IN_PERSON', { status: 'PASSED' }])
   })
 
   it('PIPE-67: rejecting needs a reason, and nothing is saved before Save', async () => {
@@ -237,7 +277,7 @@ describe('Progress of the day (PIPE-65)', () => {
         <DayProgress />
       </MemoryRouter>,
     )
-    await choose('PASSED')
+    await choose('AI_INTERVIEW')
     write('Good depth')
     save()
     expect(await screen.findByRole('alert')).toHaveTextContent('Asha already has an offer')
