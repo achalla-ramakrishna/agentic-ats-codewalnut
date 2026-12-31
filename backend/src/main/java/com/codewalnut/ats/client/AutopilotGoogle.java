@@ -151,6 +151,26 @@ public class AutopilotGoogle {
         }
     }
 
+    /** Runs work with Gmail and Calendar as this account; with the stand-ins of dev, demo and tests it just runs. */
+    public <T> T acting(MailClient mail, java.util.function.Supplier<T> work) {
+        return mail instanceof GmailClient ? GoogleAccess.actingAs(accessToken(), work) : work.get();
+    }
+
+    /**
+     * MSG-31: the token when this Google account is the signed-in person's own, so they don't connect it a second time after each
+     * sign-in; null when it is somebody else's or Google refuses.
+     */
+    public String ownToken(String email) {
+        if (email == null || !email.equalsIgnoreCase(accountEmail())) {
+            return null;
+        }
+        try {
+            return accessToken();
+        } catch (CalendarNotConnectedException | CalendarException e) {
+            return null;
+        }
+    }
+
     /** The email of the Google account an access token belongs to (needs the email scope). */
     @SuppressWarnings("unchecked")
     public String emailOf(String accessToken) {

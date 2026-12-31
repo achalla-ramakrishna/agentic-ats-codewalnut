@@ -88,7 +88,8 @@ class MessageFlowTest {
         Email sent = mail.sent().get(mail.sent().size() - 1);
         assertThat(sent.to()).isEqualTo(email);
         assertThat(sent.body()).startsWith("Hi Meera,\n\nYou have been shortlisted.")
-                .contains("sign in at http://localhost/").contains(email);
+                // MSG-27: the link opens this very chat.
+                .contains("Answer in the chat: http://localhost/?chat=" + app + "\n").contains(email);
 
         mockMvc.perform(get("/api/v1/applications/" + app + "/history").with(ADMIN))
                 .andExpect(jsonPath("$[0].type").value("EMAIL_SENT"));
@@ -218,5 +219,162 @@ class MessageFlowTest {
         send(ADMIN, "/api/v1/applications/" + app + "/messages",
                 "{\"channel\":\"TEAM\",\"body\":\"" + "x".repeat(10_001) + "\"}")
                 .andExpect(status().isBadRequest());
+    }
+
+    private String thread(RequestPostProcessor who, String app, String channel) throws Exception {
+        return mockMvc.perform(get("/api/v1/applications/" + app + "/messages").param("channel", channel).with(who))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    }
+
+    private void answers(MockHttpSession candidate, String app, String text) throws Exception {
+        mockMvc.perform(post("/api/v1/candidate/applications/" + app + "/messages").session(candidate).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"body\":\"" + text + "\"}")).andExpect(status().isCreated());
+    }
+
+    private static String team(String text, String... colleagues) {
+        return "{\"channel\":\"TEAM\",\"body\":\"" + text + "\",\"colleagues\":["
+                + java.util.Arrays.stream(colleagues).map(e -> "\"" + e + "\"").collect(java.util.stream.Collectors.joining(",")) + "]}";
+    }
+
+    private Email last() {
+        return mail.sent().get(mail.sent().size() - 1);
+    }
+
+    /** MSG-28 */
+    @Test
+    void whatACandidateWritesIsEmailedToWhoWroteToThemWithALinkToTheChat() throws Exception {
+        String email = "answers." + tag + "@gmail.com";
+        String app = application(email);
+        MockHttpSession candidate = candidate(email);
+
+        // Nobody wrote yet: whoever made the opening hears about it.
+        answers(candidate, app, "Is the role remote?");
+        assertThat(last().to()).isEqualTo("admin@codewalnut.test");
+        assertThat(last().body()).startsWith("Meera Iyer wrote in the chat about Intern " + tag + ":\n\nIs the role remote?")
+                .contains("http://localhost/candidates/" + app + "?tab=candidate");
+
+        // A second message right after it is no second email.
+        int before = mail.sent().size();
+        answers(candidate, app, "I live in Pune");
+        assertThat(mail.sent()).hasSize(before);
+
+        send(HIRING_MANAGER, "/api/v1/applications/" + app + "/messages", candidateMessage("Yes, it is", false, null))
+                .andExpect(status().isCreated());
+        answers(candidate, app, "Great, thanks");
+        assertThat(mail.sent()).hasSize(before + 1);
+        assertThat(last().to()).isEqualTo("hiring.manager@codewalnut.test");
+
+        // Their message is saved whatever happens to the email.
+        send(HIRING_MANAGER, "/api/v1/applications/" + app + "/messages", candidateMessage("Anything else?", false, null));
+        mail.setFailing(true);
+        answers(candidate, app, "No, that is all");
+        assertThat(thread(ADMIN, app, "CANDIDATE")).contains("No, that is all");
+    }
+
+    /** MSG-29 */
+    @Test
+    void aColleagueGetsATeamMessageByEmailAndAnswersInTheSameChat() throws Exception {
+        String app = application("colleague." + tag + "@gmail.com");
+        // Not in this chat: neither reading nor writing, nor who the candidate is.
+        send(INTERVIEWER, "/api/v1/applications/" + app + "/messages", team("hi")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/applications/" + app + "/messages").param("channel", "TEAM").with(INTERVIEWER)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/applications/" + app + "/team-chat").with(INTERVIEWER)).andExpect(status().isForbidden());
+
+        send(ADMIN, "/api/v1/applications/" + app + "/messages", team("Between us: the budget is tight")).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.emailed").value(false)).andExpect(jsonPath("$.sentTo.length()").value(0));
+        send(ADMIN, "/api/v1/applications/" + app + "/messages", team("Can you interview her on Monday?", "Interviewer@codewalnut.test"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.emailed").value(true))
+                .andExpect(jsonPath("$.sentTo[0]").value("interviewer@codewalnut.test"));
+        assertThat(last().to()).isEqualTo("interviewer@codewalnut.test");
+        assertThat(last().subject()).contains("wrote to you about Meera Iyer");
+        assertThat(last().body()).contains("Can you interview her on Monday?").contains("http://localhost/chat/" + app + "\n");
+
+        // They read what was sent to them, not the rest, and answer.
+        assertThat(thread(INTERVIEWER, app, "TEAM")).contains("on Monday?").doesNotContain("budget");
+        String chat = mockMvc.perform(get("/api/v1/applications/" + app + "/team-chat").with(INTERVIEWER)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.candidateName").value("Meera Iyer")).andReturn().getResponse().getContentAsString();
+        assertThat(JsonPath.<java.util.List<String>>read(chat, "$.people[?(@.inChat == true)].email")).containsExactly("admin@codewalnut.test");
+        assertThat(JsonPath.<java.util.List<String>>read(chat, "$.people[*].email")).doesNotContain("approver@codewalnut.test");
+        send(INTERVIEWER, "/api/v1/applications/" + app + "/messages", team("Yes, at 3 pm", "admin@codewalnut.test")).andExpect(status().isCreated());
+        assertThat(last().to()).isEqualTo("admin@codewalnut.test");
+        // The hiring team has the chat on the candidate's page.
+        assertThat(last().body()).contains("http://localhost/candidates/" + app + "?tab=team");
+        assertThat(thread(HIRING_MANAGER, app, "TEAM")).contains("budget", "at 3 pm");
+
+        // Only this chat: not the candidate's, and not to just anyone.
+        mockMvc.perform(get("/api/v1/applications/" + app + "/messages").param("channel", "CANDIDATE").with(INTERVIEWER)).andExpect(status().isForbidden());
+        send(INTERVIEWER, "/api/v1/applications/" + app + "/messages", candidateMessage("hi", false, null)).andExpect(status().isForbidden());
+        send(INTERVIEWER, "/api/v1/applications/" + app + "/messages", team("hi", "approver@codewalnut.test")).andExpect(status().isBadRequest());
+        send(ADMIN, "/api/v1/applications/" + app + "/messages", team("hi", "stranger@example.com")).andExpect(status().isBadRequest());
+    }
+
+    /** MSG-29 */
+    @Test
+    void whoInterviewsTheCandidateTakesPartInTheTeamChat() throws Exception {
+        String app = application("panel." + tag + "@gmail.com");
+        String start = java.time.Instant.now().plus(java.time.Duration.ofDays(1)).truncatedTo(java.time.temporal.ChronoUnit.MINUTES).toString();
+        String interview = JsonPath.read(send(ADMIN, "/api/v1/applications/" + app + "/interviews", "{\"title\":\"Interview\",\"startAt\":\"" + start
+                + "\",\"durationMinutes\":45,\"timeZone\":\"Asia/Kolkata\",\"interviewerEmails\":[\"interviewer@codewalnut.test\"]}")
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        send(INTERVIEWER, "/api/v1/applications/" + app + "/messages", team("I could start earlier")).andExpect(status().isCreated());
+        assertThat(thread(ADMIN, app, "TEAM")).contains("I could start earlier");
+        assertThat(thread(INTERVIEWER, app, "TEAM")).contains("I could start earlier");
+        send(ADMIN, "/api/v1/interviews/" + interview + "/cancel", "{\"reason\":\"Filled\"}").andExpect(status().is2xxSuccessful());
+        mockMvc.perform(get("/api/v1/applications/" + app + "/messages").param("channel", "TEAM").with(INTERVIEWER)).andExpect(status().isForbidden());
+    }
+
+    /** MSG-29: saved even when Google can't send it, and it says so. */
+    @Test
+    void aTeamMessageIsSavedWhenTheEmailFails() throws Exception {
+        String app = application("saved." + tag + "@gmail.com");
+        mail.setFailing(true);
+        send(ADMIN, "/api/v1/applications/" + app + "/messages", team("Please have a look", "hiring.manager@codewalnut.test")).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.emailed").value(false)).andExpect(jsonPath("$.warnings[0]").value(org.hamcrest.Matchers.containsString("didn't go out")));
+        assertThat(thread(HIRING_MANAGER, app, "TEAM")).contains("Please have a look");
+        // An email to a colleague isn't one to the candidate.
+        mail.setFailing(false);
+        send(ADMIN, "/api/v1/applications/" + app + "/messages", team("Again", "hiring.manager@codewalnut.test")).andExpect(jsonPath("$.emailed").value(true));
+        mockMvc.perform(get("/api/v1/jobs/" + job + "/applications").with(ADMIN)).andExpect(jsonPath("$[0].lastEmailedAt").doesNotExist());
+    }
+
+    /** MSG-30 */
+    @Test
+    void emailsFromTheConnectedMailboxAreInTheChatForTheTeamOnly() throws Exception {
+        String email = "mailbox." + tag + "@gmail.com";
+        String app = application(email);
+        keep(app, "CONTACT_LOGGED", "Email (outside the app): “Your assignment” Please send the link", "admin@codewalnut.test", 3);
+        keep(app, "NOTE", "📧 Email from Meera Iyer (“Re: Your assignment”): I need two more days", "admin@codewalnut.test", 2);
+        keep(app, "NOTE", "Speaks well", "admin@codewalnut.test", 1);
+        send(ADMIN, "/api/v1/applications/" + app + "/messages", candidateMessage("Take until Friday", false, null)).andExpect(status().isCreated());
+        String team = thread(ADMIN, app, "CANDIDATE");
+        assertThat(JsonPath.<java.util.List<String>>read(team, "$[*].body")).containsExactly("Please send the link", "I need two more days", "Take until Friday");
+        assertThat(JsonPath.<java.util.List<String>>read(team, "$[*].authorType")).containsExactly("STAFF", "CANDIDATE", "STAFF");
+        assertThat(JsonPath.<java.util.List<Boolean>>read(team, "$[*].fromMailbox")).containsExactly(true, true, false);
+        assertThat(JsonPath.<String>read(team, "$[1].subject")).isEqualTo("Re: Your assignment");
+        mockMvc.perform(get("/api/v1/candidate/applications/" + app + "/messages").session(candidate(email)))
+                .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].body").value("Take until Friday"));
+    }
+
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    /** MSG-29: the chat stays in its company. */
+    @Test
+    void anotherCompanyFindsNoChat() throws Exception {
+        String app = application("company." + tag + "@gmail.com");
+        String elsewhere = "chat-" + tag + ".test";
+        send(ADMIN, "/api/v1/platform/companies", "{\"name\":\"Chat " + tag + "\",\"slug\":\"chat-" + tag + "\",\"modules\":[\"HIRE\"],\"domains\":[\""
+                + elsewhere + "\"],\"adminEmail\":\"admin@" + elsewhere + "\",\"adminName\":\"Chat Admin\"}").andExpect(status().is2xxSuccessful());
+        RequestPostProcessor stranger = user("admin@" + elsewhere);
+        mockMvc.perform(get("/api/v1/applications/" + app + "/team-chat").with(stranger)).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/applications/" + app + "/messages").param("channel", "TEAM").with(stranger)).andExpect(status().isNotFound());
+        send(stranger, "/api/v1/applications/" + app + "/messages", team("hi")).andExpect(status().isNotFound());
+    }
+
+    /** Something in the candidate's history from some days ago. */
+    private void keep(String app, String type, String note, String by, int daysAgo) {
+        jdbc.update("INSERT INTO application_event (id, application_id, type, note, actor_email, created_at, company_id)"
+                + " SELECT UUID_TO_BIN(UUID()), id, ?, ?, ?, ?, company_id FROM application WHERE id = UUID_TO_BIN(?)", type, note, by,
+                java.sql.Timestamp.from(java.time.Instant.now().minus(java.time.Duration.ofDays(daysAgo))), app);
     }
 }

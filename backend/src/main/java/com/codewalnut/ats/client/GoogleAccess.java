@@ -1,7 +1,10 @@
 package com.codewalnut.ats.client;
 
 import jakarta.servlet.http.HttpServletRequest;
+import com.codewalnut.ats.security.SessionType;
+import com.codewalnut.ats.security.ViewAs;
 import java.time.Instant;
+import java.util.function.UnaryOperator;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
@@ -48,9 +51,20 @@ public class GoogleAccess {
     private final ClientRegistrationRepository registrations;
     private final OAuth2AuthorizedClientRepository authorizedClients;
 
+    /** MSG-31: the token of the company's connected account when it is this person's own, else null. */
+    private final UnaryOperator<String> connectedAs;
+    /** In the session: Google refused the connected account for this person, so they are asked to connect. */
+    private static final String REFUSED = "ats.google.connectedRefused";
+
     public GoogleAccess(ClientRegistrationRepository registrations, OAuth2AuthorizedClientRepository authorizedClients) {
+        this(registrations, authorizedClients, email -> null);
+    }
+
+    public GoogleAccess(ClientRegistrationRepository registrations, OAuth2AuthorizedClientRepository authorizedClients,
+            UnaryOperator<String> connectedAs) {
         this.registrations = registrations;
         this.authorizedClients = authorizedClients;
+        this.connectedAs = connectedAs;
     }
 
     public boolean available() {
@@ -74,6 +88,22 @@ public class GoogleAccess {
         if (request == null || auth == null) {
             return null;
         }
+        String own = sessionToken(scope, auth, request);
+        return own != null ? own : connectedToken(scope, auth, request);
+    }
+
+    /** MSG-31: only for the two things connecting asks for, only for staff as themselves, and not after Google refused it. */
+    private String connectedToken(String scope, Authentication auth, HttpServletRequest request) {
+        boolean staff = auth.getAuthorities().stream().noneMatch(a -> a.getAuthority().equals(SessionType.CANDIDATE.authority())
+                || a.getAuthority().equals(SessionType.CLIENT.authority()));
+        if (!staff || ViewAs.active() || !(CALENDAR_SCOPE.equals(scope) || GMAIL_SEND_SCOPE.equals(scope))
+                || request.getSession(false) != null && request.getSession(false).getAttribute(REFUSED) != null) {
+            return null;
+        }
+        return connectedAs.apply(auth.getName());
+    }
+
+    private String sessionToken(String scope, Authentication auth, HttpServletRequest request) {
         OAuth2AuthorizedClient client = authorizedClients.loadAuthorizedClient(REGISTRATION_ID, auth, request);
         if (client == null) {
             return null;
@@ -96,6 +126,9 @@ public class GoogleAccess {
         }
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs && auth != null) {
+            if (authorizedClients.loadAuthorizedClient(REGISTRATION_ID, auth, attrs.getRequest()) == null) {
+                attrs.getRequest().getSession().setAttribute(REFUSED, Boolean.TRUE);
+            }
             authorizedClients.removeAuthorizedClient(REGISTRATION_ID, auth, attrs.getRequest(), attrs.getResponse());
         }
     }

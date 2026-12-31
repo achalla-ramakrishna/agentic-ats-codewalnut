@@ -45,6 +45,7 @@ import { ReviewsPage } from './pages/ReviewsPage'
 import { OffersPage } from './pages/OffersPage'
 import { OfferPage } from './pages/OfferPage'
 import { CandidatePage } from './pages/CandidatePage'
+import { ChatPage } from './pages/ChatPage'
 import { UsersPage } from './pages/UsersPage'
 import { WhatsNewPage } from './pages/WhatsNewPage'
 import { OnboardingMovedPage } from './pages/OnboardingMovedPage'
@@ -93,6 +94,8 @@ function useReturnAfterSignIn(ready: boolean) {
         target.startsWith('/coding/') ||
         /^\/interviews\/[^/]+\/feedback(\/details)?$/.test(target) ||
         /^\/candidates([/?]|$)/.test(target) ||
+        /^\/chat\/[^/]+$/.test(target) ||
+        /^\/\?chat=[\w-]+$/.test(target) ||
         /^\/offers\/[^/]+$/.test(target))
     )
       navigate(target, { replace: true })
@@ -162,6 +165,7 @@ export function App() {
 
 function AppRoutes() {
   const { state, refresh } = useAuth()
+  const { search } = useLocation()
   useReturnAfterSignIn(state.status === 'candidate' || state.status === 'signed-in')
 
   if (state.status === 'loading') {
@@ -199,7 +203,9 @@ function AppRoutes() {
         <Route path="/offers/:id" element={<LoginForTest />} />
         <Route path="/candidates" element={<LoginForTest />} />
         <Route path="/candidates/:id" element={<LoginForTest />} />
-        <Route path="*" element={<LoginPage />} />
+        <Route path="/chat/:id" element={<LoginForTest />} />
+        {/* MSG-27: the link to a candidate's chat. */}
+        <Route path="*" element={new URLSearchParams(search).has('chat') ? <LoginForTest /> : <LoginPage />} />
       </Routes>
     )
   }
@@ -251,6 +257,7 @@ function StaffApp() {
         {state.me.capabilities.includes('VIEW_CANDIDATES') && <Route path="/candidates/:applicationId" element={<CandidatePage />} />}
         {/* The hiring team asks on Candidates (ASK-10); their earlier answers stay here, without a menu entry. */}
         {state.me.capabilities.includes('VIEW_CANDIDATES') && <Route path="/ask" element={<AskPage />} />}
+        <Route path="/chat/:applicationId" element={<ChatPage />} />
         <Route path="/offers/:id" element={<OfferPage />} />
         {/* Links sent before the screens were merged (ADR-0050). */}
         <Route path="/ai-reviews" element={<Navigate to="/reviews" replace />} />

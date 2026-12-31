@@ -74,8 +74,8 @@ public class IntegrationsConfig {
     @Bean
     @Profile("!dev & !demo")
     public GoogleAccess googleAccess(ObjectProvider<ClientRegistrationRepository> registrations,
-            OAuth2AuthorizedClientRepository authorizedClients) {
-        return new GoogleAccess(registrations.getIfAvailable(), authorizedClients);
+            OAuth2AuthorizedClientRepository authorizedClients, com.codewalnut.ats.client.AutopilotGoogle connected) {
+        return new GoogleAccess(registrations.getIfAvailable(), authorizedClients, connected::ownToken);
     }
 
     @Bean

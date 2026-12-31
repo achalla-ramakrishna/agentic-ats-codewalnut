@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { listMyTests, type MyTest } from '../api/assessments'
 import { formatWhen, listMyInterviews, type CandidateInterview } from '../api/interviews'
 import { listMyApplications, type MyApplication } from '../api/tracker'
@@ -18,7 +18,10 @@ export function CandidateHomePage({ candidate }: { candidate: CandidateMe }) {
   const [applications, setApplications] = useState<MyApplication[] | null>(null)
   const [interviews, setInterviews] = useState<CandidateInterview[]>([])
   const [tests, setTests] = useState<MyTest[]>([])
-  const [chatWith, setChatWith] = useState<MyApplication | null>(null)
+  // MSG-27: the link in an email opens its chat: /?chat=<application>.
+  const [params, setParams] = useSearchParams()
+  const wanted = params.get('chat')
+  const chatWith = applications?.find((a) => a.id === wanted) ?? null
   const markRead = useCallback(() => {
     setApplications((apps) => {
       if (!apps || !chatWith) return apps
@@ -33,6 +36,19 @@ export function CandidateHomePage({ candidate }: { candidate: CandidateMe }) {
     listMyInterviews().then(setInterviews).catch(() => setInterviews([]))
     listMyTests().then(setTests).catch(() => setTests([]))
   }, [])
+
+  const chat = chatWith ? (
+    <Card className="stack" style={{ marginBottom: 16 }}>
+      <CandidateThread key={chatWith.id} applicationId={chatWith.id} jobTitle={chatWith.jobTitle} onRead={markRead} />
+    </Card>
+  ) : (
+    wanted &&
+    applications && (
+      <div className="alert alert-info" role="status" style={{ marginBottom: 16 }}>
+        This chat belongs to another email address. You are signed in as {candidate.email}: sign out, then sign in with the address our email was sent to.
+      </div>
+    )
+  )
 
   return (
     <div className="candidate">
@@ -109,6 +125,7 @@ export function CandidateHomePage({ candidate }: { candidate: CandidateMe }) {
             </p>
           </Card>
         )}
+        {chat}
         <Card className="stack">
           <h2>My applications</h2>
           {!applications && <p className="muted">Loading…</p>}
@@ -134,7 +151,7 @@ export function CandidateHomePage({ candidate }: { candidate: CandidateMe }) {
                       <Badge tone={a.status === 'Not progressing' ? 'neutral' : 'primary'}>{a.status}</Badge>
                     </td>
                     <td>
-                      <Button size="sm" variant={a.newMessages > 0 ? 'primary' : 'secondary'} onClick={() => setChatWith(a)}>
+                      <Button size="sm" variant={a.newMessages > 0 ? 'primary' : 'secondary'} onClick={() => setParams({ chat: a.id }, { replace: true })}>
                         {a.newMessages > 0 ? `${a.newMessages} new` : 'Open'}
                       </Button>
                     </td>
@@ -144,11 +161,6 @@ export function CandidateHomePage({ candidate }: { candidate: CandidateMe }) {
             </table>
           )}
         </Card>
-        {chatWith && (
-          <Card className="stack" style={{ marginTop: 16 }}>
-            <CandidateThread key={chatWith.id} applicationId={chatWith.id} jobTitle={chatWith.jobTitle} onRead={markRead} />
-          </Card>
-        )}
         <MyProfileCard />
       </main>
     </div>

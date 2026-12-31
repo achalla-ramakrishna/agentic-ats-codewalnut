@@ -6,6 +6,7 @@ import com.codewalnut.ats.dto.MessageDtos.CandidatePostRequest;
 import com.codewalnut.ats.dto.MessageDtos.InboxItem;
 import com.codewalnut.ats.dto.MessageDtos.MessageResponse;
 import com.codewalnut.ats.dto.MessageDtos.PostMessageRequest;
+import com.codewalnut.ats.dto.MessageDtos.TeamChat;
 import com.codewalnut.ats.dto.MessageDtos.WhatsAppStatusResponse;
 import com.codewalnut.ats.security.CurrentCandidateService;
 import com.codewalnut.ats.security.CurrentUserService;
@@ -40,8 +41,16 @@ public class MessageController {
     @PostMapping("/api/v1/applications/{id}/messages")
     @ResponseStatus(HttpStatus.CREATED)
     public MessageResponse post(@PathVariable UUID id, @Valid @RequestBody PostMessageRequest request) {
-        String portal = ServletUriComponentsBuilder.fromCurrentContextPath().path("/").toUriString();
-        return messageService.post(currentUserService.require(), id, request, portal);
+        return messageService.post(currentUserService.require(), id, request, portal());
+    }
+
+    @GetMapping("/api/v1/applications/{id}/team-chat")
+    public TeamChat teamChat(@PathVariable UUID id) {
+        return messageService.teamChat(currentUserService.require(), id);
+    }
+
+    private static String portal() {
+        return ServletUriComponentsBuilder.fromCurrentContextPath().path("/").toUriString();
     }
 
     @GetMapping("/api/v1/whatsapp/status")
@@ -62,6 +71,6 @@ public class MessageController {
     @PostMapping("/api/v1/candidate/applications/{id}/messages")
     @ResponseStatus(HttpStatus.CREATED)
     public CandidateMessageResponse candidatePost(@PathVariable UUID id, @Valid @RequestBody CandidatePostRequest request) {
-        return messageService.candidatePost(currentCandidateService.require(), id, request.body());
+        return messageService.candidatePost(currentCandidateService.require(), id, request.body(), portal());
     }
 }

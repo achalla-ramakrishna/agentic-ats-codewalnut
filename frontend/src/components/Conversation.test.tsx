@@ -53,13 +53,43 @@ describe('Conversation', () => {
     ])
     render(<Conversation applicationId="a1" channel="TEAM" candidateName="Asha Rao" candidateEmail="asha@example.com" jobTitle="React Intern" me={me} />)
 
-    expect(await screen.findByText(/Only CodeWalnut staff see this/)).toBeInTheDocument()
+    expect(await screen.findByText(/Only your team sees this, never the candidate/)).toBeInTheDocument()
     expect(screen.queryByLabelText('Start from a template')).not.toBeInTheDocument()
     await userEvent.type(screen.getByLabelText('Message to the team'), 'Strong React')
     await userEvent.click(screen.getByRole('button', { name: 'Send' }))
 
     const post = fetch.mock.calls.find(([, init]) => init?.method === 'POST')!
-    expect(JSON.parse(post[1]!.body as string)).toEqual({ channel: 'TEAM', body: 'Strong React', sendEmail: false, sendWhatsApp: false })
+    expect(JSON.parse(post[1]!.body as string)).toEqual({ channel: 'TEAM', body: 'Strong React', sendEmail: false, sendWhatsApp: false, colleagues: [] })
+  })
+
+  it('MSG-29: emails a team message to whoever is in the chat, and to colleagues added to it', async () => {
+    const people = [
+      { email: 'dina@codewalnut.test', name: 'Dina Lead', inChat: true },
+      { email: 'omar@codewalnut.test', name: 'Omar Panel', inChat: false },
+    ]
+    const sent = { ...fromCandidate, id: 'm3', channel: 'TEAM', authorType: 'STAFF', authorEmail: me.email, body: 'Free on Friday?', emailed: true, sentTo: ['omar@codewalnut.test'] }
+    const fetch = fakeFetch([
+      { path: '/applications/a1/team-chat', body: { candidateName: 'Asha Rao', jobTitle: 'React Intern', people } },
+      { path: '/applications/a1/messages', body: [sent] },
+      { method: 'POST', path: '/applications/a1/messages', status: 201, body: sent },
+    ])
+    render(<Conversation applicationId="a1" channel="TEAM" candidateName="Asha Rao" candidateEmail={null} jobTitle="React Intern" me={me} />)
+
+    expect(await screen.findByText(/emailed to Omar Panel/)).toBeInTheDocument()
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Add a colleague' }), 'Omar Panel')
+    await userEvent.click(screen.getByRole('button', { name: "Don't email Dina Lead" }))
+    await userEvent.type(screen.getByLabelText('Message to the team'), 'Free on Friday?')
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+    expect(await screen.findByText('Emailed to Omar Panel, with a link to this chat.')).toBeInTheDocument()
+    const post = fetch.mock.calls.find(([, init]) => init?.method === 'POST')!
+    expect(JSON.parse(post[1]!.body as string)).toMatchObject({ channel: 'TEAM', colleagues: ['omar@codewalnut.test'] })
+  })
+
+  it('MSG-30: shows the emails from Gmail among the messages', async () => {
+    fakeFetch([{ path: '/applications/a1/messages', body: [{ ...fromCandidate, subject: 'Re: Your assignment', body: 'Two more days please', emailed: true, fromMailbox: true }] }])
+    render(<Conversation applicationId="a1" channel="CANDIDATE" candidateName="Asha Rao" candidateEmail="asha@example.com" jobTitle="React Intern" me={me} />)
+    expect(await screen.findByText('Re: Your assignment')).toBeInTheDocument()
+    expect(screen.getByText(/Asha Rao · .* · by email/)).toBeInTheDocument()
   })
 
   it('never offers email without an address', async () => {

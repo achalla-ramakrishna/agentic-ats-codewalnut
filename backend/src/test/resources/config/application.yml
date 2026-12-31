@@ -26,6 +26,9 @@ ats:
   # The AI's code reviews run inline too.
   code-review:
     async: false
+  # The emails of the chat go out inline (to the fake mailer).
+  chat:
+    async: false
   # Checks of the connected account run inline, so tests see the results straight away.
   hiring-sync:
     async: false

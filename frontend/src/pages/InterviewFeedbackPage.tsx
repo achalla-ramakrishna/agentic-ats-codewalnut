@@ -5,6 +5,7 @@ import { useMe } from '../auth/AuthContext'
 import { CandidatePack } from '../components/CandidatePack'
 import { JobDescription } from '../components/JobDescription'
 import { CodingRoomPanel } from '../components/CodingRoomPanel'
+import { Conversation } from '../components/Conversation'
 import { FeedbackCard } from '../components/FeedbackCard'
 import { AttendanceField, DecisionField, HrFactsFields, RatingRows, SaveFeedback, TextField } from '../components/FeedbackFields'
 import { Button, Card, PageHeader } from '../components/ui'
@@ -203,6 +204,19 @@ export function InterviewFeedbackPage() {
           {page.others.map((f) => (
             <FeedbackCard key={f.authorEmail} feedback={f} title={f.authorName ? `${f.authorName} (${f.authorEmail})` : f.authorEmail} />
           ))}
+          {page.onPanel && i.status !== 'CANCELLED' && (
+            <Card className="stack">
+              <h3 style={{ margin: 0 }}>Chat with the hiring team</h3>
+              <Conversation
+                applicationId={i.applicationId}
+                channel="TEAM"
+                candidateName={i.candidateName}
+                candidateEmail={null}
+                jobTitle={i.jobTitle}
+                me={{ email: me.email, name: me.name }}
+              />
+            </Card>
+          )}
         </section>
       </div>
     </div>

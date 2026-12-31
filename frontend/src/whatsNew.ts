@@ -16,6 +16,20 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-31-chat-links',
+    date: '2026-12-31',
+    title: '💬 Chat with candidates and colleagues, by email too',
+    summary:
+      'Write in the chat and the other person gets an email with a link that opens the same chat. Their answer comes back to the chat and to your email. Emails from Gmail are in the chat too.',
+    steps: [
+      'Open a candidate, then “Messages”. Write to them: the email has the link to the chat.',
+      'Choose “Team only” to write to colleagues, and add who should get it by email, such as the interviewer.',
+      'They press the link, read it and answer in the same chat. The candidate never sees “Team only”.',
+    ],
+    link: { to: '/messages', label: 'Open Messages' },
+    capability: 'MESSAGE_CANDIDATES',
+  },
+  {
     id: '2026-12-31-action-table',
     date: '2026-12-31',
     title: '✅ An action for everyone, closest to an offer first',
