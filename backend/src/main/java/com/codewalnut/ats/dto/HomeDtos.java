@@ -26,6 +26,10 @@ public final class HomeDtos {
     public record Person(UUID applicationId, String name, String phone, UUID jobId, String jobTitle, List<String> why, Instant since,
             String next, String action, String link, Instant emailedAt) {
 
+        public Person because(List<String> reasons) {
+            return new Person(applicationId, name, phone, jobId, jobTitle, reasons, since, next, action, link, emailedAt);
+        }
+
         public Person emailed(Instant at) {
             return new Person(applicationId, name, phone, jobId, jobTitle, why, since, next, action, link, at);
         }
@@ -47,11 +51,21 @@ public final class HomeDtos {
      * PIPE-72: actions: what to press for what comes next, the most important first; reject: rejecting them is the other way on; turn: who has
      * to act, US, CANDIDATE, BOOKED, NOBODY or OUT; distance: how far from an offer, the nearest lowest; asked: they wait for an answer to an
      * email; score: the AI's for their code, of 100, null: none; since: when they started to wait;
-     * passed (PIPE-73): the hiring steps somebody said they passed.
+     * passed (PIPE-73): the hiring steps somebody said they passed; glance (PIPE-74): what a decision about them needs.
      */
     public record DayPerson(UUID applicationId, String name, String phone, UUID jobId, String jobTitle, String status, String tone, List<String> what, String outcome,
             List<String> next, String step, String feedback, String starts, DayNote note, List<DayAction> actions, boolean reject, String turn, int distance,
-            boolean asked, Integer score, Instant since, List<String> passed) {}
+            boolean asked, Integer score, Instant since, List<String> passed, Glance glance) {}
+
+    /**
+     * PIPE-74: steps: the five hiring steps in order, each with where it stands; background: years, role and place in one line, null: not
+     * known; fits: why they suit the opening; risks: what to know before deciding; joins: how soon they can start, null: not known;
+     * best (PIPE-75): of 100, by résumé match, projects or code, and how soon they can join: only for the order.
+     */
+    public record Glance(List<GlanceStep> steps, String background, List<String> fits, List<String> risks, String joins, int best) {}
+
+    /** state: DONE, NOW, NEXT, SKIPPED or FAILED; text: how the step stands, with the score when there is one. */
+    public record GlanceStep(String step, String state, String text) {}
 
     /** label: the words on the button; start: the hiring step whose form it opens, else link: a page in ATS Grove; neither: the step was passed. */
     public record DayAction(String label, String start, String link) {}

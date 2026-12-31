@@ -9,6 +9,7 @@ const nearest = (a: ProgressPerson, b: ProgressPerson) =>
 
 export const ORDER = {
   near: ['Closest to an offer', nearest],
+  best: ['Best first: résumé, projects, joining', (a, b) => first(a.turn !== 'OUT', b.turn !== 'OUT') || b.glance.best - a.glance.best || nearest(a, b)],
   wait: ['Waiting longest', (a, b) => first(a.turn !== 'OUT', b.turn !== 'OUT') || time(a.since) - time(b.since)],
   score: ['Best coding score', (a, b) => byScore(a, b) || nearest(a, b)],
   name: ['Name', (a, b) => a.name.localeCompare(b.name)],

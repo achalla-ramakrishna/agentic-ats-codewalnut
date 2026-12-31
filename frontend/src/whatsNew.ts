@@ -16,6 +16,58 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-31-best-first',
+    date: '2026-12-31',
+    title: '🏅 New people, the best first',
+    summary:
+      '“New people to call first” is now in the order of résumé match, then good projects, then who can join soonest, and each row says why. The table above can be in the same order. A résumé a candidate sends back by email goes on their page by itself and moves them up.',
+    steps: [
+      'Open Home and look at “New people to call first”: the row says “Good projects: …” or “No résumé yet”.',
+      'In the table above, choose “Best first” in the order list.',
+    ],
+    link: { to: '/', label: 'Open Home' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
+    id: '2026-12-31-form-before-the-call',
+    date: '2026-12-31',
+    title: '📝 Candidates answer a few questions before the call',
+    summary:
+      'The page where candidates give their free times now also asks when they can join, their notice period, the salary they expect and other offers. The answers show in “Will they join?” on their page, and when they can join shows on Home.',
+    steps: [
+      'Press “Arrange the call” for somebody, as before: the email has one link for the times and the questions.',
+      'Open the candidate and look at “Will they join?”. It says which answers come from their form.',
+    ],
+    link: { to: '/', label: 'Open Home' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
+    id: '2026-12-31-notes-that-help',
+    date: '2026-12-31',
+    title: '🧭 Everything for a decision, in the Notes on Home',
+    summary:
+      'Each candidate’s Notes now show the 15 min call, AI interview, coding assignment, in person interview and HR round with their scores, why they suit the position, what to know before deciding, and how soon they can join. “Change status” now has “failed” next to “passed” for every step.',
+    steps: [
+      'Open Home and read the Notes of the first people in the table.',
+      'In “Change status”, choose for example “AI interview failed”, write why, and press Save. This rejects them.',
+    ],
+    link: { to: '/', label: 'Open Home' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
+    id: '2026-12-31-nobody-drops-off',
+    date: '2026-12-31',
+    title: '🙋 Good people no longer drop off Home',
+    summary:
+      'Whoever had the in person interview stays on Home until somebody says how it went, also after a week. An old suggestion to reject no longer hides people who have done their part since.',
+    steps: [
+      'Open Home and look for “In person interview done”.',
+      'Ask the interviewer how it went, then press “Book HR round” or “Reject”.',
+    ],
+    link: { to: '/', label: 'Open Home' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-31-your-calls',
     date: '2026-12-31',
     title: '📞 Your calls are 15 min calls',

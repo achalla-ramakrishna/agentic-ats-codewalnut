@@ -1097,8 +1097,32 @@
 .day-reject {
   color: var(--color-danger);
 }
-.day-notes > .row {
-  margin-top: 4px;
+.day-notes {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+.day-steps,
+.day-steps dd {
+  margin: 0;
+}
+.day-steps > div {
+  display: grid;
+  grid-template-columns: minmax(0, 9.5rem) minmax(0, 1fr);
+  gap: 8px;
+}
+.day-steps dt,
+.day-step-next,
+.day-step-skipped {
+  color: var(--color-text-muted);
+}
+.day-step-done > dd,
+.day-step-now > dd,
+.day-step-failed > dd {
+  font-weight: 600;
+}
+.day-step-failed > dd {
+  color: var(--color-danger);
 }
 .day-notes > .row > .btn {
   padding-left: 0;
@@ -1121,7 +1145,7 @@
   .day-row,
   .day-row.day-head {
     display: grid;
-    grid-template-columns: 48px minmax(0, 20fr) minmax(0, 20fr) minmax(0, 26fr) minmax(0, 30fr);
+    grid-template-columns: 48px minmax(0, 16fr) minmax(0, 18fr) minmax(0, 22fr) minmax(0, 40fr);
     border: 0;
   }
   .day-people > .day-row {
