@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
-/** Ask ATS (ASK-01…): staff chats with the ATS assistant. Each person sees only their own chats. */
+/** Scout (ASK-01…): staff chats with the agent of ATS Grove. Each person sees only their own chats. */
 @RestController
 @RequiredArgsConstructor
 public class AskController {

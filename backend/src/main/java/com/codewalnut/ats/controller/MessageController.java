@@ -11,6 +11,7 @@ import com.codewalnut.ats.dto.MessageDtos.WhatsAppStatusResponse;
 import com.codewalnut.ats.security.CurrentCandidateService;
 import com.codewalnut.ats.security.CurrentUserService;
 import com.codewalnut.ats.service.MessageService;
+import com.codewalnut.ats.service.ScoutInChat;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -30,6 +31,7 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 public class MessageController {
 
     private final MessageService messageService;
+    private final ScoutInChat scout;
     private final CurrentUserService currentUserService;
     private final CurrentCandidateService currentCandidateService;
 
@@ -42,6 +44,13 @@ public class MessageController {
     @ResponseStatus(HttpStatus.CREATED)
     public MessageResponse post(@PathVariable UUID id, @Valid @RequestBody PostMessageRequest request) {
         return messageService.post(currentUserService.require(), id, request, portal());
+    }
+
+    /** ASK-13: Scout answers the message this person just wrote in the team chat. */
+    @PostMapping("/api/v1/applications/{id}/messages/{messageId}/scout")
+    @ResponseStatus(HttpStatus.CREATED)
+    public MessageResponse scout(@PathVariable UUID id, @PathVariable UUID messageId) {
+        return scout.answer(currentUserService.require(), id, messageId);
     }
 
     @GetMapping("/api/v1/applications/{id}/team-chat")

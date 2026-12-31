@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Ask ATS (ASK-01…). */
+/** Scout, in the code still "Ask" (ASK-01…). */
 public final class AskDtos {
 
     private AskDtos() {}
@@ -30,8 +30,8 @@ public final class AskDtos {
     }
 
     /**
-     * An action Ask ATS proposed (ASK-06…ASK-09). Nothing happens until the person clicks Do it.
-     * type: MOVE_STAGE, ADD_NOTE, LOG_CONTACT, REMIND_TEST, MESSAGE, SHARE_WITH_CLIENT.
+     * An action Scout prepared (ASK-06…ASK-09, ASK-12). Nothing happens until the person clicks Do it.
+     * type: one of AskActionService.TYPES.
      * status: PENDING, DONE, SKIPPED or FAILED; result says what happened.
      */
     public record ProposedAction(String id, String type, UUID applicationId, UUID jobId, String candidateName, String jobTitle,

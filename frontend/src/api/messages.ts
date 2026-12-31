@@ -86,3 +86,6 @@ export const listMyMessages = (applicationId: string) =>
   api<CandidateMessage[]>(`/candidate/applications/${applicationId}/messages`)
 export const postMyMessage = (applicationId: string, body: string) =>
   api<CandidateMessage>(`/candidate/applications/${applicationId}/messages`, { method: 'POST', body: json({ body }) })
+
+/** ASK-13: Scout answers a message you wrote in the team chat. */
+export const askScout = (applicationId: string, messageId: string) => api<Message>(`/applications/${applicationId}/messages/${messageId}/scout`, { method: 'POST' })

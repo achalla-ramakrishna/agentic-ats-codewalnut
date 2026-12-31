@@ -51,6 +51,8 @@ type Order = keyof typeof ORDER
 const words = (p: ProgressPerson) =>
   [p.name, p.phone?.replace(/[\s-]/g, ''), p.phone, p.jobTitle, p.status, ...p.next, ...p.what, p.starts, p.note?.text].filter(Boolean).join(' ').toLowerCase()
 
+const all = (d: Progress) => [...d.waiting.people, ...d.others.people, ...d.closest.people]
+
 /** The day is a date without a time, so it reads the same wherever the browser is. */
 const dayName = (day: string) =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
@@ -60,9 +62,10 @@ const shortDay = (at: string) => new Date(at).toLocaleDateString('en-GB', { day:
  * PIPE-65: what happened today. PIPE-69, PIPE-72: one numbered table of everybody on the way to an offer, the nearest first, each with a
  * coloured status, the action that is needed with its button, and notes; with a search, two filters and the order. PIPE-67: a tracker: the
  * status changes and a note is added in the row. Looking at it sends nothing and changes nothing.
- * onSaved: something was saved, so the rest of Home can catch up.
+ * onSaved: something was saved, so the rest of Home can catch up. onNeeds: who needs the hiring team, the closest to an offer first, for
+ * Scout (ASK-11). version: changes when something was done elsewhere on Home.
  */
-export function DayProgress({ onSaved }: { onSaved?: () => void }) {
+export function DayProgress({ onSaved, onNeeds, version }: { onSaved?: () => void; onNeeds?: (people: ProgressPerson[]) => void; version?: number }) {
   const [day, setDay] = useState<Progress | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -78,10 +81,11 @@ export function DayProgress({ onSaved }: { onSaved?: () => void }) {
         if (mine !== asked.current) return
         setDay(d)
         setError(null)
+        onNeeds?.(all(d).filter((p) => p.turn === 'US').sort(nearest))
       })
       .catch((e: unknown) => mine === asked.current && setError(e instanceof Error ? e.message : 'Could not load the progress of the day'))
-  }, [])
-  useEffect(load, [load, synced])
+  }, [onNeeds])
+  useEffect(load, [load, synced, version])
 
   function saved(message: string) {
     setNotice(message)
@@ -99,7 +103,7 @@ export function DayProgress({ onSaved }: { onSaved?: () => void }) {
     }
   }
 
-  const everybody = day ? [...day.waiting.people, ...day.others.people, ...day.closest.people] : []
+  const everybody = day ? all(day) : []
 
   return (
     <Card>

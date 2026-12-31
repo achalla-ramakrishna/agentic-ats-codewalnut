@@ -1,14 +1,26 @@
 import { api } from './client'
 
-/** Ask ATS (ASK-01…): a staff member's chats with the ATS assistant. */
+/** Scout (ASK-01…): a staff member's chats with the AI agent of ATS Grove. */
 export interface AskStatus {
   available: boolean
   suggestions: string[]
 }
 
-export type ActionType = 'MOVE_STAGE' | 'ADD_NOTE' | 'LOG_CONTACT' | 'REMIND_TEST' | 'MESSAGE' | 'SHARE_WITH_CLIENT'
+export type ActionType =
+  | 'MOVE_STAGE'
+  | 'ADD_NOTE'
+  | 'LOG_CONTACT'
+  | 'REMIND_TEST'
+  | 'MESSAGE'
+  | 'SHARE_WITH_CLIENT'
+  | 'PASS_STEP'
+  | 'SEND_AI_INTERVIEW'
+  | 'SEND_ASSIGNMENT'
+  | 'ASK_FOR_TIMES'
+  | 'BOOK_INTERVIEW'
+  | 'TELL_COLLEAGUE'
 
-/** An action Ask ATS proposed (ASK-06…): nothing happens until the person clicks Do it. */
+/** An action Scout prepared (ASK-06…, ASK-12): nothing happens until the person clicks Do it. */
 export interface ProposedAction {
   id: string
   type: ActionType

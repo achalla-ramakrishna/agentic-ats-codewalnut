@@ -8,6 +8,7 @@ import com.codewalnut.ats.domain.AppUser;
 import com.codewalnut.ats.domain.Application;
 import com.codewalnut.ats.domain.ApplicationEvent;
 import com.codewalnut.ats.domain.ApplicationEventType;
+import com.codewalnut.ats.domain.AskConversation;
 import com.codewalnut.ats.domain.AuditAction;
 import com.codewalnut.ats.domain.CandidateAccount;
 import com.codewalnut.ats.domain.ClientContact;
@@ -24,6 +25,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import com.codewalnut.ats.repository.ApplicationEventRepository;
 import com.codewalnut.ats.repository.ApplicationRepository;
+import com.codewalnut.ats.repository.AskConversationRepository;
 import com.codewalnut.ats.repository.MessageRepository;
 import com.codewalnut.ats.security.AccessPolicy;
 import com.codewalnut.ats.security.Capability;
@@ -35,6 +37,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -65,6 +68,7 @@ public class MessageService {
     private final WhatsAppProperties whatsAppProperties;
     private final ClientPortalService clientPortalService;
     private final ChatPeople people;
+    private final AskConversationRepository chats;
     private final ChatEmails chatEmails;
     private final ApplicationEventPublisher events;
     private final AccessPolicy accessPolicy;
@@ -76,7 +80,11 @@ public class MessageService {
     public List<MessageResponse> thread(AppUser actor, UUID applicationId, MessageChannel channel) {
         if (channel == MessageChannel.TEAM) {
             Application application = teamChatOf(actor, applicationId);
-            return people.visible(actor, application).stream().map(MessageResponse::from).toList();
+            List<Message> chat = people.visible(actor, application);
+            // ASK-13: what Scout prepared is for whoever asked.
+            Set<UUID> own = chats.findByOwnerEmailAndIdIn(actor.getEmail(), chat.stream().map(Message::getAskConversationId).filter(Objects::nonNull).toList())
+                    .stream().map(AskConversation::getId).collect(Collectors.toSet());
+            return chat.stream().map(m -> MessageResponse.from(m).forAsker(own)).toList();
         }
         accessPolicy.require(actor, Capability.MESSAGE_CANDIDATES);
         application(applicationId);

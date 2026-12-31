@@ -19,6 +19,9 @@ part of Shortlisted; selected and offer accepted are part of Offer sent; withdra
 ## Home
 - Home shows what needs you today: interviews, feedback you owe, reviews, HR rounds to book, offers and messages to
   answer, each with a button that opens it.
+- Tell Scout what to do, or ask it something: the Scout box at the top of Home (hiring team).
+- Progress of the day is one table of everybody on the way to an offer, the closest first, each with a status, the Action
+  that is needed with its button, and notes. Search, choose an opening, who has to act, and the order above it.
 
 ## Openings
 - An opening has three tabs: Candidates, Progress (funnel, who is waiting on whom, AI interview results, coding
@@ -47,11 +50,11 @@ part of Shortlisted; selected and offer accepted are part of Offer sent; withdra
 - Open a candidate: click their name anywhere, or search in Candidates. Their page has the hiring steps, Profile, Tests,
   Messages (candidate, client, team) and History.
 - Move a stage: open the candidate → choose the new stage (rejections need a reason). Or type an
-  instruction in the opening's search box ("move Asha and Ravi to shortlisted") → ✨ Ask AI → Apply.
+  instruction in the opening's search box ("move Asha and Ravi to shortlisted") → 🧭 Ask Scout → Apply.
 - Add a note: open the candidate → add a note.
 - Put a candidate forward for another client: open the candidate → Openings → Add to another opening.
 - Search inside an opening: the search box above the stage buttons (press /). Questions like "who
-  knows React?" → ✨ Ask AI.
+  knows React?" → 🧭 Ask Scout.
 
 - Email many candidates by ranking: open the opening; the list shows 30 per page, best match first.
   Tick Hide people already emailed → Select this page → Email selected → pick a template (Ask for
@@ -60,12 +63,15 @@ part of Shortlisted; selected and offer accepted are part of Offer sent; withdra
 - WhatsApp people who sent their résumé: open the opening → Résumé uploaded → Select this page →
   WhatsApp selected → fill in the [day, time] slots → Open WhatsApp for each person → Send there.
 
-## Ask AI
-- Candidates → type a question in the box → Ask AI. The answer stands above the list. People who can't see candidates find
-  it under Home → Ask ATS.
-- Ask questions in plain words. It can also prepare changes: move stages, add notes, log a call,
-  remind about a test, message candidates (email, WhatsApp, candidate page) and share with a client.
-  They appear as cards; nothing happens until you click Do it (or Do all). Messages can be edited first.
+## Scout, the AI agent
+- Ask Scout or tell it what to do: Home → the Scout box, or Candidates → type a question → Ask Scout. People who can't see
+  candidates find it under Home → Scout.
+- Say it in plain words. Scout prepares: a step passed or skipped, the AI interview, the coding assignment, asking for free
+  times, booking an interview, a stage change (rejected and on hold too), a note, a logged call, a reminder about a test, a
+  message to a candidate or a colleague, sharing with a client. Each is a card; nothing happens until you click Do it (or Do
+  all). Messages can be edited first.
+- Ask Scout in a candidate's team chat: open the candidate → Messages → Team only → write → Ask Scout. The hiring team reads
+  the answer; the candidate never does.
 
 ## Emails and follow-ups (who was contacted, what's next)
 - Candidates → Emails and follow-ups: every candidate with their last contact (when, how, by whom), whether they
@@ -259,7 +265,9 @@ part of Shortlisted; selected and offer accepted are part of Offer sent; withdra
 ## Messages
 - Email or WhatsApp a candidate: open the candidate → Messages → write or pick a
   template → tick Email and/or WhatsApp → Send.
-- Team chat about a candidate: open the candidate → Messages → Team only.
+- Team chat about a candidate: open the candidate → Messages → Team only → Add a colleague → Send. They get it by email with a
+  link to the chat. An interviewer can answer there too.
+- The email to a candidate has a link to the chat; what they answer comes to the chat and to whoever wrote, by email.
 - Candidates → Messages shows conversations waiting for a reply.
 
 ## Background verification

@@ -66,6 +66,12 @@ public final class MessageDtos {
                     m.getAuthorName(), m.getSubject(), m.getBody(), m.isEmailed(), m.getWhatsappStatus(),
                     m.getCreatedAt(), whatsappLink, warnings, m.sentTo(), false, m.getAskConversationId());
         }
+
+        /** ASK-13: the chat with the actions Scout prepared, only for whoever asked. */
+        public MessageResponse forAsker(java.util.Set<UUID> own) {
+            return askConversationId == null || own.contains(askConversationId) ? this : new MessageResponse(id, channel, authorType, authorEmail, authorName,
+                    subject, body, emailed, whatsapp, createdAt, whatsappLink, warnings, sentTo, fromMailbox, null);
+        }
     }
 
     public record WhatsAppStatusResponse(boolean apiEnabled, boolean repliesEnabled) {}

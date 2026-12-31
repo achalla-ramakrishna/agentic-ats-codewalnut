@@ -1,4 +1,4 @@
-/* Ask ATS (ASK-01…): chats on the left, the conversation on the right. */
+/* Scout (ASK-01…): chats on the left, the conversation on the right. */
 .ask {
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr);

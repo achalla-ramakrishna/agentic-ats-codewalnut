@@ -400,7 +400,7 @@ class CandidateSearchFlowTest {
         candidate("Answer Person");
         String chat = JsonPath.read(ok(RECRUITER, post("/api/v1/ask"), "{\"question\":\"Answer Person " + tag + "\"}"), "$.id");
         String view = "{\"kind\":\"ANSWER\",\"conversationId\":\"" + chat + "\"}";
-        assertThat(text(call(RECRUITER, post("/api/v1/candidates/pdf"), view, 200))).contains("Ask AI", "Answer Person " + tag, "not booked yet");
+        assertThat(text(call(RECRUITER, post("/api/v1/candidates/pdf"), view, 200))).contains("Scout's answer", "Answer Person " + tag, "not booked yet");
         // The chat itself stays private (ASK-04).
         call(ADMIN, post("/api/v1/candidates/pdf"), view, 404);
         call(ADMIN, post("/api/v1/candidates/share"), share(view, "recruiter@codewalnut.test"), 404);

@@ -32,6 +32,7 @@ export function ChatPage() {
         <Conversation
           applicationId={applicationId}
           channel="TEAM"
+          asksScout={me.capabilities.includes('MESSAGE_CANDIDATES') && me.capabilities.includes('VIEW_CANDIDATES')}
           candidateName={chat.candidateName}
           candidateEmail={null}
           jobTitle={chat.jobTitle}

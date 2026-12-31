@@ -451,7 +451,7 @@ describe('JobDetailPage', () => {
 
     const search = await screen.findByLabelText('Search candidates in this opening')
     await userEvent.type(search, 'asha is shortlisted')
-    await userEvent.click(await screen.findByRole('button', { name: '✨ Ask AI' }))
+    await userEvent.click(await screen.findByRole('button', { name: '🧭 Ask Scout' }))
 
     const card = await screen.findByRole('region', { name: 'AI assistant suggestion' })
     expect(within(card).getByText(/Interviewed →/)).toBeInTheDocument()
@@ -537,7 +537,7 @@ describe('JobDetailPage', () => {
     renderJob()
 
     await userEvent.type(await screen.findByLabelText('Search candidates in this opening'), 'who has worked on spring boot projects?')
-    await userEvent.click(await screen.findByRole('button', { name: '✨ Ask AI' }))
+    await userEvent.click(await screen.findByRole('button', { name: '🧭 Ask Scout' }))
 
     const card = await screen.findByRole('region', { name: 'AI assistant suggestion' })
     expect(within(card).getByText('Answered by AI')).toBeInTheDocument()

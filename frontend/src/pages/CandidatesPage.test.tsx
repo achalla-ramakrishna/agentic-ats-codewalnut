@@ -94,7 +94,7 @@ describe('CandidatesPage (PIPE-55, PIPE-62)', () => {
   })
 })
 
-describe('Ask AI on Candidates (ASK-10)', () => {
+describe('Ask Scout on Candidates (ASK-10)', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('asks only when told to, never searches for a question, and shows the answer above the list', async () => {
@@ -103,7 +103,7 @@ describe('Ask AI on Candidates (ASK-10)', () => {
     await new Promise((r) => setTimeout(r, 400))
     expect(asked(mock).every((a) => !('q' in a))).toBe(true)
     expect(sent(mock, '/ask')).toEqual([])
-    await userEvent.click(screen.getByRole('button', { name: 'Ask AI' }))
+    await userEvent.click(screen.getByRole('button', { name: '🧭 Ask Scout' }))
     const answer = await screen.findByRole('region', { name: 'Answer' })
     expect(sent(mock, '/ask')).toEqual([{ question: 'Who is waiting?', conversationId: null }])
     expect(within(answer).getByRole('link', { name: 'Asha' })).toHaveAttribute('href', '/candidates/a1')
@@ -117,7 +117,7 @@ describe('Ask AI on Candidates (ASK-10)', () => {
   })
 
   it('keeps the question when the AI cannot answer', async () => {
-    open([{ method: 'POST', path: '/ask', status: 502, body: { error: 'Ask ATS is busy right now.' } }])
+    open([{ method: 'POST', path: '/ask', status: 502, body: { error: 'Scout is busy right now.' } }])
     await userEvent.type(await screen.findByLabelText('Search or ask'), 'Who is waiting?{Enter}')
     expect(await screen.findByRole('alert')).toHaveTextContent('busy right now')
     expect(screen.getByLabelText('Search or ask')).toHaveValue('Who is waiting?')

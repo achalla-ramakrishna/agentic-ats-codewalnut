@@ -197,7 +197,7 @@ public class IntegrationsConfig {
         return new RuleBasedAskClient(objectMapper);
     }
 
-    /** Ask ATS on Claude when ANTHROPIC_API_KEY is set; otherwise it is off. */
+    /** Scout on Claude when ANTHROPIC_API_KEY is set; otherwise it is off. */
     @Bean
     @Profile("!dev & !demo")
     public AskClient askClient(@Value("${ANTHROPIC_API_KEY:}") String apiKey,

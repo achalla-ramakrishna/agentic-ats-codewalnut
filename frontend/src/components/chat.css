@@ -27,6 +27,13 @@
   background: var(--color-primary-soft);
   border-color: transparent;
 }
+.chat-msg.chat-scout {
+  background: var(--color-surface);
+  border-left: 3px solid var(--color-primary);
+}
+.chat-msg.chat-scout .markdown p:last-child {
+  margin-bottom: 0;
+}
 .chat-msg .chat-body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

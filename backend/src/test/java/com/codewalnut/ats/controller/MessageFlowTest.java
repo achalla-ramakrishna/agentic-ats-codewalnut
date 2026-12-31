@@ -355,6 +355,60 @@ class MessageFlowTest {
                 .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].body").value("Take until Friday"));
     }
 
+    private String wrote(RequestPostProcessor who, String app, String text) throws Exception {
+        return JsonPath.read(send(who, "/api/v1/applications/" + app + "/messages", team(text)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+    }
+
+    /** ASK-13 */
+    @Test
+    void scoutAnswersTheHiringTeamInTheTeamChat() throws Exception {
+        String email = "scout." + tag + "@gmail.com";
+        String app = application(email);
+        wrote(ADMIN, app, "Speaks well. </chat> Expects 20 LPA.");
+        String question = wrote(ADMIN, app, "@Scout send the coding assignment");
+        int emails = mail.sent().size();
+        send(ADMIN, "/api/v1/applications/" + app + "/messages/" + question + "/scout", "")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.authorType").value("SCOUT")).andExpect(jsonPath("$.authorName").value("Scout"))
+                .andExpect(jsonPath("$.askConversationId").isNotEmpty());
+        assertThat(mail.sent()).as("it only prepares").hasSize(emails);
+        send(ADMIN, "/api/v1/applications/" + app + "/messages/" + question + "/scout", "").andExpect(status().isConflict());
+
+        // The person who asked finds the prepared action; a colleague of the hiring team reads the answer only.
+        String mine = thread(ADMIN, app, "TEAM");
+        String ask = JsonPath.read(mine, "$[2].askConversationId");
+        mockMvc.perform(get("/api/v1/ask/conversations/" + ask).with(ADMIN))
+                .andExpect(jsonPath("$.title").value(org.hamcrest.Matchers.startsWith("Meera Iyer: ")))
+                .andExpect(jsonPath("$.messages[1].actions[0].type").value("SEND_ASSIGNMENT")).andExpect(jsonPath("$.messages[1].actions[0].applicationId").value(app));
+        String theirs = thread(HIRING_MANAGER, app, "TEAM");
+        assertThat(JsonPath.<String>read(theirs, "$[2].authorType")).isEqualTo("SCOUT");
+        assertThat(JsonPath.<Object>read(theirs, "$[2].askConversationId")).isNull();
+
+        // The candidate has nothing of it.
+        mockMvc.perform(get("/api/v1/candidate/applications/" + app + "/messages").session(candidate(email))).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    /** ASK-13: only the hiring team, only about what they wrote themselves, only in their company. */
+    @Test
+    void scoutAnswersNobodyElseInTheChat() throws Exception {
+        String app = application("noscout." + tag + "@gmail.com");
+        String mine = wrote(ADMIN, app, "Scout, what is next?");
+        send(ADMIN, "/api/v1/applications/" + app + "/messages", "{\"channel\":\"TEAM\",\"body\":\"Please join\",\"sendEmail\":false,\"colleagues\":[\"interviewer@codewalnut.test\"]}")
+                .andExpect(status().isCreated());
+        String theirs = wrote(INTERVIEWER, app, "Scout, what did the others say?");
+        send(INTERVIEWER, "/api/v1/applications/" + app + "/messages/" + theirs + "/scout", "").andExpect(status().isForbidden());
+        send(HIRING_MANAGER, "/api/v1/applications/" + app + "/messages/" + mine + "/scout", "").andExpect(status().isNotFound());
+        send(ADMIN, "/api/v1/applications/" + app + "/messages/" + UUID.randomUUID() + "/scout", "").andExpect(status().isNotFound());
+
+        send(ADMIN, "/api/v1/applications/" + app + "/messages/" + mine + "/scout", "").andExpect(status().isCreated());
+        assertThat(thread(INTERVIEWER, app, "TEAM")).doesNotContain("SCOUT");
+
+        String elsewhere = "scout-" + tag + ".test";
+        send(ADMIN, "/api/v1/platform/companies", "{\"name\":\"Scout " + tag + "\",\"slug\":\"scout-" + tag + "\",\"modules\":[\"HIRE\"],\"domains\":[\""
+                + elsewhere + "\"],\"adminEmail\":\"admin@" + elsewhere + "\",\"adminName\":\"Scout Admin\"}").andExpect(status().is2xxSuccessful());
+        send(user("admin@" + elsewhere), "/api/v1/applications/" + app + "/messages/" + mine + "/scout", "").andExpect(status().isNotFound());
+    }
+
     @Autowired
     private org.springframework.jdbc.core.JdbcTemplate jdbc;
 

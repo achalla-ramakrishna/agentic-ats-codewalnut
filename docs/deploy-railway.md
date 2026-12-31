@@ -74,7 +74,7 @@ ADR-0006). `gmail.send` can only send — the app never reads anyone's mailbox.
 ### AI assistant (optional)
 
 On an opening, recruiters can type "sagar, sucheth and amogh are shortlisted"
-or ask "who has worked on Spring Boot projects?" and click **Ask AI**. The same
+or ask "who has worked on Spring Boot projects?" and click **Ask Scout**. The same
 key turns on **Upload résumés**, AI match scores and suggestions (ADR-0010).
 
 1. **console.anthropic.com** → sign in → **API keys** → **Create key**.
@@ -82,7 +82,7 @@ key turns on **Upload résumés**, AI match scores and suggestions (ADR-0010).
    of a rupee to a few rupees, depending on the opening's size).
 2. Railway variable (app service): `ANTHROPIC_API_KEY=<the key>` → Deploy.
 
-Without the key the **Ask AI** and **Upload résumés** buttons simply don't
+Without the key the **Ask Scout** and **Upload résumés** buttons simply don't
 appear. Set `ATS_AI_WORKERS` (default 3) to read more résumés at a time.
 
 **Which model each feature uses** (optional variables; the defaults keep costs low):
@@ -93,7 +93,7 @@ appear. Set `ATS_AI_WORKERS` (default 3) to read more résumés at a time.
 | `ATS_MODEL_RESUMES` | Reading résumés and match scores | `CLAUDE_MODEL` (~₹0.2 a résumé on Haiku) |
 | `ATS_MODEL_READ_CHECK` | AI interview "sounds read out?" check after each answer | `CLAUDE_MODEL` |
 | `ATS_MODEL_RANKING` | Ranking a Naukri import | `CLAUDE_MODEL` |
-| `ATS_MODEL_ASK` | Ask ATS and the assistant | `CLAUDE_MODEL` |
+| `ATS_MODEL_ASK` | Scout (Home, Candidates, the team chat) and the assistant | `CLAUDE_MODEL` |
 | `ATS_MODEL_CALL` | The 15-minute AI call: the next question after each answer (keep it fast) | `CLAUDE_MODEL` |
 | `ATS_MODEL_CODE_REVIEW` | The AI's review of a candidate's code (ASMT-58) | `CLAUDE_MODEL` (about 3 to 5 cents a review with its independent check, more for very large work; `claude-opus-5-6` is about $1–1.50 and needs 30-day data retention at Anthropic, ADR-0057) |
 | `ATS_ASSISTANT_MODEL` | Everything else: AI interview reviews, drafting questions, tests and kits, client résumés | `CLAUDE_MODEL` |

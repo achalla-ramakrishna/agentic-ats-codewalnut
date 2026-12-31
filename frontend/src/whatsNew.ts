@@ -16,6 +16,21 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-31-scout',
+    date: '2026-12-31',
+    title: '🧭 Meet Scout: tell it what to do',
+    summary:
+      'Ask ATS is now Scout, the AI agent of ATS Grove. It is at the top of Home, says who to start with, and prepares what you tell it: pass a step, send the AI interview or the coding assignment, ask for free times, book an interview, write to a candidate or a colleague. You press “Do it”.',
+    steps: [
+      'Open Home. Scout says who is closest to an offer and what is needed.',
+      'Type what you want, such as “The call with Asha went well, send her the coding assignment”, and press “Tell Scout”.',
+      'Read the cards, then press “Do it” on each, or “Skip”. Nothing is sent or changed before that.',
+      'In a candidate’s “Messages”, choose “Team only”, write and press “Ask Scout”. Your team sees the answer, the candidate never does.',
+    ],
+    link: { to: '/', label: 'Open Home' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-31-chat-links',
     date: '2026-12-31',
     title: '💬 Chat with candidates and colleagues, by email too',

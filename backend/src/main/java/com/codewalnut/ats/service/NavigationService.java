@@ -31,7 +31,7 @@ public class NavigationService {
         if (can.contains(Capability.VIEW_DASHBOARD)) {
             items.add(new NavItem("dashboard", "Home", "/", HIRING, null));
             if (!team) { // the hiring team asks on Candidates (ASK-10)
-                items.add(new NavItem("ask", "Ask ATS", "/ask", HIRING, "dashboard"));
+                items.add(new NavItem("ask", "Scout", "/ask", HIRING, "dashboard"));
             }
         }
         if (can.contains(Capability.VIEW_JOBS)) {

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getDashboard, getHome, type Dashboard, type HomeGroup } from '../api/tracker'
+import { getDashboard, getHome, type Dashboard, type HomeGroup, type ProgressPerson } from '../api/tracker'
 import { useMe } from '../auth/AuthContext'
 import { DayProgress } from '../components/DayProgress'
 import { HiringSyncLine, useSyncVersion } from '../components/HiringSync'
+import { ScoutBox } from '../components/ScoutBox'
 import { StageBar } from '../components/StageBar'
 import { StartOfDay } from '../components/StartOfDay'
 import { Card, PageHeader } from '../components/ui'
@@ -12,7 +13,7 @@ import '../components/tracker.css'
 
 /**
  * PIPE-56: Home: what needs this person today, then the open openings for those who hire. The hiring team's day starts with
- * today's interviews, the progress of the day (PIPE-65) and who to contact first (PIPE-59).
+ * Scout (ASK-11), today's interviews, the progress of the day (PIPE-65) and who to contact first (PIPE-59).
  */
 export function DashboardPage() {
   const me = useMe()
@@ -24,13 +25,15 @@ export function DashboardPage() {
   const { unseen, markAllSeen } = useWhatsNew()
   const synced = useSyncVersion()
   const [saved, setSaved] = useState(0)
+  const [done, setDone] = useState(0)
+  const [needs, setNeeds] = useState<ProgressPerson[] | null>(null)
 
   useEffect(() => {
     getHome()
       .then((h) => setGroups(h.groups))
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not load what needs you'))
     if (hires) getDashboard().then(setData).catch(() => undefined)
-  }, [hires, synced, saved])
+  }, [hires, synced, saved, done])
 
   return (
     <div className="stack">
@@ -55,6 +58,7 @@ export function DashboardPage() {
           {error}
         </div>
       )}
+      {startsSteps && <ScoutBox name={me.name} needs={needs} onDone={() => setDone((n) => n + 1)} />}
       {!groups && !error && <p className="muted">Loading…</p>}
       {groups?.length === 0 && !startsSteps && (
         <Card>
@@ -62,8 +66,8 @@ export function DashboardPage() {
         </Card>
       )}
       {groups?.filter((g) => g.kind === 'INTERVIEWS').map(group)}
-      {startsSteps && <DayProgress onSaved={() => setSaved((n) => n + 1)} />}
-      {startsSteps && <StartOfDay openings={data?.openJobs.filter((j) => j.status === 'OPEN') ?? []} version={saved} />}
+      {startsSteps && <DayProgress onSaved={() => setSaved((n) => n + 1)} onNeeds={setNeeds} version={done} />}
+      {startsSteps && <StartOfDay openings={data?.openJobs.filter((j) => j.status === 'OPEN') ?? []} version={saved + done} />}
       {groups?.filter((g) => g.kind !== 'INTERVIEWS').map(group)}
       {data && (
         <Card>
