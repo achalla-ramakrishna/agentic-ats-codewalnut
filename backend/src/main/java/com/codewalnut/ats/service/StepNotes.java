@@ -79,7 +79,9 @@ class StepNotes {
         if (e.getType() == ApplicationEventType.STAGE_CHANGED) {
             return e.getToStage() != null && e.getToStage().isExit() && StringUtils.hasText(e.getNote()) ? e.getNote() : null;
         }
-        StepNote n = e.getNote() != null && e.getNote().startsWith(MOVED) ? null : note(e, null);
+        // What the candidate changed on their own page is in the history too, and isn't the team's word about them.
+        boolean theirs = e.getActorEmail() != null && e.getActorEmail().equalsIgnoreCase(e.getApplication().getCandidate().getEmail());
+        StepNote n = theirs || e.getNote() != null && e.getNote().startsWith(MOVED) ? null : note(e, null);
         return n == null || !"Note".equals(n.how()) ? null : n.text();
     }
 

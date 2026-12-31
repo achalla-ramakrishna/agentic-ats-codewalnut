@@ -16,6 +16,20 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-31-action-table',
+    date: '2026-12-31',
+    title: '✅ An action for everyone, closest to an offer first',
+    summary:
+      '“Progress of the day” now has everyone on the way to an offer, the closest at the top. Each row says what has to be done and has the button for it. You can search, filter and change the order.',
+    steps: [
+      'Open Home. The first row is the person closest to an offer who needs you.',
+      'Press the button in “Action”, such as “Book interview”, “Send assignment”, “Remind” or “Reject”. Nothing goes out before you send the form.',
+      'Use “Needs you” to see only the people who wait for you, or search for a name.',
+    ],
+    link: { to: '/', label: 'Open Home' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2026-12-31-who-to-call',
     date: '2026-12-31',
     title: '📞 Who to contact first follows the scores',

@@ -44,9 +44,16 @@ public final class HomeDtos {
      * step (PIPE-67): the hiring step whose status can change on Home, null: none, as they are out, have joined or have an offer; feedback:
      * the page of the feedback form this person may still fill in, null: none; note: the last one somebody of the team wrote.
      * status and tone (PIPE-69): how they stand, as in the daily update, and its colour; starts: when they can start, null: not known.
+     * PIPE-72: actions: what to press for what comes next, the most important first; reject: rejecting them is the other way on; turn: who has
+     * to act, US, CANDIDATE, BOOKED, NOBODY or OUT; distance: how far from an offer, the nearest lowest; asked: they wait for an answer to an
+     * email; score: the AI's for their code, of 100, null: none; since: when they started to wait.
      */
-    public record DayPerson(UUID applicationId, String name, String phone, String jobTitle, String status, String tone, List<String> what, String outcome,
-            List<String> next, String step, String feedback, String starts, DayNote note) {}
+    public record DayPerson(UUID applicationId, String name, String phone, UUID jobId, String jobTitle, String status, String tone, List<String> what, String outcome,
+            List<String> next, String step, String feedback, String starts, DayNote note, List<DayAction> actions, boolean reject, String turn, int distance,
+            boolean asked, Integer score, Instant since) {}
+
+    /** label: the words on the button; start: the hiring step whose form it opens, else link: a page in ATS Grove; neither: the step was passed. */
+    public record DayAction(String label, String start, String link) {}
 
     /** by: their email. */
     public record DayNote(String text, String by, Instant at) {}
@@ -54,6 +61,10 @@ public final class HomeDtos {
     /** total: how many there are; people: the first ones. */
     public record DayPeople(int total, List<DayPerson> people) {}
 
-    /** PIPE-65: today so far, in India time. The numbers count people, except calls and AI interviews, which count each one. */
-    public record Progress(LocalDate day, int calls, int aiInterviews, int handedIn, int assignmentsSent, int rejected, DayPeople waiting, DayPeople others) {}
+    /**
+     * PIPE-65: today so far, in India time. The numbers count people, except calls and AI interviews, which count each one.
+     * closest (PIPE-72): everyone else who is on the way to an offer and waits for us, or was asked for free times.
+     */
+    public record Progress(LocalDate day, int calls, int aiInterviews, int handedIn, int assignmentsSent, int rejected, DayPeople waiting, DayPeople others,
+            DayPeople closest) {}
 }

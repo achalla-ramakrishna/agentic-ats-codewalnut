@@ -7,7 +7,8 @@ import { DayProgress } from './DayProgress'
 
 const person = (name: string, more: Partial<ProgressPerson> = {}): ProgressPerson => ({
   applicationId: `a-${name}`, name, phone: null, jobTitle: 'Java Developer', status: '15 min call done', tone: 'WAIT', starts: null, what: ['15 min call at 3:00 PM, with ravi'], outcome: null, next: ['You decide: AI interview or reject'],
-  step: 'CALL', feedback: null, note: null, ...more,
+  step: 'CALL', feedback: null, note: null, jobId: 'j1', actions: [{ label: 'Send AI interview', start: 'AI_INTERVIEW', link: null }], reject: true, turn: 'US',
+  distance: 15, asked: false, score: null, since: '2026-12-30T09:30:00Z', ...more,
 })
 const day: Progress = {
   day: '2026-12-30', calls: 9, aiInterviews: 2, handedIn: 1, assignmentsSent: 4, rejected: 1,
@@ -15,11 +16,15 @@ const day: Progress = {
     total: 2,
     people: [
       person('Asha', { what: ['15 min call at 3:00 PM, with ravi', 'AI interview: 76 out of 100'], step: 'AI_INTERVIEW', note: { text: 'Clear and keen', by: 'meera@codewalnut.test', at: '2026-12-29T10:00:00Z' } }),
-      person('Omar', { what: ['In person interview at 4:00 PM'], outcome: 'Nobody joined', step: 'IN_PERSON', feedback: '/interviews/i1/feedback' }),
+      person('Omar', { since: '2026-12-30T10:30:00Z', what: ['In person interview at 4:00 PM'], outcome: 'Nobody joined', step: 'IN_PERSON', feedback: '/interviews/i1/feedback' }),
     ],
   },
-  others: { total: 9, people: Array.from({ length: 9 }, (_, i) => person(`Other ${i + 1}`, i ? { status: 'AI interview sent', tone: 'WORK', outcome: 'Passed' } : { status: 'Rejected', tone: 'STOP', outcome: 'Rejected', step: null, next: [] })) },
+  others: { total: 9, people: Array.from({ length: 9 }, (_, i) => person(`Other ${i + 1}`, i ? { status: 'AI interview sent', tone: 'WORK', outcome: 'Passed', turn: 'CANDIDATE', distance: 16 }
+    : { status: 'Rejected', tone: 'STOP', outcome: 'Rejected', step: null, next: [], actions: [], reject: false, turn: 'OUT', distance: 2147483647 })) },
+  closest: { total: 0, people: [] },
 }
+const of = (...people: ProgressPerson[]): Progress => ({ ...day, waiting: { total: 0, people: [] }, others: { total: 0, people: [] }, closest: { total: people.length, people } })
+const names = () => within(screen.getByRole('list', { name: 'Candidates' })).getAllByRole('listitem').map((l) => within(l).getAllByRole('link')[0].textContent)
 
 function open(body: unknown = day, onSaved?: () => void) {
   const mock = fakeFetch([
@@ -44,7 +49,7 @@ describe('Progress of the day (PIPE-65)', () => {
     const people = await screen.findByRole('list', { name: 'Candidates' })
     expect(screen.getByText('Wednesday 30 December')).toBeInTheDocument()
     expect(within(screen.getByRole('list', { name: 'Today in numbers' })).getAllByRole('listitem').map((l) => l.textContent)).toEqual([
-      'Waiting for your decision: 2', 'Calls and interviews held: 9', 'AI interviews taken: 2', 'Assignments sent: 4', 'Assignments handed in: 1', 'Rejected: 1',
+      'Needs you: 2', 'Calls and interviews held: 9', 'AI interviews taken: 2', 'Assignments sent: 4', 'Assignments handed in: 1', 'Rejected: 1',
     ])
     const [asha, omar] = within(people).getAllByRole('listitem')
     expect(within(asha).getByRole('link', { name: 'Asha' })).toHaveAttribute('href', '/candidates/a-Asha')
@@ -60,16 +65,16 @@ describe('Progress of the day (PIPE-65)', () => {
 
   it('PIPE-66: says what comes next and who does it, and "None" once somebody is out', async () => {
     const next = ['You decide: coding assignment or reject', 'Candidate: hand in the coding assignment, emailed on 30 Dec']
-    open({ ...day, waiting: { total: 1, people: [person('Asha', { next })] }, others: { total: 1, people: [person('Ravi', { outcome: 'Rejected', next: [] })] } })
+    open({ ...day, waiting: { total: 1, people: [person('Asha', { next })] }, others: { total: 1, people: [person('Ravi', { outcome: 'Rejected', next: [], actions: [], turn: 'OUT', distance: 99 })] } })
     const [asha, ravi] = within(await screen.findByRole('list', { name: 'Candidates' })).getAllByRole('listitem')
-    expect(within(asha).getByText('What next')).toBeInTheDocument()
+    expect(within(asha).getByText('Action')).toBeInTheDocument()
     for (const line of next) expect(within(asha).getByText(line)).toBeInTheDocument()
     expect(within(ravi).getByText('None')).toBeInTheDocument()
   })
 
   it('PIPE-69: is one numbered table with a coloured status, a phone and when they can start', async () => {
     const more = { status: 'In person interview on 31 Dec, 3:00 PM', tone: 'DATE' as const, phone: '+91 90000 00001', starts: 'Notice period: 30 days', what: [] }
-    open({ ...day, waiting: { total: 1, people: [person('Asha')] }, others: { total: 1, people: [person('Omar', more)] } })
+    open({ ...day, waiting: { total: 1, people: [person('Asha')] }, others: { total: 1, people: [person('Omar', { ...more, distance: 20 })] } })
     const [asha, omar] = within(await screen.findByRole('list', { name: 'Candidates' })).getAllByRole('listitem')
     expect(within(asha).getByText('15 min call done').closest('div')).toHaveClass('day-status-wait')
     expect(within(omar).getByText(more.status).closest('div')).toHaveClass('day-status-date')
@@ -85,10 +90,94 @@ describe('Progress of the day (PIPE-65)', () => {
     open()
     const people = await screen.findByRole('list', { name: 'Candidates' })
     expect(within(people).getAllByRole('listitem')).toHaveLength(10)
-    expect(within(people).getAllByRole('listitem')[2]).toHaveTextContent('Rejected')
-    expect(within(people).queryByRole('combobox', { name: 'Change the status of Other 1' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Show all 11' }))
     expect(within(people).getAllByRole('listitem')).toHaveLength(11)
+    expect(within(people).getAllByRole('listitem')[10]).toHaveTextContent('Rejected')
+    expect(within(people).queryByRole('combobox', { name: 'Change the status of Other 1' })).not.toBeInTheDocument()
+  })
+
+  it('PIPE-72: starts with who is closest to an offer, and can be put in another order', async () => {
+    open(
+      of(
+        person('Called', { distance: 17, since: '2026-12-01T00:00:00Z' }),
+        person('Coded 72', { distance: 9, score: 72, since: '2026-12-20T00:00:00Z' }),
+        person('Out', { distance: 2147483647, turn: 'OUT', since: '2026-11-01T00:00:00Z' }),
+        person('Coded 90', { distance: 9, score: 90, since: '2026-12-25T00:00:00Z' }),
+        person('Coded, sent back', { distance: 9, score: 95, turn: 'CANDIDATE', since: '2026-12-22T00:00:00Z' }),
+        person('Asked', { distance: 9, asked: true, since: '2026-12-29T00:00:00Z' }),
+        person('Met', { distance: 6, since: '2026-12-30T00:00:00Z' }),
+      ),
+    )
+    await screen.findByRole('list', { name: 'Candidates' })
+    expect(names()).toEqual(['Met', 'Asked', 'Coded 90', 'Coded 72', 'Coded, sent back', 'Called', 'Out'])
+    const order = (to: string) => fireEvent.change(screen.getByRole('combobox', { name: 'Order' }), { target: { value: to } })
+    order('wait')
+    expect(names()).toEqual(['Called', 'Coded 72', 'Coded, sent back', 'Coded 90', 'Asked', 'Met', 'Out'])
+    order('score')
+    expect(names().slice(0, 3)).toEqual(['Coded, sent back', 'Coded 90', 'Coded 72'])
+    order('name')
+    expect(names()[0]).toBe('Asked')
+  })
+
+  it('PIPE-72: searches, and filters by the opening and by who has to act', async () => {
+    open(
+      of(
+        person('Asha', { phone: '+91 90000 00001', note: { text: 'Keen on Kafka', by: null, at: '2026-12-29T10:00:00Z' } }),
+        person('Omar', { jobId: 'j2', jobTitle: 'React Developer' }),
+        person('Ravi', { turn: 'CANDIDATE' }),
+      ),
+    )
+    const search = await screen.findByRole('searchbox', { name: 'Search' })
+    const find = (text: string) => fireEvent.change(search, { target: { value: text } })
+    find('kafka')
+    expect(names()).toEqual(['Asha'])
+    find('9000000001')
+    expect(names()).toEqual(['Asha'])
+    find('nobody')
+    expect(screen.getByRole('status')).toHaveTextContent('Nobody in this table fits.')
+    expect(screen.getByRole('link', { name: 'Search all candidates' })).toHaveAttribute('href', '/candidates?q=nobody')
+    find('')
+    const turn = screen.getByRole('combobox', { name: 'Who has to act' })
+    expect(within(turn).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Everyone (3)', 'Needs you (2)', 'Waiting for the candidate (1)', 'Interview booked (0)', 'On hold or rejected (0)',
+    ])
+    fireEvent.change(turn, { target: { value: 'CANDIDATE' } })
+    expect(names()).toEqual(['Ravi'])
+    fireEvent.change(turn, { target: { value: '' } })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Opening' }), { target: { value: 'j2' } })
+    expect(names()).toEqual(['Omar'])
+    expect(within(turn).getByRole('option', { name: 'Needs you (1)' })).toBeInTheDocument()
+  })
+
+  it('PIPE-72: every action has its button: a page, the form of a step, going on, or rejecting', async () => {
+    const remind = '/candidates/a-Ravi?tab=candidate&template=remind_coding'
+    const mock = open(
+      of(
+        person('Asha', { step: 'AI_INTERVIEW' }),
+        person('Ravi', { step: 'AI_INTERVIEW', next: ['You decide: go on or reject'], actions: [{ label: 'Go on', start: null, link: null }, { label: 'Remind', start: null, link: remind }] }),
+        person('Booked', { turn: 'BOOKED', actions: [], reject: false }),
+      ),
+    )
+    expect(await screen.findByRole('button', { name: 'Send AI interview: Asha' })).toHaveClass('btn-primary')
+    expect(screen.getByRole('link', { name: 'Remind: Ravi' })).toHaveAttribute('href', remind)
+    expect(screen.queryByRole('button', { name: 'Reject: Booked' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go on: Ravi' }))
+    expect(screen.getByText('AI interview passed', { selector: 'form strong' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Reject: Asha' }))
+    expect(screen.getByRole('textbox', { name: 'Note about Asha' })).toBeRequired()
+    expect(mock.mock.calls).toHaveLength(1)
+    write('Not enough depth')
+    save()
+    expect(await screen.findByText('Asha: Rejected. The candidate isn’t told.')).toBeInTheDocument()
+    expect(sent(mock, 'PATCH')).toEqual(['/applications/a-Asha/stage', { stage: 'REJECTED', note: 'Not enough depth' }])
+  })
+
+  it('PIPE-72: says so when the form of an action can’t be opened', async () => {
+    open(of(person('Nobody')))
+    fireEvent.click(await screen.findByRole('button', { name: 'Send AI interview: Nobody' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
   })
 
   const sent = (mock: ReturnType<typeof open>, method: string) => {

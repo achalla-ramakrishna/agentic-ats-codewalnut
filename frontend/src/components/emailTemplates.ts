@@ -71,6 +71,54 @@ export const EMAIL_TEMPLATES: EmailTemplate[] = [
       'If you are no longer looking, a quick reply letting me know would be appreciated.\n\nBest regards,\n{senderName}\nCodeWalnut',
   },
   {
+    key: 'remind_ai',
+    label: 'Reminder: AI interview',
+    subject: 'Reminder: your AI interview for {jobTitle}',
+    body:
+      'Hi {firstName},\n\nA quick reminder: your AI interview for the {jobTitle} role is still open. Please take it before it closes. Sign in with the link below and press "Take the test".\n\nIf you need more time or something does not work, just answer here.\n\n' +
+      'Best regards,\n{senderName}\nCodeWalnut',
+  },
+  {
+    key: 'remind_coding',
+    label: 'Reminder: coding assignment',
+    subject: 'Reminder: your coding assignment for {jobTitle}',
+    body:
+      'Hi {firstName},\n\nA quick reminder about your coding assignment for the {jobTitle} role. Please send us the link to your pull request when it is ready.\n\nIf you need more time or have a question, just answer here and tell us the day that works for you.\n\n' +
+      'Best regards,\n{senderName}\nCodeWalnut',
+  },
+  {
+    key: 'remind_both',
+    label: 'Reminder: AI interview and coding assignment',
+    subject: 'Reminder: your AI interview and coding assignment for {jobTitle}',
+    body:
+      'Hi {firstName},\n\nA quick reminder about the two steps that are open for the {jobTitle} role:\n- the AI interview: sign in with the link below and press "Take the test"\n- the coding assignment: send us the link to your pull request when it is ready\n\nIf you need more time or have a question, just answer here.\n\n' +
+      'Best regards,\n{senderName}\nCodeWalnut',
+  },
+  {
+    key: 'remind_chat',
+    label: 'Reminder: AI Coffee Chat',
+    subject: 'Reminder: your AI Coffee Chat for {jobTitle}',
+    body:
+      'Hi {firstName},\n\nA quick reminder: your AI Coffee Chat for the {jobTitle} role is still open. It is a short first conversation. Sign in with the link below and press "Take the test".\n\nIf you need more time or something does not work, just answer here.\n\n' +
+      'Best regards,\n{senderName}\nCodeWalnut',
+  },
+  {
+    key: 'remind_times',
+    label: 'Reminder: send your free times',
+    subject: 'When are you free? {jobTitle} at CodeWalnut',
+    body:
+      'Hi {firstName},\n\nA quick reminder: we would like to speak with you about the {jobTitle} role. Please open the link in our earlier email and choose the times that suit you, or simply answer here with two or three times.\n\n' +
+      'Best regards,\n{senderName}\nCodeWalnut',
+  },
+  {
+    key: 'code_public',
+    label: 'Ask to make the code public',
+    subject: 'We cannot open your code: {jobTitle}',
+    body:
+      'Hi {firstName},\n\nThank you for sending your coding assignment. We cannot open your repository, so we cannot review it yet.\n\nPlease make the repository public (GitHub: Settings, then Change visibility, then Public) and answer here when it is done.\n\n' +
+      'Best regards,\n{senderName}\nCodeWalnut',
+  },
+  {
     key: 'received',
     label: 'Application received',
     subject: 'We received your application – {jobTitle}',

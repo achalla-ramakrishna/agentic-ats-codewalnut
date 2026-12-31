@@ -109,22 +109,38 @@ public class StartOfDayService {
         accessPolicy.require(actor, Capability.MANAGE_JOBS);
         List<Application> all = applications.inOpenings(JobStatus.OPEN, jobId, null);
         Data d = dashboards.load(all.stream().map(Application::getId).collect(Collectors.toSet()));
+        return ranked(withLastEmail(found(actor, all, d, unanswered())), events.happenedTo(CONTACT, Instant.now().minus(QUIET)));
+    }
+
+    /**
+     * PIPE-72: for the table on Home: everyone of these whom CodeWalnut keeps waiting, once each, also who was spoken to lately. Not the new
+     * people, who have a list of their own.
+     */
+    List<Found> closest(AppUser actor, List<Application> all, Data d, Map<UUID, AutopilotAction> asked) {
+        Set<UUID> listed = new HashSet<>();
+        return found(actor, all, d, asked).stream().filter(f -> f.reason() != Reason.CALL).sorted(Comparator.comparing(Found::reason))
+                .filter(f -> listed.add(f.who().getCandidate().getId())).toList();
+    }
+
+    private List<Found> found(AppUser actor, List<Application> all, Data d, Map<UUID, AutopilotAction> asked) {
         // Someone decides on these first (PIPE-43): calling them now would cross that.
         Set<UUID> maybeOut = actions.findByKindAndStatus("REJECT", AutopilotAction.PROPOSED).stream().map(AutopilotAction::getApplicationId)
                 .collect(Collectors.toSet());
-        Set<UUID> spokenTo = events.happenedTo(CONTACT, Instant.now().minus(QUIET));
-        String codingPage = accessPolicy.has(actor, Capability.REVIEW_AI_INTERVIEWS) ? "/reviews?show=coding" : "/coding-assignments";
+        String codingPage = codingPage(actor);
 
         List<Application> inPlay = all.stream().filter(a -> !a.getStage().isExit() && !maybeOut.contains(a.getId())).toList();
         Map<UUID, Summary> scores = codeReviews.summaries(inPlay.stream().map(a -> OpeningDashboardService.coding(d, a))
                 .filter(h -> h != null && TakeHome.SUBMITTED.equals(h.getStatus())).toList());
-        Map<UUID, AutopilotAction> asked = unanswered();
-        return ranked(withLastEmail(inPlay.stream().map(a -> asked.containsKey(a.getId()) ? asked(a, d, asked.get(a.getId())) : find(a, d, scores, codingPage))
-                .filter(Objects::nonNull).toList()), spokenTo);
+        return inPlay.stream().map(a -> asked.containsKey(a.getId()) ? asked(a, d, asked.get(a.getId())) : find(a, d, scores, codingPage))
+                .filter(Objects::nonNull).toList();
+    }
+
+    String codingPage(AppUser actor) {
+        return accessPolicy.has(actor, Capability.REVIEW_AI_INTERVIEWS) ? NextStep.REVIEWS : "/coding-assignments";
     }
 
     /** PIPE-71: who asked something by email and heard nothing from us since: the last thing they asked. */
-    private Map<UUID, AutopilotAction> unanswered() {
+    Map<UUID, AutopilotAction> unanswered() {
         Map<UUID, AutopilotAction> asked = actions.findByKindAndCreatedAtAfterOrderByCreatedAtAsc("ASKED", Instant.now().minus(ASKED)).stream()
                 .collect(Collectors.toMap(AutopilotAction::getApplicationId, x -> x, (first, last) -> last));
         if (!asked.isEmpty()) {

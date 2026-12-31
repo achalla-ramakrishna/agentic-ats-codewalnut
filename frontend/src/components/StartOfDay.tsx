@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getApplication, getStartOfDay, type ApplicationRow, type DayPeople, type DayPerson, type StartOfDay as Day } from '../api/tracker'
+import { getApplication, getStartOfDay, type ApplicationRow, type DayPerson, type StartOfDay as Day } from '../api/tracker'
 import type { StartKey } from '../api/openingDashboard'
 import { ContactForm } from './ContactForm'
 import { useCan } from '../auth/AuthContext'
@@ -16,17 +16,10 @@ const daysSince = (at: string) => Math.max(0, Math.floor((Date.now() - new Date(
 const long = (days: number) => (days === 1 ? '1 day' : `${days} days`)
 const ago = (days: number) => (days === 0 ? 'today' : `${long(days)} ago`)
 
-/** "waiting 12 days"; someone new isn't waiting for an answer, they were added. */
-function wait(p: DayPerson, isNew: boolean): string | null {
-  if (!p.since) return null
-  const days = daysSince(p.since)
-  if (isNew) return `added ${ago(days)}`
-  return days === 0 ? 'since today' : `waiting ${long(days)}`
-}
-
 /**
- * PIPE-59: the hiring team's day starts here: who to contact first, why, and one button for what comes next. Nothing goes to
- * a candidate until the form behind the button is sent. version: goes up when something elsewhere on Home changed who is on it.
+ * PIPE-59, PIPE-72: the new people who fit best and nobody has called, with one button to arrange it. Whoever is further is in the
+ * progress of the day above. Nothing goes to a candidate until the form behind the button is sent. version: goes up when something
+ * elsewhere on Home changed who is on it.
  */
 export function StartOfDay({ openings, version = 0 }: { openings: { id: string; title: string }[]; version?: number }) {
   const [day, setDay] = useState<Day | null>(null)
@@ -61,14 +54,12 @@ export function StartOfDay({ openings, version = 0 }: { openings: { id: string; 
     }
   }
 
-  const list = (title: string, hint: string, people: DayPeople, empty: string, isNew = false) => (
-    <PeopleList key={`${title} ${jobId}`} title={title} hint={hint} people={people} empty={empty} isNew={isNew} onStart={(p) => void start(p)} onSpoke={canLog ? setSpoke : null} />
-  )
-
   return (
     <Card>
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-        <h2 className="list-title">Start your day: who to contact first</h2>
+        <h2 className="list-title">
+          New people to call first{day && day.fresh.total > 0 && <span className="muted"> ({day.fresh.total})</span>}
+        </h2>
         {openings.length > 1 && (
           <select className="select" aria-label="Opening" value={jobId} onChange={(e) => setJobId(e.target.value)} style={{ maxWidth: '100%' }}>
             <option value="">All open openings</option>
@@ -81,8 +72,7 @@ export function StartOfDay({ openings, version = 0 }: { openings: { id: string; 
         )}
       </div>
       <p className="muted" style={{ margin: '4px 0 0' }}>
-        Nothing goes to a candidate until you send it.
-        {day && day.contacted > 0 && ` ${day.contacted} contacted in the last two days ${day.contacted === 1 ? 'isn’t' : 'aren’t'} listed.`}
+        They fit best and nobody has called them. Those we never wrote to come first. Nothing goes to a candidate until you send it.
       </p>
       {notice && (
         <div role="status" className="alert alert-info">
@@ -95,12 +85,7 @@ export function StartOfDay({ openings, version = 0 }: { openings: { id: string; 
         </div>
       )}
       {!day && !error && <p className="muted">Loading…</p>}
-      {day && (
-        <>
-          {list('Closest to an offer', 'They wait for us.', day.closest, 'Nobody is waiting for you.')}
-          {list('New people who fit best', 'Nobody has called them yet. Those we never wrote to come first.', day.fresh, 'Nobody new with a good match.', true)}
-        </>
-      )}
+      {day && <PeopleList key={jobId} people={day.fresh} onStart={(p) => void start(p)} onSpoke={canLog ? setSpoke : null} />}
       {starting && (
         <StartStep
           row={starting.row}
@@ -132,86 +117,62 @@ export function StartOfDay({ openings, version = 0 }: { openings: { id: string; 
 }
 
 function PeopleList({
-  title,
-  hint,
-  people,
-  empty,
-  isNew,
+  people: { total, people },
   onStart,
   onSpoke,
 }: {
-  title: string
-  hint: string
-  people: DayPeople
-  empty: string
-  isNew: boolean
+  people: Day['fresh']
   onStart: (p: DayPerson) => void
   onSpoke: ((p: DayPerson) => void) | null
 }) {
   const [all, setAll] = useState(false)
-  const shown = all ? people.people : people.people.slice(0, SHOWN)
+  if (total === 0) return <p className="muted day-list">Nobody new with a good match.</p>
   return (
     <section className="day-list">
-      <h3 className="day-title">
-        {title} {people.total > 0 && <span className="muted">({people.total})</span>}
-        {people.total > 0 && <span className="day-hint muted"> {hint}</span>}
-      </h3>
-      {people.total === 0 ? (
-        <p className="muted" style={{ margin: 0 }}>
-          {empty}
-        </p>
-      ) : (
-        <ol className="list-rows" aria-label={title}>
-          {shown.map((p, i) => (
-            <li key={p.applicationId} className="list-row">
-              <span className="day-no" aria-hidden="true">
-                {i + 1}
-              </span>
-              <div className="day-who">
-                <Link className="list-name" to={`/candidates/${p.applicationId}`}>
-                  {p.name}
-                </Link>
-                <span className="muted"> · {p.jobTitle}</span>
-                <div>
-                  {p.why[0]}
-                  {p.emailedAt && <span title={new Date(p.emailedAt).toLocaleString()}> · emailed {ago(daysSince(p.emailedAt))}</span>}
-                </div>
-                <div className="muted">
-                  {[...p.why.slice(1), wait(p, isNew)].filter(Boolean).join(' · ')}
-                  {p.phone && (
-                    <>
-                      {' · '}
-                      <a href={`tel:${p.phone.replace(/[^+\d]/g, '')}`}>{p.phone}</a>
-                    </>
-                  )}
-                </div>
+      <ol className="list-rows" aria-label="New people to call first">
+        {(all ? people : people.slice(0, SHOWN)).map((p, i) => (
+          <li key={p.applicationId} className="list-row">
+            <span className="day-no" aria-hidden="true">
+              {i + 1}
+            </span>
+            <div className="day-who">
+              <Link className="list-name" to={`/candidates/${p.applicationId}`}>
+                {p.name}
+              </Link>
+              <span className="muted"> · {p.jobTitle}</span>
+              <div>
+                {p.why[0]}
+                {p.emailedAt && <span title={new Date(p.emailedAt).toLocaleString()}> · emailed {ago(daysSince(p.emailedAt))}</span>}
               </div>
-              <div className="row">
-                {p.next && onSpoke && (
-                  <Button size="sm" variant="ghost" aria-label={`Spoke to them: ${p.name}`} onClick={() => onSpoke(p)}>
-                    Spoke to them
-                  </Button>
-                )}
-                {p.next ? (
-                  <Button size="sm" aria-label={`${p.action}: ${p.name}`} onClick={() => onStart(p)}>
-                    {p.action}
-                  </Button>
-                ) : (
-                  <Link className="btn btn-sm btn-primary" to={p.link!} aria-label={`${p.action}: ${p.name}`}>
-                    {p.action}
-                  </Link>
+              <div className="muted">
+                {[...p.why.slice(1), p.since && `added ${ago(daysSince(p.since))}`].filter(Boolean).join(' · ')}
+                {p.phone && (
+                  <>
+                    {' · '}
+                    <a href={`tel:${p.phone.replace(/[^+\d]/g, '')}`}>{p.phone}</a>
+                  </>
                 )}
               </div>
-            </li>
-          ))}
-        </ol>
-      )}
-      {!all && people.people.length > SHOWN && (
-        <Button size="sm" variant="secondary" onClick={() => setAll(true)} aria-label={`Show more: ${title}`}>
-          Show {people.people.length - SHOWN} more
+            </div>
+            <div className="row">
+              {onSpoke && (
+                <Button size="sm" variant="ghost" aria-label={`Spoke to them: ${p.name}`} onClick={() => onSpoke(p)}>
+                  Spoke to them
+                </Button>
+              )}
+              <Button size="sm" aria-label={`${p.action}: ${p.name}`} onClick={() => onStart(p)}>
+                {p.action}
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ol>
+      {!all && people.length > SHOWN && (
+        <Button size="sm" variant="secondary" onClick={() => setAll(true)}>
+          Show {people.length - SHOWN} more
         </Button>
       )}
-      {all && people.total > people.people.length && <Link to="/interviews">See everyone on Hiring steps</Link>}
+      {all && total > people.length && <Link to="/interviews">See everyone on Hiring steps</Link>}
     </section>
   )
 }

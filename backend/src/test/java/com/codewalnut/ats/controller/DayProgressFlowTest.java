@@ -437,6 +437,119 @@ class DayProgressFlowTest {
         assertThat(next("waiting", "Kabir")).containsExactly("Candidate: make the code public. Last emailed on " + date(Instant.now()));
     }
 
+    private void longAgo(String app) {
+        int days = 9;
+        jdbc.update("UPDATE application_event SET created_at = created_at - INTERVAL ? DAY WHERE application_id = UUID_TO_BIN(?)", days, app);
+        jdbc.update("UPDATE hiring_step_mark SET marked_at = marked_at - INTERVAL ? DAY WHERE application_id = UUID_TO_BIN(?)", days, app);
+        jdbc.update("UPDATE take_home SET sent_at = sent_at - INTERVAL ? DAY, submitted_at = submitted_at - INTERVAL ? DAY WHERE application_id = UUID_TO_BIN(?)", days, days, app);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> actions(Map<String, Object> person) {
+        return (List<Map<String, Object>>) person.get("actions");
+    }
+
+    private static List<Object> labels(Map<String, Object> person) {
+        return actions(person).stream().map(x -> x.get("label")).toList();
+    }
+
+    /** PIPE-72: whoever waits for us is in the table too, with what to press, whose turn it is and how far from an offer they are. */
+    @Test
+    void whoIsOnTheWayToAnOfferIsThereWithWhatToPress() throws Exception {
+        String met = candidate("Meena");
+        mark(met, "IN_PERSON", "PASSED");
+        longAgo(met);
+        String coded = candidate("Kabir");
+        handedIn(coded);
+        ok(recruiter, post("/api/v1/take-homes/code-reviews"), null);
+        longAgo(coded);
+        String called = candidate("Asha");
+        mark(called, "CALL", "PASSED");
+        longAgo(called);
+        candidate("Newcomer");
+
+        String day = day();
+        assertThat(names(day, "waiting")).isEmpty();
+        assertThat(names(day, "others")).isEmpty();
+        assertThat(names(day, "closest")).containsExactlyInAnyOrder("Meena", "Kabir", "Asha");
+        Map<String, Object> meena = person(day, "closest", "Meena");
+        Map<String, Object> kabir = person(day, "closest", "Kabir");
+        Map<String, Object> asha = person(day, "closest", "Asha");
+        assertThat((Integer) meena.get("distance")).isLessThan((Integer) kabir.get("distance"));
+        assertThat((Integer) kabir.get("distance")).isLessThan((Integer) asha.get("distance"));
+        assertThat(meena).containsEntry("turn", "US").containsEntry("reject", false).containsEntry("jobId", job);
+        assertThat(actions(meena)).singleElement().satisfies(x -> assertThat(x).containsEntry("label", "Book HR round").containsEntry("start", "HR").containsEntry("link", null));
+        assertThat(what(meena)).first().isEqualTo("Passed the in person interview");
+        // Nobody has spoken to them: that comes before a longer interview, however good the code is.
+        assertThat((List<String>) kabir.get("next")).containsExactly("You decide: 15 min call or reject");
+        assertThat(kabir).containsEntry("score", 78).containsEntry("reject", true);
+        assertThat(actions(kabir)).singleElement().satisfies(x -> assertThat(x).containsEntry("label", "Arrange the call").containsEntry("start", "CALL"));
+        assertThat(labels(asha)).containsExactly("Send AI interview");
+    }
+
+    /** PIPE-72: what the candidate has already isn't sent twice, and two things they still have to do are one reminder. */
+    @Test
+    void whatIsWithTheCandidateIsRemindedNotSentAgain() throws Exception {
+        String app = candidate("Ravi");
+        tookAiInterview(app, 48, 0);
+        ok(recruiter, post("/api/v1/take-homes/recorded"), "{\"template\":\"GREENFIELD\",\"assignments\":[{\"applicationId\":\"" + app + "\",\"sentAt\":\""
+                + Instant.now().minus(Duration.ofDays(1)) + "\"}]}");
+        Map<String, Object> ravi = person(day(), "waiting", "Ravi");
+        assertThat((List<String>) ravi.get("next")).first().isEqualTo("You decide: go on or reject");
+        assertThat(ravi).containsEntry("turn", "US").containsEntry("reject", true);
+        assertThat(labels(ravi)).containsExactly("Go on", "Remind");
+        assertThat(actions(ravi).getLast()).containsEntry("link", "/candidates/" + app + "?tab=candidate&template=remind_coding");
+
+        jdbc.update("UPDATE assessment_invite SET status = 'SENT', submitted_at = NULL, ai_score = NULL, due_at = UTC_TIMESTAMP(6) + INTERVAL 1 DAY "
+                + "WHERE application_id = UUID_TO_BIN(?)", app);
+        ravi = person(day(), "others", "Ravi");
+        assertThat(ravi).containsEntry("turn", "CANDIDATE").containsEntry("reject", false);
+        assertThat(actions(ravi)).singleElement().satisfies(x -> assertThat(x).containsEntry("label", "Remind")
+                .containsEntry("link", "/candidates/" + app + "?tab=candidate&template=remind_both"));
+    }
+
+    /** PIPE-72: whoever was asked for free times doesn't drop out of the table while we wait for them. */
+    @Test
+    void whoWasAskedForFreeTimesStays() throws Exception {
+        String app = candidate("Nila");
+        handedIn(app);
+        longAgo(app);
+        assertThat((List<String>) person(day(), "closest", "Nila").get("next")).containsExactly("You decide: 15 min call or reject");
+        jdbc.update("INSERT INTO interview_request (id, application_id, token, interviewers, duration_minutes, title, status, interview_round, created_by, created_at, "
+                + "updated_at, company_id) SELECT UUID_TO_BIN(UUID()), id, ?, ?, 15, 'Interview', 'WAITING', 'SCREENING', ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), company_id "
+                + "FROM application WHERE id = UUID_TO_BIN(?)", UUID.randomUUID().toString(), "admin@" + domain, "recruiter@" + domain, app);
+        Map<String, Object> nila = person(day(), "closest", "Nila");
+        assertThat(nila).containsEntry("turn", "CANDIDATE");
+        assertThat((List<String>) nila.get("next")).containsExactly("Candidate: send free times for the 15 min call");
+        assertThat(what(nila)).first().asString().startsWith("Asked for free times for the 15 min call on ");
+    }
+
+    /** PIPE-72, PIPE-71: an unanswered email comes before everything else about them. */
+    @Test
+    void anUnansweredEmailIsTheFirstThingToDo() throws Exception {
+        String app = candidate("Omar");
+        held(app, "SCREENING", "admin");
+        assertThat(person(day(), "waiting", "Omar")).containsEntry("asked", false);
+        jdbc.update("INSERT INTO autopilot_action (id, job_id, application_id, kind, status, detail, created_at, company_id) SELECT UUID_TO_BIN(UUID()), job_id, id, "
+                + "'ASKED', 'DONE', 'Asks for another time', UTC_TIMESTAMP(6), company_id FROM application WHERE id = UUID_TO_BIN(?)", app);
+        Map<String, Object> omar = person(day(), "waiting", "Omar");
+        assertThat(omar).containsEntry("asked", true);
+        assertThat((List<String>) omar.get("next")).containsExactly("You: answer their email. Asks for another time", "You decide: AI interview or reject");
+        assertThat(labels(omar)).containsExactly("Answer", "Send AI interview");
+        assertThat(actions(omar).getFirst()).containsEntry("link", "/candidates/" + app + "?tab=candidate");
+    }
+
+    /** PIPE-67: what a candidate changed on their own page isn't the team's note. */
+    @Test
+    void theCandidatesOwnChangesAreNotTheTeamsNote() throws Exception {
+        String app = candidate("Tara");
+        held(app, "SCREENING", "admin");
+        jdbc.update("INSERT INTO application_event (id, application_id, type, note, actor_email, created_at, company_id) SELECT UUID_TO_BIN(UUID()), a.id, 'NOTE', "
+                + "'Candidate updated their profile: date of birth', c.email, UTC_TIMESTAMP(6), a.company_id FROM application a JOIN candidate c ON c.id = a.candidate_id "
+                + "WHERE a.id = UUID_TO_BIN(?)", app);
+        assertThat(person(day(), "waiting", "Tara")).containsEntry("note", null);
+    }
+
     private static String date(Instant at) {
         return DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH).format(at.atZone(ZoneId.of("Asia/Kolkata")));
     }
