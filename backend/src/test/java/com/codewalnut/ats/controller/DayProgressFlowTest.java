@@ -89,7 +89,7 @@ class DayProgressFlowTest {
     }
 
     private void mark(String app, String step, String how) throws Exception {
-        ok(recruiter, put("/api/v1/applications/" + app + "/steps/" + step), "{\"status\":\"" + how + "\"}");
+        ok(recruiter, put("/api/v1/applications/" + app + "/steps/" + step), "{\"status\":\"" + how + "\",\"note\":\"Not for this role\"}");
     }
 
     private void answer(String interview, String decision) throws Exception {
@@ -233,7 +233,7 @@ class DayProgressFlowTest {
         mark(coded, "CODING", "NOT_PASSED");
         day = day();
         assertThat(names(day, "waiting")).isEmpty();
-        assertThat(person(day, "others", "Kabir")).containsEntry("outcome", "Not passed");
+        assertThat(person(day, "others", "Kabir")).containsEntry("outcome", "Rejected");
     }
 
     /** PIPE-67: someone stays for a week until they have a status. Home names nobody twice: older ones are on its own lists. */
@@ -318,7 +318,8 @@ class DayProgressFlowTest {
         assertThat(person(day(), "waiting", "Asha")).containsEntry("starts", "Can start: Immediately");
 
         mark(app, "CALL", "NOT_PASSED");
-        assertThat(person(day(), "others", "Asha")).containsEntry("status", "15 min call not passed").containsEntry("tone", "STOP");
+        assertThat(person(day(), "others", "Asha")).containsEntry("status", "Rejected").containsEntry("tone", "STOP");
+        ok(recruiter, patch("/api/v1/applications/" + app + "/stage"), "{\"stage\":\"SOURCED\"}");
         mark(app, "CALL", "PASSED");
         assertThat(person(day(), "others", "Asha")).containsEntry("status", "Ready for the AI interview").containsEntry("tone", "GOOD");
     }
@@ -394,7 +395,8 @@ class DayProgressFlowTest {
         mark(app, "IN_PERSON", "PASSED");
         assertThat(next("others", "Asha")).containsExactly("HR: book the HR round");
         mark(app, "IN_PERSON", "NOT_PASSED");
-        assertThat(next("others", "Asha")).containsExactly("You: reject, or go on anyway");
+        assertThat(next("others", "Asha")).as("nothing is left to decide").isEmpty();
+        ok(recruiter, patch("/api/v1/applications/" + app + "/stage"), "{\"stage\":\"SELECTED_FOR_INTERVIEW\"}");
         mark(app, "IN_PERSON", "PASSED");
         mark(app, "HR", "PASSED");
         assertThat(next("others", "Asha")).containsExactly("HR: make the offer");

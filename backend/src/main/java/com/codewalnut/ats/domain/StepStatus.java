@@ -1,9 +1,9 @@
 package com.codewalnut.ats.domain;
 
-/** PIPE-58: how a person says a step went. PASSED and SKIPPED open the next step; NOT_PASSED waits for a decision. */
+/** PIPE-58: how a person says a step went. PASSED and SKIPPED open the next step; NOT_PASSED rejects the candidate (PIPE-70). */
 public enum StepStatus {
     PASSED("Passed"),
-    NOT_PASSED("Not passed"),
+    NOT_PASSED("Rejected"),
     SKIPPED("Skipped");
 
     private final String label;

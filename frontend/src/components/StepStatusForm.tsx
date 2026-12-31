@@ -2,11 +2,11 @@ import { useState, type FormEvent } from 'react'
 import { setStepStatus, type JourneyStep, type StartKey, type StepStatus } from '../api/openingDashboard'
 import { Button } from './ui'
 
-export const STEP_STATUS: Record<StepStatus, string> = { PASSED: 'Passed', NOT_PASSED: 'Not passed', SKIPPED: 'Skipped' }
+export const STEP_STATUS: Record<StepStatus, string> = { PASSED: 'Passed', NOT_PASSED: 'Rejected', SKIPPED: 'Skipped' }
 
 const CHOICES: { status: StepStatus; title: string; what: string }[] = [
   { status: 'PASSED', title: 'Passed', what: 'It took place and they go on to the next step.' },
-  { status: 'NOT_PASSED', title: 'Not passed', what: 'It took place and they don’t go on. Nothing is sent, and their stage stays as it is.' },
+  { status: 'NOT_PASSED', title: 'Rejected', what: 'They don’t go on. They are out of this opening. The candidate isn’t told.' },
   { status: 'SKIPPED', title: 'Skip this step', what: 'It isn’t needed. Go on to the next step without it.' },
 ]
 
@@ -40,7 +40,7 @@ export function StepStatusForm({
         next === null
           ? `${step.label}: the status now follows what happened in the app.`
           : next === 'NOT_PASSED'
-            ? `${step.label}: not passed. When you have decided, set ${name.split(' ')[0]}’s stage to Rejected, or start another step.`
+            ? `${name.split(' ')[0]} is rejected at the ${step.label}. To undo it, change their stage.`
             : `${step.label}: ${STEP_STATUS[next].toLowerCase()}. ${name.split(' ')[0]} can go on to the next step.`,
       )
     } catch (e) {
@@ -72,8 +72,8 @@ export function StepStatusForm({
         ))}
       </fieldset>
       <label className="field">
-        Note for the team (optional, kept in History)
-        <textarea className="textarea form-text" rows={3} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
+        {status === 'NOT_PASSED' ? 'Why are they rejected? (for the team, kept in History)' : 'Note for the team (optional, kept in History)'}
+        <textarea className="textarea form-text" rows={3} maxLength={2000} required={status === 'NOT_PASSED'} value={note} onChange={(e) => setNote(e.target.value)} />
       </label>
       {error && (
         <div role="alert" className="alert alert-error">
@@ -81,7 +81,7 @@ export function StepStatusForm({
         </div>
       )}
       <div className="row" style={{ flexWrap: 'wrap' }}>
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" disabled={busy || (status === 'NOT_PASSED' && !note.trim())}>
           Save
         </Button>
         <Button type="button" variant="ghost" onClick={onClose}>

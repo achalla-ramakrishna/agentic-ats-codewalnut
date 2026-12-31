@@ -16,7 +16,7 @@ const LEGEND: [Tone, string][] = [
   ['GOOD', 'Work received or step passed'],
   ['DATE', 'Interview booked'],
   ['WAIT', 'Needs action or on hold'],
-  ['STOP', 'Not passed or rejected'],
+  ['STOP', 'Rejected'],
 ]
 const Dot = ({ tone }: { tone: Tone }) => (tone === 'PLAIN' ? null : <span className={`day-dot day-dot-${tone.toLowerCase()}`} aria-hidden="true" />)
 

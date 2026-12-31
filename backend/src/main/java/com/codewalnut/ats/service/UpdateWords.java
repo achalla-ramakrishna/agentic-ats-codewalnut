@@ -60,7 +60,7 @@ final class UpdateWords {
         }
         StepStatus mark = OpeningDashboardService.decided(d, a, step);
         if (mark == StepStatus.NOT_PASSED) {
-            return agency ? UNDER_REVIEW : capital(name(step)) + " not passed";
+            return agency ? UNDER_REVIEW : StepStatus.NOT_PASSED.getLabel();
         }
         return switch (step) {
             case CALL -> OpeningDashboardService.started(d, a, InterviewRound.SCREENING) ? round(a, d, InterviewRound.SCREENING, now)
@@ -110,7 +110,7 @@ final class UpdateWords {
     }
 
     /**
-     * The colour of a status (PIPE-69): STOP, not passed or out; WAIT, somebody has to act or it is on hold; DATE, a meeting is booked;
+     * The colour of a status (PIPE-69): STOP, rejected or out; WAIT, somebody has to act or it is on hold; DATE, a meeting is booked;
      * GOOD, work came in or a step was passed; WORK, under way; PLAIN, nothing said. Read from the words, as they can be changed by hand.
      */
     static String tone(String status) {

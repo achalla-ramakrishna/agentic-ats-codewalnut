@@ -19,7 +19,7 @@ the client is. ATS Grove didn't know which agency a candidate came from.
 3. **There are two kinds of readers, and one never becomes the other.** A colleague hears about everyone, with phones, scores and the
    last note, and must be able to see candidates in ATS Grove, as must whoever is copied. An agency hears about its own candidates.
 4. **A candidate has one agency** (`candidate.agency_id`, V79), set by a person. Every row is checked against it on saving and again on
-   sending, whatever the page sends. An agency's draft has other words than ours: "Under review" instead of "not passed", and no
+   sending, whatever the page sends. An agency's draft has other words than ours: "Under review" instead of a decision that is still open, and no
    scores or notes. A text about pay or with the client's name is refused.
 5. **What somebody adds to a candidate's notes for a colleague is kept on the candidate's record** when the email is sent, so the update
    and the tracker don't drift apart. An agency's notes are not our notes, so they stay in the email.

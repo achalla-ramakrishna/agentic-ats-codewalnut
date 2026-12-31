@@ -77,7 +77,7 @@ describe('Progress of the day (PIPE-65)', () => {
     expect(within(omar).getByRole('link', { name: more.phone })).toHaveAttribute('href', 'tel:+919000000001')
     expect(omar).toHaveTextContent('Notice period: 30 days')
     expect(within(screen.getByRole('list', { name: 'What the colours mean' })).getAllByRole('listitem').map((l) => l.textContent)).toEqual([
-      'Under way', 'Work received or step passed', 'Interview booked', 'Needs action or on hold', 'Not passed or rejected',
+      'Under way', 'Work received or step passed', 'Interview booked', 'Needs action or on hold', 'Rejected',
     ])
   })
 
