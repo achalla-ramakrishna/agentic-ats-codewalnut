@@ -34,16 +34,25 @@ final class UpdateWords {
             return "Offer stage";
         }
         HiringStep step = HiringStep.valueOf(at);
-        boolean coding = NextStep.open(a, d) != null && OpeningDashboardService.marked(d, a, HiringStep.CODING) == null;
+        TakeHome open = OpeningDashboardService.marked(d, a, HiringStep.CODING) == null ? NextStep.open(a, d) : null;
         AssessmentInvite ai = OpeningDashboardService.ai(d, a);
         boolean aiSent = ai != null && !OpeningDashboardService.taken(ai) && !NextStep.over(ai, now) && OpeningDashboardService.marked(d, a, HiringStep.AI_INTERVIEW) == null;
         boolean toStart = at.equals(OpeningDashboardService.nextStep(a, d));
-        if (step == HiringStep.AI_INTERVIEW || step == HiringStep.CODING) {
-            if (aiSent && coding) {
-                return "AI interview and coding assignment sent";
-            }
-            if (toStart && coding) {
-                return "Coding assignment sent";
+        // Some are sent both at once, and some before anybody called them.
+        if (step == HiringStep.AI_INTERVIEW || step == HiringStep.CODING || step == HiringStep.CALL && toStart) {
+            if (open != null) {
+                String work = "coding assignment " + waits(open, now);
+                if (aiSent) {
+                    return ("AI interview sent, " + work).replace(" sent, coding assignment sent", " and coding assignment sent");
+                }
+                if (ai != null && OpeningDashboardService.taken(ai) && OpeningDashboardService.marked(d, a, HiringStep.AI_INTERVIEW) == null) {
+                    return "AI interview done, " + work;
+                }
+                if (toStart) {
+                    return capital(work);
+                }
+            } else if (toStart && aiSent) {
+                return "AI interview sent";
             }
         }
         if (toStart) {
@@ -77,7 +86,12 @@ final class UpdateWords {
     }
 
     private static String coding(TakeHome h, Instant now) {
-        return "Coding assignment " + (h.getSubmittedAt() != null ? "received" : h.getDueAt().isBefore(now) ? "overdue" : "sent");
+        return "Coding assignment " + (h.getSubmittedAt() != null ? "received" : waits(h, now));
+    }
+
+    /** One that went out from somebody's own mailbox has no date we know of. */
+    private static String waits(TakeHome h, Instant now) {
+        return !h.isUnanswered() && h.getDueAt().isBefore(now) ? "overdue" : "sent";
     }
 
     /** For a colleague: the tracker says "You" to whoever opens it, an email must say who that is. */
@@ -95,13 +109,16 @@ final class UpdateWords {
         }).distinct().collect(Collectors.joining("\n"));
     }
 
-    /** GOOD, WAIT, STOP, DATE or PLAIN: the colour behind a status. Read from the words, as they can be changed by hand. */
+    /**
+     * The colour of a status (PIPE-69): STOP, not passed or out; WAIT, somebody has to act or it is on hold; DATE, a meeting is booked;
+     * GOOD, work came in or a step was passed; WORK, under way; PLAIN, nothing said. Read from the words, as they can be changed by hand.
+     */
     static String tone(String status) {
-        String s = status == null ? "" : status.toLowerCase(Locale.ENGLISH);
-        return s.matches(".*(reject|withdrawn|not selected|not passed|no show).*") ? "STOP"
-                : s.matches(".*(hold|overdue|ended|didn't take place|under review|waiting|pending).*") ? "WAIT"
-                : s.matches(".*(ready|passed|selected|offer|joined).*") ? "GOOD"
-                : s.matches(".* on \\d{1,2} [a-z]{3}.*") ? "DATE" : "PLAIN";
+        String s = status == null ? "" : status.strip().toLowerCase(Locale.ENGLISH);
+        return s.isEmpty() ? "PLAIN" : s.matches(".*(reject|withdrawn|not selected|not passed|no show).*") ? "STOP"
+                : s.matches(".*(hold|overdue|ended|didn't take place|under review|waiting|pending|decision).*|.* (done|completed)") ? "WAIT"
+                : s.matches(".* on \\d{1,2} [a-z]{3}.*") ? "DATE"
+                : s.matches(".*(received|handed in|ready|passed|selected|offer|joined).*") ? "GOOD" : "WORK";
     }
 
     private static String name(HiringStep step) {

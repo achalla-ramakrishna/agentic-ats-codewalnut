@@ -213,10 +213,16 @@ export interface StartOfDay {
 export const getStartOfDay = (jobId?: string) => api<StartOfDay>(`/home/start-of-day${jobId ? `?jobId=${jobId}` : ''}`)
 
 /** PIPE-65: someone something happened to today. */
+/** PIPE-69: the colour of a status: under way, work came in or passed, a meeting is booked, somebody has to act or on hold, out, nothing said. */
+export type Tone = 'WORK' | 'GOOD' | 'DATE' | 'WAIT' | 'STOP' | 'PLAIN'
 export interface ProgressPerson {
   applicationId: string
   name: string
+  phone: string | null
   jobTitle: string
+  /** PIPE-69: how they stand, in the words of the daily update. */
+  status: string
+  tone: Tone
   /** Each thing, in order. */
   what: string[]
   /** The result in one or two words; null while there is none. */
@@ -227,6 +233,8 @@ export interface ProgressPerson {
   step: StartKey | null
   /** The feedback form this person may still fill in. */
   feedback: string | null
+  /** PIPE-69: when they can start, such as "Notice period: 30 days"; null when nobody knows. */
+  starts: string | null
   /** The last note somebody of the team wrote; by is their email. */
   note: { text: string; by: string | null; at: string } | null
 }

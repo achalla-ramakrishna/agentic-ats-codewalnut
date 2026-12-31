@@ -67,7 +67,7 @@ describe('Home (PIPE-56)', () => {
     ])
     await screen.findByRole('list', { name: 'Waiting for a reply' })
     await screen.findByText('Nobody is waiting for you.')
-    await screen.findByText('Nobody waits for a decision.')
+    await screen.findByText('Nobody is under way yet.')
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
       'Interviews today and tomorrow', 'Progress of the day', 'Start your day: who to contact first', 'Waiting for a reply', 'Open openings',
     ])

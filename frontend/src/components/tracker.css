@@ -980,46 +980,147 @@
   overflow-wrap: anywhere;
 }
 
-/* The day as a tracker: who, what comes next, and the status (PIPE-66, PIPE-67); on a phone they are below each other */
-.day-head {
-  display: none;
-  gap: 8px 16px;
-  padding: 8px 0 4px;
-  color: var(--color-text-muted);
-  font-size: 14px;
+/* The day as one numbered table with a coloured status (PIPE-66, PIPE-67, PIPE-69); on a narrow screen each person is a block */
+.day-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
 }
-.day-next {
-  flex: 1 1 100%;
+.day-dot {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+.day-dot-work {
+  background: var(--tone-work-dot);
+}
+.day-dot-good {
+  background: var(--tone-good-dot);
+}
+.day-dot-date {
+  background: var(--tone-date-dot);
+}
+.day-dot-wait {
+  background: var(--tone-wait-dot);
+}
+.day-dot-stop {
+  background: var(--tone-stop-dot);
+}
+.day-people {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.day-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  border: 1px solid var(--color-border);
+}
+.day-people > .day-row {
+  margin-bottom: 12px;
+}
+.day-row > * {
+  grid-column: 1 / -1;
   min-width: 0;
+  padding: 8px 10px;
   overflow-wrap: anywhere;
 }
-.day-next-label {
+.day-row > .day-no {
+  grid-column: 1;
+  padding-right: 0;
+}
+.day-row > .day-who {
+  grid-column: 2;
+}
+.day-row.day-head {
+  display: none;
+}
+.day-name {
+  color: var(--color-text);
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+.day-label {
   display: block;
   color: var(--color-text-muted);
-  font-size: 14px;
+  font-size: var(--text-sm);
 }
-.day-note {
+.day-status > .input {
+  width: 100%;
+  margin-top: 8px;
+}
+.day-status-work {
+  background: var(--tone-work);
+  color: var(--tone-work-text);
+}
+.day-status-good {
+  background: var(--tone-good);
+  color: var(--tone-good-text);
+}
+.day-status-date {
+  background: var(--tone-date);
+  color: var(--tone-date-text);
+}
+.day-status-wait {
+  background: var(--tone-wait);
+  color: var(--tone-wait-text);
+}
+.day-status-stop {
+  background: var(--tone-stop);
+  color: var(--tone-stop-text);
+}
+.day-notes > .row {
   margin-top: 4px;
+}
+.day-notes > .row > .btn {
+  padding-left: 0;
 }
 .day-update {
   display: grid;
-  flex: 1 1 100%;
   gap: 6px;
   min-width: 0;
+  margin-top: 8px;
   justify-items: start;
 }
-.day-update > .input,
 .day-update > .textarea,
 .day-update > .alert {
   width: 100%;
 }
-@media (min-width: 900px) {
-  .day-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 28%) 220px;
-    align-items: start;
+@media (min-width: 1100px) {
+  .day-table {
+    border: 1px solid var(--color-border);
   }
-  .day-next-label {
+  .day-row,
+  .day-row.day-head {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 20fr) minmax(0, 20fr) minmax(0, 26fr) minmax(0, 30fr);
+    border: 0;
+  }
+  .day-people > .day-row {
+    margin: 0;
+    border-top: 1px solid var(--color-border);
+  }
+  .day-row > *,
+  .day-row > .day-no,
+  .day-row > .day-who {
+    grid-column: auto;
+    padding: 10px;
+  }
+  .day-row > * + * {
+    border-left: 1px solid var(--color-border);
+  }
+  .day-head {
+    background: var(--color-table-head);
+    color: var(--color-table-head-text);
+    font-weight: 700;
+  }
+  .day-label {
     position: absolute;
     width: 1px;
     height: 1px;

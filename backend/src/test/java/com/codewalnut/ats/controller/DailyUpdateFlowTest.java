@@ -190,7 +190,8 @@ class DailyUpdateFlowTest {
         String sent = send(reader, second, 200);
         assertThat((String) JsonPath.read(sent, "$.sentBy")).isEqualTo("recruiter@" + domain);
         assertThat(mails("admin@" + domain)).singleElement().satisfies(m -> {
-            assertThat(m.html()).isEqualTo(JsonPath.<String>read(sent, "$.html")).contains(">1</td>").contains("On hold").contains("font-size:16px;\">Tara");
+            assertThat(m.html()).isEqualTo(JsonPath.<String>read(sent, "$.html")).contains(">1</td>").contains("🟠 On hold").contains("font-size:16px;\">Tara")
+                    .as("what the colours mean").contains("🔵 Under way").contains("🔴 Not passed or rejected");
             assertThat(m.body()).contains("1. Tara (").contains("Status: On hold").contains("Call her <b>tomorrow</b>.");
             assertThat(m.cc()).isEmpty();
         });

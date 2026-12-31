@@ -23,13 +23,16 @@ import com.codewalnut.ats.security.Capability;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +50,8 @@ public class JoiningService {
     /** The AI is asked to leave out what wasn't said, and sometimes says so instead. */
     private static final Pattern NOT_SAID = Pattern.compile(
             "(?i)\\W*(?:n/?a|none|nil|unknown|not (?:said|stated|given|mentioned|specified|provided|discussed|disclosed|available|applicable|asked)\\b.*)?\\W*");
+
+    private static final int STARTS = 120;
 
     private final JoiningFactsRepository facts;
     private final ApplicationRepository applications;
@@ -87,6 +92,29 @@ public class JoiningService {
         return view(actor, a);
     }
 
+    /**
+     * PIPE-69: when each of them can start, in a few words for the tracker: what the team wrote, else the notice period they named in
+     * the AI interview, else the one in their job portal profile. Never an amount of pay.
+     */
+    Map<UUID, String> starts(Collection<Application> people, OpeningDashboardService.Data d) {
+        Map<UUID, JoiningFacts> written = facts.findByCandidateIdIn(people.stream().map(a -> a.getCandidate().getId()).collect(Collectors.toSet())).stream()
+                .collect(Collectors.toMap(JoiningFacts::getCandidateId, f -> f));
+        Map<UUID, String> starts = new HashMap<>();
+        for (Application a : people) {
+            JoiningFacts f = written.getOrDefault(a.getCandidate().getId(), new JoiningFacts());
+            List<Said> said = new ArrayList<>();
+            d.invites().getOrDefault(a.getId(), List.of()).forEach(i -> aiInterview(i, said));
+            profile(a, said);
+            Fact notice = first(f.getNoticePeriod(), f, said, Said::notice);
+            String text = f.getAvailableFrom() != null ? "Can start: " + f.getAvailableFrom() : notice != null ? "Notice period: " + notice.text() : null;
+            if (text != null) {
+                String line = PayWords.leaveOutAmounts(text.replaceAll("\\s+", " ")).replace(PayWords.LEFT_OUT, "").strip().replaceAll("[.\\s]+$", "");
+                starts.put(a.getId(), line.length() > STARTS ? line.substring(0, STARTS).strip() + "…" : line);
+            }
+        }
+        return starts;
+    }
+
     private Application application(UUID id) {
         return applications.findById(id).orElseThrow(() -> new NotFoundException("Candidate not found"));
     }
@@ -125,19 +153,25 @@ public class JoiningService {
                     }
                 });
         for (AssessmentInvite i : invites.findByApplicationCandidateIdOrderBySentAtDesc(candidateId)) {
-            InterviewReviews.Stored stored = i.getStatus() == AssessmentInvite.Status.SUBMITTED ? reviews.read(i) : null;
-            InterviewAgent.Review r = stored == null ? null : stored.review();
-            if (r != null) {
-                said.add(new Said("AI interview", i.getSubmittedAt(), null, r.noticePeriod(), r.expectedSalary()));
-            }
+            aiInterview(i, said);
         }
-        for (Application a : all) {
-            PortalProfile p = PortalProfile.read(a.getPortalProfile());
-            if (p != null) {
-                said.add(new Said((p.source() == null ? "Job portal" : p.source()) + " profile", a.getCreatedAt(), null, p.noticePeriod(), null));
-            }
-        }
+        all.forEach(a -> profile(a, said));
         return said;
+    }
+
+    private void aiInterview(AssessmentInvite i, List<Said> said) {
+        InterviewReviews.Stored stored = i.getStatus() == AssessmentInvite.Status.SUBMITTED ? reviews.read(i) : null;
+        InterviewAgent.Review r = stored == null ? null : stored.review();
+        if (r != null) {
+            said.add(new Said("AI interview", i.getSubmittedAt(), null, r.noticePeriod(), r.expectedSalary()));
+        }
+    }
+
+    private static void profile(Application a, List<Said> said) {
+        PortalProfile p = PortalProfile.read(a.getPortalProfile());
+        if (p != null) {
+            said.add(new Said((p.source() == null ? "Job portal" : p.source()) + " profile", a.getCreatedAt(), null, p.noticePeriod(), null));
+        }
     }
 
     private static Fact first(String written, JoiningFacts f, List<Said> said, Function<Said, String> part) {
