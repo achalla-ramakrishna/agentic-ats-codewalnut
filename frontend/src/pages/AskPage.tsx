@@ -10,8 +10,7 @@ import {
   type ChatMessage,
   type ConversationSummary,
 } from '../api/ask'
-import { ActionCards } from '../components/ActionCards'
-import { Markdown } from '../components/Markdown'
+import { ScoutMessages } from '../components/ScoutMessages'
 import { SCOUT } from '../components/scoutName'
 import { Button } from '../components/ui'
 import './AskPage.css'
@@ -170,20 +169,7 @@ export function AskPage() {
               )}
             </div>
           )}
-          {messages.map((m, i) =>
-            m.role === 'user' ? (
-              <div key={i} className="ask-msg ask-msg-user">
-                {m.text}
-              </div>
-            ) : (
-              <div key={i} className="ask-msg ask-msg-assistant">
-                <Markdown text={m.text} />
-                {m.actions && m.actions.length > 0 && chatId && (
-                  <ActionCards conversationId={chatId} actions={m.actions} onChange={(c) => setMessages(c.messages)} />
-                )}
-              </div>
-            ),
-          )}
+          <ScoutMessages chatId={chatId} messages={messages} onChange={(c) => setMessages(c.messages)} />
           {busy && (
             <div className="ask-msg ask-msg-assistant ask-thinking" role="status">
               Looking it up…

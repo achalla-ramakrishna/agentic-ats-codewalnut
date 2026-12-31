@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
-import { askAts, getAskStatus, getConversation, type Conversation } from '../api/ask'
 import { findCandidates, getSharedAnswer, type CandidateList, type CandidateSearch, type SharedAnswer } from '../api/candidates'
 import { listJobs, type Job } from '../api/tracker'
 import { useMe } from '../auth/AuthContext'
-import { AnswerCard, SharedAnswerCard } from '../components/AnswerCard'
+import { SharedAnswerCard } from '../components/AnswerCard'
 import { HIRING_STEPS } from '../components/hiringSteps'
 import { PdfAndShare } from '../components/PdfAndShare'
+import { useScout } from '../components/scoutContext'
 import { SCOUT } from '../components/scoutName'
 import { Button, Card, PageHeader } from '../components/ui'
 import '../components/tracker.css'
@@ -27,7 +27,7 @@ function daysAgo(iso: string | null) {
 
 /**
  * PIPE-55, PIPE-62: everyone across the openings, what is happening with each, and who has to act. One box finds a person or asks the
- * AI, Scout (ASK-10). The search and the answer stay in the address, so Back returns to them and a shared link opens the same.
+ * AI, Scout, whose chat opens at the bottom right (ASK-10, ASK-14). The search stays in the address, so Back returns to it.
  */
 export function CandidatesPage() {
   const me = useMe()
@@ -41,14 +41,12 @@ export function CandidatesPage() {
   const [jobs, setJobs] = useState<Job[]>([])
   const [list, setList] = useState<CandidateList | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [canAsk, setCanAsk] = useState(true)
-  const [asking, setAsking] = useState(false)
-  const [chat, setChat] = useState<Conversation | null>(null)
+  const { available: canAsk, ask: askScout, show: showChat } = useScout()
   const [shared, setShared] = useState<SharedAnswer | null>(null)
   const [askError, setAskError] = useState<string | null>(null)
   const box = useRef<HTMLInputElement>(null)
 
-  function change(next: Partial<CandidateSearch> & { page?: number; chat?: string | null; answer?: string | null }) {
+  function change(next: Partial<CandidateSearch> & { page?: number; answer?: string | null }) {
     setParams(
       (now) => {
         const all = new URLSearchParams(now)
@@ -66,7 +64,7 @@ export function CandidatesPage() {
   // Search a moment after typing stops.
   useEffect(() => {
     const q = isQuestion(typed) ? '' : typed.trim()
-    if (q === search.q || asking) return
+    if (q === search.q) return
     const timer = setTimeout(() => change({ q }), 250)
     return () => clearTimeout(timer)
   })
@@ -75,9 +73,6 @@ export function CandidatesPage() {
     listJobs()
       .then(setJobs)
       .catch(() => setJobs([]))
-    getAskStatus()
-      .then((s) => setCanAsk(s.available))
-      .catch(() => setCanAsk(false))
   }, [])
 
   const address = JSON.stringify(search)
@@ -92,13 +87,11 @@ export function CandidatesPage() {
     }
   }, [address, page])
 
-  // An answer that is in the address: after Back, or from a link a colleague sent.
+  // A link to an answer from before Scout had its own chat.
   useEffect(() => {
-    if (!chatId || chat?.id === chatId) return
-    getConversation(chatId)
-      .then(setChat)
-      .catch((e: unknown) => setAskError(e instanceof Error ? e.message : 'Could not open that answer'))
-  }, [chatId, chat])
+    if (chatId) showChat(chatId)
+  }, [chatId, showChat])
+  // An answer from the link a colleague sent.
   useEffect(() => {
     if (!sharedId) return
     getSharedAnswer(sharedId)
@@ -106,31 +99,18 @@ export function CandidatesPage() {
       .catch((e: unknown) => setAskError(e instanceof Error ? e.message : 'Could not open that answer'))
   }, [sharedId])
 
-  async function ask() {
-    const question = typed.trim()
-    if (!question || asking) return
-    setAsking(true)
-    setAskError(null)
-    try {
-      // With an answer open, the next question goes on from it.
-      const next = await askAts(question, chatId)
-      setChat(next)
-      setTyped('')
-      change({ q: '', chat: next.id, answer: null })
-    } catch (e) {
-      setAskError(e instanceof Error ? e.message : 'Scout could not answer. Please try again.')
-    } finally {
-      setAsking(false)
-    }
+  function ask() {
+    askScout(typed)
+    setTyped('')
   }
 
   function onSubmit(event: FormEvent) {
     event.preventDefault()
-    if (isQuestion(typed)) void ask()
+    if (isQuestion(typed) && canAsk) ask()
   }
 
   function closeAnswer() {
-    change({ chat: null, answer: null })
+    change({ answer: null })
     setAskError(null)
     box.current?.focus()
   }
@@ -165,23 +145,17 @@ export function CandidatesPage() {
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
         />
-        <Button type="button" disabled={!typed.trim() || asking || !canAsk} onClick={() => void ask()}>
-          {asking ? 'Looking it up…' : `${SCOUT} Ask Scout`}
+        <Button type="button" disabled={!typed.trim() || !canAsk} onClick={ask}>
+          {SCOUT} Ask Scout
         </Button>
       </form>
       {!canAsk && isQuestion(typed) && <p className="muted">Scout isn&apos;t switched on yet. You can still search by name, email or phone.</p>}
-      {asking && (
-        <p className="muted" role="status">
-          Scout is reading the steps, scores, notes and emails. This can take up to a minute.
-        </p>
-      )}
       {askError && (
         <div role="alert" className="alert alert-error">
           {askError}
         </div>
       )}
-      {chatId && chat?.id === chatId && <AnswerCard chat={chat} onChange={setChat} onAnother={closeAnswer} />}
-      {sharedId && shared?.id === sharedId && !chatId && <SharedAnswerCard answer={shared} onClose={closeAnswer} />}
+      {sharedId && shared?.id === sharedId && <SharedAnswerCard answer={shared} onClose={closeAnswer} />}
       <div className="find-filters" role="group" aria-label="Filters">
         {select('jobId', 'Opening', [
           ['', 'All openings'],

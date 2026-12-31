@@ -1508,8 +1508,3 @@
   min-height: 64px;
   font: inherit;
 }
-
-/* ASK-11: Scout at the top of Home. */
-.scout p {
-  margin: 0;
-}

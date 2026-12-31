@@ -258,7 +258,10 @@ class DayProgressFlowTest {
         mark(asked, "CALL", "PASSED");
         assertThat(person(day(), "others", "Omar")).containsEntry("outcome", "Passed");
         jdbc.update("UPDATE hiring_step_mark SET marked_at = marked_at - INTERVAL 1 DAY WHERE application_id = UUID_TO_BIN(?)", asked);
-        assertThat(day()).as("answered yesterday").doesNotContain("Omar");
+        day = day();
+        assertThat(names(day, "waiting")).as("answered yesterday").containsExactly("Priya");
+        assertThat(names(day, "others")).isEmpty();
+        assertThat(labels(person(day, "closest", "Omar"))).as("PIPE-73: and the next step is still to do").containsExactly("Send AI interview");
 
         daysAgo(second, 7);
         day = day();
@@ -515,13 +518,84 @@ class DayProgressFlowTest {
         handedIn(app);
         longAgo(app);
         assertThat((List<String>) person(day(), "closest", "Nila").get("next")).containsExactly("You decide: 15 min call or reject");
-        jdbc.update("INSERT INTO interview_request (id, application_id, token, interviewers, duration_minutes, title, status, interview_round, created_by, created_at, "
-                + "updated_at, company_id) SELECT UUID_TO_BIN(UUID()), id, ?, ?, 15, 'Interview', 'WAITING', 'SCREENING', ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), company_id "
-                + "FROM application WHERE id = UUID_TO_BIN(?)", UUID.randomUUID().toString(), "admin@" + domain, "recruiter@" + domain, app);
+        askedForTimes(app, "SCREENING");
         Map<String, Object> nila = person(day(), "closest", "Nila");
         assertThat(nila).containsEntry("turn", "CANDIDATE");
         assertThat((List<String>) nila.get("next")).containsExactly("Candidate: send free times for the 15 min call");
         assertThat(what(nila)).first().asString().startsWith("Asked for free times for the 15 min call on ");
+    }
+
+    private void askedForTimes(String app, String round) {
+        jdbc.update("INSERT INTO interview_request (id, application_id, token, interviewers, duration_minutes, title, status, interview_round, created_by, created_at, "
+                + "updated_at, company_id) SELECT UUID_TO_BIN(UUID()), id, ?, ?, 15, 'Interview', 'WAITING', ?, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), company_id "
+                + "FROM application WHERE id = UUID_TO_BIN(?)", UUID.randomUUID().toString(), "admin@" + domain, round, "recruiter@" + domain, app);
+    }
+
+    /** PIPE-73: whatever else is known about them, nobody who was asked for a call is said to need one. */
+    @Test
+    void whoWasAskedForACallIsNotAskedAgain() throws Exception {
+        String scored = candidate("Lata");
+        handedIn(scored);
+        tookAiInterview(scored, 54, 1);
+        String closed = candidate("Kabir");
+        handedIn(closed);
+        ok(recruiter, post("/api/v1/take-homes/code-reviews"), null);
+        jdbc.update("UPDATE code_review c JOIN take_home t ON t.id = c.take_home_id SET c.status = 'BLOCKED', c.sheet_json = NULL WHERE t.application_id = UUID_TO_BIN(?)", closed);
+        assertThat(next("waiting", "Lata")).containsExactly("You decide: 15 min call or reject");
+        askedForTimes(scored, "SCREENING");
+        askedForTimes(closed, "SCREENING");
+
+        String day = day();
+        for (String name : List.of("Lata", "Kabir")) {
+            Map<String, Object> asked = person(day, "waiting", name);
+            assertThat((List<String>) asked.get("next")).as(name).containsExactly("Candidate: send free times for the 15 min call");
+            assertThat(asked).containsEntry("turn", "CANDIDATE");
+            assertThat(labels(asked)).containsExactly("Remind");
+        }
+        // The call was made by phone after all: what comes next is the interview, also on the days after.
+        mark(scored, "CALL", "PASSED");
+        assertThat((List<String>) person(day(), "waiting", "Lata").get("next")).containsExactly("You decide: in person interview or reject");
+        longAgo(scored);
+        jdbc.update("UPDATE assessment_invite SET sent_at = sent_at - INTERVAL 10 DAY, submitted_at = submitted_at - INTERVAL 9 DAY WHERE application_id = UUID_TO_BIN(?)", scored);
+        jdbc.update("UPDATE interview_request SET created_at = created_at - INTERVAL 9 DAY WHERE application_id = UUID_TO_BIN(?)", scored);
+        ok(recruiter, post("/api/v1/take-homes/code-reviews"), null);
+        assertThat((List<String>) person(day(), "closest", "Lata").get("next")).containsExactly("You decide: in person interview or reject");
+    }
+
+    /** PIPE-73: a step that was dealt with yesterday leaves the next one to do, up to the offer: nobody falls out of the table in between. */
+    @Test
+    void nobodyFallsOutOnceAStepIsDealtWith() throws Exception {
+        String app = candidate("Meena");
+        handedIn(app);
+        mark(app, "CODING", "PASSED");
+        jdbc.update("UPDATE take_home SET sent_at = sent_at - INTERVAL 9 DAY, submitted_at = submitted_at - INTERVAL 2 DAY WHERE application_id = UUID_TO_BIN(?)", app);
+        Runnable yesterday = () -> {
+            jdbc.update("UPDATE application_event SET created_at = created_at - INTERVAL 1 DAY WHERE application_id = UUID_TO_BIN(?)", app);
+            jdbc.update("UPDATE hiring_step_mark SET marked_at = marked_at - INTERVAL 1 DAY WHERE application_id = UUID_TO_BIN(?)", app);
+        };
+        yesterday.run();
+        Map<String, Object> meena = person(day(), "closest", "Meena");
+        assertThat(labels(meena)).containsExactly("Book interview");
+        assertThat(meena).containsEntry("passed", List.of("CODING"));
+
+        mark(app, "HR", "PASSED");
+        assertThat(labels(person(day(), "others", "Meena"))).containsExactly("Open offers");
+        yesterday.run();
+        meena = person(day(), "closest", "Meena");
+        assertThat((List<String>) meena.get("next")).containsExactly("HR: make the offer");
+        assertThat(meena).containsEntry("turn", "US").containsEntry("distance", 0);
+    }
+
+    /** PIPE-73: a booked interview has its button too. */
+    @Test
+    void aBookedInterviewOpensFromTheRow() throws Exception {
+        String app = candidate("Sara");
+        String interview = held(app, "IN_PERSON", "recruiter");
+        jdbc.update("UPDATE interview SET start_at = start_at + INTERVAL 1 DAY, end_at = end_at + INTERVAL 1 DAY WHERE id = UUID_TO_BIN(?)", interview);
+        Map<String, Object> sara = person(day(), "others", "Sara");
+        assertThat(sara).containsEntry("turn", "BOOKED");
+        assertThat(actions(sara)).singleElement().satisfies(x -> assertThat(x).containsEntry("label", "Open interview")
+                .containsEntry("link", "/interviews/" + interview + "/feedback"));
     }
 
     /** PIPE-72, PIPE-71: an unanswered email comes before everything else about them. */

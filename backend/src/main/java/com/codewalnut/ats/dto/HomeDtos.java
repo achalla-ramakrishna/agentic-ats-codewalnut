@@ -46,11 +46,12 @@ public final class HomeDtos {
      * status and tone (PIPE-69): how they stand, as in the daily update, and its colour; starts: when they can start, null: not known.
      * PIPE-72: actions: what to press for what comes next, the most important first; reject: rejecting them is the other way on; turn: who has
      * to act, US, CANDIDATE, BOOKED, NOBODY or OUT; distance: how far from an offer, the nearest lowest; asked: they wait for an answer to an
-     * email; score: the AI's for their code, of 100, null: none; since: when they started to wait.
+     * email; score: the AI's for their code, of 100, null: none; since: when they started to wait;
+     * passed (PIPE-73): the hiring steps somebody said they passed.
      */
     public record DayPerson(UUID applicationId, String name, String phone, UUID jobId, String jobTitle, String status, String tone, List<String> what, String outcome,
             List<String> next, String step, String feedback, String starts, DayNote note, List<DayAction> actions, boolean reject, String turn, int distance,
-            boolean asked, Integer score, Instant since) {}
+            boolean asked, Integer score, Instant since, List<String> passed) {}
 
     /** label: the words on the button; start: the hiring step whose form it opens, else link: a page in ATS Grove; neither: the step was passed. */
     public record DayAction(String label, String start, String link) {}

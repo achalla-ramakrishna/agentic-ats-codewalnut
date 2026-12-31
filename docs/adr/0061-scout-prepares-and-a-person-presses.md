@@ -15,7 +15,8 @@ companies and to recruiting firms, with the agent as a part of it that has a nam
 
 1. **The agent is called Scout, with 🧭, everywhere.** ATS Grove is the application; Scout works in it, with what ATS Grove knows, and speaks
    for itself. The code, the tables and the addresses keep "ask": renaming them helps nobody.
-2. **Scout is where people already are**: at the top of Home, in the search on Candidates, and in the team chat. No page or menu was added.
+2. **Scout is where people already are**: in a small chat at the bottom right of every page (first at the top of Home; moved the same day,
+   ASK-14, so it is at hand everywhere and takes no room on Home), and in the team chat. No page or menu was added.
 3. **Scout prepares and a person presses.** Everything that sends, books or changes is a card with *Do it*, whatever the wording of the
    instruction. An AI can misread "Asha passed" and a candidate can't unread an email. The first line on Home is made without the AI, so
    opening the page costs nothing.

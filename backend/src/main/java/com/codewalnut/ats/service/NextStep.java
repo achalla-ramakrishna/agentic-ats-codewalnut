@@ -52,6 +52,10 @@ final class NextStep {
             return new Next(text, text.startsWith("Candidate:") ? Turn.CANDIDATE : Turn.US, action, null, link, false);
         }
 
+        private static Next booked(String text, Interview i) {
+            return new Next(text, Turn.BOOKED, "Open interview", null, "/interviews/" + i.getId() + "/feedback", false);
+        }
+
         private Next orReject() {
             return new Next(text, turn, action, start, link, true);
         }
@@ -210,19 +214,20 @@ final class NextStep {
         InterviewRequest r = OpeningDashboardService.request(d, a, round);
         Interview i = OpeningDashboardService.interview(d, a, round);
         if (i == null) {
-            return r == null ? decide(a, d, step) : InterviewRequest.WINDOWS_GIVEN.equals(r.getStatus())
+            return r == null ? decide(a, d, step, now) : InterviewRequest.WINDOWS_GIVEN.equals(r.getStatus())
                     ? Next.page("You: book the " + name + ", the candidate gave free times", "Pick a time", "/interviews")
                     : Next.page("Candidate: send free times for the " + name, "Remind", write(a, "remind_times"));
         }
         if (i.getStartAt().isAfter(now)) {
             return "declined".equals(i.getCandidateReply()) ? Next.start("You: find a new time for the " + name + ", the candidate declined", step, "Book a new time")
-                    : Next.said(Character.toUpperCase(name.charAt(0)) + name.substring(1) + " on " + TIME.format(i.getStartAt().atZone(INDIA)), Turn.BOOKED);
+                    : Next.booked(Character.toUpperCase(name.charAt(0)) + name.substring(1) + " on " + TIME.format(i.getStartAt().atZone(INDIA)), i);
         }
         if (OpeningDashboardService.missed(d, i)) {
             return Next.start("You: book a new time for the " + name, step, "Book a new time").orReject();
         }
         boolean said = !OpeningDashboardService.feedback(d, a, round).isEmpty();
-        return said ? again(a, d, step) : asked || round == InterviewRound.SCREENING ? decide(a, d, step) : Next.said("Interviewer: say how the " + name + " went", Turn.US);
+        return said ? again(a, d, step) : asked || round == InterviewRound.SCREENING ? decide(a, d, step, now)
+                : Next.page("Interviewer: say how the " + name + " went", "Open interview", "/interviews/" + i.getId() + "/feedback");
     }
 
     private static Next aiInterview(Application a, Data d, HiringStep step, AssessmentInvite i, String name, boolean asked, Instant now) {
@@ -237,7 +242,7 @@ final class NextStep {
             return Next.said("Wait for the score of " + name, Turn.NOBODY);
         }
         boolean reviewed = !d.verdicts().getOrDefault(i.getId(), List.of()).isEmpty();
-        return asked || reviewed || i.getAssignedReviewerEmail() == null ? decide(a, d, step)
+        return asked || reviewed || i.getAssignedReviewerEmail() == null ? decide(a, d, step, now)
                 : Next.page(who(i.getAssignedReviewerEmail()) + ": review " + name, "See the answers", "/ai-reviews/" + i.getId());
     }
 
@@ -254,17 +259,15 @@ final class NextStep {
                     ? Next.page("You: remind the candidate or reject. The coding assignment was due on " + day(h.getDueAt()), "Remind", write(a, "remind_coding")).orReject()
                     : Next.page("Candidate: hand in the coding assignment by " + day(h.getDueAt()), "Remind", write(a, "remind_coding"));
         }
+        // The call that comes before an in person interview is on its way already.
+        if (!spoken(a, d) && arranged(a, d, HiringStep.CALL, now)) {
+            return round(a, d, HiringStep.CALL, InterviewRound.SCREENING, asked, now);
+        }
         if (closed != null) {
             return closed.emailed() == null ? Next.page("You: ask the candidate to make the code public", "Ask them", write(a, "code_public")).orReject()
                     : Next.page("Candidate: make the code public. Last emailed on " + day(closed.emailed()), "Remind", write(a, "code_public"));
         }
-        // The call that comes before an in person interview is on its way already.
-        InterviewRequest call = OpeningDashboardService.request(d, a, InterviewRound.SCREENING);
-        Interview booked = OpeningDashboardService.interview(d, a, InterviewRound.SCREENING);
-        if (!spoken(a, d) && (call != null && booked == null || booked != null && booked.getEndAt().isAfter(now))) {
-            return round(a, d, HiringStep.CALL, InterviewRound.SCREENING, asked, now);
-        }
-        return asked || h.getReviewerEmail() == null ? decide(a, d, HiringStep.CODING)
+        return asked || h.getReviewerEmail() == null ? decide(a, d, HiringStep.CODING, now)
                 : Next.page(who(h.getReviewerEmail()) + ": review the code", "Open the review", REVIEWS);
     }
 
@@ -276,9 +279,31 @@ final class NextStep {
                 || held(a, d, InterviewRound.SCREENING, Instant.now()) || OpeningDashboardService.started(d, a, InterviewRound.IN_PERSON);
     }
 
+    /** They were asked for free times for this step's meeting, or it is booked: nobody starts it a second time. */
+    private static boolean arranged(Application a, Data d, HiringStep step, Instant now) {
+        InterviewRound round = round(step);
+        if (round == null || OpeningDashboardService.marked(d, a, step) != null) {
+            return false;
+        }
+        Interview i = OpeningDashboardService.interview(d, a, round);
+        return i == null ? OpeningDashboardService.request(d, a, round) != null : i.getStartAt().isAfter(now);
+    }
+
+    private static InterviewRound round(HiringStep step) {
+        return switch (step) {
+            case CALL -> InterviewRound.SCREENING;
+            case IN_PERSON -> InterviewRound.IN_PERSON;
+            case HR -> InterviewRound.HR;
+            default -> null;
+        };
+    }
+
     /** The first step after this one that isn't behind them yet, or no. */
-    private static Next decide(Application a, Data d, HiringStep step) {
+    private static Next decide(Application a, Data d, HiringStep step, Instant now) {
         HiringStep then = after(a, d, step);
+        if (then != null && arranged(a, d, then, now)) {
+            return round(a, d, then, round(then), false, now);
+        }
         if (then != null && has(a, d, then)) {
             return new Next("You decide: go on or reject", Turn.US, "Go on", null, null, true); // what comes next is with them already
         }

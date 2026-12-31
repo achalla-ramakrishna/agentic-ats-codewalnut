@@ -16,14 +16,40 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-31-status-steps',
+    date: '2026-12-31',
+    title: '✅ The status is the hiring step, and the button follows it',
+    summary:
+      '“Change status” on Home now lists the hiring steps in order: 15 min call, AI interview, coding assignment, in person interview, HR round. Once you save, the button for the next step is there. Booked interviews have a button too.',
+    steps: [
+      'Open Home and find the candidate in “Progress of the day”.',
+      'Choose the step they passed under “Change status”, add a note if you like, and press “Save”. The candidate isn’t told.',
+      'Press the button for the next step, such as “Send AI interview” or “Book HR round”.',
+    ],
+    link: { to: '/', label: 'Open Home' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
+    id: '2026-12-31-scout-corner',
+    date: '2026-12-31',
+    title: '🧭 Scout is at the bottom right of every page',
+    summary: 'Scout is now a small chat. Open it on any page, tell it what to do or ask a question, and make it small again. Your chat stays while you go to other pages.',
+    steps: [
+      'Press “🧭 Scout” at the bottom right.',
+      'Type what you want and press Enter. Scout goes on working when you make it small.',
+      'Press “–” to make it small. “All chats” has your earlier answers.',
+    ],
+    capability: 'VIEW_DASHBOARD',
+  },
+  {
     id: '2026-12-31-scout',
     date: '2026-12-31',
     title: '🧭 Meet Scout: tell it what to do',
     summary:
-      'Ask ATS is now Scout, the AI agent of ATS Grove. It is at the top of Home, says who to start with, and prepares what you tell it: pass a step, send the AI interview or the coding assignment, ask for free times, book an interview, write to a candidate or a colleague. You press “Do it”.',
+      'Ask ATS is now Scout, the AI agent of ATS Grove. It says who to start with, and prepares what you tell it: pass a step, send the AI interview or the coding assignment, ask for free times, book an interview, write to a candidate or a colleague. You press “Do it”.',
     steps: [
-      'Open Home. Scout says who is closest to an offer and what is needed.',
-      'Type what you want, such as “The call with Asha went well, send her the coding assignment”, and press “Tell Scout”.',
+      'Open Scout at the bottom right. It says who is closest to an offer and what is needed.',
+      'Type what you want, such as “The call with Asha went well, send her the coding assignment”, and press Enter.',
       'Read the cards, then press “Do it” on each, or “Skip”. Nothing is sent or changed before that.',
       'In a candidate’s “Messages”, choose “Team only”, write and press “Ask Scout”. Your team sees the answer, the candidate never does.',
     ],

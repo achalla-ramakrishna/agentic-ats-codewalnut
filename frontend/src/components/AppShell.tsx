@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useAuth, useMe } from '../auth/AuthContext'
 import { ROLE_LABELS, type NavItem } from '../api/types'
 import { CompanySwitcher } from './CompanySwitcher'
+import { ScoutProvider } from './Scout'
 import { SubNav, menuEntryAt } from './SubNav'
 import { Badge, Button } from './ui'
 import { useNewResults } from './useNewResults'
@@ -69,10 +70,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Button>
         </div>
       </aside>
-      <main className="main">
+      <main className="main with-scout">
         <div className="main-inner">
           <SubNav pathname={pathname} navigation={me.navigation} counts={{ tests: newResults.length }} />
-          {children}
+          <ScoutProvider>{children}</ScoutProvider>
         </div>
       </main>
     </div>

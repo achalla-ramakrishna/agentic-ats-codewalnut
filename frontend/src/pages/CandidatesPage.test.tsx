@@ -10,7 +10,7 @@ const team = (capabilities: string[]) => ({
   id: 'u1', email: 'recruiter@codewalnut.test', name: 'Dev Recruiter', roles: ['RECRUITER'], capabilities,
   navigation: [{ key: 'candidates', label: 'Candidates', path: '/candidates', module: 'HIRING', parent: null }],
 })
-const recruiter = team(['VIEW_CANDIDATES', 'MANAGE_JOBS'])
+const recruiter = team(['VIEW_DASHBOARD', 'VIEW_CANDIDATES', 'MANAGE_JOBS'])
 const asha = {
   applicationId: 'a1', name: 'Asha Example', jobId: 'j1', jobTitle: 'React Developer', clientName: 'Acme',
   happening: 'Step 3 - Coding assignment: handed in, waiting for review', waitingOn: 'Reviewer', turn: 'US', score: 88, scoreOf: 100, lastContact: null,
@@ -29,8 +29,8 @@ function open(routes: FakeRoute[], at = '/candidates', me: object = recruiter) {
     { path: '/auth/session', body: { type: 'STAFF' } },
     { path: '/me', body: me },
     { path: '/jobs', body: [{ id: 'j2', title: 'Old Role', status: 'CLOSED' }, { id: 'j1', title: 'React Developer', status: 'OPEN' }] },
-    { path: '/ask/status', body: { available: true, suggestions: [] } },
     ...routes,
+    { path: '/ask/status', body: { available: true, suggestions: [] } },
     { path: '/candidates?', body: list([asha]) },
   ])
   render(
@@ -94,33 +94,41 @@ describe('CandidatesPage (PIPE-55, PIPE-62)', () => {
   })
 })
 
-describe('Ask Scout on Candidates (ASK-10)', () => {
-  afterEach(() => vi.unstubAllGlobals())
+describe('Ask Scout on Candidates (ASK-10, ASK-14)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    sessionStorage.clear()
+  })
 
-  it('asks only when told to, never searches for a question, and shows the answer above the list', async () => {
+  it('asks only when told to, never searches for a question, and Scout answers in its own chat', async () => {
     const mock = open([{ method: 'POST', path: '/ask', body: chat }])
     await userEvent.type(await screen.findByLabelText('Search or ask'), 'Who is waiting?')
     await new Promise((r) => setTimeout(r, 400))
     expect(asked(mock).every((a) => !('q' in a))).toBe(true)
     expect(sent(mock, '/ask')).toEqual([])
     await userEvent.click(screen.getByRole('button', { name: '🧭 Ask Scout' }))
-    const answer = await screen.findByRole('region', { name: 'Answer' })
+    const scout = screen.getByRole('region', { name: 'Scout' })
+    expect(await within(scout).findByRole('link', { name: 'Asha' })).toHaveAttribute('href', '/candidates/a1')
     expect(sent(mock, '/ask')).toEqual([{ question: 'Who is waiting?', conversationId: null }])
-    expect(within(answer).getByRole('link', { name: 'Asha' })).toHaveAttribute('href', '/candidates/a1')
+    expect(screen.getByLabelText('Search or ask')).toHaveValue('')
     expect(screen.getByRole('link', { name: 'Asha Example' })).toBeInTheDocument()
 
-    // The next question goes on from this answer; "Ask another question" starts afresh.
+    // The next question goes on from this answer.
     await userEvent.type(screen.getByLabelText('Search or ask'), 'And since when?{Enter}')
     await waitFor(() => expect(sent(mock, '/ask').at(-1)).toEqual({ question: 'And since when?', conversationId: 'c1' }))
-    await userEvent.click(await screen.findByRole('button', { name: 'Ask another question' }))
-    expect(screen.queryByRole('region', { name: 'Answer' })).not.toBeInTheDocument()
   })
 
-  it('keeps the question when the AI cannot answer', async () => {
-    open([{ method: 'POST', path: '/ask', status: 502, body: { error: 'Scout is busy right now.' } }])
+  it('opens an answer from an older link in the same chat', async () => {
+    open([{ path: '/ask/conversations/c1', body: chat }], '/candidates?chat=c1')
+    expect(await within(await screen.findByRole('region', { name: 'Scout' })).findByRole('link', { name: 'Asha' })).toBeInTheDocument()
+  })
+
+  it('still searches when Scout is off', async () => {
+    const mock = open([{ path: '/ask/status', body: { available: false, suggestions: [] } }])
     await userEvent.type(await screen.findByLabelText('Search or ask'), 'Who is waiting?{Enter}')
-    expect(await screen.findByRole('alert')).toHaveTextContent('busy right now')
-    expect(screen.getByLabelText('Search or ask')).toHaveValue('Who is waiting?')
+    expect(screen.getByText(/Scout isn't switched on yet/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '🧭 Ask Scout' })).toBeDisabled()
+    expect(sent(mock, '/ask')).toEqual([])
   })
 
   it('opens an answer a colleague shared', async () => {

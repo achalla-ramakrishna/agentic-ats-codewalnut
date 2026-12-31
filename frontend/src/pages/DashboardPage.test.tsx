@@ -15,6 +15,7 @@ function open(me: Me, groups: unknown[]) {
   const mock = fakeFetch([
     { path: '/auth/session', body: { type: 'STAFF' } },
     { path: '/me', body: me },
+    { path: '/ask/status', body: { available: true, suggestions: [] } },
     { path: '/home/start-of-day', body: { closest: { total: 0, people: [] }, fresh: { total: 0, people: [] }, contacted: 0 } },
     { path: '/home/progress', body: { day: '2026-12-30', calls: 0, aiInterviews: 0, handedIn: 0, assignmentsSent: 0, rejected: 0,
       waiting: { total: 0, people: [] }, others: { total: 0, people: [] }, closest: { total: 0, people: [] } } },
@@ -60,7 +61,7 @@ describe('Home (PIPE-56)', () => {
     expect(mock.mock.calls.some(([url]) => /\/home\/(start-of-day|progress)/.test(String(url)))).toBe(false)
   })
 
-  it('starts the hiring team’s day with Scout (ASK-11), today’s interviews, the progress of the day (PIPE-65), then the new people to call (PIPE-59, PIPE-72)', async () => {
+  it('starts the hiring team’s day with today’s interviews, the progress of the day (PIPE-65), then the new people to call (PIPE-59, PIPE-72)', async () => {
     const todo = [{ title: 'Asha Example', detail: 'Today, 3:00 PM', link: '/x', action: 'Open' }]
     open({ ...interviewer, roles: ['RECRUITER'], capabilities: ['VIEW_DASHBOARD', 'VIEW_JOBS', 'MANAGE_JOBS'] }, [
       { kind: 'REPLIES', title: 'Waiting for a reply', total: 1, more: '/messages', items: todo },
@@ -70,7 +71,7 @@ describe('Home (PIPE-56)', () => {
     await screen.findByText('Nobody new with a good match.')
     await screen.findByText('Nobody is under way yet.')
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
-      '🧭 Scout', 'Interviews today and tomorrow', 'Progress of the day', 'New people to call first', 'Waiting for a reply', 'Open openings',
+      'Interviews today and tomorrow', 'Progress of the day', 'New people to call first', 'Waiting for a reply', 'Open openings',
     ])
   })
 })
