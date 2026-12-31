@@ -36,6 +36,8 @@ class JoiningFlowTest {
     private static final String ALL = "{\"availableFrom\":\" 15 January \",\"noticePeriod\":\"30 days\",\"currentPay\":\"12 LPA\",\"expectedPay\":\"18 LPA\","
             + "\"otherOffers\":\"One, until Friday. They offered 17 LPA.\",\"goodToKnow\":\"Wants to work in Bengaluru\"}";
 
+    private static final RequestPostProcessor OUR_RECRUITER = user("recruiter@codewalnut.test");
+
     @Autowired
     private MockMvc mockMvc;
     @Autowired
@@ -183,6 +185,77 @@ class JoiningFlowTest {
             call(user(who + "@" + domain), get(at(app)), null, 403);
             call(user(who + "@" + domain), put(at(app)), ALL, 403);
         }
+    }
+
+    /** The page behind the candidate's private link, without signing in. */
+    private String page(MockHttpServletRequestBuilder request, String body, int expected) throws Exception {
+        var result = mockMvc.perform((body == null ? request : request.contentType(MediaType.APPLICATION_JSON).content(body)).with(csrf()));
+        return result.andExpect(status().is(expected)).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    /** Private links belong to CodeWalnut (ats.platform.home-company-id), so these candidates are its own. */
+    private String ourCandidate(String title) throws Exception {
+        String opening = JsonPath.read(ok(OUR_RECRUITER, post("/api/v1/jobs"), "{\"title\":\"" + title + " " + tag + "\",\"hiringType\":\"INTERNAL\"}"), "$.id");
+        return JsonPath.read(ok(OUR_RECRUITER, post("/api/v1/jobs/" + opening + "/applications"),
+                "{\"name\":\"Tara Form\",\"email\":\"form." + tag + "@gmail.com\",\"stage\":\"SOURCED\"}"), "$.id");
+    }
+
+    private String askedForTimes(String application) throws Exception {
+        ok(OUR_RECRUITER, post("/api/v1/interview-requests"), "{\"applicationIds\":[\"" + application + "\"],\"interviewerEmails\":[\"interviewer@codewalnut.test\"],"
+                + "\"durationMinutes\":15,\"subject\":\"15 min call\",\"round\":\"SCREENING\"}");
+        String link = JsonPath.<List<String>>read(ok(OUR_RECRUITER, get("/api/v1/interview-requests"), null), "$[?(@.applicationId=='" + application + "')].candidateLink").getFirst();
+        return "/api/v1/public/interview-window/" + link.substring(link.lastIndexOf('/') + 1);
+    }
+
+    /** CAND-14: before the call the candidate says when they can join and what they expect, on the page where they give their free times. */
+    @Test
+    void theCandidateAnswersBeforeTheCall() throws Exception {
+        String ours = ourCandidate("Form");
+        String link = askedForTimes(ours);
+        String asked = page(get(link), null, 200);
+        assertThat((Boolean) read(asked, "asksJoining")).isTrue();
+        assertThat((String) read(asked, "round")).isEqualTo("SCREENING");
+        assertThat(page(post(link + "/joining"), "{\"availableFrom\":\"2027-02-01\",\"noticePeriod\":\"30 days\",\"otherOffers\":\"None\"}", 400)).contains("the salary you expect");
+
+        String done = page(post(link + "/joining"), """
+                {"availableFrom":"2027-02-01","noticePeriod":" 30 days ","currentPay":"12 LPA","expectedPay":"18 LPA","otherOffers":"None","goodToKnow":"Wants to work in Pune"}""", 200);
+        assertThat((Boolean) read(done, "asksJoining")).isFalse();
+        assertThat(done).as("the answers don't come back to the page").doesNotContain("LPA").doesNotContain("Pune");
+        page(post(link + "/joining"), "{\"availableFrom\":\"2027-03-01\",\"noticePeriod\":\"0\",\"expectedPay\":\"1\",\"otherOffers\":\"No\"}", 400);
+
+        String shown = ok(OUR_RECRUITER, get(at(ours)), null);
+        assertThat((String) read(shown, "availableFrom.text")).isEqualTo("1 Feb 2027");
+        assertThat((String) read(shown, "availableFrom.from")).isEqualTo("candidate's form");
+        assertThat((String) read(shown, "noticePeriod.text")).isEqualTo("30 days");
+        assertThat((String) read(shown, "currentPay.text")).isEqualTo("12 LPA");
+        assertThat((String) read(shown, "expectedPay.text")).isEqualTo("18 LPA");
+        assertThat((String) read(shown, "otherOffers.text")).isEqualTo("No other offers");
+        assertThat((String) read(shown, "goodToKnow.text")).isEqualTo("Wants to work in Pune");
+        assertThat(jdbc.queryForList("SELECT details FROM audit_log WHERE action LIKE 'JOINING%' AND details LIKE ?", String.class, "%" + ours + "%")).isNotEmpty().noneMatch(d -> d.contains("LPA"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE action = 'JOINING_FACTS_ANSWERED' AND details LIKE ?", Integer.class, "%" + ours + "%")).isEqualTo(1);
+
+        // The salaries are for the people who hire, wherever they came from, and the request itself never carries the answers.
+        assertThat(ok(user("hiring.manager@codewalnut.test"), get(at(ours)), null)).contains("30 days").doesNotContain("LPA");
+        call(user("interviewer@codewalnut.test"), get(at(ours)), null, 403);
+        for (RequestPostProcessor who : List.of(OUR_RECRUITER, user("interviewer@codewalnut.test"))) {
+            assertThat(ok(who, get("/api/v1/interview-requests"), null)).doesNotContain("Wants to work in Pune");
+        }
+
+        // What the hiring team writes down counts first.
+        ok(OUR_RECRUITER, put(at(ours)), "{\"otherOffers\":\"One from Acme, until Friday\"}");
+        assertThat((String) read(ok(OUR_RECRUITER, get(at(ours)), null), "otherOffers.text")).startsWith("One from Acme");
+        assertThat((String) read(ok(OUR_RECRUITER, get(at(ours)), null), "noticePeriod.from")).isEqualTo("candidate's form");
+    }
+
+    /** CAND-14: once for each person, also when they are asked for times in another opening. */
+    @Test
+    void theCandidateIsAskedOnce() throws Exception {
+        String ours = ourCandidate("Form");
+        page(post(askedForTimes(ours) + "/joining"), "{\"availableFrom\":\"2027-02-01\",\"noticePeriod\":\"none\",\"expectedPay\":\"18 LPA\",\"otherOffers\":\"One, until Friday\"}", 200);
+        String other = askedForTimes(ourCandidate("Form other"));
+        assertThat((Boolean) read(page(get(other), null, 200), "asksJoining")).isFalse();
+        assertThat((String) read(ok(OUR_RECRUITER, get(at(ours)), null), "noticePeriod.text")).isEqualTo("No notice period");
+        page(post("/api/v1/public/interview-window/not-a-token/joining"), "{\"availableFrom\":\"2027-02-01\"}", 404);
     }
 
     @Test

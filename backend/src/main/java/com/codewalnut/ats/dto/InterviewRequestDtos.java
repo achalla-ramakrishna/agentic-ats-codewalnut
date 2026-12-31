@@ -43,9 +43,12 @@ public final class InterviewRequestDtos {
 
     public record ScheduleRequest(@NotNull LocalDateTime startsAt) {}
 
-    /** The candidate's page, from their private link (no sign-in). */
+    /**
+     * The candidate's page, from their private link (no sign-in). round: null when it has no named one. asksJoining (CAND-14): they haven't
+     * said yet when they can join and what they expect; their answers never come back to this page.
+     */
     public record PublicView(String firstName, String jobTitle, int durationMinutes, String status, List<Window> windows,
-            String note, Instant scheduledAt, String meetLink) {}
+            String note, Instant scheduledAt, String meetLink, com.codewalnut.ats.domain.InterviewRound round, boolean asksJoining) {}
 
     public record WindowsRequest(@NotEmpty @Size(max = 3) List<@Valid Window> windows, @Size(max = 1000) String note) {}
 }

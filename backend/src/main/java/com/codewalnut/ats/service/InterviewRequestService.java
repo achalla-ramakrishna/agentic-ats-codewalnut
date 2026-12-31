@@ -19,6 +19,7 @@ import com.codewalnut.ats.dto.InterviewRequestDtos.Person;
 import com.codewalnut.ats.dto.InterviewRequestDtos.PublicView;
 import com.codewalnut.ats.dto.InterviewRequestDtos.View;
 import com.codewalnut.ats.dto.InterviewRequestDtos.Window;
+import com.codewalnut.ats.dto.JoiningDtos.JoiningRequest;
 import com.codewalnut.ats.repository.ApplicationRepository;
 import com.codewalnut.ats.repository.AssessmentInviteRepository;
 import com.codewalnut.ats.repository.InterviewRepository;
@@ -75,6 +76,7 @@ public class InterviewRequestService {
     private final TrackerService trackerService;
     private final ResumeIntelligenceService resumes;
     private final InterviewBriefingService briefings;
+    private final JoiningService joining;
     private final AiReviewAccess aiReviewAccess;
     private final MailClient mailClient;
     private final Members members;
@@ -189,7 +191,8 @@ public class InterviewRequestService {
                     case IN_PERSON -> "an in person interview with our team";
                     case HR -> "a conversation with our HR team";
                 }) + ": about " + req.getDurationMinutes() + " minutes on Google Meet.\n\n"
-                + "Please share two or three time windows that suit you over the next few days (India time):\n"
+                + "Please share two or three time windows that suit you over the next few days (India time)"
+                + (joining.answered(app.getCandidate().getId()) ? "" : ", and answer a few short questions about when you can join and what you expect") + ":\n"
                 + baseUrl + "interview-window/" + req.getToken() + "\n\n"
                 + "We'll confirm one of them with a calendar invite.\n\nBest regards,\nThe CodeWalnut hiring team";
     }
@@ -349,6 +352,21 @@ public class InterviewRequestService {
         return publicView(r);
     }
 
+    /** CAND-14: asked once, before the call or after it is booked. Whoever opens the page later doesn't see what was answered. */
+    @Transactional
+    public PublicView answerJoining(String token, JoiningRequest answers) {
+        InterviewRequest r = byToken(token);
+        if (joining.answered(applicationRepository.findById(r.getApplicationId()).orElseThrow().getCandidate().getId())) {
+            throw new IllegalArgumentException("We already have your answers. To change them, please reply to our email.");
+        }
+        r.setJoiningJson(write(JoiningService.complete(answers)));
+        r.setJoiningAt(Instant.now());
+        requestRepository.saveAndFlush(r);
+        // That they answered, not what: pay stays out of the audit log.
+        auditService.recordAnonymous("candidate", AuditAction.JOINING_FACTS_ANSWERED, Map.of("applicationId", r.getApplicationId()));
+        return publicView(r);
+    }
+
     private InterviewRequest byToken(String token) {
         if (token == null || token.length() > 64) {
             throw new NotFoundException("This link isn't valid.");
@@ -365,7 +383,8 @@ public class InterviewRequestService {
         Application app = applicationRepository.findById(r.getApplicationId()).orElseThrow();
         Interview interview = r.getInterviewId() == null ? null : interviewRepository.findById(r.getInterviewId()).orElse(null);
         return new PublicView(first(app.getCandidate().getName()), app.getJob().getTitle(), r.getDurationMinutes(), r.getStatus(),
-                windows(r), r.getCandidateNote(), interview == null ? null : interview.getStartAt(), interview == null ? null : interview.getMeetLink());
+                windows(r), r.getCandidateNote(), interview == null ? null : interview.getStartAt(), interview == null ? null : interview.getMeetLink(),
+                r.getRound(), !joining.answered(app.getCandidate().getId()));
     }
 
     // ---- helpers ----

@@ -82,5 +82,53 @@ describe('Personal interview requests (PIPE-40)', () => {
     expect(await screen.findByText(/We have your times/)).toBeInTheDocument()
     const call = fetchMock.mock.calls.find(([, i]) => i?.method === 'POST')
     expect(JSON.parse(String(call?.[1]?.body))).toEqual({ windows: [{ date: '2030-01-02', from: '10:00', to: '13:00' }], note: '' })
+    expect(screen.queryByText('A few questions before we speak')).not.toBeInTheDocument()
+  })
+
+  const link = (page: object, answered: object = page) => {
+    const mock = fakeFetch([
+      { path: '/public/interview-window/t1/joining', method: 'POST', body: { ...page, asksJoining: false } },
+      { path: '/public/interview-window/t1', method: 'POST', body: answered },
+      { path: '/public/interview-window/t1', body: page },
+    ])
+    render(
+      <MemoryRouter initialEntries={['/interview-window/t1']}>
+        <Routes>
+          <Route path="/interview-window/:token" element={<InterviewWindowPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    return () => mock.mock.calls.filter(([, i]) => i?.method === 'POST').map(([u, i]) => [String(u).split('/t1')[1], JSON.parse(String(i!.body))])
+  }
+  const page = { firstName: 'Asha', jobTitle: 'Java Developer', durationMinutes: 15, round: 'SCREENING', status: 'WAITING', windows: [], note: null, scheduledAt: null,
+    meetLink: null, asksJoining: true }
+  const answer = async () => {
+    await userEvent.type(await screen.findByLabelText('From which day can you join us?'), '2030-02-01')
+    await userEvent.type(screen.getByLabelText('What is your notice period?'), '30 days')
+    await userEvent.type(screen.getByLabelText('What salary do you expect, per year?'), '10 lakh')
+    await userEvent.type(screen.getByLabelText('Do you have other offers?'), 'None')
+  }
+  const answers = { availableFrom: '2030-02-01', noticePeriod: '30 days', currentPay: '', expectedPay: '10 lakh', otherOffers: 'None', goodToKnow: '' }
+
+  it('CAND-14: asks when they can join and what they expect together with the times for the call', async () => {
+    const sent = link(page, { ...page, asksJoining: false, status: 'WINDOWS_GIVEN', windows: [{ date: '2030-01-02', from: '10:00:00', to: '13:00:00' }] })
+    expect(await screen.findByRole('heading', { name: 'Your call with CodeWalnut' })).toBeInTheDocument()
+    expect(screen.getByText(/an introductory call of about 15 minutes/)).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Day 1'), '2030-01-02')
+    expect(screen.getByRole('button', { name: 'Send my times and answers' })).toBeDisabled()
+    await answer()
+    await userEvent.click(screen.getByRole('button', { name: 'Send my times and answers' }))
+    expect(await screen.findByText(/We have your times/)).toBeInTheDocument()
+    expect(sent()).toEqual([['/joining', answers], ['', { windows: [{ date: '2030-01-02', from: '10:00', to: '13:00' }], note: '' }]])
+    expect(screen.queryByText('A few questions before we speak')).not.toBeInTheDocument()
+  })
+
+  it('CAND-14: still asks once the call is booked, and only once', async () => {
+    const sent = link({ ...page, status: 'SCHEDULED', scheduledAt: '2030-01-02T05:00:00Z' })
+    await answer()
+    await userEvent.click(screen.getByRole('button', { name: 'Send my answers' }))
+    await vi.waitFor(() => expect(screen.queryByText('A few questions before we speak')).not.toBeInTheDocument())
+    expect(screen.getByText(/Confirmed for/)).toBeInTheDocument()
+    expect(sent()).toEqual([['/joining', answers]])
   })
 })

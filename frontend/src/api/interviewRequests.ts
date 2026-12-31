@@ -1,4 +1,5 @@
 import { api } from './client'
+import type { JoiningPart } from './joining'
 import type { InterviewRound } from './interviews'
 
 /** PIPE-40: personal interview requests: profiles to the interviewers, time windows from the candidate, then the Meet. */
@@ -72,6 +73,10 @@ export interface IrPublic {
   note: string | null
   scheduledAt: string | null
   meetLink: string | null
+  /** Null when it has no named round. */
+  round?: InterviewRound | null
+  /** CAND-14: they haven't said yet when they can join and what they expect. */
+  asksJoining?: boolean
 }
 
 const json = (method: string, body: unknown) => ({ method, body: JSON.stringify(body) })
@@ -86,6 +91,8 @@ export const remindInterviewRequest = (id: string) => api<{ message: string }>(`
 export const openInterviewWindow = (token: string) => api<IrPublic>(`/public/interview-window/${token}`)
 export const giveInterviewWindows = (token: string, windows: IrWindow[], note: string) =>
   api<IrPublic>(`/public/interview-window/${token}`, json('POST', { windows, note }))
+export const answerJoining = (token: string, answers: Record<JoiningPart, string>) =>
+  api<IrPublic>(`/public/interview-window/${token}/joining`, json('POST', answers))
 
 export interface IrTemplate {
   key: string

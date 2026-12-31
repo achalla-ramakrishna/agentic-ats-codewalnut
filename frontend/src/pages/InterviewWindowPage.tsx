@@ -1,17 +1,30 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { giveInterviewWindows, openInterviewWindow, type IrPublic, type IrWindow } from '../api/interviewRequests'
+import { answerJoining, giveInterviewWindows, openInterviewWindow, type IrPublic, type IrWindow } from '../api/interviewRequests'
+import type { JoiningPart } from '../api/joining'
 import { Button, Card } from '../components/ui'
 
+/** CAND-14: what tells us whether they will join, asked once, so the call can be about them. */
+const QUESTIONS: { key: JoiningPart; ask: string; example?: string; most: number; optional?: boolean; type?: 'date' | 'long' }[] = [
+  { key: 'availableFrom', ask: 'From which day can you join us?', most: 10, type: 'date' },
+  { key: 'noticePeriod', ask: 'What is your notice period?', example: '30 days, or None', most: 200 },
+  { key: 'currentPay', ask: 'What is your salary now, per year?', most: 200, optional: true },
+  { key: 'expectedPay', ask: 'What salary do you expect, per year?', most: 200 },
+  { key: 'otherOffers', ask: 'Do you have other offers?', example: 'None, or from whom and until when you have to answer', most: 500, type: 'long' },
+  { key: 'goodToKnow', ask: 'Why are you looking for a change, and where do you want to work?', most: 1000, optional: true, type: 'long' },
+]
+const NO_ANSWERS = Object.fromEntries(QUESTIONS.map((q) => [q.key, ''])) as Record<JoiningPart, string>
+
 /**
- * PIPE-40: the candidate's private link (no sign-in) to give up to three time windows for their personal interview.
- * The team then picks a time inside one and the Google Meet invite arrives by email.
+ * PIPE-40: the candidate's private link (no sign-in) to give up to three time windows for their call or interview, and to answer a few
+ * questions about joining us. The team then picks a time inside one and the Google Meet invite arrives by email.
  */
 export function InterviewWindowPage() {
   const { token = '' } = useParams()
   const [data, setData] = useState<IrPublic | null>(null)
   const [windows, setWindows] = useState<IrWindow[]>([{ date: '', from: '10:00', to: '13:00' }])
   const [note, setNote] = useState('')
+  const [answers, setAnswers] = useState(NO_ANSWERS)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
@@ -30,25 +43,32 @@ export function InterviewWindowPage() {
     setWindows((ws) => ws.map((w, j) => (j === i ? { ...w, ...patch } : w)))
   }
 
-  async function submit() {
+  /** The answers first: once they are kept they aren't asked again, also when a time has to be put right. */
+  async function submit(times: boolean) {
     setBusy(true)
     setError(null)
     try {
-      setData(await giveInterviewWindows(token, windows, note))
+      if (data?.asksJoining) setData(await answerJoining(token, answers))
+      if (times) setData(await giveInterviewWindows(token, windows, note))
       setEditing(false)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save your windows')
+      setError(e instanceof Error ? e.message : 'Could not save this')
     } finally {
       setBusy(false)
     }
   }
 
   const today = new Date().toISOString().slice(0, 10)
-  const complete = windows.every((w) => w.date && w.from && w.to && w.from < w.to)
+  const answered = !data?.asksJoining || QUESTIONS.every((q) => q.optional || answers[q.key].trim())
+  const complete = windows.every((w) => w.date && w.from && w.to && w.from < w.to) && answered
+  const call = data?.round === 'SCREENING'
+  const questions = data?.asksJoining && (
+    <Questions today={today} answers={answers} onChange={(key, text) => setAnswers((all) => ({ ...all, [key]: text }))} />
+  )
 
   return (
     <main style={{ maxWidth: 640, margin: '32px auto', padding: '0 16px' }} className="stack">
-      <h1 style={{ margin: 0 }}>Your interview with CodeWalnut</h1>
+      <h1 style={{ margin: 0 }}>Your {call ? 'call' : 'interview'} with CodeWalnut</h1>
       {error && (
         <p role="alert" className="alert alert-error">
           {error}
@@ -59,10 +79,12 @@ export function InterviewWindowPage() {
         <Card>
           <div className="stack">
             <p style={{ margin: 0 }}>
-              Hi {data.firstName}, thank you for your interest in the <strong>{data.jobTitle}</strong> role. We'd like to meet you for
-              a personal interview of about {data.durationMinutes} minutes on Google Meet.
+              Hi {data.firstName}, thank you for your interest in the <strong>{data.jobTitle}</strong> role. We'd like to meet you for{' '}
+              {call ? 'an introductory call' : data.round === 'HR' ? 'a conversation with our HR team' : 'a personal interview'} of about{' '}
+              {data.durationMinutes} minutes on Google Meet.
             </p>
             {data.status === 'SCHEDULED' && data.scheduledAt ? (
+              <>
               <div className="alert alert-info">
                 📅 Confirmed for{' '}
                 <strong>
@@ -78,6 +100,17 @@ export function InterviewWindowPage() {
                   </>
                 )}
               </div>
+              {questions && (
+                <>
+                  {questions}
+                  <div>
+                    <Button disabled={busy || !answered} onClick={() => void submit(false)}>
+                      {busy ? 'Saving…' : 'Send my answers'}
+                    </Button>
+                  </div>
+                </>
+              )}
+              </>
             ) : data.status === 'CANCELLED' ? (
               <p className="muted">This interview request has been closed. If you have questions, reply to our email.</p>
             ) : data.status === 'WINDOWS_GIVEN' && !editing ? (
@@ -98,6 +131,16 @@ export function InterviewWindowPage() {
                     Change my times
                   </Button>
                 </div>
+                {questions && (
+                  <>
+                    {questions}
+                    <div>
+                      <Button disabled={busy || !answered} onClick={() => void submit(false)}>
+                        {busy ? 'Saving…' : 'Send my answers'}
+                      </Button>
+                    </div>
+                  </>
+                )}
               </>
             ) : (
               <>
@@ -130,9 +173,10 @@ export function InterviewWindowPage() {
                   <span>Anything we should know? (optional)</span>
                   <textarea rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} aria-label="Note" />
                 </label>
+                {questions}
                 <div>
-                  <Button disabled={busy || !complete} onClick={submit}>
-                    {busy ? 'Saving…' : 'Send my times'}
+                  <Button disabled={busy || !complete} onClick={() => void submit(true)}>
+                    {busy ? 'Saving…' : questions ? 'Send my times and answers' : 'Send my times'}
                   </Button>
                 </div>
               </>
@@ -141,5 +185,36 @@ export function InterviewWindowPage() {
         </Card>
       )}
     </main>
+  )
+}
+
+function Questions({ today, answers, onChange }: { today: string; answers: Record<JoiningPart, string>; onChange: (key: JoiningPart, text: string) => void }) {
+  return (
+    <section className="stack" aria-labelledby="joining-questions">
+      <div>
+        <h2 id="joining-questions" style={{ margin: 0 }}>
+          A few questions before we speak
+        </h2>
+        <p className="muted" style={{ margin: '4px 0 0' }}>
+          So we can use the time to get to know you. Only the people who hire at CodeWalnut see your answers.
+        </p>
+      </div>
+      {QUESTIONS.map(({ key, ask, example, most, optional, type }) => {
+        const shared = { value: answers[key], maxLength: most, placeholder: example, onChange: (e: { target: { value: string } }) => onChange(key, e.target.value) }
+        return (
+          <label className="field" key={key}>
+            <span>
+              {ask}
+              {optional && ' (optional)'}
+            </span>
+            {type === 'long' ? (
+              <textarea className="textarea" rows={2} style={{ minHeight: 0, font: 'inherit' }} required={!optional} {...shared} />
+            ) : (
+              <input className="input" type={type ?? 'text'} min={type && today} required={!optional} {...shared} />
+            )}
+          </label>
+        )
+      })}
+    </section>
   )
 }
