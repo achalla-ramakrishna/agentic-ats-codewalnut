@@ -25,6 +25,8 @@ public interface CandidateDocumentRepository extends JpaRepository<CandidateDocu
 
     List<Info> findByCandidateIdOrderByUploadedAtDesc(UUID candidateId);
 
+    boolean existsByCandidateIdAndKind(UUID candidateId, DocumentKind kind);
+
     @Query("select distinct d.candidateId, d.kind from CandidateDocument d where d.candidateId in :ids")
     List<Object[]> kindsFor(Collection<UUID> ids);
 }

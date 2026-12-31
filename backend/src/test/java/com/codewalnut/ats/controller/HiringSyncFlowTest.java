@@ -140,6 +140,25 @@ class HiringSyncFlowTest {
         return JsonPath.read(ok(get("/api/v1/applications/" + app), null), "$.stage");
     }
 
+    /** PIPE-76: whoever came from a job portal has no résumé here; the one they answer with goes on their page. Letters and identity papers don't. */
+    @Test
+    void theResumeACandidateSendsBackIsKept() throws Exception {
+        String sent = candidate("Resume");
+        String papers = candidate("Papers");
+        byte[] pdf = "%PDF-1.4 example".getBytes(StandardCharsets.UTF_8);
+        inbox.add("r1" + tag, email("Resume"), "Re: Your application at CodeWalnut", "Please find my résumé attached.", now, Map.of("Resume_Sample.pdf", pdf));
+        inbox.add("r2" + tag, email("Papers"), "Re: Your application at CodeWalnut", "Here you are.", now, Map.of("Aadhaar.pdf", pdf));
+        assertThat(texts(check())).contains("Resume sent their résumé; it is on their page.").noneMatch(t -> t.startsWith("Papers sent their résumé"));
+        assertThat((List<String>) JsonPath.read(ok(get("/api/v1/applications/" + sent), null), "$.documents")).containsExactly("ORIGINAL_RESUME");
+        assertThat((List<String>) JsonPath.read(ok(get("/api/v1/applications/" + papers), null), "$.documents")).isEmpty();
+
+        // The first one stays; a newer one is for a person to choose.
+        inbox.add("r3" + tag, email("Resume"), "My new CV", "A newer one.", now, Map.of("cv.pdf", pdf));
+        assertThat(texts(check())).anyMatch(t -> t.startsWith("Resume wrote")).noneMatch(t -> t.startsWith("Resume sent their résumé"));
+        String candidate = JsonPath.read(ok(get("/api/v1/applications/" + sent), null), "$.candidateId");
+        assertThat((List<String>) JsonPath.read(ok(get("/api/v1/candidates/" + candidate + "/documents"), null), "$[*].fileName")).containsExactly("Resume_Sample.pdf");
+    }
+
     @Test
     void assignmentsSentByHandAndWorkHandedInAreRecordedOnceAndNobodyIsEmailed() throws Exception {
         candidate("Quiet");

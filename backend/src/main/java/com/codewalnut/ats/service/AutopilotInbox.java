@@ -12,6 +12,7 @@ import com.codewalnut.ats.domain.AutopilotAction;
 import com.codewalnut.ats.domain.AutopilotMail;
 import com.codewalnut.ats.domain.AutopilotSetting;
 import com.codewalnut.ats.domain.Candidate;
+import com.codewalnut.ats.domain.DocumentKind;
 import com.codewalnut.ats.domain.JobOpening;
 import com.codewalnut.ats.domain.JobStatus;
 import com.codewalnut.ats.dto.HiringSyncDtos.Change;
@@ -22,6 +23,7 @@ import com.codewalnut.ats.repository.AutopilotAccountRepository;
 import com.codewalnut.ats.repository.AutopilotActionRepository;
 import com.codewalnut.ats.repository.AutopilotMailRepository;
 import com.codewalnut.ats.repository.AutopilotSettingRepository;
+import com.codewalnut.ats.repository.CandidateDocumentRepository;
 import com.codewalnut.ats.repository.CandidateRepository;
 import com.codewalnut.ats.repository.JobOpeningRepository;
 import com.codewalnut.ats.security.AccessPolicy;
@@ -74,6 +76,8 @@ public class AutopilotInbox {
     private static final String INBOX = " -in:sent -in:chats -category:promotions -category:social";
     /** New emails are read from the last days; work that was handed in is looked for a little further back. */
     private static final int DAYS = 3;
+    private static final Pattern CV_NAME = Pattern.compile("(?i)r[eé]sum[eé]|(?<![a-z])cv(?![a-z])|curriculum|bio-?data");
+    private static final Pattern NOT_A_CV = Pattern.compile("(?i)aadha?ar|\\bpan\\b|passport|licen[cs]e|payslip|salary|offer|letter|certificate|marksheet|statement");
     private static final int LONGEST = 14;
     /** The rest waits for the next check. */
     private static final int AT_ONCE = 200;
@@ -102,6 +106,8 @@ public class AutopilotInbox {
     private final com.codewalnut.ats.repository.InterviewRepository interviews;
     private final EmailedCoding coding;
     private final EmailNotes notes;
+    private final DocumentService documents;
+    private final CandidateDocumentRepository files;
     private final java.util.Set<UUID> reading = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public AutopilotInbox(AutopilotGoogle google, MailReader reader, MailClient mail, InterviewAgent agent, AutopilotEngine engine,
@@ -109,8 +115,11 @@ public class AutopilotInbox {
             AutopilotActionRepository hiringActions, CandidateRepository candidates, ApplicationRepository applications,
             AssessmentInviteRepository invites, AssessmentInviteService inviteService, JobOpeningRepository jobs, TrackerService tracker,
             ResumeIntelligenceService resumes, AppUserRepository users, Members members, AccessPolicy accessPolicy,
-            com.codewalnut.ats.repository.InterviewRepository interviews, EmailedCoding coding, EmailNotes notes) {
+            com.codewalnut.ats.repository.InterviewRepository interviews, EmailedCoding coding, EmailNotes notes,
+            DocumentService documents, CandidateDocumentRepository files) {
         this.notes = notes;
+        this.documents = documents;
+        this.files = files;
         this.interviews = interviews;
         this.coding = coding;
         this.google = google;
@@ -354,7 +363,12 @@ public class AutopilotInbox {
         }
         String intent = read == null ? "OTHER" : read.intent();
         notes.received(hiring, m, candidate, app, summary, ("WITHDRAWN".equals(intent) ? "\n⚠ They seem to want to withdraw — please confirm and update their stage." : ""));
-        String outcome = (work == null ? "" : "Handed in the coding assignment. ") + "Saved as a note on " + candidate.getName() + ".";
+        boolean resume = keepResume(m, candidate, hiring, read != null && "RESUME".equals(read.kind()));
+        if (resume) {
+            changes.add(Change.of("RESUME", candidate.getName() + " sent their résumé; it is on their page.", app.getId()));
+        }
+        String outcome = (work == null ? "" : "Handed in the coding assignment. ") + "Saved as a note on " + candidate.getName() + "."
+                + (resume ? " Their résumé is on their page." : "");
         String asks = null;
         if ("NEEDS_MORE_TIME".equals(intent)) {
             // An email to the candidate goes only where someone turned the Autopilot on.
@@ -381,6 +395,26 @@ public class AutopilotInbox {
         }
         logHiring(app, "READ_EMAIL", "mail:" + m.id(), AutopilotAction.DONE, "Email: " + summary + " → " + outcome);
         return new String[] {"CANDIDATE_REPLY", outcome};
+    }
+
+    /**
+     * PIPE-76: most people come from a job portal without a résumé; the one they send us by email goes on their page and is read. Only the
+     * first: a newer one is for a person to choose. Other files (letters, identity papers) stay in the mailbox.
+     */
+    private boolean keepResume(MailReader.InboxMessage m, Candidate candidate, AppUser hiring, boolean aboutResume) {
+        List<MailReader.Attachment> pages = m.attachments().stream().filter(AutopilotInbox::readable).toList();
+        MailReader.Attachment it = pages.stream().filter(a -> CV_NAME.matcher(a.fileName()).find()).findFirst()
+                .orElse(aboutResume && pages.size() == 1 && !NOT_A_CV.matcher(pages.getFirst().fileName()).find() ? pages.getFirst() : null);
+        if (it == null || files.existsByCandidateIdAndKind(candidate.getId(), DocumentKind.ORIGINAL_RESUME)) {
+            return false;
+        }
+        try {
+            documents.upload(hiring, candidate.getId(), DocumentKind.ORIGINAL_RESUME, new Bytes(it.fileName(), it.mimeType(), reader.attachment(m.id(), it.attachmentId())));
+            return true;
+        } catch (IllegalArgumentException | java.io.IOException e) {
+            log.warn("The résumé in email {} couldn't be kept: {}", m.id(), e.getMessage());
+            return false;
+        }
     }
 
     /** Extends the candidate's open (or just-expired) AI step by 2 days, once per invite, and tells them. */
@@ -442,6 +476,10 @@ public class AutopilotInbox {
         return true;
     }
 
+    private static boolean readable(MailReader.Attachment a) {
+        return a.fileName().toLowerCase(Locale.ROOT).matches(".*\\.(pdf|docx?)$") && a.size() <= 10L * 1024 * 1024;
+    }
+
     private String[] resume(MailReader.InboxMessage m, AppUser hiring) {
         if (hiring == null) {
             return new String[] {"RESUME", "A résumé arrived, but the hiring Autopilot is off, so it wasn't imported."};
@@ -452,7 +490,7 @@ public class AutopilotInbox {
         }
         List<MultipartFile> files = new ArrayList<>();
         for (MailReader.Attachment a : m.attachments()) {
-            if (a.fileName().toLowerCase(Locale.ROOT).matches(".*\\.(pdf|docx?)$") && a.size() <= 10L * 1024 * 1024) {
+            if (readable(a)) {
                 files.add(new Bytes(a.fileName(), a.mimeType(), reader.attachment(m.id(), a.attachmentId())));
             }
         }
