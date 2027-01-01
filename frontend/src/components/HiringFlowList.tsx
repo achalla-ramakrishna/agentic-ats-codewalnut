@@ -220,32 +220,64 @@ const FINISHED: Record<PlaceKey, string> = {
   OFFER: 'sent',
 }
 
-/** INT-59: the steps as a ladder, the goal at the top: how many are on each one now, and how many finished it so far. */
+/** So few people per figure that a step never shows more than 60 of them. */
+const PER_FIGURE = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000]
+
+/** INT-59: the steps as a ladder people stand on, the goal at the top: how many are on each one now, and how many finished it. */
 function StepLadder({ totals, chosen, onChoose }: { totals: HiringFlow | null; chosen: PlaceKey | null; onChoose: (key: PlaceKey) => void }) {
   const ladder = totals?.ladder
+  const most = totals ? Math.max(...HIRING_STEPS.map((s) => totals.counts[s.key])) : 0
+  const each = PER_FIGURE.find((n) => most / n <= 60) ?? Math.ceil(most / 60)
+  const figures = (count: number) => Array.from({ length: Math.ceil(count / each) }, (_, i) => <i key={i} />)
+  // The ladder is wider at the foot: 36% of its column at the goal, 10% more for each step down.
+  const width = (rung: number) => ({ width: `${36 + 10 * rung}%` })
   return (
-    <div className="ladder" role="group" aria-label="Steps">
-      <div className="ladder-head" aria-hidden="true">
-        <span>Step</span>
-        <span>Here now</span>
-        <span>Finished so far</span>
-      </div>
-      {ladder && (
+    <>
+      <div className="ladder" role="group" aria-label="Steps">
+        <svg className="ladder-rails" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <line x1="32" y1="0" x2="2" y2="100" />
+          <line x1="68" y1="0" x2="98" y2="100" />
+        </svg>
         <div className="ladder-rung goal">
-          <span>Goal - Joined</span>
-          <strong>{ladder.joined}</strong>
-          <span>{ladder.seats !== null && `of ${ladder.seats} to fill`}</span>
+          <div className="ladder-row">
+            <span>
+              Goal - Joined{' '}
+              <span className="ladder-count">
+                <strong>{ladder ? ladder.joined : '…'}</strong>
+              </span>
+            </span>
+            <span className="ladder-stand" style={width(0)} aria-hidden="true">
+              <svg className="ladder-flag" viewBox="0 0 30 40">
+                <line x1="3" y1="2" x2="3" y2="40" />
+                <path d="M4 3 L29 11 L4 19 Z" />
+              </svg>
+              {ladder && figures(ladder.joined)}
+            </span>
+          </div>
+          <span>{ladder && ladder.seats !== null && `of ${ladder.seats} to fill`}</span>
         </div>
+        {[...HIRING_STEPS].reverse().map(({ key, name }, i) => (
+          <div key={key} className="ladder-rung">
+            <button type="button" className="ladder-row" aria-pressed={chosen === key} onClick={() => onChoose(key)}>
+              <span>
+                {name}{' '}
+                <span className="ladder-count">
+                  <strong>{totals ? totals.counts[key] : '…'}</strong>
+                  <small aria-hidden="true"> here now</small>
+                </span>
+              </span>
+              <span className="ladder-stand" style={width(i + 1)} aria-hidden="true">
+                {totals && figures(totals.counts[key])}
+              </span>
+            </button>
+            <span>{ladder && `${ladder.finished[key]} ${FINISHED[key]}`}</span>
+          </div>
+        ))}
+      </div>
+      {most > 0 && (
+        <p className="muted ladder-note">{each === 1 ? 'Each figure is one person.' : `Each figure is up to ${each} people.`}</p>
       )}
-      {[...HIRING_STEPS].reverse().map(({ key, name }) => (
-        <div key={key} className="ladder-rung">
-          <button type="button" aria-pressed={chosen === key} onClick={() => onChoose(key)}>
-            {name} <strong>{totals ? totals.counts[key] : '…'}</strong>
-          </button>
-          <span>{ladder && `${ladder.finished[key]} ${FINISHED[key]}`}</span>
-        </div>
-      ))}
-    </div>
+    </>
   )
 }
 

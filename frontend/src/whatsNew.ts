@@ -16,6 +16,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2027-01-01-ladder-picture',
+    date: '2027-01-01',
+    title: '🚩 See your candidates climb the ladder',
+    summary:
+      'The ladder on Hiring steps is now a picture: small figures stand on each step, and a flag marks the goal, Joined. People who were sent the AI interview a second time still count as having taken it.',
+    steps: ['Open Hiring steps and choose an opening, or keep all of them.', 'Press a step to see who is standing there.'],
+    link: { to: '/interviews', label: 'Open Hiring steps' },
+    capability: 'VIEW_CANDIDATES',
+  },
+  {
     id: '2027-01-01-ticks-clear-after-sending',
     date: '2027-01-01',
     title: '☑️ Only the people you ticked get it',

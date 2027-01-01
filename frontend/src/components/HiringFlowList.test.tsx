@@ -95,17 +95,33 @@ describe('HiringFlowList (INT-54)', () => {
   it('is a ladder with the goal at the top: who is on each step, and who finished it (INT-59)', async () => {
     show()
     const steps = await screen.findByRole('group', { name: 'Steps' })
-    await within(steps).findByText('Goal - Joined')
+    await within(steps).findByText('of 5 to fill')
     const rungs = [...steps.querySelectorAll('.ladder-rung')].map((r) => r.textContent)
     expect(rungs).toEqual([
-      'Goal - Joined1of 5 to fill',
-      'Step 6 - Offer 22 sent',
-      'Step 5 - HR round 03 held',
-      'Step 4 - In person interview 111 held',
-      'Step 3 - Coding assignment 4553 handed in',
-      'Step 2 - AI interview 621 taken',
-      'Step 1 - 15 min call 4030 done',
+      'Goal - Joined 1of 5 to fill',
+      'Step 6 - Offer 2 here now2 sent',
+      'Step 5 - HR round 0 here now3 held',
+      'Step 4 - In person interview 1 here now11 held',
+      'Step 3 - Coding assignment 45 here now53 handed in',
+      'Step 2 - AI interview 6 here now21 taken',
+      'Step 1 - 15 min call 40 here now30 done',
     ])
+    // A figure for each person stands on their rung.
+    expect([...steps.querySelectorAll('.ladder-stand')].map((r) => r.querySelectorAll('i').length)).toEqual([1, 2, 0, 1, 45, 6, 40])
+    expect(screen.getByText('Each figure is one person.')).toBeInTheDocument()
+  })
+
+  it('lets a figure stand for more people when a step is crowded (INT-59)', async () => {
+    fakeFetch([{ path: '/hiring-flow', body: list({ counts: { ...counts, CALL: 574, AI_INTERVIEW: 149 } }) }])
+    render(
+      <MemoryRouter>
+        <HiringFlowList jobId="" canStart canMessage onStarted={vi.fn()} />
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('Each figure is up to 10 people.')).toBeInTheDocument()
+    const call = screen.getByRole('button', { name: 'Step 1 - 15 min call 574' })
+    expect(call.querySelectorAll('i')).toHaveLength(58)
+    expect(screen.getByRole('button', { name: 'Step 4 - In person interview 1' }).querySelectorAll('i')).toHaveLength(1)
   })
 
   it('opens the whole flow for one candidate', async () => {
