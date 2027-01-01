@@ -283,6 +283,13 @@ export function JobDetailPage() {
   const [google, setGoogle] = useState<GoogleStatus | null>(null)
   const [columns, setColumns] = useState<ColumnKey[]>(loadColumns)
   const [picked, setPicked] = useState<Set<string>>(new Set())
+  /** Something went out from the window that is open. */
+  const wentOut = useRef(false)
+  /** PIPE-77: once it closes nobody is ticked any more, so the next message goes only to whoever is ticked for it. */
+  const doneSending = () => {
+    if (wentOut.current) setPicked(new Set())
+    wentOut.current = false
+  }
   const [hideEmailed, setHideEmailed] = useState(left.hideEmailed ?? false)
   const [emailing, setEmailing] = useState<BulkRecipient[] | null>(null)
   const [requesting, setRequesting] = useState(false)
@@ -511,6 +518,8 @@ export function JobDetailPage() {
       pageEmailable.forEach((r) => (on ? next.add(r.id) : next.delete(r.id)))
       return next
     })
+  /** Ticked, but on another page or hidden by the search or a filter. */
+  const unseen = [...picked].filter((x) => !pageRows.some((r) => r.id === x)).length
   // Best match first, so if Gmail stops part-way the strongest people already have their email.
   const pickedRows = (rows ?? []).filter((r) => picked.has(r.id)).sort((a, b) => matchOf(b) - matchOf(a))
   // Export: the ticked people, else the ones matching the filters, else everyone.
@@ -1159,6 +1168,14 @@ export function JobDetailPage() {
       {canEdit && picked.size > 0 && (
         <div className="selection-bar" role="region" aria-label="Selected candidates">
           <strong>{picked.size} selected</strong>
+          {unseen > 0 && (
+            <>
+              <span>{unseen === picked.size ? 'none' : `${unseen} of them not`} on this page</span>
+              <Button size="sm" variant="secondary" onClick={() => setPicked(new Set(pageRows.filter((r) => picked.has(r.id)).map((r) => r.id)))}>
+                Untick {unseen === 1 ? 'that one' : `those ${unseen}`}
+              </Button>
+            </>
+          )}
           <Button size="sm" onClick={() => setSendingInterview(true)}>
             🎥 Send AI interview ({picked.size})
           </Button>
@@ -1188,14 +1205,20 @@ export function JobDetailPage() {
       {sendingInterview && (
         <Dialog
           title={picked.size ? `Send the AI interview to ${picked.size} candidate${picked.size === 1 ? '' : 's'}` : 'Send the AI interview'}
-          onClose={() => setSendingInterview(false)}
+          onClose={() => {
+            setSendingInterview(false)
+            doneSending()
+          }}
         >
           <SendAiInterview
             jobId={job.id}
             recipients={pickedRows}
             allRows={rows ?? []}
             onConnectGoogle={() => connectGoogle('interview')}
-            onSent={load}
+            onSent={() => {
+              wentOut.current = true
+              load()
+            }}
             onCreate={() => {
               setSendingInterview(false)
               showTab('settings', 'ai-interview')
@@ -1254,13 +1277,24 @@ export function JobDetailPage() {
         </Dialog>
       )}
       {whatsApping && (
-        <Dialog title="WhatsApp the selected candidates" onClose={() => setWhatsApping(null)} wide>
+        <Dialog
+          title="WhatsApp the selected candidates"
+          onClose={() => {
+            setWhatsApping(null)
+            doneSending()
+          }}
+          wide
+        >
           <BulkWhatsApp
             recipients={whatsApping}
             jobTitle={job.title}
             senderName={me.name}
+            onSent={() => {
+              wentOut.current = true
+            }}
             onClose={() => {
               setWhatsApping(null)
+              doneSending()
               load()
             }}
           />
