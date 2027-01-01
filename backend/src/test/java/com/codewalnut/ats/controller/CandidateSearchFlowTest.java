@@ -185,7 +185,7 @@ class CandidateSearchFlowTest {
         mark(app, "AI_INTERVIEW", "SKIPPED");
         assertThat(happening(app)).isEqualTo("Step 3 - Coding assignment: not sent yet (15 min call passed)");
         handedIn(app);
-        assertThat(happening(app)).isEqualTo("Step 3 - Coding assignment: handed in, AI score 78/100, waiting for review");
+        assertThat(happening(app)).isEqualTo("Step 3 - Coding assignment: handed in, coding score 78/100, waiting for review");
 
         ok(RECRUITER, patch("/api/v1/applications/" + app + "/stage"), "{\"stage\":\"REJECTED\",\"note\":\"Not enough tests\"}");
         assertThat(happening(app)).isEqualTo("Rejected at Step 3 - Coding assignment");
@@ -437,7 +437,7 @@ class CandidateSearchFlowTest {
         String all = lookups.run(recruiter, "search_candidates", Map.of("jobId", job, "minScore", 70, "waitingOn", "us"));
         assertThat((List<String>) JsonPath.read(all, "$.candidates[*].applicationId")).containsExactly(app);
         assertThat((List<String>) JsonPath.read(all, "$.candidates[*].codingScore")).containsExactly("78/100");
-        assertThat((List<String>) JsonPath.read(all, "$.candidates[*].happening")).containsExactly("Step 3 - Coding assignment: handed in, AI score 78/100, waiting for review");
+        assertThat((List<String>) JsonPath.read(all, "$.candidates[*].happening")).containsExactly("Step 3 - Coding assignment: handed in, coding score 78/100, waiting for review");
 
         String one = lookups.run(recruiter, "get_candidate", Map.of("applicationId", app));
         assertThat((List<String>) JsonPath.read(one, "$.steps[?(@.step=='15 min call')].stands")).containsExactly("Passed");

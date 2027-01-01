@@ -187,7 +187,7 @@ final class Happening {
     private static String coding(TakeHome h, String score, Instant now) {
         return switch (h.getStatus()) {
             case TakeHome.REVIEWED -> "reviewed" + (h.getVerdict() == null ? "" : " as " + h.verdictLabel()) + ", someone has to decide";
-            case TakeHome.SUBMITTED -> "handed in" + (score == null ? "" : ", AI score " + score) + ", waiting for review";
+            case TakeHome.SUBMITTED -> "handed in" + (score == null ? "" : ", coding score " + score) + ", waiting for review";
             default -> h.getDueAt().isBefore(now) ? "not handed in, it was due " + day(h.getDueAt()) : "sent, not handed in yet, due " + day(h.getDueAt());
         };
     }
