@@ -733,7 +733,7 @@ export function JobDetailPage() {
           <Fold title="AI interview and AI Coffee Chat" hint="Make the questions" open={openSection === 'ai-interview'}>
             <AiInterviewPanel part="setup" jobId={job.id} canEdit jobTitle={job.title} onOpen={openById} onChanged={load} />
           </Fold>
-          <Fold title="Autopilot" hint="Sends each step for you" open={openSection === 'autopilot'}>
+          <Fold title="Scout" hint="Runs the hiring process for you" open={openSection === 'autopilot'}>
             <AutopilotPanel jobId={job.id} />
           </Fold>
           <Fold title="Interview slots" hint="Times candidates can book" open={openSection === 'slots'}>

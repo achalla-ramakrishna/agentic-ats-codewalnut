@@ -38,8 +38,8 @@ class StartOfDayRankingTest {
     void theStepNearestToAnOfferThenTheScoreThenTheLongestWait() {
         StartOfDay day = StartOfDayService.ranked(List.of(
                 found(someone(), "called", Reason.AI_INTERVIEW, 0, 9),
-                found(someone(), "score 70", Reason.AI_REVIEW, 70, 9),
-                found(someone(), "score 90", Reason.AI_REVIEW, 90, 1),
+                found(someone(), "score 70", Reason.CODE_REVIEW, 70, 9),
+                found(someone(), "score 90", Reason.CODE_REVIEW, 90, 1),
                 found(someone(), "coded lately", Reason.IN_PERSON, 0, 1),
                 found(someone(), "coded long ago", Reason.IN_PERSON, 0, 8),
                 found(someone(), "gave times", Reason.GAVE_TIMES, 0, 0)), Set.of());
@@ -49,9 +49,9 @@ class StartOfDayRankingTest {
     @Test
     void ofEquallyGoodNewPeopleTheLatestComesFirst() {
         StartOfDay day = StartOfDayService.ranked(List.of(
-                found(someone(), "80 in October", Reason.CALL, 80, 60),
-                found(someone(), "80 yesterday", Reason.CALL, 80, 1),
-                found(someone(), "95 in October", Reason.CALL, 95, 60)), Set.of());
+                found(someone(), "80 in October", Reason.NEW, 80, 60),
+                found(someone(), "80 yesterday", Reason.NEW, 80, 1),
+                found(someone(), "95 in October", Reason.NEW, 95, 60)), Set.of());
         assertThat(names(day.fresh().people())).containsExactly("95 in October", "80 yesterday", "80 in October");
         assertThat(day.closest().people()).isEmpty();
     }
@@ -59,18 +59,18 @@ class StartOfDayRankingTest {
     /** PIPE-71, PIPE-75: the best first; of equally good people those nobody wrote to yet. */
     @Test
     void ofEquallyGoodNewPeopleThoseNobodyWroteToComeFirst() {
-        Found written = found(someone(), "95, emailed", Reason.CALL, 95, 1);
+        Found written = found(someone(), "95, emailed", Reason.NEW, 95, 1);
         StartOfDay day = StartOfDayService.ranked(List.of(
                 new Found(written.who(), written.reason(), written.score(), written.row().emailed(NOW.minusSeconds(86400L * 12))),
-                found(someone(), "95, never emailed", Reason.CALL, 95, 9),
-                found(someone(), "70, never emailed", Reason.CALL, 70, 9)), Set.of());
+                found(someone(), "95, never emailed", Reason.NEW, 95, 9),
+                found(someone(), "70, never emailed", Reason.NEW, 70, 9)), Set.of());
         assertThat(names(day.fresh().people())).containsExactly("95, never emailed", "95, emailed", "70, never emailed");
     }
 
     @Test
     void someoneInTwoOpeningsIsListedOnceWhereTheyAreFurthest() {
         Candidate both = someone();
-        StartOfDay day = StartOfDayService.ranked(List.of(found(both, "new there", Reason.CALL, 99, 1),
+        StartOfDay day = StartOfDayService.ranked(List.of(found(both, "new there", Reason.NEW, 99, 1),
                 found(both, "further here", Reason.CODING, 0, 1)), Set.of());
         assertThat(names(day.closest().people())).containsExactly("further here");
         assertThat(day.fresh().total()).isZero();
@@ -90,7 +90,7 @@ class StartOfDayRankingTest {
     void theFirstTwentyAreSentWithTheWholeNumber() {
         List<Found> many = new ArrayList<>();
         for (int i = 0; i < 25; i++) {
-            many.add(found(someone(), "n" + i, Reason.CALL, 80, i));
+            many.add(found(someone(), "n" + i, Reason.NEW, 80, i));
         }
         StartOfDay day = StartOfDayService.ranked(many, Set.of());
         assertThat(day.fresh().people()).hasSize(20);

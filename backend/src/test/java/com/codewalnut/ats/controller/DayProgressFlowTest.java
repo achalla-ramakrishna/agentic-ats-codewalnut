@@ -208,7 +208,9 @@ class DayProgressFlowTest {
     @Test
     void whatCameInTodayWaitsWithItsScoreUntilSomebodyDecides() throws Exception {
         String taken = candidate("Tara");
-        tookAiInterview(taken, 76, 0);
+        tookAiInterview(taken, 52, 0);
+        String good = candidate("Gita");
+        tookAiInterview(good, 76, 0); // INT-60: 60 or more passes, so nobody has to decide
         String before = candidate("Before");
         tookAiInterview(before, 90, 8);
         String coded = candidate("Kabir");
@@ -216,17 +218,18 @@ class DayProgressFlowTest {
 
         String day = day();
         assertThat(names(day, "waiting")).containsExactlyInAnyOrder("Tara", "Kabir");
-        assertThat(number(day, "aiInterviews")).isEqualTo(1);
+        assertThat(person(day, "others", "Gita").get("next")).isEqualTo(List.of("You: send the coding assignment"));
+        assertThat(number(day, "aiInterviews")).isEqualTo(2);
         assertThat(number(day, "assignmentsSent")).isEqualTo(1);
         assertThat(number(day, "handedIn")).isEqualTo(1);
         Map<String, Object> tara = person(day, "waiting", "Tara");
-        assertThat(what(tara)).containsExactly("AI interview: 76 out of 100");
+        assertThat(what(tara)).containsExactly("AI interview: 52 out of 100");
         assertThat(tara).containsEntry("step", "AI_INTERVIEW").containsEntry("feedback", null);
         Map<String, Object> kabir = person(day, "waiting", "Kabir");
         assertThat(what(kabir)).containsExactly("Coding assignment handed in");
         assertThat(kabir).containsEntry("step", "CODING");
         ok(recruiter, post("/api/v1/take-homes/code-reviews"), null);
-        assertThat(what(person(day(), "waiting", "Kabir")).getFirst()).matches("Coding assignment handed in: coding score \\d+/\\d+");
+        assertThat(what(person(day(), "others", "Kabir")).getFirst()).matches("Coding assignment handed in: coding score \\d+/\\d+");
 
         // The team took Tara a step further, so nobody has to say how the AI interview went.
         mark(taken, "CODING", "SKIPPED");
@@ -285,8 +288,8 @@ class DayProgressFlowTest {
         assertThat(closest()).containsExactly("Kabir");
 
         String taken = candidate("Tara");
-        tookAiInterview(taken, 76, 2);
-        assertThat(what(person(day(), "waiting", "Tara")).getFirst()).matches("AI interview on \\d{1,2} \\w{3}: 76 out of 100");
+        tookAiInterview(taken, 52, 2);
+        assertThat(what(person(day(), "waiting", "Tara")).getFirst()).matches("AI interview on \\d{1,2} \\w{3}: 52 out of 100");
         assertThat(closest()).doesNotContain("Tara");
         ok(recruiter, patch("/api/v1/applications/" + taken + "/stage"), "{\"stage\":\"ON_HOLD\"}");
         assertThat(names(day(), "waiting")).isEmpty();
@@ -347,7 +350,7 @@ class DayProgressFlowTest {
         String app = candidate("Asha");
         String today = date(Instant.now());
         held(app, "SCREENING", "admin");
-        assertThat(steps(glance("waiting", "Asha"))).containsExactly("CALL DONE done on " + today, "AI_INTERVIEW NEXT not sent", "CODING NEXT not sent",
+        assertThat(steps(glance("waiting", "Asha"))).containsExactly("AI_INTERVIEW NEXT not sent", "CODING NEXT not sent", "CALL DONE done on " + today,
                 "IN_PERSON NEXT not yet", "HR NEXT not yet");
         assertThat(glance("waiting", "Asha")).containsEntry("background", null).containsEntry("fits", List.of()).containsEntry("risks", List.of()).containsEntry("joins", null);
 
@@ -397,7 +400,7 @@ class DayProgressFlowTest {
         assertThat(meena).containsEntry("tone", "DATE").containsEntry("step", "IN_PERSON").containsEntry("outcome", null);
         assertThat((String) meena.get("status")).matches("In person interview on \\d{1,2} \\w{3}, \\d{1,2}:\\d{2} [AP]M");
         assertThat(person(day, "others", "Omar")).as("sent before anybody called them").containsEntry("status", "Coding assignment sent")
-                .containsEntry("tone", "WORK").containsEntry("step", "CALL");
+                .containsEntry("tone", "WORK").containsEntry("step", "AI_INTERVIEW");
         assertThat(what(person(day, "others", "Omar"))).isEmpty();
 
         jdbc.update("UPDATE take_home SET sent_at = sent_at - INTERVAL 5 DAY WHERE application_id = UUID_TO_BIN(?)", sent);
@@ -431,7 +434,7 @@ class DayProgressFlowTest {
         mark(app, "CALL", "PASSED");
         assertThat(next("others", "Asha")).containsExactly("You: send the AI interview");
 
-        tookAiInterview(app, 76, 0);
+        tookAiInterview(app, 52, 0);
         assertThat(next("waiting", "Asha")).containsExactly("You decide: coding assignment or reject");
         jdbc.update("UPDATE assessment_invite SET assigned_reviewer_email = ? WHERE application_id = UUID_TO_BIN(?)", "ravi@" + domain, app);
         assertThat(next("waiting", "Asha")).as("whoever looks at it may answer").containsExactly("You decide: coding assignment or reject");
@@ -448,13 +451,13 @@ class DayProgressFlowTest {
         joined(interview, "Nobody joined the Google Meet");
         assertThat(next("waiting", "Asha")).containsExactly("You: book a new time for the in person interview");
         mark(app, "IN_PERSON", "PASSED");
-        assertThat(next("others", "Asha")).containsExactly("HR: book the HR round");
+        assertThat(next("others", "Asha")).containsExactly("You: book the HR round");
         mark(app, "IN_PERSON", "NOT_PASSED");
         assertThat(next("others", "Asha")).as("nothing is left to decide").isEmpty();
         ok(recruiter, patch("/api/v1/applications/" + app + "/stage"), "{\"stage\":\"SELECTED_FOR_INTERVIEW\"}");
         mark(app, "IN_PERSON", "PASSED");
         mark(app, "HR", "PASSED");
-        assertThat(next("others", "Asha")).containsExactly("HR: make the offer");
+        assertThat(next("others", "Asha")).containsExactly("You: make the offer");
         ok(recruiter, patch("/api/v1/applications/" + app + "/stage"), "{\"stage\":\"REJECTED\",\"note\":\"Position closed\"}");
         assertThat(next("others", "Asha")).isEmpty();
     }
@@ -515,6 +518,7 @@ class DayProgressFlowTest {
         mark(met, "IN_PERSON", "PASSED");
         longAgo(met);
         String coded = candidate("Kabir");
+        mark(coded, "AI_INTERVIEW", "PASSED");
         handedIn(coded);
         ok(recruiter, post("/api/v1/take-homes/code-reviews"), null);
         longAgo(coded);
@@ -535,9 +539,9 @@ class DayProgressFlowTest {
         assertThat(meena).containsEntry("turn", "US").containsEntry("reject", false).containsEntry("jobId", job);
         assertThat(actions(meena)).singleElement().satisfies(x -> assertThat(x).containsEntry("label", "Book HR round").containsEntry("start", "HR").containsEntry("link", null));
         assertThat(what(meena)).first().isEqualTo("Passed the in person interview");
-        // Nobody has spoken to them: that comes before a longer interview, however good the code is.
-        assertThat((List<String>) kabir.get("next")).containsExactly("You decide: 15 min call or reject");
-        assertThat(kabir).containsEntry("score", 78).containsEntry("reject", true);
+        // Nobody has spoken to them: that comes before a longer interview, however good the code is. Both tests are passed: nothing to decide.
+        assertThat((List<String>) kabir.get("next")).containsExactly("You: arrange the 15 min call");
+        assertThat(kabir).containsEntry("score", 78).containsEntry("reject", false);
         assertThat(actions(kabir)).singleElement().satisfies(x -> assertThat(x).containsEntry("label", "Arrange the call").containsEntry("start", "CALL"));
         assertThat(labels(asha)).containsExactly("Send AI interview");
     }
@@ -583,6 +587,7 @@ class DayProgressFlowTest {
     @Test
     void whoWasAskedForFreeTimesStays() throws Exception {
         String app = candidate("Nila");
+        mark(app, "AI_INTERVIEW", "PASSED");
         handedIn(app);
         longAgo(app);
         assertThat((List<String>) person(day(), "closest", "Nila").get("next")).containsExactly("You decide: 15 min call or reject");
@@ -622,12 +627,12 @@ class DayProgressFlowTest {
         }
         // The call was made by phone after all: what comes next is the interview, also on the days after.
         mark(scored, "CALL", "PASSED");
-        assertThat((List<String>) person(day(), "waiting", "Lata").get("next")).containsExactly("You decide: in person interview or reject");
+        assertThat((List<String>) person(day(), "others", "Lata").get("next")).containsExactly("You: book the in person interview");
         longAgo(scored);
         jdbc.update("UPDATE assessment_invite SET sent_at = sent_at - INTERVAL 10 DAY, submitted_at = submitted_at - INTERVAL 9 DAY WHERE application_id = UUID_TO_BIN(?)", scored);
         jdbc.update("UPDATE interview_request SET created_at = created_at - INTERVAL 9 DAY WHERE application_id = UUID_TO_BIN(?)", scored);
         ok(recruiter, post("/api/v1/take-homes/code-reviews"), null);
-        assertThat((List<String>) person(day(), "closest", "Lata").get("next")).containsExactly("You decide: in person interview or reject");
+        assertThat((List<String>) person(day(), "closest", "Lata").get("next")).containsExactly("You: book the in person interview");
     }
 
     /** PIPE-73: whoever took the AI Coffee Chat and was asked for a call all the same has a call to book, also when their code can't be opened. */
@@ -654,7 +659,9 @@ class DayProgressFlowTest {
     void nobodyFallsOutOnceAStepIsDealtWith() throws Exception {
         String app = candidate("Meena");
         handedIn(app);
-        mark(app, "CODING", "PASSED");
+        for (String passed : List.of("AI_INTERVIEW", "CODING", "CALL")) {
+            mark(app, passed, "PASSED");
+        }
         jdbc.update("UPDATE take_home SET sent_at = sent_at - INTERVAL 9 DAY, submitted_at = submitted_at - INTERVAL 2 DAY WHERE application_id = UUID_TO_BIN(?)", app);
         Runnable yesterday = () -> {
             jdbc.update("UPDATE application_event SET created_at = created_at - INTERVAL 1 DAY WHERE application_id = UUID_TO_BIN(?)", app);
@@ -663,13 +670,13 @@ class DayProgressFlowTest {
         yesterday.run();
         Map<String, Object> meena = person(day(), "closest", "Meena");
         assertThat(labels(meena)).containsExactly("Book interview");
-        assertThat(meena).containsEntry("passed", List.of("CODING"));
+        assertThat(meena).containsEntry("passed", List.of("AI_INTERVIEW", "CODING", "CALL"));
 
         mark(app, "HR", "PASSED");
         assertThat(labels(person(day(), "others", "Meena"))).containsExactly("Open offers");
         yesterday.run();
         meena = person(day(), "closest", "Meena");
-        assertThat((List<String>) meena.get("next")).containsExactly("HR: make the offer");
+        assertThat((List<String>) meena.get("next")).containsExactly("You: make the offer");
         assertThat(meena).containsEntry("turn", "US").containsEntry("distance", 0);
     }
 

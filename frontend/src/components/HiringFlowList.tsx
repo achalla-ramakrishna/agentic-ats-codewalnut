@@ -11,11 +11,15 @@ import {
 } from '../api/openingDashboard'
 import { getApplication, type ApplicationRow } from '../api/tracker'
 import { CandidateSteps, START, StartStep } from './CandidateSteps'
-import { HIRING_STEPS } from './hiringSteps'
+import { HIRING_STEPS, stepName } from './hiringSteps'
 import { useSyncVersion } from './HiringSync'
 import { Button, Card } from './ui'
 
 const failed = (e: unknown, text: string) => (e instanceof Error ? e.message : text)
+const daysHere = (since: string) => {
+  const days = Math.max(0, Math.floor((Date.now() - new Date(since).getTime()) / 86_400_000))
+  return `here ${days === 1 ? '1 day' : `${days} days`}`
+}
 
 /**
  * INT-54, INT-56: the hiring steps, of one opening or all open ones: pick a step, see everyone who is at it, and start it with one
@@ -101,6 +105,16 @@ export function HiringFlowList({
           setPage(0)
         }}
       />
+      {flow?.rule && (
+        <p className="ladder-rule">
+          <strong>{stepName(chosen)}:</strong> {flow.rule}{' '}
+          {flow.late > 0 && (
+            <strong className="late">
+              {flow.late} {flow.late === 1 ? 'is' : 'are'} over the limit.
+            </strong>
+          )}
+        </p>
+      )}
       {chosen === 'CODING' && !!coding?.sent && (
         <p style={{ margin: '10px 0 0' }}>
           <strong>{coding.sent}</strong> sent · <strong>{coding.handedIn}</strong> handed in · <strong>{coding.toReview}</strong> to review
@@ -148,6 +162,15 @@ export function HiringFlowList({
                 {[jobId ? null : r.jobTitle, r.step, r.fit === null ? null : `Résumé match ${r.fit}%`, r.next || r.waitingOn === '—' ? null : `waiting on ${r.waitingOn}`]
                   .filter(Boolean)
                   .join(' · ')}
+                {r.since && (
+                  <>
+                    {' · '}
+                    <span className={r.late ? 'late' : undefined}>
+                      {daysHere(r.since)}
+                      {r.late && ', over the limit'}
+                    </span>
+                  </>
+                )}
               </div>
             </div>
             <div className="row">
@@ -212,9 +235,10 @@ export function HiringFlowList({
 
 /** What finishing each step is called on the ladder. */
 const FINISHED: Record<PlaceKey, string> = {
-  CALL: 'done',
+  RESUME: 'checked',
   AI_INTERVIEW: 'taken',
   CODING: 'handed in',
+  CALL: 'done',
   IN_PERSON: 'held',
   HR: 'held',
   OFFER: 'sent',
@@ -229,8 +253,8 @@ function StepLadder({ totals, chosen, onChoose }: { totals: HiringFlow | null; c
   const most = totals ? Math.max(...HIRING_STEPS.map((s) => totals.counts[s.key])) : 0
   const each = PER_FIGURE.find((n) => most / n <= 60) ?? Math.ceil(most / 60)
   const figures = (count: number) => Array.from({ length: Math.ceil(count / each) }, (_, i) => <i key={i} />)
-  // The ladder is wider at the foot: 36% of its column at the goal, 10% more for each step down.
-  const width = (rung: number) => ({ width: `${36 + 10 * rung}%` })
+  // The ladder is wider at the foot: 36% of its column at the goal, 96% at the first step.
+  const width = (rung: number) => ({ width: `${36 + (60 * rung) / HIRING_STEPS.length}%` })
   return (
     <>
       <div className="ladder" role="group" aria-label="Steps">

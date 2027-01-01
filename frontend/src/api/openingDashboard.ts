@@ -94,8 +94,8 @@ export interface Journey {
 
 /** INT-54: the steps the hiring team starts from the Hiring steps page. */
 export type StartKey = 'CALL' | 'AI_INTERVIEW' | 'CODING' | 'IN_PERSON' | 'HR'
-/** INT-56: the step a candidate is at; after the HR round, HR makes the offer. */
-export type PlaceKey = StartKey | 'OFFER'
+/** INT-56: the step a candidate is at. INT-60: everyone starts at the résumé check; after the HR round, HR makes the offer. */
+export type PlaceKey = 'RESUME' | StartKey | 'OFFER'
 export type StepCount = Partial<Record<PlaceKey, number>>
 
 export interface FlowRow {
@@ -109,6 +109,10 @@ export interface FlowRow {
   /** The step you can start now; null while someone else has to act or a decision is needed first. */
   next: StartKey | null
   lastActivity: string | null
+  /** INT-60: since when they have been at this step; null while a meeting is coming up. */
+  since: string | null
+  /** Longer than the step may take. */
+  late: boolean
 }
 
 export interface HiringFlow {
@@ -124,6 +128,10 @@ export interface HiringFlow {
   coding?: { sent: number; handedIn: number; toReview: number }
   /** INT-59: who finished each step so far, people who left included, and who joined; seats is null when an opening doesn't say. */
   ladder?: { finished: Record<PlaceKey, number>; joined: number; seats: number | null }
+  /** INT-60: how many at the chosen step are over its time limit. */
+  late: number
+  /** What passes the chosen step and how long it may take; null when searching. */
+  rule: string | null
 }
 
 /** INT-56: how many are at each step of every open opening, by opening. */

@@ -114,9 +114,9 @@ class StepStatusFlowTest {
     void aCallMadeByPhoneIsMarkedPassedAndTheNextStepOpens() throws Exception {
         ok(RECRUITER, put(url("CALL")), body("PASSED", "Spoke by phone, free from January"));
         String j = journey();
-        assertThat(states(j)).startsWith("DONE", "NEXT", "NEXT", "NEXT", "NEXT", "NEXT");
-        assertThat((String) JsonPath.read(j, "$.steps[0].mark")).isEqualTo("PASSED");
-        assertThat((String) JsonPath.read(j, "$.steps[0].who")).isNotBlank();
+        assertThat(states(j)).startsWith("NEXT", "NEXT", "DONE", "NEXT", "NEXT", "NEXT");
+        assertThat((String) JsonPath.read(j, "$.steps[2].mark")).isEqualTo("PASSED");
+        assertThat((String) JsonPath.read(j, "$.steps[2].who")).isNotBlank();
         assertThat((String) JsonPath.read(j, "$.step")).isEqualTo("15 min call · Passed");
         assertThat((String) JsonPath.read(j, "$.waitingOn")).isEqualTo("You");
         assertThat((String) JsonPath.read(j, "$.stage")).isEqualTo("Applied / Sourced"); // the stage is theirs to change
@@ -131,36 +131,36 @@ class StepStatusFlowTest {
     @Test
     void aMarkedCallNoLongerAsksForFeedback() throws Exception {
         held("SCREENING");
-        assertThat((String) JsonPath.read(journey(), "$.steps[0].result")).isEqualTo("Done · feedback due");
+        assertThat((String) JsonPath.read(journey(), "$.steps[2].result")).isEqualTo("Done · feedback due");
         mark("CALL", "PASSED");
-        assertThat((String) JsonPath.read(journey(), "$.steps[0].result")).isNull();
+        assertThat((String) JsonPath.read(journey(), "$.steps[2].result")).isNull();
         String dash = ok(RECRUITER, get("/api/v1/jobs/" + job + "/dashboard"), null);
         assertThat(dash).contains("Passed").doesNotContain("feedback due");
         ok(RECRUITER, delete(url("CALL")), null);
-        assertThat((String) JsonPath.read(journey(), "$.steps[0].result")).isEqualTo("Done · feedback due");
+        assertThat((String) JsonPath.read(journey(), "$.steps[2].result")).isEqualTo("Done · feedback due");
     }
 
     @Test
     void theWholeFlowCanBeMarkedStepByStepAndCleared() throws Exception {
         mark("CALL", "PASSED");
         ok(RECRUITER, delete(url("CALL")), null);
-        assertThat(readyFor()).isEqualTo("CALL");
+        assertThat(readyFor()).isEqualTo("AI_INTERVIEW"); // INT-60: the tests come before the call
         assertThat(states(journey())).containsOnly("NEXT");
 
         mark("CODING", "SKIPPED"); // decided early: the steps before it are still to come
-        assertThat(readyFor()).isEqualTo("CALL");
-        assertThat(states(journey())).startsWith("NEXT", "NEXT", "SKIPPED", "NEXT");
-        mark("CALL", "SKIPPED");
         assertThat(readyFor()).isEqualTo("AI_INTERVIEW");
         mark("AI_INTERVIEW", "PASSED");
-        assertThat(readyFor()).isEqualTo("IN_PERSON"); // past the skipped coding assignment
+        assertThat(states(journey())).startsWith("DONE", "SKIPPED", "NEXT", "NEXT");
+        assertThat(readyFor()).isEqualTo("CALL"); // past the skipped coding assignment
+        mark("CALL", "SKIPPED");
+        assertThat(readyFor()).isEqualTo("IN_PERSON");
         mark("IN_PERSON", "PASSED");
         assertThat(readyFor()).isEqualTo("HR");
         mark("HR", "PASSED");
         assertThat(readyFor()).isEqualTo("waiting");
         String j = journey();
-        assertThat(states(j)).containsExactly("SKIPPED", "DONE", "SKIPPED", "DONE", "DONE", "NEXT", "NEXT");
-        assertThat((String) JsonPath.read(j, "$.waitingOn")).isEqualTo("HR (make the offer)");
+        assertThat(states(j)).containsExactly("DONE", "SKIPPED", "SKIPPED", "DONE", "DONE", "NEXT", "NEXT");
+        assertThat((String) JsonPath.read(j, "$.waitingOn")).isEqualTo("You (make the offer)");
     }
 
     /** PIPE-70: not passing a step and being rejected are the same, with the same rule: a reason. */
@@ -169,37 +169,39 @@ class StepStatusFlowTest {
         assertThat(call(RECRUITER, put(url("CALL")), body("NOT_PASSED", null), 400)).contains("give a reason");
         assertThat(call(RECRUITER, put(url("CALL")), body("NOT_PASSED", "  "), 400)).contains("give a reason");
         assertThat((String) JsonPath.read(journey(), "$.stage")).isEqualTo("Applied / Sourced");
-        assertThat((String) JsonPath.read(journey(), "$.steps[0].mark")).isNull();
+        assertThat((String) JsonPath.read(journey(), "$.steps[2].mark")).isNull();
 
         int mails = outbox.sent().size();
         ok(RECRUITER, put(url("CALL")), body("NOT_PASSED", "No Java yet"));
         String j = journey();
         assertThat((String) JsonPath.read(j, "$.stage")).isEqualTo("Rejected");
-        assertThat((String) JsonPath.read(j, "$.steps[0].mark")).isEqualTo("NOT_PASSED");
+        assertThat((String) JsonPath.read(j, "$.steps[2].mark")).isEqualTo("NOT_PASSED");
         assertThat((List<String>) JsonPath.read(j, "$.events[*].detail")).contains("15 min call: Rejected\nNo Java yet");
         assertThat(outbox.sent()).as("the candidate isn't told").hasSize(mails);
 
         // Taken back: the step is open again, not still "Rejected".
         ok(RECRUITER, patch("/api/v1/applications/" + app + "/stage"), "{\"stage\":\"SOURCED\"}");
-        assertThat((String) JsonPath.read(journey(), "$.steps[0].mark")).isNull();
-        assertThat(readyFor()).isEqualTo("CALL");
+        assertThat((String) JsonPath.read(journey(), "$.steps[2].mark")).isNull();
+        assertThat(readyFor()).isEqualTo("AI_INTERVIEW");
     }
 
     @Test
     void aStepStartedAgainFollowsWhatHappensInTheApp() throws Exception {
+        mark("AI_INTERVIEW", "PASSED");
+        mark("CODING", "PASSED");
         mark("CALL", "PASSED");
         String again = held("SCREENING");
-        assertThat(states(journey())).startsWith("NOW");
-        assertThat((String) JsonPath.read(journey(), "$.steps[0].mark")).isNull();
+        assertThat(states(journey())).startsWith("DONE", "DONE", "NOW");
+        assertThat((String) JsonPath.read(journey(), "$.steps[2].mark")).isNull();
         assertThat(readyFor()).isEqualTo("waiting");
         // Marked while the feedback is still due: no need to wait for it.
         mark("CALL", "PASSED");
-        assertThat(readyFor()).isEqualTo("AI_INTERVIEW");
+        assertThat(readyFor()).isEqualTo("IN_PERSON");
         // The interviewer's own answer is kept next to it.
         answer(again, "NO");
         String j = journey();
-        assertThat((String) JsonPath.read(j, "$.steps[0].result")).isEqualTo("Not accepted");
-        assertThat((String) JsonPath.read(j, "$.steps[0].mark")).isEqualTo("PASSED");
+        assertThat((String) JsonPath.read(j, "$.steps[2].result")).isEqualTo("Not accepted");
+        assertThat((String) JsonPath.read(j, "$.steps[2].mark")).isEqualTo("PASSED");
     }
 
     /** INT-51, OFR-10: HR takes over from the hiring team's word, and Finance still approves every offer. */

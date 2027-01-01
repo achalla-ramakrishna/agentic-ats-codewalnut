@@ -78,6 +78,12 @@ describe('HiringSync (PIPE-60)', () => {
     await waitFor(() => expect(calls('GET', '/home')).toBe(2))
   })
 
+  it('INT-61: says what Scout did today, and nothing while it did nothing', async () => {
+    open(recruiter, state, state, [{ path: '/autopilot/today', body: [
+      { kind: 'SEND_AI_INTERVIEW', label: 'AI interview sent', count: 12, names: ['Asha'] }, { kind: 'HOLD', label: 'Put on hold', count: 3, names: ['Ravi'] }] }])
+    expect(await screen.findByText(/AI interview sent: 12 · Put on hold: 3/)).toHaveTextContent('Scout today:')
+  })
+
   it('leaves the page alone when nothing is new, and checks again when asked', async () => {
     const { calls } = open(recruiter, state, state)
     expect(await screen.findByText('Emails and meetings checked 3 hours ago. Nothing new in the last day.')).toBeInTheDocument()

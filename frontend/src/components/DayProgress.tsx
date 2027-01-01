@@ -27,7 +27,7 @@ const Dot = ({ tone }: { tone: Tone }) => (tone === 'PLAIN' ? null : <span class
  * PIPE-73: what a person's status can become in the row: a hiring step they passed or failed, in the order of the steps, or on hold or
  * rejected. Failing a step rejects them (PIPE-70), so it needs a reason too.
  */
-const STEPS = HIRING_STEPS.flatMap(({ key, label }) => (key === 'OFFER' ? [] : [{ key, label }]))
+const STEPS = HIRING_STEPS.flatMap(({ key, label }) => (key === 'RESUME' || key === 'OFFER' ? [] : [{ key, label }]))
 type Status = `${StartKey} ${'passed' | 'failed'}` | 'ON_HOLD' | 'REJECTED'
 const stepLabel = (key: StartKey) => STEPS.find((s) => s.key === key)!.label
 const parts = (s: Status) => s.split(' ') as [StartKey, 'passed' | 'failed']
@@ -350,6 +350,7 @@ function Row({
           <Dot tone={p.tone} />
           {p.status}
         </strong>
+        {p.late && <div className="late">Over the time limit</div>}
         {p.step && (
           <select className="input" aria-label={`Change the status of ${p.name}`} value={status} onChange={(e) => setStatus(e.target.value as Status | '')}>
             <option value="">Change status</option>

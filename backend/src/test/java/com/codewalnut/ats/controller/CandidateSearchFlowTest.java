@@ -165,31 +165,41 @@ class CandidateSearchFlowTest {
     @Test
     void saysInOnePlainLineWhatIsHappening() throws Exception {
         String app = candidate("Asha Line");
-        assertThat(happening(app)).isEqualTo("Step 1 - 15 min call: not booked yet");
+        assertThat(happening(app)).isEqualTo("Step 1 - Résumé check: no résumé read yet");
         assertThat(waitingOn(app)).isEqualTo("Us");
+        String early = candidate("Asha Early");
+        held(early, "SCREENING"); // INT-60: called before the tests, so both are said
+        assertThat(happening(early)).startsWith("Step 2 - AI interview: not sent yet; 15 min call it was booked for ").endsWith(", no feedback yet");
+        mark(app, "AI_INTERVIEW", "PASSED");
+        mark(app, "CODING", "SKIPPED");
+        assertThat(happening(app)).isEqualTo("Step 4 - 15 min call: not booked yet (AI interview passed)");
 
         String call = held(app, "SCREENING");
-        assertThat(happening(app)).startsWith("Step 1 - 15 min call: it was booked for ").endsWith(", no feedback yet");
+        assertThat(happening(app)).startsWith("Step 4 - 15 min call: it was booked for ").endsWith(", no feedback yet");
         joined(call, "Asha and interviewer@codewalnut.test joined");
-        assertThat(happening(app)).startsWith("Step 1 - 15 min call: took place on ");
+        assertThat(happening(app)).startsWith("Step 4 - 15 min call: took place on ");
 
         // INT-55: Google saw nobody in the call, so nobody waits for feedback.
         joined(call, "Nobody joined the Google Meet");
-        assertThat(happening(app)).startsWith("Step 1 - 15 min call: nobody joined on ").endsWith(", no new time booked");
+        assertThat(happening(app)).startsWith("Step 4 - 15 min call: nobody joined on ").endsWith(", no new time booked");
         assertThat(waitingOn(app)).isEqualTo("Us (new time)");
         String journey = ok(RECRUITER, get("/api/v1/applications/" + app + "/journey"), null);
         assertThat((List<String>) JsonPath.read(journey, "$.steps[?(@.key=='CALL')].result")).containsExactly("Nobody joined");
 
         mark(app, "CALL", "PASSED");
-        assertThat(happening(app)).isEqualTo("Step 2 - AI interview: not sent yet (15 min call passed)");
-        mark(app, "AI_INTERVIEW", "SKIPPED");
-        assertThat(happening(app)).isEqualTo("Step 3 - Coding assignment: not sent yet (15 min call passed)");
-        handedIn(app);
-        assertThat(happening(app)).isEqualTo("Step 3 - Coding assignment: handed in, coding score 78/100, waiting for review");
+        assertThat(happening(app)).isEqualTo("Step 5 - In person interview: not booked yet (15 min call passed)");
 
-        ok(RECRUITER, patch("/api/v1/applications/" + app + "/stage"), "{\"stage\":\"REJECTED\",\"note\":\"Not enough tests\"}");
-        assertThat(happening(app)).isEqualTo("Rejected at Step 3 - Coding assignment");
-        assertThat(waitingOn(app)).isEqualTo("—");
+        String coder = candidate("Asha Coder");
+        mark(coder, "AI_INTERVIEW", "PASSED");
+        assertThat(happening(coder)).isEqualTo("Step 3 - Coding assignment: not sent yet (AI interview passed)");
+        handedIn(coder);
+        assertThat(happening(coder)).isEqualTo("Step 4 - 15 min call: not booked yet (coding assignment handed in, coding score 78)");
+        jdbc.update("UPDATE code_review c JOIN take_home t ON t.id = c.take_home_id SET c.score = 52, c.sheet_json = JSON_SET(c.sheet_json, '$.score', 52) WHERE t.application_id = UUID_TO_BIN(?)", coder);
+        assertThat(happening(coder)).isEqualTo("Step 3 - Coding assignment: handed in, coding score 52/100, below 70, someone has to decide");
+
+        ok(RECRUITER, patch("/api/v1/applications/" + coder + "/stage"), "{\"stage\":\"REJECTED\",\"note\":\"Not enough tests\"}");
+        assertThat(happening(coder)).isEqualTo("Rejected at Step 3 - Coding assignment");
+        assertThat(waitingOn(coder)).isEqualTo("—");
     }
 
     /** An AI interview nobody took is no reason someone is at a later step, and once they were picked for it the booking is ours. */
@@ -204,7 +214,7 @@ class CandidateSearchFlowTest {
         assertThat(waitingOn(app)).isEqualTo("Candidate");
 
         ok(RECRUITER, patch("/api/v1/applications/" + app + "/stage"), "{\"stage\":\"SELECTED_FOR_INTERVIEW\"}");
-        assertThat(happening(app)).isEqualTo("Step 4 - In person interview: not booked yet (15 min call passed)");
+        assertThat(happening(app)).isEqualTo("Step 5 - In person interview: not booked yet (15 min call passed)");
         assertThat(waitingOn(app)).isEqualTo("Us (book it)");
         assertThat(names("&waitingOn=US")).contains("Asha Picked");
         assertThat(names("&waitingOn=CANDIDATE")).doesNotContain("Asha Picked");
@@ -214,10 +224,11 @@ class CandidateSearchFlowTest {
     @Test
     void anInterviewThatDidNotTakePlaceHoldsNobodyWhoHasTheAssignment() throws Exception {
         String app = candidate("Asha Missed");
+        mark(app, "AI_INTERVIEW", "PASSED");
         mark(app, "CALL", "PASSED");
         String interview = held(app, "IN_PERSON");
         ok(INTERVIEWER, put("/api/v1/interviews/" + interview + "/feedback"), "{\"attendance\":\"INTERVIEWER_COULD_NOT_JOIN\"}");
-        assertThat(happening(app)).startsWith("Step 4 - In person interview: it didn't take place on ").endsWith(", no new time booked");
+        assertThat(happening(app)).startsWith("Step 5 - In person interview: it didn't take place on ").endsWith(", no new time booked");
         assertThat(waitingOn(app)).isEqualTo("Us (new time)");
 
         String assignment = sent(app);
@@ -231,7 +242,7 @@ class CandidateSearchFlowTest {
         assertThat((List<String>) JsonPath.read(journey, "$.steps[?(@.key=='IN_PERSON')].result")).containsExactly("Didn't take place");
 
         handIn(assignment);
-        assertThat(happening(app)).startsWith("Step 4 - In person interview: it didn't take place on ").endsWith(", no new time booked");
+        assertThat(happening(app)).startsWith("Step 5 - In person interview: it didn't take place on ").endsWith(", no new time booked");
         assertThat(waitingOn(app)).isEqualTo("Us (new time)");
     }
 
@@ -241,7 +252,6 @@ class CandidateSearchFlowTest {
         candidate("Ravi Filter");
         String meena = candidate("Meena Filter");
         mark(asha, "CALL", "PASSED");
-        mark(asha, "AI_INTERVIEW", "SKIPPED");
         handedIn(asha);
         ok(RECRUITER, patch("/api/v1/applications/" + meena + "/stage"), "{\"stage\":\"ON_HOLD\",\"note\":\"Later\"}");
 
@@ -249,13 +259,13 @@ class CandidateSearchFlowTest {
         assertThat(names("&status=ON_HOLD")).containsExactly("Meena Filter");
         assertThat(names("&status=REJECTED")).isEmpty();
         assertThat(names("&status=ANY")).hasSize(3);
-        assertThat(names("&step=CODING")).containsExactly("Asha Filter");
-        assertThat(names("&step=CALL")).containsExactly("Ravi Filter");
+        assertThat(names("&step=AI_INTERVIEW")).containsExactly("Asha Filter");
+        assertThat(names("&step=RESUME")).containsExactly("Ravi Filter");
         assertThat(names("&waitingOn=US")).contains("Ravi Filter");
         assertThat(names("&waitingOn=CANDIDATE")).isEmpty();
         assertThat(names("&minScore=70")).containsExactly("Asha Filter");
         assertThat(names("&minScore=80")).isEmpty();
-        assertThat(names("&step=CALL&minScore=70")).isEmpty();
+        assertThat(names("&step=RESUME&minScore=70")).isEmpty();
         call(RECRUITER, get("/api/v1/candidates?step=NOPE"), null, 400);
 
         // Someone left out by the filters isn't lost: the page says so.
@@ -288,17 +298,17 @@ class CandidateSearchFlowTest {
     @Test
     void scoresAreForThoseWhoMaySeeThem() throws Exception {
         String app = candidate("Scored One");
-        mark(app, "CALL", "PASSED");
         mark(app, "AI_INTERVIEW", "SKIPPED");
         handedIn(app);
-        assertThat((List<Integer>) JsonPath.read(find(RECRUITER, ""), "$.rows[*].score")).containsExactly(78);
+        jdbc.update("UPDATE code_review c JOIN take_home t ON t.id = c.take_home_id SET c.score = 66, c.sheet_json = JSON_SET(c.sheet_json, '$.score', 66) WHERE t.application_id = UUID_TO_BIN(?)", app);
+        assertThat((List<Integer>) JsonPath.read(find(RECRUITER, ""), "$.rows[*].score")).containsExactly(66);
         String seen = find(HM, "");
         assertThat((List<Object>) JsonPath.read(seen, "$.rows[*].score")).containsExactly((Object) null);
-        assertThat(seen).contains("handed in, waiting for review").doesNotContain("78/100");
-        assertThat((Integer) JsonPath.read(find(HM, "&minScore=70"), "$.total")).isZero();
+        assertThat(seen).contains("handed in, waiting for review").doesNotContain("66/100", "coding score");
+        assertThat((Integer) JsonPath.read(find(HM, "&minScore=60"), "$.total")).isZero();
         String view = "{\"kind\":\"CANDIDATE\",\"applicationId\":\"" + app + "\"}";
-        assertThat(text(call(HM, post("/api/v1/candidates/pdf"), view, 200))).doesNotContain("78/100");
-        assertThat(text(call(RECRUITER, post("/api/v1/candidates/pdf"), view, 200))).contains("78/100", "21/30");
+        assertThat(text(call(HM, post("/api/v1/candidates/pdf"), view, 200))).doesNotContain("66/100", "coding score");
+        assertThat(text(call(RECRUITER, post("/api/v1/candidates/pdf"), view, 200))).contains("66/100", "21/30");
     }
 
     @Test
@@ -320,10 +330,10 @@ class CandidateSearchFlowTest {
     @Test
     void thePdfOfAListSaysWhatWasAskedFor() throws Exception {
         candidate("Asha Print");
-        String view = "{\"kind\":\"LIST\",\"search\":{\"jobId\":\"" + job + "\",\"step\":\"CALL\",\"waitingOn\":\"US\",\"quietDays\":\"\"}}";
+        String view = "{\"kind\":\"LIST\",\"search\":{\"jobId\":\"" + job + "\",\"step\":\"RESUME\",\"waitingOn\":\"US\",\"quietDays\":\"\"}}";
         MockHttpServletResponse pdf = call(RECRUITER, post("/api/v1/candidates/pdf"), view, 200);
         assertThat(pdf.getHeader("Content-Disposition")).startsWith("attachment").contains("Candidates.pdf");
-        assertThat(text(pdf)).contains("Opening: Find " + tag, "Step 1 - 15 min call", "Waiting on us", "In the process", "1 candidate |", "Asha Print " + tag, "not booked yet",
+        assertThat(text(pdf)).contains("Opening: Find " + tag, "Step 1 - Résumé check", "Waiting on us", "In the process", "1 candidate |", "Asha Print " + tag, "no résumé read yet",
                 "Not yet").doesNotContain("@gmail.com");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE action = 'DOCUMENT_DOWNLOADED' AND details LIKE '%CANDIDATES_LIST%'", Integer.class)).isPositive();
     }
@@ -400,7 +410,7 @@ class CandidateSearchFlowTest {
         candidate("Answer Person");
         String chat = JsonPath.read(ok(RECRUITER, post("/api/v1/ask"), "{\"question\":\"Answer Person " + tag + "\"}"), "$.id");
         String view = "{\"kind\":\"ANSWER\",\"conversationId\":\"" + chat + "\"}";
-        assertThat(text(call(RECRUITER, post("/api/v1/candidates/pdf"), view, 200))).contains("Scout's answer", "Answer Person " + tag, "not booked yet");
+        assertThat(text(call(RECRUITER, post("/api/v1/candidates/pdf"), view, 200))).contains("Scout's answer", "Answer Person " + tag, "no résumé read yet");
         // The chat itself stays private (ASK-04).
         call(ADMIN, post("/api/v1/candidates/pdf"), view, 404);
         call(ADMIN, post("/api/v1/candidates/share"), share(view, "recruiter@codewalnut.test"), 404);
@@ -411,7 +421,7 @@ class CandidateSearchFlowTest {
         for (RequestPostProcessor reader : List.of(ADMIN, RECRUITER)) {
             String copy = ok(reader, get("/api/v1/shared-answers/" + id), null);
             assertThat((String) JsonPath.read(copy, "$.question")).isEqualTo("Answer Person " + tag);
-            assertThat((String) JsonPath.read(copy, "$.answer")).contains("not booked yet");
+            assertThat((String) JsonPath.read(copy, "$.answer")).contains("no résumé read yet");
             assertThat((String) JsonPath.read(copy, "$.sharedBy")).isEqualTo("Dev Recruiter");
         }
         call(HM, get("/api/v1/shared-answers/" + id), null, 404); // on the team, but it wasn't sent to them
@@ -437,7 +447,7 @@ class CandidateSearchFlowTest {
         String all = lookups.run(recruiter, "search_candidates", Map.of("jobId", job, "minScore", 70, "waitingOn", "us"));
         assertThat((List<String>) JsonPath.read(all, "$.candidates[*].applicationId")).containsExactly(app);
         assertThat((List<String>) JsonPath.read(all, "$.candidates[*].codingScore")).containsExactly("78/100");
-        assertThat((List<String>) JsonPath.read(all, "$.candidates[*].happening")).containsExactly("Step 3 - Coding assignment: handed in, coding score 78/100, waiting for review");
+        assertThat((List<String>) JsonPath.read(all, "$.candidates[*].happening")).containsExactly("Step 5 - In person interview: not booked yet (15 min call passed)");
 
         String one = lookups.run(recruiter, "get_candidate", Map.of("applicationId", app));
         assertThat((List<String>) JsonPath.read(one, "$.steps[?(@.step=='15 min call')].stands")).containsExactly("Passed");

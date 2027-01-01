@@ -46,6 +46,18 @@ public class AutopilotController {
         return autopilot.save(currentUserService.require(), id, rules);
     }
 
+    /** INT-61: what Scout would do now; nothing is done. */
+    @GetMapping("/api/v1/jobs/{id}/autopilot/preview")
+    public com.codewalnut.ats.dto.AutopilotDtos.Preview preview(@PathVariable UUID id) {
+        return autopilot.preview(currentUserService.require(), id);
+    }
+
+    /** INT-61: what Scout did today. */
+    @GetMapping("/api/v1/autopilot/today")
+    public java.util.List<com.codewalnut.ats.dto.AutopilotDtos.Doing> today() {
+        return autopilot.today(currentUserService.require());
+    }
+
     @PostMapping("/api/v1/jobs/{id}/autopilot/run")
     public RunResult run(@PathVariable UUID id) {
         autopilot.requireManage(currentUserService.require());

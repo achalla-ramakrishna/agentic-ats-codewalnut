@@ -173,6 +173,33 @@ button.ladder-row:hover {
   margin: var(--space-2) 0 0;
   font-size: var(--text-xs);
 }
+.ladder-rule {
+  max-width: 680px;
+  margin: var(--space-3) 0 0;
+}
+/* INT-61: the rules Scout follows, one step a line, and what it does next. */
+.scout-rules,
+.scout-doing {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.scout-rules li {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 2px var(--space-3);
+}
+@media (max-width: 560px) {
+  .scout-rules li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* INT-60: somebody has been at their step longer than it may take. */
+.late {
+  color: var(--tone-stop-text);
+}
 @media (max-width: 560px) {
   .ladder {
     --ladder-row: 82px;

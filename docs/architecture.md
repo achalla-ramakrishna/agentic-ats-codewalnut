@@ -66,7 +66,9 @@ by `SCOUT` with the id of the asker's own conversation, which holds the cards.
 
 Candidates (ADR-0058): `CandidateSearchService` finds people and `Happening` puts
 where they are in one line, both from the records `OpeningDashboardService` loads
-for the hiring steps. `CandidateShareService` makes the PDFs (`CandidateSheets`)
+for the hiring steps. `HiringProcess` holds the order, pass marks and time limits of
+the one hiring process (ADR-0062), and `ScoutPlan` what Scout does next with each
+candidate where it runs it; `AutopilotEngine` does it. `CandidateShareService` makes the PDFs (`CandidateSheets`)
 and emails them to colleagues; a shared answer is a copy in `shared_answer` (V78).
 `DayProgressService` makes the table of the day; `UpdateWords` has the words and colours of a status, for the table and the emails (PIPE-69).
 `DailyUpdateService` makes the daily updates by email from it (PIPE-68, ADR-0060): readers in

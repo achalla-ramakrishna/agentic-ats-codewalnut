@@ -51,6 +51,13 @@ public interface MessageRepository extends JpaRepository<Message, UUID> {
             + " and m.authorType = com.codewalnut.ats.domain.MessageAuthorType.STAFF group by m.application.id")
     List<Object[]> lastEmailedByJob(@org.springframework.data.repository.query.Param("jobId") UUID jobId);
 
+    /** INT-61: when each of these candidates last wrote on their own page, about any opening: rows of [applicationId, Instant]. */
+    @org.springframework.data.jpa.repository.Query("select a.id, max(m.createdAt) from Application a, Message m"
+            + " where a.id in :applicationIds and m.application.candidate = a.candidate"
+            + " and m.channel = com.codewalnut.ats.domain.MessageChannel.CANDIDATE"
+            + " and m.authorType = com.codewalnut.ats.domain.MessageAuthorType.CANDIDATE group by a.id")
+    List<Object[]> lastWritten(@org.springframework.data.repository.query.Param("applicationIds") java.util.Collection<UUID> applicationIds);
+
     /** When staff last emailed each of these candidates, about any opening: rows of [applicationId, Instant]. */
     @org.springframework.data.jpa.repository.Query("select a.id, max(m.createdAt) from Application a, Message m"
             + " where a.id in :applicationIds and m.application.candidate = a.candidate and m.emailed = true"

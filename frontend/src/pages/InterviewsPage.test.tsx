@@ -123,7 +123,7 @@ describe('InterviewsPage (INT-34, INT-53)', () => {
 
   it('shows the steps and interviews of the opening you choose (INT-56)', async () => {
     const flow = (names: string[]) => ({
-      counts: { CALL: names.length, AI_INTERVIEW: 0, CODING: 0, IN_PERSON: 0, HR: 0, OFFER: 0 }, need: 'CALL', total: names.length, page: 0, pages: 1,
+      counts: { RESUME: 0, AI_INTERVIEW: 0, CODING: 0, CALL: names.length, IN_PERSON: 0, HR: 0, OFFER: 0 }, need: 'CALL', late: 0, rule: null, total: names.length, page: 0, pages: 1,
       rows: names.map((name) => ({ applicationId: name, name, jobId: 'j1', jobTitle: 'Java Intern', fit: 80, step: 'New', waitingOn: 'You', next: 'CALL', lastActivity: null })),
     })
     fakeFetch([
@@ -138,13 +138,13 @@ describe('InterviewsPage (INT-34, INT-53)', () => {
     ])
     page()
     expect(await screen.findByRole('heading', { name: 'Hiring steps' })).toBeInTheDocument()
-    expect(await screen.findByRole('button', { name: 'Step 1 - 15 min call 2' })).toHaveAttribute('aria-pressed', 'true')
+    expect(await screen.findByRole('button', { name: 'Step 4 - 15 min call 2' })).toHaveAttribute('aria-pressed', 'true')
     expect(within(await group('Coming up')).getAllByRole('listitem')).toHaveLength(2)
     const opening = screen.getByLabelText('Opening')
     expect(within(opening).getAllByRole('option').map((o) => o.textContent)).toEqual(['All open positions', 'Java Intern', 'React Lead'])
 
     await userEvent.selectOptions(opening, 'React Lead')
-    expect(await screen.findByRole('button', { name: 'Step 1 - 15 min call 1' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Step 4 - 15 min call 1' })).toBeInTheDocument()
     expect(within(await group('Candidates')).queryByText('Asha Rao')).not.toBeInTheDocument()
     expect(within(await group('Coming up')).getByText('Kiran Das')).toBeInTheDocument()
     expect(within(await group('Coming up')).queryByText('Meera Iyer')).not.toBeInTheDocument()

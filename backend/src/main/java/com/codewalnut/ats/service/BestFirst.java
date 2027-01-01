@@ -88,6 +88,16 @@ final class BestFirst {
                 + TECHNOLOGIES.keySet().stream().filter(named::contains).limit(5).collect(Collectors.joining(", ")) + ")");
     }
 
+    /** INT-61: how many of the technologies the opening works with the job portal's profile names. */
+    static int names(JobOpening job, com.codewalnut.ats.dto.TrackerDtos.PortalProfile portal) {
+        if (portal == null) {
+            return 0;
+        }
+        Set<String> asked = in(Stream.of(job.getTitle(), job.getMustHaves(), job.getNiceToHaves(), job.getDescription()));
+        asked.retainAll(in(Stream.concat(Stream.of(portal.currentRole(), portal.headline()), portal.skills() == null ? Stream.empty() : portal.skills().stream())));
+        return asked.size();
+    }
+
     private static String names(List<Work> work) {
         return work.stream().map(w -> w.name().strip()).distinct().limit(NAMED).map(n -> n.length() > NAME ? n.substring(0, NAME).strip() + "…" : n).collect(Collectors.joining(", "));
     }

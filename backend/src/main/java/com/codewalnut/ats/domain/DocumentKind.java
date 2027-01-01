@@ -6,6 +6,8 @@ package com.codewalnut.ats.domain;
  */
 public enum DocumentKind {
     ORIGINAL_RESUME("Original résumé", false, true, false),
+    /** INT-62: made by the ATS from a job portal's profile; never counts as the candidate's own. */
+    GENERATED_RESUME("ATS Generated résumé", false, false, false),
     CODEWALNUT_RESUME("CodeWalnut résumé", false, false, false),
     AADHAAR("Aadhaar card (masked)", true, true, true),
     PAN("PAN card", true, true, true),

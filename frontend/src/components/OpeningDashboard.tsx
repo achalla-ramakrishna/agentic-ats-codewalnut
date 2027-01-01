@@ -51,7 +51,7 @@ export function OpeningDashboard({ jobId }: { jobId: string }) {
       </div>
       {!data.autopilotOn && (
         <p className="muted" style={{ margin: 0 }}>
-          The 🤖 Autopilot is off for this opening, so each step waits for someone to send it.
+          🧭 Scout is off for this opening, so each step waits for someone to send it. Turn it on under Settings.
         </p>
       )}
 
@@ -91,10 +91,10 @@ export function OpeningDashboard({ jobId }: { jobId: string }) {
               <tr>
                 <th>Candidate</th>
                 <th>Résumé</th>
-                <th>15 min call</th>
                 <th>AI interview</th>
                 <th>Reviewer</th>
                 <th>Coding</th>
+                <th>15 min call</th>
                 <th>Interview</th>
                 <th>HR round</th>
                 <th>Now</th>
@@ -109,10 +109,10 @@ export function OpeningDashboard({ jobId }: { jobId: string }) {
                     <div className="muted od-small">{r.stage}</div>
                   </td>
                   <td>{r.fit == null ? '–' : `${r.fit}%`}</td>
-                  <td>{cell(r.chat, r.chatScore)}</td>
                   <td>{cell(r.ai, r.aiScore)}</td>
                   <td>{r.verdict ?? '–'}</td>
                   <td>{r.coding ?? '–'}</td>
+                  <td>{cell(r.chat, r.chatScore)}</td>
                   <td>{r.interview ?? '–'}</td>
                   <td>{r.hr ?? '–'}</td>
                   <td>{r.step}</td>

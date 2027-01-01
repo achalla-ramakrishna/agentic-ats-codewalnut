@@ -213,15 +213,15 @@ public class InterviewFeedbackService {
         Map<UUID, Map<HiringStep, StepMark>> marks = stepMarks.of(ids);
         Map<UUID, List<Interview>> all = interviewRepository.findByApplicationIdIn(ids).stream()
                 .filter(i -> i.getRound() != null && i.getStatus() != InterviewStatus.CANCELLED).collect(Collectors.groupingBy(i -> i.getApplication().getId()));
-        Set<UUID> handedIn = takeHomes.findByApplicationIdIn(ids).stream().filter(h -> h.getSubmittedAt() != null)
-                .map(TakeHome::getApplicationId).collect(Collectors.toSet());
+        Map<UUID, java.time.Instant> handedIn = takeHomes.findByApplicationIdIn(ids).stream().filter(h -> h.getSubmittedAt() != null)
+                .collect(Collectors.toMap(TakeHome::getApplicationId, TakeHome::getSubmittedAt, (x, y) -> x.isAfter(y) ? x : y));
         return held.stream().filter(i -> {
             UUID id = i.getApplication().getId();
             Stage stage = i.getApplication().getStage();
             Map<HiringStep, StepMark> said = marks.getOrDefault(id, Map.of());
             return stage.isExit() || stage.current() == Stage.OFFER_SENT || stage.current() == Stage.JOINED
                     || i.getRound() != null && (said.keySet().stream().anyMatch(s -> s.ordinal() >= StepMarks.step(i.getRound()).ordinal())
-                            || i.getRound() == InterviewRound.SCREENING && handedIn.contains(id)
+                            || i.getRound() == InterviewRound.SCREENING && handedIn.containsKey(id) && handedIn.get(id).isAfter(i.getStartAt())
                             || all.getOrDefault(id, List.of()).stream().anyMatch(x -> x.getStartAt().isAfter(i.getStartAt())
                                     && x.getRound().ordinal() >= i.getRound().ordinal()));
         }).map(Interview::getId).collect(Collectors.toSet());

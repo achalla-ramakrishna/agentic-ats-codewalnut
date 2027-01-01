@@ -175,8 +175,9 @@ class CodeReviewFlowTest {
         assertThat((String) JsonPath.read(card, "$.versions[0].nextStep")).isEqualTo("Have the candidate run the tests while you watch.");
         assertThat((Boolean) JsonPath.read(card, "$.versions[0].checked")).isTrue();
         assertThat((Integer) JsonPath.read(card, "$.versions[0].corrected")).isEqualTo(1);
-        // The score alone never moves anyone.
-        assertThat((List<String>) JsonPath.read(ok(RECRUITER, get("/api/v1/applications/" + app + "/journey"), null), "$.steps[?(@.key=='CODING')].state")).containsExactly("NOW");
+        // INT-60: 70 or more is enough for the step; the stage stays what it was.
+        assertThat((List<String>) JsonPath.read(ok(RECRUITER, get("/api/v1/applications/" + app + "/journey"), null), "$.steps[?(@.key=='CODING')].state")).containsExactly("DONE");
+        assertThat((String) JsonPath.read(ok(RECRUITER, get("/api/v1/applications/" + app), null), "$.stage")).isEqualTo("SOURCED");
     }
 
     @Test

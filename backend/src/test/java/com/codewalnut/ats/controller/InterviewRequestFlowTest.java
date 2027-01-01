@@ -209,7 +209,7 @@ class InterviewRequestFlowTest {
         ok(HM, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/interviews/" + inPerson + "/feedback"), yes);
         call(post(ask).with(RECRUITER), null).andExpect(status().isBadRequest());
         assertThat(nextStep(job, asha)).isEqualTo("HR_ROUND");
-        assertThat((String) JsonPath.read(ok(RECRUITER, get("/api/v1/jobs/" + job + "/dashboard"), null), "$.rows[0].waitingOn")).isEqualTo("HR (book the round)");
+        assertThat((String) JsonPath.read(ok(RECRUITER, get("/api/v1/jobs/" + job + "/dashboard"), null), "$.rows[0].waitingOn")).isEqualTo("You (book the HR round)");
 
         // Shortlisting before the HR round doesn't lose it.
         ok(RECRUITER, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/v1/applications/" + asha + "/stage"), "{\"stage\":\"SHORTLISTED\"}");
@@ -223,7 +223,7 @@ class InterviewRequestFlowTest {
         held(hr);
         ok(HM, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/interviews/" + hr + "/feedback"), yes);
         assertThat(nextStep(job, asha)).isEqualTo("DECIDE");
-        assertThat((String) JsonPath.read(ok(RECRUITER, get("/api/v1/jobs/" + job + "/dashboard"), null), "$.rows[0].waitingOn")).isEqualTo("HR (make the offer)");
+        assertThat((String) JsonPath.read(ok(RECRUITER, get("/api/v1/jobs/" + job + "/dashboard"), null), "$.rows[0].waitingOn")).isEqualTo("You (make the offer)");
         String journey = ok(RECRUITER, get("/api/v1/applications/" + asha + "/journey"), null);
         assertThat((List<String>) JsonPath.read(journey, "$.events[*].title")).contains("In person interview booked", "HR round booked");
     }

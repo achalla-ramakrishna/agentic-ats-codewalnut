@@ -382,7 +382,7 @@ class HiringSyncFlowTest {
         String home = ok(get("/api/v1/home/progress"), null);
         assertThat(row(home, called, "status")).containsExactly("15 min call done");
         assertThat(row(home, coded, "status")).containsExactly("Coding assignment received");
-        assertThat(JsonPath.<List<List<String>>>read(home, "$..people[?(@.applicationId=='" + coded + "')].next")).allSatisfy(n -> assertThat(n).contains("You decide: in person interview or reject"));
+        assertThat(JsonPath.<List<List<String>>>read(home, "$..people[?(@.applicationId=='" + coded + "')].next")).allSatisfy(n -> assertThat(n).contains("You: send the AI interview"));
         assertThat(row(home, called, "what[*]")).isNotEmpty().noneMatch(d -> d.startsWith("In person interview")).anyMatch(d -> d.startsWith("15 min call"));
     }
 

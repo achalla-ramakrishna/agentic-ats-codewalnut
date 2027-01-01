@@ -56,7 +56,7 @@ describe('Home (PIPE-56)', () => {
     expect(within(openings).getByRole('link', { name: 'React Developer' })).toHaveAttribute('href', '/jobs/j1')
     expect(openings).toHaveTextContent('12 candidates · 2 needed')
     // PIPE-59: only the hiring team starts the steps.
-    expect(screen.queryByRole('heading', { name: /New people to call first/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /New people to start with/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Scout' })).not.toBeInTheDocument()
     expect(mock.mock.calls.some(([url]) => /\/home\/(start-of-day|progress)/.test(String(url)))).toBe(false)
   })
@@ -71,7 +71,7 @@ describe('Home (PIPE-56)', () => {
     await screen.findByText('Nobody new with a good match.')
     await screen.findByText('Nobody is under way yet.')
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
-      'Interviews today and tomorrow', 'Progress of the day', 'New people to call first', 'Waiting for a reply', 'Open openings',
+      'Interviews today and tomorrow', 'Progress of the day', 'New people to start with', 'Waiting for a reply', 'Open openings',
     ])
   })
 })

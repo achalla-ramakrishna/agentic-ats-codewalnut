@@ -120,12 +120,12 @@ describe('JobDetailPage', () => {
     expect(screen.getByTitle('Original résumé')).toHaveClass('has')
     expect(screen.getByTitle('CodeWalnut résumé')).not.toHaveClass('has')
     // INT-56: the same steps as on Hiring steps, not the stages.
-    expect(await screen.findByRole('button', { name: 'Step 4 - In person interview 1' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Step 1 - 15 min call 0' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Step 5 - In person interview 1' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Step 4 - 15 min call 0' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Interviewed/ })).not.toBeInTheDocument()
-    expect(screen.getByRole('cell', { name: 'Step 4 - In person interview' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Step 5 - HR round 0' }))
-    expect(screen.getByText(/No candidates match in Step 5 - HR round/)).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: 'Step 5 - In person interview' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Step 6 - HR round 0' }))
+    expect(screen.getByText(/No candidates match in Step 6 - HR round/)).toBeInTheDocument()
   })
 
   it('pages the list by best match, selects a page and emails it, then hides those already emailed (PIPE-19)', async () => {

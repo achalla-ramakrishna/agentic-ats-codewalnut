@@ -12,7 +12,8 @@ public final class AutopilotDtos {
 
     private AutopilotDtos() {}
 
-    public record Rules(boolean enabled, @Min(0) @Max(100) int resumeMin, @Min(0) @Max(100) int chatMin,
+    /** fixedProcess (INT-61): Scout runs the hiring process up to the 15 min call, and none of the other rules count. */
+    public record Rules(boolean enabled, boolean fixedProcess, @Min(0) @Max(100) int resumeMin, @Min(0) @Max(100) int chatMin,
             @Min(0) @Max(100) int interviewMin, @Min(0) @Max(100) int rejectBelow, boolean coffeeChat, boolean aiInterview,
             boolean needReviewer, @Size(max = 10) List<String> reviewers, @Size(max = 30) String codingTemplate, @Size(max = 100) String codingRevision,
             @Size(max = 254) String codingReviewer, @Size(max = 10) List<String> interviewers, @Size(max = 30) List<SkillRoute> skillMap,
@@ -29,6 +30,15 @@ public final class AutopilotDtos {
     /** accountEmail: the Google account it sends from (null = none connected yet). */
     public record View(UUID jobId, Rules rules, String ownerEmail, String accountEmail, boolean canConnect, List<Action> proposals,
             List<Action> activity, String lastRun) {}
+
+    /** INT-61: what Scout would do now, or did today. names: a few of them. */
+    public record Doing(String kind, String label, int count, List<String> names) {}
+
+    /** INT-60: what passes a step and how long it may take. step: its key. */
+    public record StepRule(String step, String text) {}
+
+    /** emails: how many of it send something, at most perDay of them a day. rules: of every step, in order. */
+    public record Preview(List<Doing> doing, int emails, int perDay, List<StepRule> rules) {}
 
     public record RunResult(int done, int proposed, int failed, String message) {}
 }

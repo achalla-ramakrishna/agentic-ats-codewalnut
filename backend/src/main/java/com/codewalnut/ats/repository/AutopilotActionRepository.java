@@ -18,5 +18,9 @@ public interface AutopilotActionRepository extends JpaRepository<AutopilotAction
 
     List<AutopilotAction> findByKindAndCreatedAtAfterOrderByCreatedAtAsc(String kind, Instant after);
 
+    List<AutopilotAction> findByCreatedAtAfterAndStatus(Instant after, String status);
+
+    long countByKindInAndStatusAndCreatedAtAfter(java.util.Collection<String> kinds, String status, Instant after);
+
     List<AutopilotAction> findByJobIdAndCreatedAtAfterOrderByCreatedAtAsc(UUID jobId, Instant after);
 }

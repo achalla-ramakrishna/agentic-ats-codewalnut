@@ -41,13 +41,13 @@ function open(body: unknown = day, more: FakeRoute[] = [], capabilities = ['MANA
   return mock
 }
 
-describe('New people to call first (PIPE-59, PIPE-72)', () => {
+describe('New people to start with (PIPE-59, PIPE-72)', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('PIPE-72: lists only new people, with why, how long and one button; the others are in the table above', async () => {
     const people = [person('Asha Example', { why: ['Résumé match 91%', '6 Years', 'Notice: 30 days'], since: ago(12), phone: '+91 90000 00001' })]
     open({ ...day, fresh: { total: 1, people } })
-    const [first] = within(await screen.findByRole('list', { name: 'New people to call first' })).getAllByRole('listitem')
+    const [first] = within(await screen.findByRole('list', { name: 'New people to start with' })).getAllByRole('listitem')
     expect(within(first).getByRole('link', { name: 'Asha Example' })).toHaveAttribute('href', '/candidates/a-Asha Example')
     expect(first).toHaveTextContent('6 Years · Notice: 30 days · added 12 days ago')
     expect(within(first).getByRole('link', { name: '+91 90000 00001' })).toHaveAttribute('href', 'tel:+919000000001')
@@ -55,9 +55,16 @@ describe('New people to call first (PIPE-59, PIPE-72)', () => {
     expect(screen.queryByText('Ravi Example')).not.toBeInTheDocument()
   })
 
+  it('INT-60: opens the email for the résumé when that comes first', async () => {
+    const people = [person('Ravi Example', { next: null, action: 'Ask for the résumé', link: '/candidates/a-Ravi?write=resume_request' })]
+    open({ ...day, fresh: { total: 1, people } })
+    expect(await screen.findByRole('link', { name: 'Ask for the résumé: Ravi Example' })).toHaveAttribute('href', '/candidates/a-Ravi?write=resume_request')
+    expect(screen.queryByRole('button', { name: /: Ravi Example$/ })).toHaveAccessibleName('Spoke to them: Ravi Example')
+  })
+
   it('shows five new people first, and the others on demand', async () => {
     open()
-    const fresh = await screen.findByRole('list', { name: 'New people to call first' })
+    const fresh = await screen.findByRole('list', { name: 'New people to start with' })
     expect(within(fresh).getAllByRole('listitem')).toHaveLength(5)
     expect(fresh).toHaveTextContent('added 1 day ago')
     fireEvent.click(screen.getByRole('button', { name: 'Show 2 more' }))
@@ -68,7 +75,7 @@ describe('New people to call first (PIPE-59, PIPE-72)', () => {
   it('says when we last emailed a new person, and nothing when we never did', async () => {
     const people = [person('Emailed Example', { emailedAt: ago(5) }), person('Today Example', { emailedAt: ago(0) }), person('Never Example', { emailedAt: null })]
     open({ ...day, fresh: { total: 3, people } })
-    const [first, second, third] = within(await screen.findByRole('list', { name: 'New people to call first' })).getAllByRole('listitem')
+    const [first, second, third] = within(await screen.findByRole('list', { name: 'New people to start with' })).getAllByRole('listitem')
     expect(first).toHaveTextContent('Résumé match 91% · emailed 5 days ago')
     expect(second).toHaveTextContent('emailed today')
     expect(third).not.toHaveTextContent('emailed')

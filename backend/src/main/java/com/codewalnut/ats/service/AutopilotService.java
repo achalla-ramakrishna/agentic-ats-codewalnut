@@ -91,6 +91,7 @@ public class AutopilotService {
     private final com.codewalnut.ats.repository.ApplicationEventRepository eventRepository;
     private final InterviewPackService packs;
     private final StepMarks stepMarks;
+    private final ScoutPlan scout;
 
     public void requireManage(AppUser actor) {
         accessPolicy.require(actor, Capability.MANAGE_JOBS);
@@ -114,7 +115,7 @@ public class AutopilotService {
     }
 
     private Rules defaults(AppUser actor) {
-        return new Rules(false, 60, 70, 70, 40, true, true, true, List.of(), "REPAIR", "main", null, List.of(), List.of(), null, null, 45, 1,
+        return new Rules(false, false, 60, 70, 70, 40, true, true, true, List.of(), "REPAIR", "main", null, List.of(), List.of(), null, null, 45, 1,
                 true, 2, true, true,
                 List.of(actor.getEmail()), List.of(actor.getEmail()), List.of());
     }
@@ -139,7 +140,7 @@ public class AutopilotService {
     }
 
     private Rules rules(AutopilotSetting s) {
-        return new Rules(s.isEnabled(), s.getResumeMin(), s.getChatMin(), s.getInterviewMin(), s.getRejectBelow(), s.isCoffeeChat(),
+        return new Rules(s.isEnabled(), s.isFixedProcess(), s.getResumeMin(), s.getChatMin(), s.getInterviewMin(), s.getRejectBelow(), s.isCoffeeChat(),
                 s.isAiInterview(), s.isNeedReviewer(), split(s.getReviewers()), s.getCodingTemplate(), s.getCodingRevision(), s.getCodingReviewer(),
                 split(s.getInterviewers()), skillMap(s), s.getFallbackInterviewer(), s.getSchedulerEmail(), s.getInterviewMinutes(), Math.max(1, s.getInterviewersPerInterview()),
                 s.isPickBySkill(), s.getRemindAfterDays(), s.isRejectEnabled(), s.isRejectAsk(),
@@ -152,7 +153,7 @@ public class AutopilotService {
         jobRepository.findById(jobId).orElseThrow(() -> new NotFoundException("Opening not found"));
         boolean anyInterviewer = (r.interviewers() != null && !r.interviewers().isEmpty()) || StringUtils.hasText(r.fallbackInterviewer())
                 || (r.skillMap() != null && r.skillMap().stream().anyMatch(x -> StringUtils.hasText(x.email())));
-        if (r.enabled() && !anyInterviewer) {
+        if (r.enabled() && !r.fixedProcess() && !anyInterviewer) {
             throw new IllegalArgumentException("interviewers: choose who takes the personal interview before turning the Autopilot on");
         }
         if (r.codingTemplate() != null && !r.codingTemplate().isBlank()) {
@@ -160,6 +161,7 @@ public class AutopilotService {
         }
         AutopilotSetting s = settings.findById(jobId).orElseGet(() -> AutopilotSetting.builder().jobId(jobId).build());
         s.setEnabled(r.enabled());
+        s.setFixedProcess(r.fixedProcess());
         s.setOwnerEmail(actor.getEmail());
         s.setResumeMin(r.resumeMin());
         s.setChatMin(r.chatMin());
@@ -195,9 +197,47 @@ public class AutopilotService {
         s.setHireTo(join(r.hireTo()));
         s.setUpdatedAt(Instant.now());
         settings.saveAndFlush(s);
+        if (s.isEnabled() && s.isFixedProcess()) {
+            // INT-61: Scout rejects nobody, so what the older rules proposed is off the table.
+            actions.findByJobIdAndStatus(jobId, AutopilotAction.PROPOSED).forEach(a ->
+                    close(a.getId(), AutopilotAction.DISMISSED, "Withdrawn when Scout took over: " + a.getDetail()));
+        }
         auditService.record(actor, com.codewalnut.ats.domain.AuditAction.AUTOPILOT_CHANGED, "JobOpening", jobId,
-                Map.of("enabled", r.enabled(), "rejectAsk", r.rejectAsk()));
+                Map.of("enabled", r.enabled(), "fixedProcess", r.fixedProcess(), "rejectAsk", r.rejectAsk()));
         return view(actor, jobId);
+    }
+
+    /** INT-61: what Scout would do in this opening if it ran now, whether or not it is on. Changes nothing. */
+    @Transactional(readOnly = true)
+    public com.codewalnut.ats.dto.AutopilotDtos.Preview preview(AppUser actor, UUID jobId) {
+        requireManage(actor);
+        jobRepository.findById(jobId).orElseThrow(() -> new NotFoundException("Opening not found"));
+        List<Step> steps = scout.steps(jobId, Instant.now());
+        Map<String, List<String>> by = new java.util.LinkedHashMap<>();
+        steps.forEach(x -> by.computeIfAbsent(x.kind(), k -> new ArrayList<>()).add(x.candidate()));
+        return new com.codewalnut.ats.dto.AutopilotDtos.Preview(by.entrySet().stream().map(e -> doing(e.getKey(), ScoutWords.plan(e.getKey()), e.getValue())).toList(),
+                (int) steps.stream().filter(x -> ScoutPlan.EMAILS.contains(x.kind())).count(), ScoutPlan.EMAILS_A_DAY,
+                OpeningDashboardService.PLACES.stream().map(p -> new com.codewalnut.ats.dto.AutopilotDtos.StepRule(p, HiringProcess.rule(p))).toList());
+    }
+
+    /** INT-61: what Scout did today in all openings where it runs the process. */
+    @Transactional(readOnly = true)
+    public List<com.codewalnut.ats.dto.AutopilotDtos.Doing> today(AppUser actor) {
+        requireManage(actor);
+        Set<UUID> run = settings.findByEnabledTrue().stream().filter(AutopilotSetting::isFixedProcess).map(AutopilotSetting::getJobId).collect(Collectors.toSet());
+        if (run.isEmpty()) {
+            return List.of();
+        }
+        List<AutopilotAction> did = actions.findByCreatedAtAfterAndStatus(java.time.LocalDate.now(AutopilotEngine.INDIA).atStartOfDay(AutopilotEngine.INDIA).toInstant(),
+                AutopilotAction.DONE).stream().filter(a -> run.contains(a.getJobId()) && !Set.of("READ_EMAIL", "ASKED").contains(a.getKind())).toList();
+        Map<UUID, String> names = names(did.stream().map(AutopilotAction::getApplicationId).collect(Collectors.toSet()));
+        Map<String, List<String>> by = new java.util.LinkedHashMap<>();
+        did.forEach(x -> by.computeIfAbsent(x.getKind(), k -> new ArrayList<>()).add(names.getOrDefault(x.getApplicationId(), "Candidate")));
+        return by.entrySet().stream().map(e -> doing(e.getKey(), kindLabel(e.getKey()), e.getValue())).toList();
+    }
+
+    private static com.codewalnut.ats.dto.AutopilotDtos.Doing doing(String kind, String label, List<String> who) {
+        return new com.codewalnut.ats.dto.AutopilotDtos.Doing(kind, label, who.size(), who.stream().limit(5).toList());
     }
 
     // ---- the Google account it sends from ----
@@ -254,6 +294,9 @@ public class AutopilotService {
         JobOpening job = jobRepository.findById(jobId).orElse(null);
         if (s == null || !s.isEnabled() || job == null || job.getStatus() != com.codewalnut.ats.domain.JobStatus.OPEN) {
             return new Plan(s, job == null ? "" : job.getTitle(), List.of());
+        }
+        if (s.isFixedProcess()) {
+            return new Plan(s, job.getTitle(), scout.now(scout.steps(jobId, now), now));
         }
         List<Application> apps = applicationRepository.findByJobIdOrderByCandidateNameAsc(jobId).stream()
                 .filter(a -> ACTIVE.contains(a.getStage().current())).toList();
@@ -811,6 +854,15 @@ public class AutopilotService {
             case "ASK_FEEDBACK" -> "📝 Feedback asked";
             case "SEND_EVALUATION" -> "📋 Evaluation sheet sent";
             case "REJECT" -> "✉️ Soft rejection";
+            case ScoutPlan.ASK_RESUME -> "📄 Résumé asked";
+            case ScoutPlan.MAKE_RESUME -> "📄 ATS Generated résumé made";
+            case ScoutPlan.REMIND_CODING -> "⏰ Coding reminder";
+            case ScoutPlan.ASK_ACCESS -> "🔓 Asked to open up the code";
+            case ScoutPlan.REVIEW_CODE -> "🔎 Code sent for scoring";
+            case ScoutPlan.ASK_FOR_CALL -> "📞 Call times asked";
+            case ScoutPlan.BOOK_CALL -> "📅 15 min call booked";
+            case ScoutPlan.HOLD -> "⏸️ Put on hold";
+            case ScoutPlan.BACK -> "↩️ Back in the process";
             default -> kind;
         };
     }

@@ -4,6 +4,8 @@ import { api } from './client'
 
 export interface AutopilotRules {
   enabled: boolean
+  /** INT-61: Scout runs the fixed hiring process up to the 15 min call; none of the other rules count then. */
+  fixedProcess: boolean
   resumeMin: number
   chatMin: number
   interviewMin: number
@@ -59,10 +61,29 @@ export interface AutopilotView {
   lastRun: string | null
 }
 
+/** INT-61: what Scout would do now, or did today; names: a few of them. */
+export interface ScoutDoing {
+  kind: string
+  label: string
+  count: number
+  names: string[]
+}
+export interface ScoutPreview {
+  doing: ScoutDoing[]
+  /** How many of it send an email, and how many a day at most. */
+  emails: number
+  perDay: number
+  /** INT-60: what passes each step and how long it may take, in order. */
+  rules: { step: string; text: string }[]
+}
+
 const json = (method: string, body: unknown) => ({ method, body: JSON.stringify(body) })
 
 export const getAutopilot = (jobId: string) => api<AutopilotView>(`/jobs/${jobId}/autopilot`)
 export const saveAutopilot = (jobId: string, rules: AutopilotRules) => api<AutopilotView>(`/jobs/${jobId}/autopilot`, json('PUT', rules))
+/** Changes and sends nothing. */
+export const previewScout = (jobId: string) => api<ScoutPreview>(`/jobs/${jobId}/autopilot/preview`)
+export const scoutToday = () => api<ScoutDoing[]>('/autopilot/today')
 export const runAutopilot = (jobId: string) =>
   api<{ done: number; proposed: number; failed: number; message: string }>(`/jobs/${jobId}/autopilot/run`, { method: 'POST' })
 export const approveAllAutopilot = (jobId: string) => api<{ approved: number }>(`/jobs/${jobId}/autopilot/approve-all`, { method: 'POST' })

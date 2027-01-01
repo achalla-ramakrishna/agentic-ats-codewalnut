@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AutopilotView } from '../api/autopilot'
@@ -8,7 +8,7 @@ import { AutopilotPanel } from './AutopilotPanel'
 const view = (over: Partial<AutopilotView> = {}): AutopilotView => ({
   jobId: 'j1',
   rules: {
-    enabled: false, resumeMin: 60, chatMin: 70, interviewMin: 70, rejectBelow: 40, coffeeChat: true, aiInterview: true, needReviewer: true, reviewers: [],
+    enabled: false, fixedProcess: false, resumeMin: 60, chatMin: 70, interviewMin: 70, rejectBelow: 40, coffeeChat: true, aiInterview: true, needReviewer: true, reviewers: [],
     codingTemplate: null, codingRevision: 'main', codingReviewer: null, interviewers: [], skillMap: [], fallbackInterviewer: null, schedulerEmail: null, interviewMinutes: 45, interviewersPerInterview: 1, pickBySkill: true, remindAfterDays: 2,
     rejectEnabled: true, rejectAsk: true, notifyEmails: ['me@x'], evaluationTo: ['me@x'], hireTo: [],
   },
@@ -30,10 +30,12 @@ describe('Hiring Autopilot (PIPE-43)', () => {
       { path: '/interviewers', body: [{ name: 'Dhaval', email: 'dhaval@x', skills: ['Java', 'Spring Boot'], matches: ['Java'], upcoming: 1 }] },
       { path: '/autopilot/actions/p1/approve', method: 'POST', status: 204 },
       { path: '/jobs/j1/autopilot', method: 'PUT', body: view({ rules: { ...view().rules, enabled: true, skillMap: [{ skill: 'Java', email: 'dhaval@x' }] } }) },
+      { path: '/jobs/j1/autopilot/preview', body: { doing: [], emails: 0, perDay: 200, rules: [] } },
       { path: '/jobs/j1/autopilot', body: view() },
     ])
     render(<AutopilotPanel jobId="j1" />)
     expect(await screen.findByText('hiring@x')).toBeInTheDocument()
+    await userEvent.click(screen.getByText('Older Autopilot'))
     expect(screen.getByText('Asha Sample')).toBeInTheDocument()
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Autopilot on or off' }), 'on')
     await userEvent.click(screen.getByRole('button', { name: '+ Add reviewer' }))
@@ -46,9 +48,62 @@ describe('Hiring Autopilot (PIPE-43)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save rules' }))
     expect(await screen.findByText(/The Autopilot is on/)).toBeInTheDocument()
     const put = fetchMock.mock.calls.find(([, i]) => i?.method === 'PUT')
-    expect(JSON.parse(String(put?.[1]?.body))).toMatchObject({ enabled: true, skillMap: [{ skill: 'Java', email: 'dhaval@x' }], reviewers: ['kaiser@x'], notifyEmails: ['me@x'], evaluationTo: ['me@x'], hireTo: ['angel@x', 'nattu@x'] })
+    expect(JSON.parse(String(put?.[1]?.body))).toMatchObject({ enabled: true, fixedProcess: false, skillMap: [{ skill: 'Java', email: 'dhaval@x' }], reviewers: ['kaiser@x'], notifyEmails: ['me@x'], evaluationTo: ['me@x'], hireTo: ['angel@x', 'nattu@x'] })
 
     await userEvent.click(screen.getByRole('button', { name: 'Send rejection' }))
     expect(await screen.findByText('Sent Ravi Sample a soft rejection.')).toBeInTheDocument()
+  })
+})
+
+describe('Scout runs the hiring process (INT-61)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const preview = {
+    doing: [{ kind: 'SEND_AI_INTERVIEW', label: 'Send the AI interview', count: 7, names: ['Asha Sample', 'Ravi Sample'] }, { kind: 'HOLD', label: 'Put on hold', count: 1, names: ['Lena Sample'] }],
+    emails: 7, perDay: 200,
+    rules: [{ step: 'RESUME', text: '50% or more goes on. At most 7 days.' }, { step: 'AI_INTERVIEW', text: '60 or more passes. At most 3 days.' }],
+  }
+  const show = (v: AutopilotView, agree = true) => {
+    vi.stubGlobal('confirm', vi.fn(() => agree))
+    const mock = fakeFetch([
+      { path: '/jobs/j1/autopilot/preview', body: preview },
+      { path: '/jobs/j1/autopilot', method: 'PUT', body: v },
+      { path: '/jobs/j1/autopilot', body: v },
+    ])
+    render(<AutopilotPanel jobId="j1" />)
+    return { mock, puts: () => mock.mock.calls.filter(([, i]) => i?.method === 'PUT').map(([, i]) => JSON.parse(String(i?.body))) }
+  }
+
+  it('shows the rules and what it would do before it is on, and turns on only when you agree', async () => {
+    const { puts } = show(view())
+    const rules = await screen.findByRole('list', { name: 'The rules' })
+    expect(within(rules).getAllByRole('listitem').map((l) => l.textContent)).toEqual([
+      'Step 1 - Résumé check50% or more goes on. At most 7 days.', 'Step 2 - AI interview60 or more passes. At most 3 days.'])
+    expect(screen.getByText('What Scout would do now')).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'What Scout does' })).toHaveTextContent('Send the AI interview: 7 Asha Sample, Ravi Sample and 5 more')
+    expect(screen.getByText(/7 emails to candidates, at most 200 a day/)).toBeInTheDocument()
+    expect(puts()).toEqual([])
+    await userEvent.click(screen.getByRole('button', { name: 'Turn Scout on' }))
+    expect(await screen.findByText(/Scout is on/)).toBeInTheDocument()
+    expect(puts()).toEqual([expect.objectContaining({ enabled: true, fixedProcess: true })])
+  })
+
+  it('stays off when you don’t agree, and can’t start without an account to send from', async () => {
+    const { puts } = show(view(), false)
+    await userEvent.click(await screen.findByRole('button', { name: 'Turn Scout on' }))
+    expect(puts()).toEqual([])
+    cleanup()
+    show(view({ accountEmail: null }))
+    await screen.findByRole('list', { name: 'The rules' })
+    expect(screen.getByRole('button', { name: 'Turn Scout on' })).toBeDisabled()
+    expect(screen.getByText('Connect the account it sends from first.')).toBeInTheDocument()
+  })
+
+  it('hides the older rules while it is on, and turns off at once', async () => {
+    const { puts } = show(view({ rules: { ...view().rules, enabled: true, fixedProcess: true } }))
+    await screen.findByText('What Scout does next')
+    expect(screen.queryByText('Older Autopilot')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Turn Scout off' }))
+    expect(await screen.findByText('Scout is off. Nothing goes out by itself.')).toBeInTheDocument()
+    expect(puts()).toEqual([expect.objectContaining({ enabled: false, fixedProcess: false })])
   })
 })

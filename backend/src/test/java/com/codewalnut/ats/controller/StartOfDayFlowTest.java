@@ -119,29 +119,27 @@ class StartOfDayFlowTest {
         String called = candidate("Called");
         passed(called, "CALL");
         String coded = candidate("Coded");
+        passed(coded, "AI_INTERVIEW");
         passed(coded, "CODING");
         String weak = candidate("Weak");
         tookAiInterview(weak, 41, 11, null);
         String good = candidate("Good");
         tookAiInterview(good, 72, 11, null);
         String better = candidate("Better");
-        tookAiInterview(better, 88, 9, "reviewer@codewalnut.test"); // the last days' are in the progress of the day (PIPE-67)
+        tookAiInterview(better, 88, 9, "reviewer@codewalnut.test"); // INT-60: a good score needs no review
         String met = candidate("Met");
         passed(met, "IN_PERSON");
         String chosen = candidate("Chosen");
         passed(chosen, "AI_INTERVIEW");
 
         String day = day();
-        assertThat(names(day, "closest")).containsExactly("Met", "Coded", "Chosen", "Better", "Good", "Called");
+        assertThat(names(day, "closest")).containsExactly("Met", "Coded", "Better", "Good", "Chosen", "Called");
         assertThat((Integer) JsonPath.read(day, "$.closest.total")).isEqualTo(6);
-        assertThat((List<String>) JsonPath.read(day, "$.closest.people[*].action")).containsExactly("Book HR round", "Book interview", "Send assignment",
-                "See the answers", "See the answers", "Send AI interview");
-        assertThat((List<String>) JsonPath.read(day, "$.closest.people[*].next")).containsExactly("HR", "IN_PERSON", "CODING", null, null, "AI_INTERVIEW");
+        assertThat((List<String>) JsonPath.read(day, "$.closest.people[*].action")).containsExactly("Book HR round", "Arrange the call", "Send assignment",
+                "Send assignment", "Send assignment", "Send AI interview");
+        assertThat((List<String>) JsonPath.read(day, "$.closest.people[*].next")).containsExactly("HR", "CALL", "CODING", "CODING", "CODING", "AI_INTERVIEW");
         assertThat((List<String>) JsonPath.read(day, "$.closest.people[0].why")).containsExactly("Passed the in person interview");
-        assertThat((List<String>) JsonPath.read(day, "$.closest.people[3].why")).containsExactly(
-                "Did well in the AI interview, waiting for reviewer's review", "AI interview 88", "Notice: 30 days");
-        assertThat((List<String>) JsonPath.read(day, "$.closest.people[4].why")).first().isEqualTo("Did well in the AI interview, and nobody is reviewing it");
-        assertThat((String) JsonPath.read(day, "$.closest.people[4].link")).startsWith("/ai-reviews/");
+        assertThat((List<String>) JsonPath.read(day, "$.closest.people[2].why")).containsExactly("AI interview 88 of 100", "AI interview 88", "Notice: 30 days");
         assertThat((String) JsonPath.read(day, "$.closest.people[0].phone")).contains(phone("Met"));
         assertThat(day).doesNotContain("25 LPA"); // no pay on Home (OFR-14)
         assertThat(names(day, "fresh")).isEmpty(); // no résumé score: nothing says they fit
@@ -158,7 +156,7 @@ class StartOfDayFlowTest {
         String day = day();
         assertThat(names(day, "fresh")).containsExactly("Strong", "Okay");
         assertThat((List<String>) JsonPath.read(day, "$.fresh.people[0].why")).containsExactly("Résumé match 91%", "No résumé yet");
-        assertThat((String) JsonPath.read(day, "$.fresh.people[0].next")).isEqualTo("CALL");
+        assertThat((String) JsonPath.read(day, "$.fresh.people[0].next")).isEqualTo("AI_INTERVIEW");
         assertThat(names(day, "closest")).isEmpty();
     }
 
@@ -233,9 +231,9 @@ class StartOfDayFlowTest {
         ok(RECRUITER, post("/api/v1/take-homes/recorded"), "{\"template\":\"GREENFIELD\",\"assignments\":[{\"applicationId\":\"" + app + "\",\"sentAt\":\""
                 + Instant.now().minus(Duration.ofDays(daysAgo + 2)) + "\",\"handedInAt\":\"" + Instant.now().minus(Duration.ofDays(daysAgo))
                 + "\",\"url\":\"https://github.com/example/" + name.toLowerCase() + tag + "/pull/1\"}]}");
-        jdbc.update("INSERT INTO code_review (id, take_home_id, status, problem, sheet_json, requested_at, finished_at, version, company_id) SELECT "
-                + "UUID_TO_BIN(UUID()), id, ?, ?, ?, NOW(6), ?, 1, company_id FROM take_home WHERE application_id = UUID_TO_BIN(?)", score == null ? "BLOCKED" : "DONE",
-                score == null ? "The repository is private" : null, score == null ? null : "{\"score\":" + score + ",\"most\":100,\"scores\":[],\"warnings\":[],\"workUrl\":\"https://github.com/example/x/pull/1\"}",
+        jdbc.update("INSERT INTO code_review (id, take_home_id, status, problem, sheet_json, score, most, requested_at, finished_at, version, company_id) SELECT "
+                + "UUID_TO_BIN(UUID()), id, ?, ?, ?, ?, 100, NOW(6), ?, 1, company_id FROM take_home WHERE application_id = UUID_TO_BIN(?)", score == null ? "BLOCKED" : "DONE",
+                score == null ? "The repository is private" : null, score == null ? null : "{\"score\":" + score + ",\"most\":100,\"scores\":[],\"warnings\":[],\"workUrl\":\"https://github.com/example/x/pull/1\"}", score,
                 score == null ? null : java.sql.Timestamp.from(Instant.now()), app);
         return app;
     }
@@ -243,25 +241,28 @@ class StartOfDayFlowTest {
     /** PIPE-71: the AI's score says whom to speak to; the work isn't "waiting for a review" any more. */
     @Test
     void goodCodeMeansSpeakingToThemBestScoreFirst() throws Exception {
+        handedIn("Untested", 85, 12);
         handedIn("Fair", 62, 12);
         handedIn("Closed", null, 14);
         String good = handedIn("Good", 70, 12);
         String best = handedIn("Best", 91, 9);
+        passed(good, "AI_INTERVIEW");
         passed(good, "CALL");
+        passed(best, "AI_INTERVIEW");
         String day = day();
-        assertThat(names(day, "closest")).containsExactly("Best", "Good", "Fair", "Closed");
-        assertThat((List<String>) JsonPath.read(day, "$.closest.people[*].action")).containsExactly("Arrange the call", "Book interview", "Open the review",
-                "Open the review");
+        assertThat(names(day, "closest")).containsExactly("Good", "Best", "Closed", "Untested", "Fair");
+        assertThat((List<String>) JsonPath.read(day, "$.closest.people[*].action")).containsExactly("Book interview", "Arrange the call", "Open the review",
+                "Send AI interview", "Send AI interview");
         assertThat((List<String>) JsonPath.read(day, "$.closest.people[*].why[0]")).containsExactly(
-                "Coding assignment 91/100 from the AI, nobody has spoken to them", "Coding assignment 70/100 from the AI", "Coding assignment 62/100 from the AI",
-                "Handed in the coding assignment, but the AI couldn't review it");
+                "Passed the 15 min call", "Coding score 91, and nobody has spoken to them",
+                "Handed in the coding assignment, but the AI couldn't review it", "Coding score 85", "Coding score 62");
 
         // Once a call is booked nobody has to contact them.
         ok(RECRUITER, post("/api/v1/applications/" + best + "/interviews/log"), "{\"startAt\":\"" + Instant.now().minus(Duration.ofHours(2))
                 + "\",\"durationMinutes\":15,\"timeZone\":\"Asia/Kolkata\",\"interviewerEmails\":[\"interviewer@codewalnut.test\"],\"round\":\"SCREENING\"}");
         assertThat((List<String>) JsonPath.read(day(), "$.closest.people[?(@.name=='Best')].action")).containsExactly("Book interview");
         jdbc.update("UPDATE interview SET start_at = NOW(6) + INTERVAL 1 DAY, end_at = NOW(6) + INTERVAL 25 HOUR WHERE application_id = UUID_TO_BIN(?)", best);
-        assertThat(names(day(), "closest")).containsExactly("Good", "Fair", "Closed");
+        assertThat(names(day(), "closest")).containsExactly("Good", "Closed", "Untested", "Fair");
     }
 
     @Test

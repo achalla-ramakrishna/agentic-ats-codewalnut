@@ -101,7 +101,7 @@ public class AskActionService {
                     + "message, signed by the person asking), SHARE_WITH_CLIENT (includeProfile, includeContact, "
                     + "includeCodeWalnutResume, note), PASS_STEP (step, result PASSED or SKIPPED, note: opens the next hiring step), "
                     + "SEND_AI_INTERVIEW (days to take it, default 3; aiInterview: part of its title when the opening has several), "
-                    + "SEND_ASSIGNMENT (the coding assignment; assignment GREENFIELD or REPAIR, default GREENFIELD; days, default 5), "
+                    + "SEND_ASSIGNMENT (the coding assignment; assignment GREENFIELD or REPAIR, default GREENFIELD; days, default 3), "
                     + "ASK_FOR_TIMES (emails the candidate a link to give their free times; round, minutes, interviewers), "
                     + "BOOK_INTERVIEW (Google Meet with an invitation to everyone; round, startAt, minutes, interviewers), "
                     + "TELL_COLLEAGUE (a message in the team chat about the candidate, also by email; colleagues, body). "
@@ -325,7 +325,7 @@ public class AskActionService {
                             : " already handed in a coding assignment; review it first"));
                 }
                 TakeHomeTemplates.Template template = TakeHomeTemplates.of(text(a, "assignment") == null ? "GREENFIELD" : text(a, "assignment").toUpperCase(Locale.ROOT));
-                int days = whole(a, "days", 5, 1, 30);
+                int days = whole(a, "days", 3, 1, 30);
                 params.put("assignment", template.key());
                 params.put("days", String.valueOf(days));
                 summary = "Email " + name + " the coding assignment \"" + template.title() + "\", to hand in within " + days(days);

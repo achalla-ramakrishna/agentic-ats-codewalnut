@@ -5,10 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeFetch } from '../test/fakeFetch'
 import { HiringFlowList } from './HiringFlowList'
 
-const counts = { CALL: 40, AI_INTERVIEW: 6, CODING: 45, IN_PERSON: 1, HR: 0, OFFER: 2 }
+const counts = { RESUME: 30, AI_INTERVIEW: 6, CODING: 45, CALL: 4, IN_PERSON: 1, HR: 0, OFFER: 2 }
 const asha = {
   applicationId: 'a1', name: 'Asha Sample', jobId: 'j1', jobTitle: 'Java Developer', fit: 82, step: 'AI interview · Taken (50)',
-  waitingOn: 'You', next: 'IN_PERSON', lastActivity: null,
+  waitingOn: 'You', next: 'IN_PERSON', lastActivity: null, since: null as string | null, late: false,
 }
 const ravi = { ...asha, applicationId: 'a2', name: 'Ravi Sample', fit: null, step: 'Coffee Chat · Sent', waitingOn: 'Candidate', next: null }
 const row = { id: 'a1', jobId: 'j1', jobTitle: 'Java Developer', name: 'Asha Sample', email: 'asha@example.com', stage: 'SELECTED_FOR_INTERVIEW' }
@@ -21,12 +21,12 @@ const steps = [
   { key: 'OFFER', label: 'Offer', state: 'NEXT', result: null, who: null, at: null, links: [], notes: [] },
 ]
 
-const ladder = { finished: { CALL: 30, AI_INTERVIEW: 21, CODING: 53, IN_PERSON: 11, HR: 3, OFFER: 2 }, joined: 1, seats: 5 }
-const list = (over: object) => ({ counts, coding: { sent: 719, handedIn: 53, toReview: 45 }, ladder, need: 'IN_PERSON', rows: [asha], total: 1, page: 0, pages: 1, ...over })
+const ladder = { finished: { RESUME: 73, AI_INTERVIEW: 21, CODING: 53, CALL: 30, IN_PERSON: 11, HR: 3, OFFER: 2 }, joined: 1, seats: 5 }
+const list = (over: object) => ({ counts, coding: { sent: 719, handedIn: 53, toReview: 45 }, ladder, need: 'IN_PERSON', rows: [asha], total: 1, page: 0, pages: 1, late: 0, rule: null, ...over })
 
 function show(onStarted = vi.fn(), over: { jobId?: string; canStart?: boolean } = {}) {
   const fetch = fakeFetch([
-    { path: '/hiring-flow?q=ravi', body: list({ need: null, rows: [ravi], counts: { CALL: 0, AI_INTERVIEW: 0, CODING: 0, IN_PERSON: 0, HR: 0 } }) },
+    { path: '/hiring-flow?q=ravi', body: list({ need: null, rows: [ravi], counts: { RESUME: 0, AI_INTERVIEW: 0, CODING: 0, CALL: 0, IN_PERSON: 0, HR: 0, OFFER: 0 } }) },
     { path: '/hiring-flow?need=HR', body: list({ need: 'HR', rows: [], total: 0 }) },
     { path: '/hiring-flow?need=CODING', body: list({ need: 'CODING', rows: [{ ...ravi, step: 'Coding assignment · Handed in', waitingOn: 'Reviewer' }] }) },
     { path: '/hiring-flow', body: list({}) },
@@ -52,9 +52,9 @@ describe('HiringFlowList (INT-54)', () => {
     const fetch = show(started)
     const people = await screen.findByRole('list', { name: 'Candidates' })
     expect(await within(people).findByRole('link', { name: 'Asha Sample' })).toHaveAttribute('href', '/candidates/a1')
-    expect(screen.getByRole('button', { name: 'Step 1 - 15 min call 40' })).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.getByRole('button', { name: 'Step 4 - In person interview 1' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: 'Step 6 - Offer 2' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Step 1 - Résumé check 30' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: 'Step 5 - In person interview 1' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Step 7 - Offer 2' })).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Book interview: Asha Sample' }))
     const window = await screen.findByRole('dialog')
@@ -67,7 +67,7 @@ describe('HiringFlowList (INT-54)', () => {
 
   it('switches step, finds anyone, and offers no button while someone else has to act', async () => {
     show()
-    await userEvent.click(await screen.findByRole('button', { name: 'Step 5 - HR round 0' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Step 6 - HR round 0' }))
     expect(await screen.findByText('Nobody is at this step.')).toBeInTheDocument()
     await userEvent.type(screen.getByLabelText('Find a candidate'), 'ravi')
     // The chosen step stays in the question; the server ignores it for a search.
@@ -99,29 +99,44 @@ describe('HiringFlowList (INT-54)', () => {
     const rungs = [...steps.querySelectorAll('.ladder-rung')].map((r) => r.textContent)
     expect(rungs).toEqual([
       'Goal - Joined 1of 5 to fill',
-      'Step 6 - Offer 2 here now2 sent',
-      'Step 5 - HR round 0 here now3 held',
-      'Step 4 - In person interview 1 here now11 held',
+      'Step 7 - Offer 2 here now2 sent',
+      'Step 6 - HR round 0 here now3 held',
+      'Step 5 - In person interview 1 here now11 held',
+      'Step 4 - 15 min call 4 here now30 done',
       'Step 3 - Coding assignment 45 here now53 handed in',
       'Step 2 - AI interview 6 here now21 taken',
-      'Step 1 - 15 min call 40 here now30 done',
+      'Step 1 - Résumé check 30 here now73 checked',
     ])
     // A figure for each person stands on their rung.
-    expect([...steps.querySelectorAll('.ladder-stand')].map((r) => r.querySelectorAll('i').length)).toEqual([1, 2, 0, 1, 45, 6, 40])
+    expect([...steps.querySelectorAll('.ladder-stand')].map((r) => r.querySelectorAll('i').length)).toEqual([1, 2, 0, 1, 4, 45, 6, 30])
     expect(screen.getByText('Each figure is one person.')).toBeInTheDocument()
   })
 
   it('lets a figure stand for more people when a step is crowded (INT-59)', async () => {
-    fakeFetch([{ path: '/hiring-flow', body: list({ counts: { ...counts, CALL: 574, AI_INTERVIEW: 149 } }) }])
+    fakeFetch([{ path: '/hiring-flow', body: list({ counts: { ...counts, RESUME: 574, AI_INTERVIEW: 149 } }) }])
     render(
       <MemoryRouter>
         <HiringFlowList jobId="" canStart canMessage onStarted={vi.fn()} />
       </MemoryRouter>,
     )
     expect(await screen.findByText('Each figure is up to 10 people.')).toBeInTheDocument()
-    const call = screen.getByRole('button', { name: 'Step 1 - 15 min call 574' })
-    expect(call.querySelectorAll('i')).toHaveLength(58)
-    expect(screen.getByRole('button', { name: 'Step 4 - In person interview 1' }).querySelectorAll('i')).toHaveLength(1)
+    const first = screen.getByRole('button', { name: 'Step 1 - Résumé check 574' })
+    expect(first.querySelectorAll('i')).toHaveLength(58)
+    expect(screen.getByRole('button', { name: 'Step 5 - In person interview 1' }).querySelectorAll('i')).toHaveLength(1)
+  })
+
+  it('says what passes the chosen step, how long it may take, and who is there too long (INT-60)', async () => {
+    const days = (n: number) => new Date(Date.now() - n * 86_400_000 - 1000).toISOString()
+    fakeFetch([{ path: '/hiring-flow', body: list({ need: 'CODING', late: 1, rule: '70 or more passes. At most 3 days.', rows: [{ ...asha, since: days(5), late: true }, { ...ravi, since: days(1) }] }) }])
+    render(
+      <MemoryRouter>
+        <HiringFlowList jobId="" canStart canMessage onStarted={vi.fn()} />
+      </MemoryRouter>,
+    )
+    const rule = await screen.findByText(/70 or more passes/)
+    expect(rule).toHaveTextContent('Step 3 - Coding assignment: 70 or more passes. At most 3 days. 1 is over the limit.')
+    expect(screen.getByText('here 5 days, over the limit')).toHaveClass('late')
+    expect(screen.getByText('here 1 day')).not.toHaveClass('late')
   })
 
   it('opens the whole flow for one candidate', async () => {
@@ -139,6 +154,6 @@ describe('HiringFlowList (INT-54)', () => {
     await userEvent.type(screen.getByLabelText('Find a candidate'), 'ravi')
     expect(await screen.findByText(/waiting on Candidate/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /: Ravi Sample$/ })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Step 1 - 15 min call 40' })).toBeInTheDocument() // still everyone, not just whom it found
+    expect(screen.getByRole('button', { name: 'Step 1 - Résumé check 30' })).toBeInTheDocument() // still everyone, not just whom it found
   })
 })

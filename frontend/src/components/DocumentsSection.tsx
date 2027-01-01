@@ -162,6 +162,10 @@ export function DocumentsSection({
       <strong>Résumés</strong>
       {slot('ORIGINAL_RESUME')}
       {slot('CODEWALNUT_RESUME')}
+      {/* INT-62: the ATS makes this one, so there is nothing to upload; it isn't the candidate's own. */}
+      {documents.some((d) => d.kind === 'GENERATED_RESUME') && (
+        <DocumentSlot kind="GENERATED_RESUME" documents={documents} request={undefined} canEdit={false} candidateEmail={null} onUpload={onUpload} />
+      )}
       <div className="row" style={{ justifyContent: 'space-between', marginTop: 8 }}>
         <strong>Background verification</strong>
         {canEdit && !asking && (

@@ -97,8 +97,8 @@ class RecordedCodingFlowTest {
         assertThat((Integer) JsonPath.read(done, "$.handedIn")).isEqualTo(2);
         assertThat(((FakeMailClient) mailClient).sent()).hasSize(mails);
 
-        // Who never answered can still be called; who handed in waits for a review.
-        String calls = flow("CALL");
+        // Who never answered is still at the first step; who handed in waits for a review.
+        String calls = flow("RESUME");
         assertThat(names(calls, "$.rows[*].name")).containsExactly("Quiet");
         assertThat((Integer) JsonPath.read(calls, "$.coding.sent")).isEqualTo(3);
         assertThat((Integer) JsonPath.read(calls, "$.coding.handedIn")).isEqualTo(2);
@@ -117,6 +117,9 @@ class RecordedCodingFlowTest {
         assertThat(names(journey, "$.steps[?(@.key=='CODING')].state")).containsExactly("NEXT");
 
         // The review opens the next step, as always.
+        for (String step : List.of("AI_INTERVIEW", "CALL")) {
+            ok(put("/api/v1/applications/" + pull + "/steps/" + step), "{\"status\":\"PASSED\"}");
+        }
         String id = names(list, "$[?(@.candidateName=='Pull')].id").getFirst();
         ok(post("/api/v1/take-homes/" + id + "/review"), "{\"verdict\":\"HIRE\",\"reason\":\"Clean and tested\"}");
         assertThat(names(flow("IN_PERSON"), "$.rows[*].name")).containsExactly("Pull");
