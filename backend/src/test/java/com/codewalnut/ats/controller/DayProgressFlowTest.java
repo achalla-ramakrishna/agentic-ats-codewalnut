@@ -226,7 +226,7 @@ class DayProgressFlowTest {
         assertThat(what(kabir)).containsExactly("Coding assignment handed in");
         assertThat(kabir).containsEntry("step", "CODING");
         ok(recruiter, post("/api/v1/take-homes/code-reviews"), null);
-        assertThat(what(person(day(), "waiting", "Kabir")).getFirst()).matches("Coding assignment handed in: AI score \\d+/\\d+");
+        assertThat(what(person(day(), "waiting", "Kabir")).getFirst()).matches("Coding assignment handed in: coding score \\d+/\\d+");
 
         // The team took Tara a step further, so nobody has to say how the AI interview went.
         mark(taken, "CODING", "SKIPPED");

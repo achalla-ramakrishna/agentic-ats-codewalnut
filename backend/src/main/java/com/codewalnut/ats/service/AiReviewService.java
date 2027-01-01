@@ -15,6 +15,7 @@ import com.codewalnut.ats.dto.AiReviewDtos.ReviewPage;
 import com.codewalnut.ats.dto.AiReviewDtos.VerdictBrief;
 import com.codewalnut.ats.dto.AiReviewDtos.VerdictRequest;
 import com.codewalnut.ats.dto.AiReviewDtos.VerdictView;
+import com.codewalnut.ats.dto.MatchDtos.Match;
 import com.codewalnut.ats.repository.AiInterviewVerdictRepository;
 import com.codewalnut.ats.repository.AssessmentInviteRepository;
 import com.codewalnut.ats.repository.MessageRepository;
@@ -57,6 +58,7 @@ public class AiReviewService {
     private final ResumeIntelligenceService resumes;
     private final com.codewalnut.ats.repository.CandidateDocumentRepository documentRepository;
     private final AiReviewAccess access;
+    private final BestMatch bestMatch;
 
     /**
      * Who reviewers' verdicts are emailed to (AINT-37), internal only, never the candidate: a comma-separated list of
@@ -66,7 +68,7 @@ public class AiReviewService {
     @org.springframework.beans.factory.annotation.Value("${ats.ai-review.email-to:ADMINS,RECRUITERS}")
     private String emailTo = "ADMINS,RECRUITERS";
 
-    /** Every submitted AI interview: the ones the signed-in person hasn't decided on first, newest first. */
+    /** Every submitted AI interview: the ones the signed-in person hasn't decided on first, the best match first (ASMT-60). */
     @Transactional(readOnly = true)
     public Queue queue(AppUser actor) {
         accessPolicy.require(actor, Capability.REVIEW_AI_INTERVIEWS);
@@ -76,6 +78,7 @@ public class AiReviewService {
                 .filter(i -> i.getAssignedReviewerEmail() == null || i.getAssignedReviewerEmail().equalsIgnoreCase(actor.getEmail()))
                 .toList();
         Map<UUID, List<AiInterviewVerdict>> verdicts = byInvite(done.stream().map(AssessmentInvite::getId).toList());
+        Map<UUID, Match> matches = bestMatch.of(done.stream().map(AssessmentInvite::getApplication).toList());
         String me = actor.getEmail();
         List<QueueRow> rows = done.stream().map(i -> {
             List<AiInterviewVerdict> vs = verdicts.getOrDefault(i.getId(), List.of());
@@ -85,9 +88,10 @@ public class AiReviewService {
             boolean assignedToMe = i.getAssignedReviewerEmail() != null;
             return new QueueRow(i.getId(), app.getCandidate().getName(), app.getJob().getId(), app.getJob().getTitle(), app.getStage(),
                     i.getSubmittedAt(), i.getAiScore(), i.getEvaluation(), mine, briefs(vs),
-                    assignedToMe ? displayName(i.getAssignedReviewerEmail()) : null, assignedToMe);
+                    assignedToMe ? displayName(i.getAssignedReviewerEmail()) : null, assignedToMe, matches.get(app.getId()));
         }).sorted(Comparator.comparing((QueueRow r) -> r.mine() != null)
                 .thenComparing((QueueRow r) -> !r.assignedToMe())
+                .thenComparing(QueueRow::match, BestMatch.order())
                 .thenComparing(QueueRow::submittedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
         return new Queue(rows, (int) rows.stream().filter(r -> r.mine() == null).count());

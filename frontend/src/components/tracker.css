@@ -24,6 +24,85 @@
   border-color: var(--color-primary);
   color: var(--color-primary);
 }
+/* INT-59: the hiring steps as a ladder: two rails, a rung for each step, the goal at the top. */
+.ladder {
+  --ladder-columns: minmax(0, 1fr) 76px minmax(104px, 150px);
+  max-width: 560px;
+  padding-bottom: var(--space-3);
+  border: solid var(--color-primary);
+  border-width: 0 4px;
+}
+.ladder-head,
+.ladder-rung.goal,
+.ladder-rung button {
+  display: grid;
+  grid-template-columns: var(--ladder-columns);
+  align-items: center;
+  column-gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+}
+.ladder-head {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+.ladder-rung {
+  position: relative;
+  border-top: 3px solid var(--color-primary);
+  font-size: var(--text-md);
+}
+.ladder-rung:last-child {
+  border-bottom: 3px solid var(--color-primary);
+}
+.ladder-rung.goal {
+  background: var(--tone-good);
+  color: var(--tone-good-text);
+}
+.ladder-rung button {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ladder-rung button:hover {
+  background: var(--color-surface-muted);
+}
+.ladder-rung button[aria-pressed='true'] {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+.ladder-rung strong {
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+}
+.ladder-rung button + span {
+  position: absolute;
+  inset: 0 var(--space-3) 0 auto;
+  display: flex;
+  align-items: center;
+  width: clamp(104px, 27%, 150px);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  pointer-events: none;
+}
+@media (max-width: 560px) {
+  .ladder {
+    --ladder-columns: minmax(0, 1fr) auto;
+  }
+  .ladder-head span:last-child {
+    display: none;
+  }
+  .ladder-rung button {
+    padding-bottom: var(--space-5);
+  }
+  .ladder-rung button + span {
+    inset: auto auto var(--space-1) var(--space-3);
+    width: auto;
+  }
+}
 .stage-chip.exit {
   color: var(--color-text-muted);
 }
@@ -304,6 +383,19 @@
   padding: 4px 10px;
   text-align: center;
   border-bottom: 1px solid var(--color-border, #e2e8f0);
+}
+.bank-grid .sort-by {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.bank-grid .sort-by span {
+  color: var(--color-text-muted);
+  font-size: 11px;
 }
 .diff-EASY {
   color: #166534;

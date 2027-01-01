@@ -50,9 +50,10 @@ public final class AiReviewDtos {
     /** Who decided what, for lists. */
     public record VerdictBrief(String reviewerName, Decision decision) {}
 
-    /** A completed AI interview in the review list. mine: the signed-in person's decision, if any. */
+    /** A completed AI interview in the review list. mine: the signed-in person's decision, if any. match: the order of the list (ASMT-60). */
     public record QueueRow(UUID inviteId, String candidateName, UUID jobId, String jobTitle, Stage stage, Instant submittedAt,
-            Integer aiScore, AssessmentInvite.Evaluation evaluation, Decision mine, List<VerdictBrief> verdicts, String assignedTo, boolean assignedToMe) {}
+            Integer aiScore, AssessmentInvite.Evaluation evaluation, Decision mine, List<VerdictBrief> verdicts, String assignedTo, boolean assignedToMe,
+            MatchDtos.Match match) {}
 
     public record Queue(List<QueueRow> interviews, int toReview) {}
 

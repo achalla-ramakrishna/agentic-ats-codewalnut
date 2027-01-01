@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -190,6 +191,7 @@ class CandidateStepsFlowTest {
         assertThat(at()).isEqualTo("HR");
         flow = ok(RECRUITER, get("/api/v1/hiring-flow").param("jobId", job), null);
         assertThat((String) JsonPath.read(flow, "$.need")).isEqualTo("HR"); // closest to an offer first
+        assertThat(finished()).isEqualTo(java.util.Map.of("CALL", 1, "AI_INTERVIEW", 0, "CODING", 0, "IN_PERSON", 1, "HR", 0, "OFFER", 0));
         answer(inPerson, "NO");
         assertThat(readyFor()).isEqualTo("waiting"); // someone decides
         assertThat(at()).isEqualTo("IN_PERSON");
@@ -214,6 +216,31 @@ class CandidateStepsFlowTest {
         assertThat((java.util.Map<String, Integer>) JsonPath.read(ok(RECRUITER, get("/api/v1/hiring-flow/openings"), null), "$['" + job + "']"))
                 .isEqualTo(java.util.Map.of(one, 1));
         return one;
+    }
+
+    /** INT-59: how many finished each step, this candidate being the only one in the opening. */
+    private java.util.Map<String, Integer> finished() throws Exception {
+        return JsonPath.read(ok(RECRUITER, get("/api/v1/hiring-flow").param("jobId", job), null), "$.ladder.finished");
+    }
+
+    /** INT-59: the ladder counts what took place, keeps people who left, and the goal is who joined. */
+    @Test
+    void theLadderCountsWhoFinishedEachStepAndWhoJoined() throws Exception {
+        assertThat(finished().values()).containsOnly(0);
+        String call = held("SCREENING");
+        assertThat(finished()).containsEntry("CALL", 1); // it took place, whatever the answer will be
+        ok(INTERVIEWER, put("/api/v1/interviews/" + call + "/feedback"), "{\"attendance\":\"CANDIDATE_NO_SHOW\"}");
+        assertThat(finished()).containsEntry("CALL", 0);
+        ok(RECRUITER, put("/api/v1/applications/" + app + "/steps/CODING"), "{\"status\":\"NOT_PASSED\",\"note\":\"No tests\"}");
+        String out = ok(RECRUITER, get("/api/v1/hiring-flow").param("jobId", job), null);
+        assertThat((Integer) JsonPath.read(out, "$.counts.CODING")).isZero();
+        assertThat(finished()).containsEntry("CODING", 1);
+        assertThat((Integer) JsonPath.read(out, "$.ladder.joined")).isZero();
+
+        ok(RECRUITER, patch("/api/v1/applications/" + app + "/stage"), "{\"stage\":\"JOINED\",\"note\":\"First day\"}");
+        String in = ok(RECRUITER, get("/api/v1/hiring-flow").param("jobId", job), null);
+        assertThat((Integer) JsonPath.read(in, "$.ladder.joined")).isEqualTo(1);
+        assertThat(finished()).containsEntry("OFFER", 1);
     }
 
     /** INT-56: every page agrees, and only an interview that didn't take place lets them go back to the assignment. */

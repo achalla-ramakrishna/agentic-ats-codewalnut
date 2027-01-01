@@ -24,11 +24,13 @@ export function BulkWhatsApp({
   recipients,
   jobTitle,
   senderName,
+  onSent,
   onClose,
 }: {
   recipients: WhatsAppRecipient[]
   jobTitle: string
   senderName: string | null
+  onSent?: () => void
   onClose: () => void
 }) {
   const sender = senderName ?? 'CodeWalnut Talent Team'
@@ -62,6 +64,7 @@ export function BulkWhatsApp({
         tab?.close()
         setDone((d) => ({ ...d, [r.applicationId]: 'Sent' }))
       }
+      onSent?.()
     } catch (e) {
       tab?.close()
       setDone((d) => ({ ...d, [r.applicationId]: e instanceof Error ? e.message : 'Not sent' }))

@@ -16,6 +16,40 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2027-01-01-ticks-clear-after-sending',
+    date: '2027-01-01',
+    title: '☑️ Only the people you ticked get it',
+    summary:
+      'In an opening’s list, the ticks now clear once an AI interview or a WhatsApp went out, as they already did after an email. Before, people from an earlier page stayed ticked. If someone you ticked isn’t on the page you are looking at, the bar at the bottom says so.',
+    steps: ['Open an opening and tick the people you want.', 'If the bar says some aren’t on this page, press “Untick” to keep only the ones you see.'],
+    link: { to: '/jobs', label: 'Open Openings' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
+    id: '2027-01-01-hiring-ladder',
+    date: '2027-01-01',
+    title: '🪜 The hiring steps as a ladder',
+    summary:
+      'Hiring steps now shows a ladder with the goal, Joined, at the top. Each step says how many candidates are on it now and how many finished it so far. The score of a coding assignment is now called “coding score” everywhere, so it isn’t mixed up with the AI interview’s score.',
+    steps: ['Open Hiring steps and choose an opening, or keep all of them.', 'Press a step on the ladder to see who is there.'],
+    link: { to: '/interviews', label: 'Open Hiring steps' },
+    capability: 'VIEW_CANDIDATES',
+  },
+  {
+    id: '2027-01-01-reviews-best-match',
+    date: '2027-01-01',
+    title: '🏅 Reviews, the best match first',
+    summary:
+      'AI interviews and coding assignments waiting for a review now start with the best match: the résumé against the job description, the AI interview, and the code they handed in (or the projects on their résumé). Each row shows the scores behind it, and people who are rejected come last.',
+    steps: [
+      'Open Reviews. In “AI interviews”, choose an opening and read from the top.',
+      'Press a heading, such as “AI score” or “Finished”, to sort by it. Press it again to turn it around.',
+      'In “Coding pull requests”, use the “Order” list: best match, best code, newest or name.',
+    ],
+    link: { to: '/reviews', label: 'Open Reviews' },
+    capability: 'REVIEW_AI_INTERVIEWS',
+  },
+  {
     id: '2026-12-31-best-first',
     date: '2026-12-31',
     title: '🏅 New people, the best first',

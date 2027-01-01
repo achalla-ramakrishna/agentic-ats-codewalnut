@@ -122,6 +122,8 @@ export interface HiringFlow {
   pages: number
   /** ASMT-56: candidates sent a coding assignment (in the app or by email), who handed one in, and who waits for its review. */
   coding?: { sent: number; handedIn: number; toReview: number }
+  /** INT-59: who finished each step so far, people who left included, and who joined; seats is null when an opening doesn't say. */
+  ladder?: { finished: Record<PlaceKey, number>; joined: number; seats: number | null }
 }
 
 /** INT-56: how many are at each step of every open opening, by opening. */

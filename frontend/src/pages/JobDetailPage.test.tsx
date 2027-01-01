@@ -222,6 +222,35 @@ describe('JobDetailPage', () => {
     expect(tab.location.href).toBe('https://wa.me/919000000001?text=hi')
     const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/applications/a1/messages'))!
     expect(JSON.parse(call[1]!.body as string)).toMatchObject({ body: 'Hi Asha, are you free on Thursday at 11?', sendEmail: false, sendWhatsApp: true })
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByRole('region', { name: 'Selected candidates' })).not.toBeInTheDocument() // PIPE-77
+  })
+
+  it('says when someone ticked is not on the page, and unticks them in one press (PIPE-77)', async () => {
+    fakeFetch([
+      { path: '/auth/session', body: { type: 'STAFF' } },
+      { path: '/me', body: recruiter },
+      { path: '/stages', body: stages },
+      { path: '/jobs/j1/applications', body: [{ ...row, id: 'a1', name: 'Asha Rao' }, { ...row, id: 'a2', name: 'Bala Test' }] },
+      { path: '/jobs/j1/hiring-steps', body: {} },
+      { path: '/jobs/j1/insights', body: noInsights },
+      { path: '/jobs/j1/tests', body: [] },
+      { path: '/jobs/j1', body: { ...job, total: 2 } },
+    ])
+    renderJob()
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Select Asha Rao' }))
+    const bar = screen.getByRole('region', { name: 'Selected candidates' })
+    expect(bar).not.toHaveTextContent('on this page')
+    await userEvent.type(screen.getByRole('searchbox'), 'bala')
+    expect(bar).toHaveTextContent('1 selectednone on this page')
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select Bala Test' }))
+    expect(bar).toHaveTextContent('2 selected1 of them not on this page')
+    await userEvent.click(within(bar).getByRole('button', { name: 'Untick that one' }))
+    expect(bar).toHaveTextContent('1 selected')
+    expect(bar).not.toHaveTextContent('on this page')
+    await userEvent.clear(screen.getByRole('searchbox'))
+    expect(screen.getByRole('checkbox', { name: 'Select Asha Rao' })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Select Bala Test' })).toBeChecked()
   })
 
   it('previews a pasted table before importing', async () => {
@@ -621,6 +650,9 @@ describe('matchesSearch', () => {
       expect(JSON.parse(sent[1]!.body as string)).toMatchObject({ assessmentId: 't1', dueDays: 3, sendEmail: false })
 
       await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+      // PIPE-77: whoever it went to is no longer ticked, so the next one can't go to them too.
+      expect(screen.getByRole('checkbox', { name: 'Select Asha Rao' })).not.toBeChecked()
+      expect(screen.queryByRole('region', { name: 'Selected candidates' })).not.toBeInTheDocument()
       // PIPE-57: three tabs; the rest are sections that load when opened.
       expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['Candidates (1)', 'Progress', 'Settings'])
       await userEvent.click(screen.getByRole('tab', { name: 'Settings' }))

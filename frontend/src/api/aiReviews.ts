@@ -1,5 +1,6 @@
 import { api } from './client'
 import type { Evaluation, InviteDetail } from './assessments'
+import type { Match } from './match'
 import type { Stage } from './tracker'
 
 /** People's verdicts on completed AI interviews (AINT-21): does the candidate go to the next round? */
@@ -55,6 +56,8 @@ export interface QueueRow {
   /** Named lists (AINT-39): whose list it's on, and whether that's you. */
   assignedTo: string | null
   assignedToMe: boolean
+  /** The order of the list (ASMT-60). */
+  match?: Match | null
 }
 
 export interface ReviewQueue {

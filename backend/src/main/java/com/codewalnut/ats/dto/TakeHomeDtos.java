@@ -45,7 +45,9 @@ public final class TakeHomeDtos {
             /** ASMT-56: sent outside the app and recorded here. */
             boolean outside,
             /** ASMT-58: the AI's reading of the code; null when there is none. */
-            CodeReviewDtos.Summary codeReview) {}
+            CodeReviewDtos.Summary codeReview,
+            /** ASMT-60: the order of the list; null outside a list. */
+            MatchDtos.Match match) {}
 
     /** ASMT-55: comments: per rubric area, for the areas that have one. ask: what the interviewer should ask about. */
     public record ReviewDetail(Map<String, String> comments, String good, String improve, String ask, String reason) {}

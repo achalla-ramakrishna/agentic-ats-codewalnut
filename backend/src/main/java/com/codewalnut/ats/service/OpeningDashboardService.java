@@ -21,6 +21,7 @@ import com.codewalnut.ats.dto.OpeningDashboardDtos.Dashboard;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Event;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Flow;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.FlowCoding;
+import com.codewalnut.ats.dto.OpeningDashboardDtos.FlowLadder;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.FlowRow;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.FunnelStep;
 import com.codewalnut.ats.dto.OpeningDashboardDtos.Journey;
@@ -623,7 +624,37 @@ public class OpeningDashboardService {
             Row r = row(a, d);
             return new FlowRow(a.getId(), r.name(), a.getJob().getId(), a.getJob().getTitle(), r.fit(), r.step(), r.waitingOn(), next.get(a.getId()),
                     r.lastActivity());
-        }).toList(), found.size(), at, pages, codingSoFar(all, d));
+        }).toList(), found.size(), at, pages, codingSoFar(all, d), ladder(all, d));
+    }
+
+    /** INT-59: how far everyone in these openings got, whether or not they are still in the process. */
+    private static FlowLadder ladder(List<Application> all, Data d) {
+        Instant now = Instant.now();
+        Map<String, Integer> finished = new java.util.LinkedHashMap<>();
+        PLACES.forEach(step -> finished.put(step, (int) all.stream().filter(a -> finished(d, a, step, now)).count()));
+        List<Integer> seats = all.stream().map(Application::getJob).collect(Collectors.toMap(JobOpening::getId, j -> j, (x, y) -> x)).values().stream()
+                .map(JobOpening::getOpenings).toList();
+        return new FlowLadder(finished, (int) all.stream().filter(a -> a.getStage().current() == Stage.JOINED).count(),
+                seats.isEmpty() || seats.contains(null) ? null : seats.stream().mapToInt(Integer::intValue).sum());
+    }
+
+    private static boolean finished(Data d, Application a, String step, Instant now) {
+        if (OFFER.equals(step)) {
+            return EnumSetHolder.OFFER.contains(a.getStage().current());
+        }
+        HiringStep s = HiringStep.valueOf(step);
+        return held(d, a, s) || switch (s) {
+            case CALL -> taken(chat(d, a)) || tookPlace(d, a, InterviewRound.SCREENING, now);
+            case AI_INTERVIEW -> taken(ai(d, a));
+            case CODING -> d.coding().getOrDefault(a.getId(), List.of()).stream().anyMatch(h -> h.getSubmittedAt() != null);
+            case IN_PERSON -> tookPlace(d, a, InterviewRound.IN_PERSON, now);
+            case HR -> tookPlace(d, a, InterviewRound.HR, now);
+        };
+    }
+
+    private static boolean tookPlace(Data d, Application a, InterviewRound round, Instant now) {
+        Interview i = interview(d, a, round);
+        return i != null && !missed(d, i) && (i.getEndAt().isBefore(now) || !feedback(d, a, round).isEmpty());
     }
 
     /** How the coding assignments stand: to review leaves out people who are out or further on already. */

@@ -21,7 +21,8 @@ const steps = [
   { key: 'OFFER', label: 'Offer', state: 'NEXT', result: null, who: null, at: null, links: [], notes: [] },
 ]
 
-const list = (over: object) => ({ counts, coding: { sent: 719, handedIn: 53, toReview: 45 }, need: 'IN_PERSON', rows: [asha], total: 1, page: 0, pages: 1, ...over })
+const ladder = { finished: { CALL: 30, AI_INTERVIEW: 21, CODING: 53, IN_PERSON: 11, HR: 3, OFFER: 2 }, joined: 1, seats: 5 }
+const list = (over: object) => ({ counts, coding: { sent: 719, handedIn: 53, toReview: 45 }, ladder, need: 'IN_PERSON', rows: [asha], total: 1, page: 0, pages: 1, ...over })
 
 function show(onStarted = vi.fn(), over: { jobId?: string; canStart?: boolean } = {}) {
   const fetch = fakeFetch([
@@ -76,7 +77,7 @@ describe('HiringFlowList (INT-54)', () => {
   it('says how the coding assignments stand at that step, those sent by email included (ASMT-56)', async () => {
     show()
     await screen.findByRole('link', { name: 'Asha Sample' })
-    expect(screen.queryByText(/handed in/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/to review/)).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Step 3 - Coding assignment 45' }))
     expect(await screen.findByText(/Coding assignment · Handed in/)).toHaveTextContent('waiting on Reviewer')
     expect(screen.getByRole('link', { name: 'Review them' })).toHaveAttribute('href', '/coding-assignments')
@@ -89,6 +90,22 @@ describe('HiringFlowList (INT-54)', () => {
     expect(String(mock.mock.calls[0][0])).toContain('jobId=j1')
     expect(screen.queryByText(/Java Developer/)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Book interview: Asha Sample' })).not.toBeInTheDocument()
+  })
+
+  it('is a ladder with the goal at the top: who is on each step, and who finished it (INT-59)', async () => {
+    show()
+    const steps = await screen.findByRole('group', { name: 'Steps' })
+    await within(steps).findByText('Goal - Joined')
+    const rungs = [...steps.querySelectorAll('.ladder-rung')].map((r) => r.textContent)
+    expect(rungs).toEqual([
+      'Goal - Joined1of 5 to fill',
+      'Step 6 - Offer 22 sent',
+      'Step 5 - HR round 03 held',
+      'Step 4 - In person interview 111 held',
+      'Step 3 - Coding assignment 4553 handed in',
+      'Step 2 - AI interview 621 taken',
+      'Step 1 - 15 min call 4030 done',
+    ])
   })
 
   it('opens the whole flow for one candidate', async () => {

@@ -14,6 +14,7 @@ import {
   type ReviewPage,
 } from '../api/aiReviews'
 import { connectGoogleUrl } from '../api/interviews'
+import { HOW_MATCHED, highest, matchParts } from '../api/match'
 import { useCan } from '../auth/AuthContext'
 import { ReviewContext } from '../components/ReviewContext'
 import '../components/ReviewContext.css'
@@ -26,6 +27,16 @@ import '../components/tracker.css'
 const DECISIONS: Decision[] = ['SELECT', 'HOLD', 'REJECT']
 const MARKS: Mark[] = ['GOOD', 'OK', 'WEAK']
 type Show = 'todo' | 'done' | 'all'
+type SortBy = 'name' | 'opening' | 'match' | 'ai' | 'finished'
+
+/** ASMT-60: as each heading sorts when it is first pressed. The best match is the order the list comes in. */
+const SORTS: Record<SortBy, (a: QueueRow, b: QueueRow) => number> = {
+  match: () => 0,
+  name: (a, b) => a.candidateName.localeCompare(b.candidateName),
+  opening: (a, b) => a.jobTitle.localeCompare(b.jobTitle),
+  ai: (a, b) => highest(a.aiScore, b.aiScore),
+  finished: (a, b) => (b.submittedAt ?? '').localeCompare(a.submittedAt ?? ''),
+}
 
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '–'
@@ -37,6 +48,7 @@ export function AiReviewsPage({ embedded = false }: { embedded?: boolean }) {
   const [show, setShow] = useState<Show>('todo')
   const [job, setJob] = useState('')
   const [search, setSearch] = useState('')
+  const [sort, setSort] = useState<{ by: SortBy; turned: boolean }>({ by: 'match', turned: false })
 
   useEffect(() => {
     reviewQueue()
@@ -54,6 +66,20 @@ export function AiReviewsPage({ embedded = false }: { embedded?: boolean }) {
   const shown = inJob
     .filter((r) => (show === 'todo' ? !r.mine : show === 'done' ? !!r.mine : true))
     .filter((r) => r.candidateName.toLowerCase().includes(search.trim().toLowerCase()))
+    .sort(SORTS[sort.by])
+  if (sort.turned) shown.reverse()
+  const heading = (by: SortBy, label: string, left = false, title?: string) => {
+    const on = sort.by === by
+    const up = (by === 'name' || by === 'opening') !== sort.turned
+    return (
+      <th style={left ? { textAlign: 'left' } : undefined} aria-sort={on ? (up ? 'ascending' : 'descending') : undefined}>
+        <button type="button" className="sort-by" title={title} onClick={() => setSort({ by, turned: on && !sort.turned })}>
+          {label}
+          <span aria-hidden="true">{on ? (up ? ' ▲' : ' ▼') : ' ↕'}</span>
+        </button>
+      </th>
+    )
+  }
 
   return (
     <>
@@ -104,10 +130,11 @@ export function AiReviewsPage({ embedded = false }: { embedded?: boolean }) {
             <table className="bank-grid" aria-label="AI interviews to review" style={{ fontSize: 14, width: '100%' }}>
               <thead>
                 <tr>
-                  <th style={{ textAlign: 'left' }}>Candidate</th>
-                  <th style={{ textAlign: 'left' }}>Opening</th>
-                  <th>Finished</th>
-                  <th>AI score</th>
+                  {heading('name', 'Candidate', true)}
+                  {heading('opening', 'Opening', true)}
+                  {heading('match', 'Best match', true, HOW_MATCHED)}
+                  {heading('ai', 'AI score')}
+                  {heading('finished', 'Finished')}
                   <th style={{ textAlign: 'left' }}>Verdicts</th>
                   <th />
                 </tr>
@@ -123,10 +150,20 @@ export function AiReviewsPage({ embedded = false }: { embedded?: boolean }) {
                           <Badge tone="primary">Your list</Badge>
                         </>
                       )}
+                      {r.match?.closed && (
+                        <>
+                          {' '}
+                          <Badge>{r.match.closed}</Badge>
+                        </>
+                      )}
                     </td>
                     <td style={{ textAlign: 'left' }}>{r.jobTitle}</td>
-                    <td>{when(r.submittedAt)}</td>
+                    <td style={{ textAlign: 'left' }}>
+                      <strong>{r.match?.points ?? '–'}</strong>
+                      {r.match && <div className="muted" style={{ fontSize: 12 }}>{matchParts(r.match)}</div>}
+                    </td>
                     <td>{r.aiScore != null ? <strong>{r.aiScore}</strong> : <span className="muted">{r.evaluation === 'PENDING' ? 'reviewing…' : '–'}</span>}</td>
+                    <td>{when(r.submittedAt)}</td>
                     <td style={{ textAlign: 'left' }}>
                       <Verdicts verdicts={r.verdicts} />
                     </td>

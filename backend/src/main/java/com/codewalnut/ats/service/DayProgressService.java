@@ -357,7 +357,7 @@ public class DayProgressService {
     }
 
     private static Did assignment(TakeHome h, Summary s, Application a, Data d, Instant from) {
-        String score = s == null ? "" : s.score() != null ? ": AI score " + s.total() : CodeReview.BLOCKED.equals(s.status()) ? ", but the code can't be opened" : "";
+        String score = s == null ? "" : s.score() != null ? ": coding score " + s.total() : CodeReview.BLOCKED.equals(s.status()) ? ", but the code can't be opened" : "";
         return new Did(HiringStep.CODING, h.getSubmittedAt(), "Coding assignment handed in" + on(h.getSubmittedAt(), from) + score, marked(d, a, HiringStep.CODING, h.verdictLabel()),
                 !TakeHome.REVIEWED.equals(h.getStatus()) && nobodyDecided(d, a, HiringStep.CODING), null);
     }

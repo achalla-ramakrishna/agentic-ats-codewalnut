@@ -93,7 +93,7 @@ class AtAGlance {
         return out;
     }
 
-    private static Integer percent(Summary code) {
+    static Integer percent(Summary code) {
         return code == null || code.score() == null || code.most() == null || code.most() <= 0 ? null : Math.round(100f * code.score() / code.most());
     }
 
