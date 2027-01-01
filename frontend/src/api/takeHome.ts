@@ -1,4 +1,5 @@
 import { api } from './client'
+import type { Match } from './match'
 
 /** ASMT-52: take-home coding assignments from a starter repository. */
 
@@ -125,6 +126,8 @@ export interface TakeHome {
   /** Your own unfinished review. */
   draft?: Partial<TakeHomeReviewInput> | null
   codeReview?: CodeReview | null
+  /** Only in a list (ASMT-60). */
+  match?: Match | null
 }
 
 /** Some people sent their repository by email instead of a pull request. */

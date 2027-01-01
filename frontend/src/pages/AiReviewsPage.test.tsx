@@ -50,6 +50,28 @@ describe('AI interview reviews (AINT-21)', () => {
     expect(screen.getByText(/✅ Dev/)).toBeInTheDocument()
   })
 
+  it('comes with the best match first and sorts by any heading (ASMT-60)', async () => {
+    const person = (id: string, name: string, points: number, aiScore: number | null, closed: string | null = null) => ({
+      ...row(id, name, null), aiScore, match: { points, jobFit: 80, projects: 67, aiInterview: aiScore, code: null, closed },
+    })
+    fakeFetch([{ path: '/ai-reviews', body: { interviews: [person('i1', 'Meera Sample', 78, 72), person('i2', 'Arun Sample', 60, 91), person('i3', 'Zoya Sample', 95, null, 'Rejected')], toReview: 3 } }])
+    render(<MemoryRouter><AiReviewsPage /></MemoryRouter>)
+    const names = () => screen.getAllByRole('link', { name: / Sample$/ }).map((a) => a.textContent)
+    const table = await screen.findByRole('table', { name: 'AI interviews to review' })
+    expect(names()).toEqual(['Meera Sample', 'Arun Sample', 'Zoya Sample'])
+    expect(screen.getByRole('columnheader', { name: /Best match/ })).toHaveAttribute('aria-sort', 'descending')
+    expect(within(table).getByText('Job fit 80 · Projects 67 · AI interview 72')).toBeInTheDocument()
+    expect(within(table).getByText('Rejected')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /AI score/ }))
+    expect(names()).toEqual(['Arun Sample', 'Meera Sample', 'Zoya Sample'])
+    await userEvent.click(screen.getByRole('button', { name: /AI score/ }))
+    expect(names()).toEqual(['Zoya Sample', 'Meera Sample', 'Arun Sample'])
+    await userEvent.click(screen.getByRole('button', { name: /Candidate/ }))
+    expect(names()).toEqual(['Arun Sample', 'Meera Sample', 'Zoya Sample'])
+    expect(screen.getByRole('columnheader', { name: /Candidate/ })).toHaveAttribute('aria-sort', 'ascending')
+  })
+
   it('lets the hiring team open a shared interview and share it, without the verdict form (AINT-28)', async () => {
     can.review = false
     fakeFetch([{ path: '/ai-reviews/i1', body: page() }])

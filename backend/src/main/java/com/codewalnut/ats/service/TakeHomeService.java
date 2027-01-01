@@ -12,6 +12,7 @@ import com.codewalnut.ats.domain.MessageAuthorType;
 import com.codewalnut.ats.domain.MessageChannel;
 import com.codewalnut.ats.domain.Stage;
 import com.codewalnut.ats.domain.TakeHome;
+import com.codewalnut.ats.dto.MatchDtos.Match;
 import com.codewalnut.ats.dto.TakeHomeDtos.PublicView;
 import com.codewalnut.ats.dto.TakeHomeDtos.JobText;
 import com.codewalnut.ats.dto.TakeHomeDtos.RecordRequest;
@@ -78,6 +79,7 @@ public class TakeHomeService {
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
     private final CodeReviewService codeReviews;
+    private final BestMatch bestMatch;
 
     public List<TemplateView> templates(AppUser actor) {
         requireReviewer(actor);
@@ -323,8 +325,9 @@ public class TakeHomeService {
                 .filter(h -> !h.isUnanswered())
                 .filter(h -> team || actor.getEmail().equalsIgnoreCase(h.getReviewerEmail())).toList();
         Map<UUID, com.codewalnut.ats.dto.CodeReviewDtos.Summary> read = codeReviews.summaries(all);
+        Map<UUID, Match> matches = bestMatch.of(applicationRepository.findAllById(all.stream().map(TakeHome::getApplicationId).distinct().toList()));
         return all.stream()
-                .map(h -> view(actor, h, baseUrl, read.get(h.getId())))
+                .map(h -> view(actor, h, baseUrl, read.get(h.getId()), matches.get(h.getApplicationId())))
                 .filter(v -> jobId == null || jobId.equals(v.jobId()))
                 .toList();
     }
@@ -535,10 +538,10 @@ public class TakeHomeService {
     }
 
     private View view(AppUser actor, TakeHome h, String baseUrl) {
-        return view(actor, h, baseUrl, codeReviews.summaries(List.of(h)).get(h.getId()));
+        return view(actor, h, baseUrl, codeReviews.summaries(List.of(h)).get(h.getId()), null);
     }
 
-    private View view(AppUser actor, TakeHome h, String baseUrl, com.codewalnut.ats.dto.CodeReviewDtos.Summary read) {
+    private View view(AppUser actor, TakeHome h, String baseUrl, com.codewalnut.ats.dto.CodeReviewDtos.Summary read, Match match) {
         Application app = applicationRepository.findById(h.getApplicationId()).orElseThrow();
         TakeHomeTemplates.Template t = TakeHomeTemplates.of(h.getTemplate());
         boolean team = accessPolicy.has(actor, Capability.MANAGE_JOBS);
@@ -554,7 +557,7 @@ public class TakeHomeService {
                 canReview(actor, h) && h.getSubmittedAt() != null && !TakeHome.CANCELLED.equals(h.getStatus()),
                 read(h.getReviewDetailJson(), ReviewDetail.class),
                 actor.getEmail().equalsIgnoreCase(h.getReviewerEmail()) ? read(h.getReviewDraftJson(), ReviewRequest.class) : null, h.isOutside(),
-                read);
+                read, match);
     }
 
     private static String label(TakeHome h) {

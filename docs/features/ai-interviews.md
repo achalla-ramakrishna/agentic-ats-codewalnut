@@ -117,6 +117,7 @@ revealed_at, takes, think_seconds, focus_losses, reading, reading_reason) and `a
 
 | Date | Change |
 | --- | --- |
+| 2027-01-01 | The review list has the best match first and sorts by its headings (ASMT-60) |
 | 2026-12-24 | The candidate's interviewers can open the AI review, without salary (INT-49) |
 | 2026-12-15 | Reviewers get the JD's must-haves, the résumé and named review lists (AINT-39) |
 | 2026-12-15 | Honesty check before an AI interview starts (AINT-38) |

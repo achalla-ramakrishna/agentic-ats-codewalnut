@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { HOW_MATCHED, highest, matchParts } from '../api/match'
 import { useCan } from '../auth/AuthContext'
 import { cancelTakeHome, listTakeHomes, reviewStuck, runAllCodeReviews, TAKE_HOME_VERDICT, workLabel, type TakeHome } from '../api/takeHome'
 import { CodeReviewPanel } from './CodeReviewPanel'
@@ -9,11 +10,23 @@ import { Badge, Button, Card } from './ui'
 const when = (iso: string) =>
   new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })
 
+/** ASMT-60: work to look at first, then work already reviewed, then who hasn't handed in; whoever is out comes last. */
+const turn = (r: TakeHome) => (r.match?.closed || r.status === 'CANCELLED' ? 3 : r.status === 'SUBMITTED' ? 0 : r.status === 'REVIEWED' ? 1 : 2)
+const newest = (a: TakeHome, b: TakeHome) => (b.submittedAt ?? b.sentAt).localeCompare(a.submittedAt ?? a.sentAt)
+const codeScore = (r: TakeHome) => (r.codeReview?.score == null ? null : (100 * r.codeReview.score) / (r.codeReview.most || 100))
+const ORDER = {
+  match: ['Best match first', (a: TakeHome, b: TakeHome) => turn(a) - turn(b) || highest(a.match?.points, b.match?.points) || newest(a, b)],
+  code: ['Best code first', (a: TakeHome, b: TakeHome) => turn(a) - turn(b) || highest(codeScore(a), codeScore(b)) || newest(a, b)],
+  newest: ['Newest first', newest],
+  name: ['Name', (a: TakeHome, b: TakeHome) => a.candidateName.localeCompare(b.candidateName)],
+} as const
+
 /** ASMT-52: take-home coding assignments with their status, pull request and the reviewer's scores. */
 export function TakeHomeList({ jobId }: { jobId?: string }) {
   const [rows, setRows] = useState<TakeHome[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [order, setOrder] = useState<keyof typeof ORDER>('match')
   const opensJobs = useCan('VIEW_JOBS')
   const team = useCan('MANAGE_JOBS')
 
@@ -79,7 +92,19 @@ export function TakeHomeList({ jobId }: { jobId?: string }) {
           </div>
         )
       )}
-      {rows.map((r) => (
+      {rows.length > 1 && (
+        <label className="row" style={{ gap: 8 }}>
+          Order
+          <select value={order} title={HOW_MATCHED} onChange={(e) => setOrder(e.target.value as keyof typeof ORDER)}>
+            {Object.entries(ORDER).map(([key, [label]]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {[...rows].sort(ORDER[order][1]).map((r) => (
         <Row
           key={r.id}
           r={r}
@@ -105,7 +130,8 @@ function Row({ r, showJob, opensJobs, onChange }: { r: TakeHome; showJob: boolea
       <div className="stack" style={{ gap: 6 }} aria-label={`Coding assignment for ${r.candidateName}`}>
         <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
           <div>
-            <strong>{r.candidateName}</strong> <span className="muted">· {r.templateTitle}</span>
+            <strong>{r.candidateName}</strong> {r.match?.closed && <Badge>{r.match.closed}</Badge>}{' '}
+            <span className="muted">· {r.templateTitle}</span>
             {showJob && (
               <>
                 {' · '}
@@ -117,6 +143,11 @@ function Row({ r, showJob, opensJobs, onChange }: { r: TakeHome; showJob: boolea
             {r.statusLabel}
           </Badge>
         </div>
+        {r.match?.points != null && (
+          <div title={HOW_MATCHED}>
+            <strong>Best match {r.match.points}</strong> <span className="muted">· {matchParts(r.match)}</span>
+          </div>
+        )}
         <div className="muted" style={{ fontSize: 13 }}>
           {r.outside ? (
             <>Sent by email {when(r.sentAt)}</>

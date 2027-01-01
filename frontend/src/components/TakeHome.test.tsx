@@ -70,6 +70,32 @@ describe('Take-home coding assignments (ASMT-52)', () => {
     expect(screen.queryByRole('button', { name: /Copy candidate's link/ })).not.toBeInTheDocument()
   })
 
+  it('puts the best match first, whoever is out last, and can sort by code (ASMT-60)', async () => {
+    const scored = (score: number): CodeReview => ({
+      status: 'DONE', problem: null, score, most: 100, summary: null, scores: [], warnings: 0, finishedAt: '2026-12-16T11:00:00Z', note: null, outdated: false, version: 1,
+    })
+    const person = (id: string, candidateName: string, points: number, code: number, closed: string | null = null) =>
+      row({ id, candidateName, codeReview: scored(code), match: { points, jobFit: 70, projects: null, aiInterview: null, code, closed } })
+    fakeFetch([
+      ...signedIn,
+      { path: '/take-homes', body: [person('t1', 'Rejected Sample', 99, 99, 'Rejected'), person('t2', 'Coder Sample', 70, 94), person('t3', 'Fit Sample', 82, 80),
+        row({ id: 't4', candidateName: 'Waiting Sample', status: 'SENT', submittedAt: null, prUrl: null, match: { points: 90, jobFit: 90, projects: null, aiInterview: null, code: null, closed: null } })] },
+    ])
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <TakeHomeList />
+        </AuthProvider>
+      </MemoryRouter>,
+    )
+    const names = () => screen.getAllByLabelText(/^Coding assignment for/).map((x) => x.getAttribute('aria-label')!.replace('Coding assignment for ', ''))
+    await screen.findByLabelText('Coding assignment for Fit Sample')
+    expect(names()).toEqual(['Fit Sample', 'Coder Sample', 'Waiting Sample', 'Rejected Sample'])
+    expect(screen.getByLabelText('Coding assignment for Fit Sample')).toHaveTextContent('Best match 82 · Job fit 70 · Code 80')
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Order' }), 'Best code first')
+    expect(names()).toEqual(['Coder Sample', 'Fit Sample', 'Waiting Sample', 'Rejected Sample'])
+  })
+
   describe('the AI code review (ASMT-58)', () => {
     const areas = [
       { label: 'Functional correctness', points: 25, most: 30, reason: 'The main path is right' },
