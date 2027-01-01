@@ -243,22 +243,24 @@ export function AutopilotPanel({ jobId }: { jobId: string }) {
         {view.activity.length === 0 ? (
           <p className="muted" style={{ margin: 0 }}>Nothing yet.</p>
         ) : (
-          <table className="table" style={{ width: '100%' }}>
-            <tbody>
-              {view.activity.map((a) => (
-                <tr key={a.id}>
-                  <td className="muted" style={{ whiteSpace: 'nowrap' }}>
-                    {when(a.createdAt)}
-                  </td>
-                  <td>{a.label}</td>
-                  <td>
-                    <strong>{a.candidateName}</strong>
-                  </td>
-                  <td className={a.status === 'FAILED' ? 'alert-error' : 'muted'}>{a.detail}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div style={{ overflowX: 'auto' }}>
+            <table className="table" style={{ width: '100%' }}>
+              <tbody>
+                {view.activity.map((a) => (
+                  <tr key={a.id}>
+                    <td className="muted" style={{ whiteSpace: 'nowrap' }}>
+                      {when(a.createdAt)}
+                    </td>
+                    <td>{a.label}</td>
+                    <td>
+                      <strong>{a.candidateName}</strong>
+                    </td>
+                    <td className={a.status === 'FAILED' ? 'alert-error' : 'muted'}>{a.detail}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
     </div>
