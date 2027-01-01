@@ -9,6 +9,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.codewalnut.ats.domain.AssessmentInvite;
+import com.codewalnut.ats.repository.AssessmentInviteRepository;
 import com.jayway.jsonpath.JsonPath;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -39,6 +41,8 @@ class CandidateStepsFlowTest {
 
     @Autowired
     private MockMvc mockMvc;
+    @Autowired
+    private AssessmentInviteRepository inviteRepository;
 
     private final String tag = UUID.randomUUID().toString().substring(0, 6);
     private String job;
@@ -241,6 +245,26 @@ class CandidateStepsFlowTest {
         String in = ok(RECRUITER, get("/api/v1/hiring-flow").param("jobId", job), null);
         assertThat((Integer) JsonPath.read(in, "$.ladder.joined")).isEqualTo(1);
         assertThat(finished()).containsEntry("OFFER", 1);
+    }
+
+    /** INT-59: who took the AI interview stays counted when it is sent to them again. */
+    @Test
+    void anAiInterviewSentAgainStillCountsAsTaken() throws Exception {
+        for (String kind : List.of("coffee-chats", "tech-interviews")) {
+            String step = kind.startsWith("coffee") ? "CALL" : "AI_INTERVIEW";
+            String send = "{\"applicationIds\":[\"" + app + "\"],\"dueDays\":2,\"sendEmail\":false}";
+            String sent = ok(RECRUITER, post("/api/v1/ai-interviews/" + kind), send);
+            assertThat(finished()).containsEntry(step, 0);
+            AssessmentInvite invite = inviteRepository.findById(UUID.fromString(JsonPath.read(sent, "$.sent[0]"))).orElseThrow();
+            invite.setStatus(AssessmentInvite.Status.SUBMITTED);
+            invite.setSubmittedAt(Instant.now());
+            inviteRepository.save(invite);
+            assertThat(finished()).containsEntry(step, 1);
+            assertThat((List<?>) JsonPath.read(ok(RECRUITER, post("/api/v1/ai-interviews/" + kind), send), "$.sent")).hasSize(1);
+            assertThat(finished()).containsEntry(step, 1);
+        }
+        assertThat((List<Integer>) JsonPath.read(ok(RECRUITER, get("/api/v1/jobs/" + job + "/dashboard"), null), "$.funnel[?(@.key=='aiDone')].count"))
+                .containsExactly(1);
     }
 
     /** INT-56: every page agrees, and only an interview that didn't take place lets them go back to the assignment. */

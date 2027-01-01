@@ -24,83 +24,182 @@
   border-color: var(--color-primary);
   color: var(--color-primary);
 }
-/* INT-59: the hiring steps as a ladder: two rails, a rung for each step, the goal at the top. */
+/* INT-59: the hiring steps as a ladder people stand on. Every row is as high as the next, so the slanted rails meet each rung. */
 .ladder {
-  --ladder-columns: minmax(0, 1fr) 76px minmax(104px, 150px);
-  max-width: 560px;
+  --ladder-row: 74px;
+  --ladder-name: 200px;
+  --ladder-done: 104px;
+  position: relative;
+  max-width: 680px;
   padding-bottom: var(--space-3);
-  border: solid var(--color-primary);
-  border-width: 0 4px;
 }
-.ladder-head,
-.ladder-rung.goal,
-.ladder-rung button {
-  display: grid;
-  grid-template-columns: var(--ladder-columns);
-  align-items: center;
-  column-gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
+.ladder-rails {
+  position: absolute;
+  top: var(--ladder-row);
+  left: calc(var(--ladder-name) + var(--space-3));
+  z-index: 1;
+  width: calc(100% - var(--ladder-name) - var(--ladder-done) - 2 * var(--space-3));
+  height: calc(100% - var(--ladder-row) - 2px);
+  overflow: visible;
+  pointer-events: none;
 }
-.ladder-head {
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
+.ladder-rails line {
+  stroke: var(--color-ladder);
+  stroke-width: 7;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
 }
 .ladder-rung {
   position: relative;
-  border-top: 3px solid var(--color-primary);
-  font-size: var(--text-md);
 }
-.ladder-rung:last-child {
-  border-bottom: 3px solid var(--color-primary);
-}
-.ladder-rung.goal {
-  background: var(--tone-good);
-  color: var(--tone-good-text);
-}
-.ladder-rung button {
+.ladder-row {
+  display: grid;
+  grid-template-columns: var(--ladder-name) minmax(0, 1fr) var(--ladder-done);
+  align-items: center;
+  column-gap: var(--space-3);
   width: 100%;
+  height: var(--ladder-row);
+  padding: 0;
   border: 0;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--color-text);
   font: inherit;
+  font-size: var(--text-md);
   text-align: left;
+}
+button.ladder-row {
   cursor: pointer;
 }
-.ladder-rung button:hover {
+button.ladder-row:hover {
   background: var(--color-surface-muted);
 }
-.ladder-rung button[aria-pressed='true'] {
+.ladder-row[aria-pressed='true'] {
   background: var(--color-primary-soft);
   color: var(--color-primary);
-  font-weight: 600;
 }
-.ladder-rung strong {
-  font-size: var(--text-lg);
+.ladder-row > span:first-child {
+  padding-left: var(--space-3);
+  font-weight: 500;
+}
+.ladder-count {
+  display: block;
+}
+.ladder-row strong {
+  font-size: var(--text-xl);
   font-variant-numeric: tabular-nums;
+  line-height: 1.2;
 }
-.ladder-rung button + span {
+.ladder-row small {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+.ladder-rung.goal strong,
+.ladder-rung.goal .ladder-row > span:first-child {
+  color: var(--tone-good-text);
+}
+.ladder-stand {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  align-content: flex-start;
+  align-self: end;
+  justify-content: center;
+  justify-self: center;
+  gap: 2px 3px;
+  padding: 0 var(--space-3) 1px;
+  border-bottom: 5px solid var(--color-ladder-rung);
+}
+.ladder-rung.goal .ladder-stand {
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  border-bottom: 8px solid var(--tone-good-dot);
+  border-radius: 4px;
+}
+.ladder-stand i {
+  position: relative;
+  width: 7px;
+  height: 16px;
+}
+.ladder-stand i::before,
+.ladder-stand i::after {
   position: absolute;
-  inset: 0 var(--space-3) 0 auto;
+  left: 50%;
+  background: var(--tone-date-dot);
+  content: '';
+  transform: translateX(-50%);
+}
+.ladder-stand i::before {
+  top: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+.ladder-stand i::after {
+  bottom: 0;
+  width: 7px;
+  height: 10px;
+  border-radius: 3px 3px 1px 1px;
+}
+.ladder-row[aria-pressed='true'] .ladder-stand i::before,
+.ladder-row[aria-pressed='true'] .ladder-stand i::after,
+.ladder-rung.goal i::before,
+.ladder-rung.goal i::after {
+  background: var(--color-primary);
+}
+.ladder-flag {
+  width: 30px;
+  height: 40px;
+}
+.ladder-flag line {
+  stroke: var(--color-primary);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.ladder-flag path {
+  fill: var(--tone-good-dot);
+}
+.ladder-rung > span {
+  position: absolute;
+  inset: 0 0 0 auto;
   display: flex;
   align-items: center;
-  width: clamp(104px, 27%, 150px);
+  width: var(--ladder-done);
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   pointer-events: none;
 }
+.ladder-note {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-xs);
+}
 @media (max-width: 560px) {
   .ladder {
-    --ladder-columns: minmax(0, 1fr) auto;
+    --ladder-row: 82px;
+    --ladder-name: 112px;
+    --ladder-done: 68px;
   }
-  .ladder-head span:last-child {
-    display: none;
+  .ladder-row {
+    font-size: var(--text-sm);
   }
-  .ladder-rung button {
-    padding-bottom: var(--space-5);
+  .ladder-row > span:first-child {
+    padding-left: 0;
   }
-  .ladder-rung button + span {
-    inset: auto auto var(--space-1) var(--space-3);
-    width: auto;
+  .ladder-stand {
+    gap: 1px;
+    padding-inline: 6px;
+  }
+  .ladder-stand i {
+    width: 5px;
+    height: 12px;
+  }
+  .ladder-stand i::before {
+    width: 4px;
+    height: 4px;
+  }
+  .ladder-stand i::after {
+    width: 5px;
+    height: 7px;
   }
 }
 .stage-chip.exit {

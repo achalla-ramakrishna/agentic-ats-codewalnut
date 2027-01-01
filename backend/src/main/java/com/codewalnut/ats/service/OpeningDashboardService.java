@@ -178,7 +178,7 @@ public class OpeningDashboardService {
                 new FunnelStep("chatDone", "15 min call done", count.applyAsInt(a -> held(d, a, HiringStep.CALL) || taken(chat(d, a))
                         || !feedback(d, a, InterviewRound.SCREENING).isEmpty())),
                 new FunnelStep("ai", "AI interview sent", count.applyAsInt(a -> held(d, a, HiringStep.AI_INTERVIEW) || ai(d, a) != null)),
-                new FunnelStep("aiDone", "AI interview taken", count.applyAsInt(a -> held(d, a, HiringStep.AI_INTERVIEW) || taken(ai(d, a)))),
+                new FunnelStep("aiDone", "AI interview taken", count.applyAsInt(a -> held(d, a, HiringStep.AI_INTERVIEW) || everTaken(d, a, false))),
                 new FunnelStep("select", "AI interview passed", count.applyAsInt(a -> passed(d, a, HiringStep.AI_INTERVIEW, selected(d, a)))),
                 new FunnelStep("coding", "Coding assignment sent", count.applyAsInt(a -> held(d, a, HiringStep.CODING) || d.coding().containsKey(a.getId()))),
                 new FunnelStep("codingHire", "Coding review: Accepted", count.applyAsInt(a -> passed(d, a, HiringStep.CODING,
@@ -214,6 +214,12 @@ public class OpeningDashboardService {
 
     static boolean taken(AssessmentInvite i) {
         return i != null && i.getStatus() == AssessmentInvite.Status.SUBMITTED;
+    }
+
+    /** Taken at least once (the Coffee Chat, or the AI interview), even when it was sent again since. */
+    private static boolean everTaken(Data d, Application a, boolean coffeeChat) {
+        return d.invites().getOrDefault(a.getId(), List.of()).stream()
+                .anyMatch(i -> (i.getAssessment().getFormat() == Assessment.Format.CALL) == coffeeChat && taken(i));
     }
 
     static boolean selected(Data d, Application a) {
@@ -644,8 +650,8 @@ public class OpeningDashboardService {
         }
         HiringStep s = HiringStep.valueOf(step);
         return held(d, a, s) || switch (s) {
-            case CALL -> taken(chat(d, a)) || tookPlace(d, a, InterviewRound.SCREENING, now);
-            case AI_INTERVIEW -> taken(ai(d, a));
+            case CALL -> everTaken(d, a, true) || tookPlace(d, a, InterviewRound.SCREENING, now);
+            case AI_INTERVIEW -> everTaken(d, a, false);
             case CODING -> d.coding().getOrDefault(a.getId(), List.of()).stream().anyMatch(h -> h.getSubmittedAt() != null);
             case IN_PERSON -> tookPlace(d, a, InterviewRound.IN_PERSON, now);
             case HR -> tookPlace(d, a, InterviewRound.HR, now);
