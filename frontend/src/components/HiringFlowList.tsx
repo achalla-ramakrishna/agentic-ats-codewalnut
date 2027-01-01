@@ -34,9 +34,8 @@ export function HiringFlowList({
   onStarted: () => void
 }) {
   const [flow, setFlow] = useState<HiringFlow | null>(null)
-  /** How many are at each step; a search only counts whom it found, so it doesn't change these. */
-  const [counts, setCounts] = useState<HiringFlow['counts'] | null>(null)
-  const [coding, setCoding] = useState<HiringFlow['coding']>()
+  /** The numbers on the ladder; a search only counts whom it found, so it doesn't change these. */
+  const [totals, setTotals] = useState<HiringFlow | null>(null)
   const [need, setNeed] = useState<PlaceKey | null>(null)
   const [typed, setTyped] = useState('')
   const [q, setQ] = useState('')
@@ -66,10 +65,7 @@ export function HiringFlowList({
       .then((f) => {
         if (mine !== asked.current) return
         setFlow(f)
-        if (!q) {
-          setCounts(f.counts)
-          setCoding(f.coding)
-        }
+        if (!q) setTotals(f)
         setError(null)
       })
       .catch((e: unknown) => mine === asked.current && setError(failed(e, 'Could not load the candidates')))
@@ -91,27 +87,20 @@ export function HiringFlowList({
     onStarted()
   }
   const chosen = flow?.need ?? null
+  const coding = totals?.coding
 
   return (
     <Card>
-      <div className="stage-chips" role="group" aria-label="Steps">
-        {HIRING_STEPS.map(({ key, name }) => (
-          <button
-            key={key}
-            type="button"
-            className="stage-chip"
-            aria-pressed={!q && chosen === key}
-            onClick={() => {
-              setTyped('')
-              setQ('')
-              setNeed(key)
-              setPage(0)
-            }}
-          >
-            {name} <strong>{counts ? counts[key] : '…'}</strong>
-          </button>
-        ))}
-      </div>
+      <StepLadder
+        totals={totals}
+        chosen={q ? null : chosen}
+        onChoose={(key) => {
+          setTyped('')
+          setQ('')
+          setNeed(key)
+          setPage(0)
+        }}
+      />
       {chosen === 'CODING' && !!coding?.sent && (
         <p style={{ margin: '10px 0 0' }}>
           <strong>{coding.sent}</strong> sent · <strong>{coding.handedIn}</strong> handed in · <strong>{coding.toReview}</strong> to review
@@ -218,6 +207,45 @@ export function HiringFlowList({
         />
       )}
     </Card>
+  )
+}
+
+/** What finishing each step is called on the ladder. */
+const FINISHED: Record<PlaceKey, string> = {
+  CALL: 'done',
+  AI_INTERVIEW: 'taken',
+  CODING: 'handed in',
+  IN_PERSON: 'held',
+  HR: 'held',
+  OFFER: 'sent',
+}
+
+/** INT-59: the steps as a ladder, the goal at the top: how many are on each one now, and how many finished it so far. */
+function StepLadder({ totals, chosen, onChoose }: { totals: HiringFlow | null; chosen: PlaceKey | null; onChoose: (key: PlaceKey) => void }) {
+  const ladder = totals?.ladder
+  return (
+    <div className="ladder" role="group" aria-label="Steps">
+      <div className="ladder-head" aria-hidden="true">
+        <span>Step</span>
+        <span>Here now</span>
+        <span>Finished so far</span>
+      </div>
+      {ladder && (
+        <div className="ladder-rung goal">
+          <span>Goal - Joined</span>
+          <strong>{ladder.joined}</strong>
+          <span>{ladder.seats !== null && `of ${ladder.seats} to fill`}</span>
+        </div>
+      )}
+      {[...HIRING_STEPS].reverse().map(({ key, name }) => (
+        <div key={key} className="ladder-rung">
+          <button type="button" aria-pressed={chosen === key} onClick={() => onChoose(key)}>
+            {name} <strong>{totals ? totals.counts[key] : '…'}</strong>
+          </button>
+          <span>{ladder && `${ladder.finished[key]} ${FINISHED[key]}`}</span>
+        </div>
+      ))}
+    </div>
   )
 }
 
