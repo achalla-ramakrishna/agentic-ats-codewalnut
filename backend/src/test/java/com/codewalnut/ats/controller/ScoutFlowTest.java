@@ -77,6 +77,8 @@ class ScoutFlowTest {
 
     @BeforeEach
     void anOpening() throws Exception {
+        // The database may outlive a run: what Scout sent in earlier ones doesn't count towards today's 200 emails.
+        jdbc.update("UPDATE autopilot_action SET created_at = created_at - INTERVAL 2 DAY WHERE created_at > UTC_TIMESTAMP(6) - INTERVAL 1 DAY");
         job = JsonPath.read(ok(post("/api/v1/jobs"), "{\"title\":\"Java Scout " + tag + "\",\"hiringType\":\"INTERNAL\",\"mustHaves\":\"Java, Spring Boot, React\"}"), "$.id");
     }
 
