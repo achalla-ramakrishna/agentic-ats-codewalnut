@@ -32,6 +32,20 @@ final class ScoutWords {
         };
     }
 
+    /** INT-65: about the tests they didn't finish; a link that is null isn't about them. until: "Tue 5 Jan, 11:59 PM". */
+    static Mail again(Application a, String aiLink, int aiMinutes, String codeLink, int codeHours, String until) {
+        String job = a.getJob().getTitle();
+        String ai = aiLink == null ? null : "AI interview, about " + aiMinutes + " minutes:\n" + aiLink + "\nSign in with Google as " + a.getCandidate().getEmail()
+                + ". The time starts only when you press Start.";
+        String code = codeLink == null ? null : "Coding assignment, at most " + codeHours + " hours of work:\n" + codeLink + "\nYou read it and hand in your pull request on that page.";
+        String both = ai != null && code != null ? "1. " + ai + "\n\n2. " + code + "\n\nYou can do them in any order." : ai != null ? ai : code;
+        String what = ai != null && code != null ? "AI interview and coding assignment" : ai != null ? "AI interview" : "coding assignment";
+        return new Mail("Reminder: your " + what + " for " + job, "Hi " + first(a.getCandidate().getName()) + ",\n\nWe haven't received your " + what + " for the " + job
+                + " role at CodeWalnut yet, and we'd like to go on with you. " + (ai != null && code != null ? "Both are" : "It is") + " open for you until " + until
+                + " (India time).\n\n" + both + "\n\nIf you need more time, or something didn't work, just answer this email.\n\nBest regards,\nThe CodeWalnut hiring team",
+                "test_reminder");
+    }
+
     /** What it is about to do; once done it has its name in the log (AutopilotService). */
     static String plan(String kind) {
         return switch (kind) {
@@ -43,11 +57,12 @@ final class ScoutWords {
             case ScoutPlan.ASK_RESUME -> "Ask for the résumé";
             case ScoutPlan.MAKE_RESUME -> "Make an ATS Generated résumé, then send the AI interview";
             case ScoutPlan.REMIND_CODING -> "Remind about the coding assignment";
+            case ScoutPlan.REOPEN -> "Remind, and open the tests again";
             case ScoutPlan.ASK_ACCESS -> "Ask to open up the code";
             case ScoutPlan.REVIEW_CODE -> "Have the code scored";
             case ScoutPlan.ASK_FOR_CALL -> "Ask for times for the 15 min call";
             case ScoutPlan.BOOK_CALL -> "Book the 15 min call";
-            case ScoutPlan.HOLD -> "Put on hold";
+            case ScoutPlan.HOLD -> "Move to the talent pool";
             case ScoutPlan.BACK -> "Take back from hold";
             default -> AutopilotService.kindLabel(kind);
         };
