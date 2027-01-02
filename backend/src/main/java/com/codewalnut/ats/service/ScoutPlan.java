@@ -335,7 +335,8 @@ public class ScoutPlan {
             return step(a, "SEND_AI_INTERVIEW", "ai", "Sent the AI interview", null);
         }
         if (!OpeningDashboardService.taken(ai)) {
-            return open(a, d, ai, k, now);
+            Step both = alongside(a, d, h, k, now);
+            return both != null ? both : open(a, d, ai, k, now);
         }
         if (ai.getEvaluation() == AssessmentInvite.Evaluation.FAILED) {
             return step(a, "FLAG", ai.getId() + ":score", "Needs a person: the AI interview couldn't be scored", null);
@@ -351,6 +352,25 @@ public class ScoutPlan {
         return code != null && code >= HiringProcess.CODE_PASS
                 ? step(a, "FLAG", ai.getId() + ":decide", "Needs a person: " + low + ", but the coding score is " + code, null)
                 : hold(a, ai.getId() + ":score", low);
+    }
+
+    /**
+     * INT-63: the coding assignment goes out right after the AI interview, so candidates can do either first; whichever is handed in is
+     * scored at once. Only while the AI interview isn't taken yet: who already has a score goes on as before. The call still needs both
+     * to pass. One reminder for the code while it is open.
+     */
+    private Step alongside(Application a, Data d, TakeHome h, Known k, Instant now) {
+        if (!d.marks().getOrDefault(a.getId(), Map.of()).isEmpty()) {
+            return null; // the team has taken a step with them by hand: leave the tests to them
+        }
+        if (HiringProcess.stands(a, d, HiringStep.CODING) == Stands.NOT_STARTED) {
+            return step(a, "SEND_CODING", "coding", "Sent the coding assignment alongside the AI interview", null);
+        }
+        if (h != null && h.getSubmittedAt() == null && !TakeHome.REVIEWED.equals(h.getStatus()) && h.getDueAt() != null && h.getDueAt().isAfter(now)
+                && h.getDueAt().isBefore(now.plus(Duration.ofDays(1))) && !k.did(a.getId(), REMIND_CODING, h.getId() + ":due")) {
+            return step(a, REMIND_CODING, h.getId() + ":due", "Reminded: coding assignment due within a day", h.getId());
+        }
+        return null;
     }
 
     /** One reminder while it is open; a second chance only for somebody who came back from hold. */

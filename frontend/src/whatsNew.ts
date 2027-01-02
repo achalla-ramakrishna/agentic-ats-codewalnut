@@ -16,6 +16,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2027-01-02-both-tests',
+    date: '2027-01-02',
+    title: '⚡ Scout sends the AI interview and the coding assignment together',
+    summary: 'Whoever passes the résumé check now gets both tests straight away and can do either first. Each is scored as soon as it is handed in. The 15 min call still needs both to pass, and only candidates who pass the résumé check get tests.',
+    steps: ['Opening, then Settings, then Scout.'],
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2027-01-02-fixed-process',
     date: '2027-01-02',
     title: '🪜 One hiring process, tests first',

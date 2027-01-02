@@ -241,6 +241,10 @@ class ScoutFlowTest {
         assertThat(mails("Nora")).isEmpty();
         assertThat(did(bare)).containsExactly("ASK_RESUME");
         assertThat(mails("Omar")).singleElement().satisfies(m -> assertThat(m.body()).contains("your latest résumé (PDF)", "notice period", "7 days"));
+        // INT-63: the coding assignment follows the AI interview straight away, so either can be done first.
+        assertThat(run()).isEqualTo(1);
+        assertThat(did(fits)).containsExactly("SEND_AI_INTERVIEW", "SEND_CODING");
+        assertThat(said(fits, "SEND_CODING")).isEqualTo("Sent the coding assignment alongside the AI interview");
         assertThat(run()).isZero(); // once is enough
 
         // No résumé and no details to make one from: a person looks, nobody goes on hold for it.
@@ -279,6 +283,8 @@ class ScoutFlowTest {
         assertThat(did(app)).containsExactly("MAKE_RESUME", "SEND_AI_INTERVIEW");
         assertThat(said(app, "SEND_AI_INTERVIEW")).contains("Naukri match 72%");
         assertThat(mails("Ravi")).hasSize(1);
+        assertThat(run()).isEqualTo(1);
+        assertThat(did(app)).containsExactly("MAKE_RESUME", "SEND_AI_INTERVIEW", "SEND_CODING");
         assertThat(run()).isZero();
 
         // Nobody passes off a file as one the ATS made.
@@ -462,10 +468,11 @@ class ScoutFlowTest {
         String app = candidate("Asha");
         fit(app, 70);
         run();
+        assertThat(run()).isEqualTo(1); // INT-63: the coding assignment goes out alongside
         jdbc.update("UPDATE assessment_invite SET sent_at = UTC_TIMESTAMP(6) - INTERVAL 2 DAY - INTERVAL 1 HOUR, due_at = UTC_TIMESTAMP(6) + INTERVAL 20 HOUR WHERE application_id = UUID_TO_BIN(?)", app);
         assertThat(run()).isEqualTo(1);
         assertThat(run()).isZero();
-        assertThat(did(app)).containsExactly("SEND_AI_INTERVIEW", "REMIND");
+        assertThat(did(app)).containsExactly("SEND_AI_INTERVIEW", "SEND_CODING", "REMIND");
 
         // A day late is still fine.
         jdbc.update("UPDATE assessment_invite SET sent_at = sent_at - INTERVAL 2 DAY, due_at = UTC_TIMESTAMP(6) - INTERVAL 12 HOUR WHERE application_id = UUID_TO_BIN(?)", app);
@@ -474,13 +481,13 @@ class ScoutFlowTest {
         assertThat(run()).isEqualTo(1);
         assertThat(stage(app)).isEqualTo("ON_HOLD");
         assertThat(said(app, "HOLD")).isEqualTo("No answer before the deadline of the AI interview");
-        assertThat(mails("Asha")).hasSize(2);
+        assertThat(mails("Asha")).hasSize(3);
 
         wrote(app);
         assertThat(run()).isEqualTo(1);
         assertThat(stage(app)).isEqualTo("SOURCED");
         assertThat(run()).isEqualTo(1);
-        assertThat(did(app)).containsExactly("SEND_AI_INTERVIEW", "REMIND", "HOLD", "BACK", "SECOND_CHANCE");
+        assertThat(did(app)).containsExactly("SEND_AI_INTERVIEW", "SEND_CODING", "REMIND", "HOLD", "BACK", "SECOND_CHANCE");
     }
 
     /** Who a person put on hold stays there; who a person said no to, or whose call nobody wrote about, is left alone. */
