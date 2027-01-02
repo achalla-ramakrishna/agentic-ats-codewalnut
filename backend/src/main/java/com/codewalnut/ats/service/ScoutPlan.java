@@ -369,7 +369,8 @@ public class ScoutPlan {
             return step(a, "SEND_AI_INTERVIEW", "ai", "Sent the AI interview", null);
         }
         if (!OpeningDashboardService.taken(ai)) {
-            Step both = alongside(a, d, h, k, now);
+            // Only while they can still take it: whoever let the deadline pass goes on hold, not on to the next test.
+            Step both = ai.getDueAt() == null || ai.getDueAt().isAfter(now) ? alongside(a, d, h, k, now) : null;
             return both != null ? both : open(a, d, ai, k, now);
         }
         if (ai.getEvaluation() == AssessmentInvite.Evaluation.FAILED) {

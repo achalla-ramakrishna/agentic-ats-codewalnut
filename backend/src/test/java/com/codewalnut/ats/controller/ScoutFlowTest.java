@@ -467,6 +467,23 @@ class ScoutFlowTest {
         assertThat(did(app)).containsExactly("ASK_FOR_CALL", "FLAG");
     }
 
+    /** INT-63: both tests go out while both can be taken: who let the deadline of the AI interview pass isn't sent the next test for it. */
+    @Test
+    void whoMissedTheAiInterviewGoesOnHoldAndIsNotSentTheAssignment() throws Exception {
+        on();
+        String app = candidate("Asha");
+        fit(app, 80);
+        assertThat(run()).isEqualTo(1);
+        assertThat(did(app)).containsExactly("SEND_AI_INTERVIEW");
+        jdbc.update("UPDATE assessment_invite SET sent_at = UTC_TIMESTAMP(6) - INTERVAL 4 DAY, due_at = UTC_TIMESTAMP(6) - INTERVAL 1 HOUR WHERE application_id = UUID_TO_BIN(?)", app);
+        assertThat(run()).as("a day late is still fine").isZero();
+        jdbc.update("UPDATE assessment_invite SET due_at = UTC_TIMESTAMP(6) - INTERVAL 2 DAY WHERE application_id = UUID_TO_BIN(?)", app);
+        assertThat(run()).isEqualTo(1);
+        assertThat(did(app)).containsExactly("SEND_AI_INTERVIEW", "HOLD");
+        assertThat(said(app, "HOLD")).isEqualTo("No answer before the deadline of the AI interview");
+        assertThat(mails("Asha")).hasSize(1);
+    }
+
     /** Code that is already known to be too low: no AI interview for that. */
     @Test
     void whoseCodeIsTooLowIsNotSentTheAiInterview() throws Exception {
