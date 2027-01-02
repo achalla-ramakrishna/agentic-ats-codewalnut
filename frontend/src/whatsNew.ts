@@ -16,6 +16,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2027-01-02-strong-match-fair-review',
+    date: '2027-01-02',
+    title: '🎯 Strong matches only, and fairer AI interview scores',
+    summary: 'Scout now sends tests only to a Strong match (75%+ résumé or Naukri profile); others wait on hold for you. The AI review no longer marks people down for unclear transcripts and asks you to listen instead, and its areas now read Subject knowledge and Communication & articulation.',
+    steps: ['Open an AI interview review to see the new areas.'],
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2027-01-02-both-tests',
     date: '2027-01-02',
     title: '⚡ Scout sends the AI interview and the coding assignment together',

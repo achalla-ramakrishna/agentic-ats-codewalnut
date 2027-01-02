@@ -43,7 +43,7 @@ export interface JobInterviews {
 }
 
 export const AREA_SHORT: Record<string, string> = {
-  TECHNICAL: 'Tech',
+  TECHNICAL: 'Knowledge',
   ARCHITECTURE: 'Design',
   COMMUNICATION: 'Comm.',
   EXPERIENCE: 'Exp.',

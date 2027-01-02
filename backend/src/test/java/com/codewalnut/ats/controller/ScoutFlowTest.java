@@ -160,7 +160,7 @@ class ScoutFlowTest {
     @Test
     void theHiringTeamSeesWhatScoutWouldDoBeforeItIsOnAndNothingHappens() throws Exception {
         String app = candidate("Asha");
-        fit(app, 64);
+        fit(app, 84);
         String low = candidate("Lena");
         fit(low, 31);
         String seen = ok(get("/api/v1/jobs/" + job + "/autopilot/preview"), null);
@@ -187,7 +187,7 @@ class ScoutFlowTest {
     @Test
     void anotherCompanySeesNothingOfIt() throws Exception {
         on();
-        fit(candidate("Asha"), 64);
+        fit(candidate("Asha"), 84);
         run();
         String elsewhere = "scout-" + tag + ".test";
         call(user("admin@codewalnut.test"), post("/api/v1/platform/companies"), "{\"name\":\"Scout " + tag + "\",\"slug\":\"scoutrun-" + tag + "\",\"modules\":[\"HIRE\"],\"domains\":[\""
@@ -203,7 +203,7 @@ class ScoutFlowTest {
     @Test
     void proposedRejectionsAreWithdrawn() throws Exception {
         String app = candidate("Lena");
-        fit(app, 70);
+        fit(app, 80);
         jdbc.update("INSERT INTO autopilot_action (id, job_id, application_id, kind, ref_key, status, detail, created_at, company_id) SELECT UUID_TO_BIN(UUID()), job_id, id, "
                 + "'REJECT', 'x', 'PROPOSED', 'Proposed: Coffee Chat score 20', UTC_TIMESTAMP(6), company_id FROM application WHERE id = UUID_TO_BIN(?)", app);
         assertThat((List<?>) JsonPath.read(ok(get("/api/v1/jobs/" + job + "/autopilot"), null), "$.proposals")).hasSize(1);
@@ -222,9 +222,9 @@ class ScoutFlowTest {
     void theResumeMatchDecidesWhoGetsTheAiInterviewAndNobodyIsRejected() throws Exception {
         on();
         String fits = candidate("Asha");
-        fit(fits, 50);
+        fit(fits, 75);
         String not = candidate("Lena");
-        fit(not, 49);
+        fit(not, 74);
         String weak = candidate("Nora");
         profile(weak, 30, "\"PHP\"");
         String bare = candidate("Omar");
@@ -235,8 +235,8 @@ class ScoutFlowTest {
         for (String app : List.of(not, weak)) {
             assertThat(stage(app)).isEqualTo("ON_HOLD");
         }
-        assertThat(said(not, "HOLD")).isEqualTo("Résumé match 49%, below 50%");
-        assertThat(said(weak, "HOLD")).isEqualTo("Naukri match 30%, below 50%");
+        assertThat(said(not, "HOLD")).isEqualTo("Résumé match 74%, below 75%");
+        assertThat(said(weak, "HOLD")).isEqualTo("Naukri match 30%, below 75%");
         assertThat(mails("Lena")).isEmpty(); // a hold is ours to know
         assertThat(mails("Nora")).isEmpty();
         assertThat(did(bare)).containsExactly("ASK_RESUME");
@@ -261,7 +261,7 @@ class ScoutFlowTest {
     void whoSentNoResumeGetsOneMadeFromNaukriAndGoesOn() throws Exception {
         on();
         String app = candidate("Ravi");
-        profile(app, 72, "\"Java\",\"Spring Boot\"");
+        profile(app, 82, "\"Java\",\"Spring Boot\"");
         assertThat(run()).isEqualTo(1);
         assertThat(did(app)).containsExactly("MAKE_RESUME");
         assertThat(mails("Ravi")).isEmpty();
@@ -281,7 +281,7 @@ class ScoutFlowTest {
 
         assertThat(run()).isEqualTo(1);
         assertThat(did(app)).containsExactly("MAKE_RESUME", "SEND_AI_INTERVIEW");
-        assertThat(said(app, "SEND_AI_INTERVIEW")).contains("Naukri match 72%");
+        assertThat(said(app, "SEND_AI_INTERVIEW")).contains("Naukri match 82%");
         assertThat(mails("Ravi")).hasSize(1);
         assertThat(run()).isEqualTo(1);
         assertThat(did(app)).containsExactly("MAKE_RESUME", "SEND_AI_INTERVIEW", "SEND_CODING");
@@ -301,7 +301,7 @@ class ScoutFlowTest {
         String good = candidate("Asha");
         String low = candidate("Lena");
         for (String app : List.of(good, low)) {
-            fit(app, 70);
+            fit(app, 80);
         }
         assertThat(run()).isEqualTo(2);
         scored(good, 60);
@@ -351,7 +351,7 @@ class ScoutFlowTest {
     void whoPassesBothTestsIsAskedForTimesAndTheCallIsBooked() throws Exception {
         on();
         String app = candidate("Asha");
-        fit(app, 70);
+        fit(app, 80);
         run();
         scored(app, 75);
         run();
@@ -391,7 +391,7 @@ class ScoutFlowTest {
         String good = candidate("Asha");
         String low = candidate("Lena");
         for (String app : List.of(good, low)) {
-            fit(app, 70);
+            fit(app, 80);
         }
         run();
         scored(good, 75);
@@ -417,7 +417,7 @@ class ScoutFlowTest {
     void whoHasACallOrWasPassedIsNotPutOnHold() throws Exception {
         on();
         String app = candidate("Asha");
-        fit(app, 70);
+        fit(app, 80);
         run();
         ok(post("/api/v1/interview-requests"), "{\"applicationIds\":[\"" + app + "\"],\"interviewerEmails\":[\"hiring.manager@codewalnut.test\"],\"durationMinutes\":20,"
                 + "\"subject\":\"A short call\",\"round\":\"SCREENING\"}");
@@ -450,7 +450,7 @@ class ScoutFlowTest {
     void aPersonDecidesWhenTheScoresDisagree() throws Exception {
         on();
         String app = candidate("Asha");
-        fit(app, 70);
+        fit(app, 80);
         run();
         ok(post("/api/v1/take-homes"), "{\"applicationIds\":[\"" + app + "\"],\"template\":\"GREENFIELD\",\"revision\":\"main\",\"effortHours\":6,\"dueDays\":2,\"email\":false}");
         handsIn(app);
@@ -466,7 +466,7 @@ class ScoutFlowTest {
     void oneReminderThenOnHoldAndBackWhenTheyAnswer() throws Exception {
         on();
         String app = candidate("Asha");
-        fit(app, 70);
+        fit(app, 80);
         run();
         assertThat(run()).isEqualTo(1); // INT-63: the coding assignment goes out alongside
         jdbc.update("UPDATE assessment_invite SET sent_at = UTC_TIMESTAMP(6) - INTERVAL 2 DAY - INTERVAL 1 HOUR, due_at = UTC_TIMESTAMP(6) + INTERVAL 20 HOUR WHERE application_id = UUID_TO_BIN(?)", app);
@@ -514,7 +514,7 @@ class ScoutFlowTest {
     void codeThatCannotBeOpenedIsAskedForOnce() throws Exception {
         on();
         String app = candidate("Asha");
-        fit(app, 70);
+        fit(app, 80);
         mark(app, "AI_INTERVIEW", "PASSED");
         run();
         assertThat(did(app)).containsExactly("SEND_CODING");
@@ -534,7 +534,7 @@ class ScoutFlowTest {
     @Test
     void homeOnlyAsksForWhatScoutLeavesToPeople() throws Exception {
         String app = candidate("Asha");
-        fit(app, 70);
+        fit(app, 80);
         assertThat((List<String>) JsonPath.read(ok(get("/api/v1/home/start-of-day").param("jobId", job), null), "$.fresh.people[*].name")).containsExactly("Asha");
         on();
         assertThat((List<String>) JsonPath.read(ok(get("/api/v1/home/start-of-day").param("jobId", job), null), "$.fresh.people[*].name")).isEmpty();

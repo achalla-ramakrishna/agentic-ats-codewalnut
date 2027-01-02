@@ -148,11 +148,11 @@ class StartOfDayFlowTest {
     @Test
     void newPeopleAreListedByHowWellTheirResumeFits() throws Exception {
         String fair = candidate("Fair");
-        fit(fair, 49);
+        fit(fair, 74);
         String strong = candidate("Strong");
         fit(strong, 91);
         String ok = candidate("Okay");
-        fit(ok, 50);
+        fit(ok, 75);
         String day = day();
         assertThat(names(day, "fresh")).containsExactly("Strong", "Okay");
         assertThat((List<String>) JsonPath.read(day, "$.fresh.people[0].why")).containsExactly("Résumé match 91%", "No résumé yet");
@@ -167,12 +167,12 @@ class StartOfDayFlowTest {
         profile(imported, 85);
         String both = candidate("Both");
         profile(both, 99);
-        fit(both, 60);
+        fit(both, 80);
         profile(candidate("Poor"), 30);
         String day = day();
         assertThat(names(day, "fresh")).containsExactly("Imported", "Both");
         assertThat((List<String>) JsonPath.read(day, "$.fresh.people[0].why")).containsExactly("Naukri match 85%", "No résumé yet", "6 Years", "Notice: 15 Days or less");
-        assertThat((List<String>) JsonPath.read(day, "$.fresh.people[1].why")).first().isEqualTo("Résumé match 60%"); // the résumé says more
+        assertThat((List<String>) JsonPath.read(day, "$.fresh.people[1].why")).first().isEqualTo("Résumé match 80%"); // the résumé says more
     }
 
     /** PIPE-75: of people who fit about as well, those with good projects come first, then those who can join soon. */
@@ -210,7 +210,7 @@ class StartOfDayFlowTest {
                 + tag + "@gmail.com\",\"phone\":\"" + phone("Elsewhere") + "\",\"stage\":\"SOURCED\"}"), "$.id");
         emailed(second, 7, true, "STAFF");
         String never = candidate("Never");
-        profile(never, 70);
+        profile(never, 76);
 
         String day = day();
         assertThat(names(day, "fresh")).containsExactly("Here", "Elsewhere", "Never");
