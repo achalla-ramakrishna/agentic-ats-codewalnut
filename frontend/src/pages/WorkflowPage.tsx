@@ -50,7 +50,7 @@ const STAGES: { key: string; label: string }[] = [
   { key: 'SHORTLISTED', label: 'Shortlisted' },
   { key: 'OFFER_SENT', label: 'Offer sent' },
   { key: 'JOINED', label: 'Joined' },
-  { key: 'ON_HOLD', label: 'On hold' },
+  { key: 'ON_HOLD', label: 'Talent pool' },
   { key: 'REJECTED', label: 'Rejected' },
 ]
 

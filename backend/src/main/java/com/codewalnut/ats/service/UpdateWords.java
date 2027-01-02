@@ -123,13 +123,13 @@ final class UpdateWords {
     }
 
     /**
-     * The colour of a status (PIPE-69): STOP, rejected or out; WAIT, somebody has to act or it is on hold; DATE, a meeting is booked;
+     * The colour of a status (PIPE-69): STOP, rejected or out; WAIT, somebody has to act or they are in the talent pool; DATE, a meeting is booked;
      * GOOD, work came in or a step was passed; WORK, under way; PLAIN, nothing said. Read from the words, as they can be changed by hand.
      */
     static String tone(String status) {
         String s = status == null ? "" : status.strip().toLowerCase(Locale.ENGLISH);
         return s.isEmpty() ? "PLAIN" : s.matches(".*(reject|withdrawn|not selected|not passed|no show).*") ? "STOP"
-                : s.matches(".*(hold|overdue|ended|didn't take place|under review|waiting|pending|decision).*|.* (done|completed)") ? "WAIT"
+                : s.matches(".*(hold|talent pool|overdue|ended|didn't take place|under review|waiting|pending|decision).*|.* (done|completed)") ? "WAIT"
                 : s.matches(".* on \\d{1,2} [a-z]{3}.*") ? "DATE"
                 : s.matches(".*(received|handed in|ready|passed|selected|offer|joined).*") ? "GOOD" : "WORK";
     }

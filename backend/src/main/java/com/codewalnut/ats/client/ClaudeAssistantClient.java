@@ -33,7 +33,7 @@ public class ClaudeAssistantClient implements AssistantClient {
             words to the closest stage (e.g. "applied", "sourced" or "screening" -> SOURCED; "shortlisted", \
             "submitted to client" or "client interview" -> SHORTLISTED; "selected", "hired", "offer" or "offer \
             accepted" -> OFFER_SENT; "joined" -> JOINED; "rejected", "not selected" or "withdrew" -> REJECTED, \
-            with the reason in note; "on hold" -> ON_HOLD).
+            with the reason in note; "on hold" or "talent pool" -> ON_HOLD).
             - ADD_NOTE: add a note to a candidate when the instruction asks to note or remember something.
             Put a reason the recruiter gives (e.g. "rejected, weak in React") in note.
 

@@ -16,6 +16,25 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2027-01-02-talent-pool',
+    date: '2027-01-02',
+    title: '🌱 The talent pool: off the ladder, not rejected',
+    summary:
+      'The ladder now only shows people who are still moving up. Whoever doesn’t make the cut, or doesn’t answer, is in the talent pool at its foot, with the reason. It replaces “On hold” everywhere.',
+    steps: ['Open Hiring steps and press Talent pool under the ladder.', 'Press “Put back on the ladder” when somebody should go on after all.'],
+    link: { to: '/interviews', label: 'Open Hiring steps' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
+    id: '2027-01-02-reminder-before-leaving',
+    date: '2027-01-02',
+    title: '⏰ Scout reminds before anyone leaves the ladder',
+    summary:
+      'When an AI interview or a coding assignment wasn’t finished in time, Scout opens it for three more days and sends one reminder about everything that is missing. Only without an answer does somebody go to the talent pool. People you moved on yourself are reminded too, and stay where they are.',
+    steps: ['Open an opening, then Settings and Scout.', 'Press “Remind, and open the tests again” to see who would get the email.'],
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2027-01-02-point-for-details',
     date: '2027-01-02',
     title: '🔎 Point at a step to see everything behind it',

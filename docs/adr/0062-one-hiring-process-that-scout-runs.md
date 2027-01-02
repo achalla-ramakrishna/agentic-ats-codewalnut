@@ -21,7 +21,8 @@ ADR-0061 says that Scout prepares and a person presses, and that letting it do s
 3. **Scout does the steps before the call without a click**, where somebody of the hiring team turned it on. That is the exception to
    ADR-0061, for these actions only: sending the two tests, one reminder each, asking for a résumé, for access to the code or for call
    times, booking the 15 min call, and putting on hold. In the chat Scout still prepares and a person presses.
-4. **Scout never rejects.** Too low or no answer means on hold, which nobody is told and anybody can undo. A rejection stays a person's.
+4. **Scout never rejects.** Too low or no answer means on hold (since 2 January 2027 called the talent pool, INT-66, and
+   after one more reminder, INT-65), which nobody is told and anybody can undo. A rejection stays a person's.
 5. **No résumé doesn't stop a good profile.** The ATS writes one from what the portal gave, marked as its own work, and the tests say the
    rest. It is never treated as the candidate's résumé.
 6. **Off by default, and shown before it is on**: the same code that acts lists what it would do, with names.

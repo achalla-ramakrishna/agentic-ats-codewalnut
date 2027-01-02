@@ -171,7 +171,7 @@ export function CandidatesPage() {
         ])}
         {select('status', 'Status', [
           ['ACTIVE', 'In the process'],
-          ['ON_HOLD', 'On hold'],
+          ['ON_HOLD', 'Talent pool'],
           ['REJECTED', 'Rejected'],
           ['ANY', 'Everyone'],
         ])}

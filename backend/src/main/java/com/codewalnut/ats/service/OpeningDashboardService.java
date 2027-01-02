@@ -4,6 +4,7 @@ import com.codewalnut.ats.domain.AiInterviewVerdict;
 import com.codewalnut.ats.domain.AppUser;
 import com.codewalnut.ats.domain.Application;
 import com.codewalnut.ats.domain.ApplicationEvent;
+import com.codewalnut.ats.domain.ApplicationEventType;
 import com.codewalnut.ats.domain.Assessment;
 import com.codewalnut.ats.domain.AssessmentInvite;
 import com.codewalnut.ats.domain.AutopilotAction;
@@ -580,11 +581,17 @@ public class OpeningDashboardService {
         return ready != null ? 0 : "Candidate".equals(r.waitingOn()) ? 2 : 1;
     }
 
-    /** Who is at each step, across the open openings or in one; with q, anyone in them. */
+    /** INT-66: who left the ladder without being rejected: too low a score, or no answer. They can come back. */
+    static final String POOL = "POOL";
+    private static final String POOL_RULE = "Who didn't make the cut at a step, or didn't answer, with the reason. Nobody here is rejected: "
+            + "put them back on the ladder when they reply or fit another opening.";
+
+    /** Who is at each step, across the open openings or in one; with q, anyone in them. need can be the talent pool too. */
     @Transactional(readOnly = true)
     public Flow flow(AppUser actor, String need, UUID jobId, String q, int page) {
         accessPolicy.require(actor, Capability.VIEW_CANDIDATES);
-        if (need != null && !PLACES.contains(need)) {
+        boolean pool = POOL.equals(need);
+        if (need != null && !pool && !PLACES.contains(need)) {
             throw new IllegalArgumentException("Unknown step");
         }
         List<Application> all = applicationRepository.inOpenings(com.codewalnut.ats.domain.JobStatus.OPEN, jobId, q == null || q.isBlank() ? null : q.strip());
@@ -605,26 +612,45 @@ public class OpeningDashboardService {
         // The furthest step someone is ready for comes first: they are closest to an offer.
         String chosen = searching ? null : need != null ? need : PLACES.reversed().stream()
                 .filter(s -> places.entrySet().stream().anyMatch(e -> s.equals(e.getValue()) && next.get(e.getKey()) != null)).findFirst().orElse(HiringProcess.RESUME);
-        List<Application> there = all.stream().filter(a -> searching || chosen.equals(places.get(a.getId()))).toList();
+        List<Application> there = all.stream().filter(a -> searching || (pool ? a.getStage() == Stage.ON_HOLD : chosen.equals(places.get(a.getId())))).toList();
+        Map<UUID, Instant> left = new java.util.HashMap<>();
+        if (pool && !searching && !there.isEmpty()) {
+            eventRepository.lastMoved(there.stream().map(Application::getId).toList()).forEach(r -> left.put((UUID) r[0], (Instant) r[1]));
+        }
         Map<UUID, Integer> turns = searching ? Map.of()
                 : there.stream().collect(Collectors.toMap(Application::getId, a -> turn(row(a, d), next.get(a.getId()))));
         Comparator<Application> first = Comparator.comparing((Application a) -> turns.get(a.getId()));
         Comparator<Application> order = searching ? Comparator.comparing(Application::getUpdatedAt).reversed()
+                : pool ? Comparator.comparing((Application a) -> left.getOrDefault(a.getId(), a.getCreatedAt())).reversed()
                 : HiringProcess.RESUME.equals(chosen)
                         ? first.thenComparing((Application a) -> d.fit().get(a.getId()), Comparator.nullsLast(Comparator.reverseOrder()))
                                 .thenComparing(Application::getCreatedAt)
                         : first.thenComparing(Application::getUpdatedAt);
         List<Application> found = there.stream().sorted(order).toList();
-        Map<UUID, HiringProcess.Clock> clocks = clocks(there, places, d);
+        Map<UUID, HiringProcess.Clock> clocks = pool ? Map.of() : clocks(there, places, d);
         int pages = Math.max(1, (found.size() + FLOW_PAGE - 1) / FLOW_PAGE);
         int at = Math.clamp(page, 0, pages - 1);
-        return new Flow(counts, chosen, found.subList(at * FLOW_PAGE, Math.min(found.size(), (at + 1) * FLOW_PAGE)).stream().map(a -> {
+        List<Application> shown = found.subList(at * FLOW_PAGE, Math.min(found.size(), (at + 1) * FLOW_PAGE));
+        Map<UUID, String> reasons = pool && !searching ? poolReasons(shown) : Map.of();
+        return new Flow(counts, chosen, shown.stream().map(a -> {
             Row r = row(a, d);
-            return new FlowRow(a.getId(), r.name(), a.getJob().getId(), a.getJob().getTitle(), r.fit(), r.step(), r.waitingOn(), next.get(a.getId()),
-                    r.lastActivity(), clocks.containsKey(a.getId()) ? clocks.get(a.getId()).since() : null,
+            return new FlowRow(a.getId(), r.name(), a.getJob().getId(), a.getJob().getTitle(), r.fit(), reasons.getOrDefault(a.getId(), r.step()), r.waitingOn(), next.get(a.getId()),
+                    r.lastActivity(), clocks.containsKey(a.getId()) ? clocks.get(a.getId()).since() : left.get(a.getId()),
                     clocks.containsKey(a.getId()) && clocks.get(a.getId()).late());
         }).toList(), found.size(), at, pages, codingSoFar(all, d), ladder(all, d),
-                searching ? 0 : (int) clocks.values().stream().filter(HiringProcess.Clock::late).count(), searching ? null : HiringProcess.rule(chosen));
+                searching ? 0 : (int) clocks.values().stream().filter(HiringProcess.Clock::late).count(), searching ? null : pool ? POOL_RULE : HiringProcess.rule(chosen),
+                (int) all.stream().filter(a -> a.getStage() == Stage.ON_HOLD).count());
+    }
+
+    /** INT-66: what was written when they left the ladder. */
+    private Map<UUID, String> poolReasons(List<Application> shown) {
+        Map<UUID, String> reasons = new java.util.HashMap<>();
+        eventRepository.findByApplicationIdIn(shown.stream().map(Application::getId).toList()).stream()
+                .filter(e -> e.getType() == ApplicationEventType.STAGE_CHANGED && e.getToStage() == Stage.ON_HOLD)
+                .sorted(Comparator.comparing(ApplicationEvent::getCreatedAt))
+                .forEach(e -> reasons.put(e.getApplication().getId(),
+                        e.getNote() == null || e.getNote().isBlank() ? "No reason written" : e.getNote().strip().replaceFirst("^Scout: ", "")));
+        return reasons;
     }
 
     /** INT-60: how long each of them has been where they are. When we last wrote only counts while their résumé is missing. */

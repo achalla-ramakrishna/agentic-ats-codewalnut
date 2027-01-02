@@ -19,7 +19,8 @@ public enum Stage {
     OFFER_SENT("Offer sent", false),
     OFFER_ACCEPTED("Offer accepted", false),
     JOINED("Joined", false),
-    ON_HOLD("On hold", true),
+    /** INT-66: off the ladder, but not rejected. */
+    ON_HOLD("Talent pool", true),
     REJECTED("Rejected", true),
     WITHDRAWN("Withdrawn", true);
 

@@ -96,6 +96,8 @@ export interface Journey {
 export type StartKey = 'CALL' | 'AI_INTERVIEW' | 'CODING' | 'IN_PERSON' | 'HR'
 /** INT-56: the step a candidate is at. INT-60: everyone starts at the résumé check; after the HR round, HR makes the offer. */
 export type PlaceKey = 'RESUME' | StartKey | 'OFFER'
+/** INT-66: the talent pool, for who left the ladder without being rejected. */
+export type FlowNeed = PlaceKey | 'POOL'
 export type StepCount = Partial<Record<PlaceKey, number>>
 
 export interface FlowRow {
@@ -118,8 +120,8 @@ export interface FlowRow {
 export interface HiringFlow {
   /** How many are at each step. */
   counts: Record<PlaceKey, number>
-  /** The step the rows are at; null when searching. */
-  need: PlaceKey | null
+  /** The step the rows are at, or the talent pool; null when searching. */
+  need: FlowNeed | null
   rows: FlowRow[]
   total: number
   page: number
@@ -128,6 +130,8 @@ export interface HiringFlow {
   coding?: { sent: number; handedIn: number; toReview: number }
   /** INT-59: who finished each step so far, people who left included, and who joined; seats is null when an opening doesn't say. */
   ladder?: { finished: Record<PlaceKey, number>; joined: number; seats: number | null }
+  /** INT-66: how many are in the talent pool. */
+  pool: number
   /** INT-60: how many at the chosen step are over its time limit. */
   late: number
   /** What passes the chosen step and how long it may take; null when searching. */
@@ -139,7 +143,7 @@ export const getOpeningSteps = () => api<Record<string, StepCount>>('/hiring-flo
 /** INT-56: the step each candidate of an opening is at; people who are out or joined aren't in it. */
 export const getCandidateSteps = (jobId: string) => api<Record<string, PlaceKey>>(`/jobs/${jobId}/hiring-steps`)
 
-export const getHiringFlow = (ask: { need?: PlaceKey | null; jobId?: string; q?: string; page?: number }) => {
+export const getHiringFlow = (ask: { need?: FlowNeed | null; jobId?: string; q?: string; page?: number }) => {
   const params = new URLSearchParams()
   if (ask.need) params.set('need', ask.need)
   if (ask.jobId) params.set('jobId', ask.jobId)

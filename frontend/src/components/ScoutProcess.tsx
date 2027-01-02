@@ -49,7 +49,8 @@ export function ScoutProcess({
         </div>
         <p style={{ margin: 0 }}>
           From the résumé to the 15 min call, Scout does everything by itself: nobody has to press anything. Whoever passes both tests comes to
-          you for the call. Nobody is rejected: who scores too low or doesn’t answer goes on hold.
+          you for the call. Nobody is rejected: who scores too low, or doesn’t
+          answer a reminder, leaves the ladder for the talent pool.
         </p>
         {error && (
           <p role="alert" className="alert alert-error">

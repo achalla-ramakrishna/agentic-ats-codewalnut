@@ -293,7 +293,7 @@ class DayProgressFlowTest {
         assertThat(closest()).doesNotContain("Tara");
         ok(recruiter, patch("/api/v1/applications/" + taken + "/stage"), "{\"stage\":\"ON_HOLD\"}");
         assertThat(names(day(), "waiting")).isEmpty();
-        assertThat(person(day(), "others", "Tara")).containsEntry("outcome", "On hold").containsEntry("step", null);
+        assertThat(person(day(), "others", "Tara")).containsEntry("outcome", "Talent pool").containsEntry("step", null);
     }
 
     /** PIPE-67: the last note a person wrote, not the emails and recaps the app keeps by itself. */

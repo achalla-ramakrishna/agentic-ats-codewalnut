@@ -75,7 +75,8 @@ public class ClaudeAskClient implements AskClient {
             question instead of guessing. If a proposal is refused, say why and what would work.
             - A step that went well is PASS_STEP. Not passing a step is the same as being rejected: MOVE_STAGE to \
             REJECTED, with the person's reason. Never propose rejecting or withdrawing anyone unless the person asked, \
-            with their reason. Being on hold is MOVE_STAGE to ON_HOLD.
+            with their reason. Going on hold or to the talent pool \
+            is MOVE_STAGE to ON_HOLD; coming back from it is MOVE_STAGE to SOURCED.
             - An interview: BOOK_INTERVIEW when the person gave the day and time, else ASK_FOR_TIMES. Work out days \
             like "tomorrow" from the date given with the question. Never choose a time yourself. Offers stay on their \
             screen: say where to click.

@@ -85,7 +85,7 @@ describe('Progress of the day (PIPE-65)', () => {
     expect(within(omar).getByRole('link', { name: more.phone })).toHaveAttribute('href', 'tel:+919000000001')
     expect(omar).toHaveTextContent('Can join: 30 days of notice, about 29 Jan')
     expect(within(screen.getByRole('list', { name: 'What the colours mean' })).getAllByRole('listitem').map((l) => l.textContent)).toEqual([
-      'Under way', 'Work received or step passed', 'Interview booked', 'Needs action or on hold', 'Rejected',
+      'Under way', 'Work received or step passed', 'Interview booked', 'Needs action or in the talent pool', 'Rejected',
     ])
   })
 
@@ -156,7 +156,7 @@ describe('Progress of the day (PIPE-65)', () => {
     find('')
     const turn = screen.getByRole('combobox', { name: 'Who has to act' })
     expect(within(turn).getAllByRole('option').map((o) => o.textContent)).toEqual([
-      'Everyone (3)', 'Needs you (2)', 'Waiting for the candidate (1)', 'Interview booked (0)', 'On hold or rejected (0)',
+      'Everyone (3)', 'Needs you (2)', 'Waiting for the candidate (1)', 'Interview booked (0)', 'Talent pool or rejected (0)',
     ])
     fireEvent.change(turn, { target: { value: 'CANDIDATE' } })
     expect(names()).toEqual(['Ravi'])
@@ -236,7 +236,7 @@ describe('Progress of the day (PIPE-65)', () => {
       ['In person interview failed', false],
       ['HR round passed', false],
       ['HR round failed', false],
-      ['On hold', false],
+      ['Talent pool', false],
       ['Rejected', false],
     ])
   })

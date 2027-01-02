@@ -22,7 +22,7 @@ const steps = [
 ]
 
 const ladder = { finished: { RESUME: 73, AI_INTERVIEW: 21, CODING: 53, CALL: 30, IN_PERSON: 11, HR: 3, OFFER: 2 }, joined: 1, seats: 5 }
-const list = (over: object) => ({ counts, coding: { sent: 719, handedIn: 53, toReview: 45 }, ladder, need: 'IN_PERSON', rows: [asha], total: 1, page: 0, pages: 1, late: 0, rule: null, ...over })
+const list = (over: object) => ({ counts, pool: 3, coding: { sent: 719, handedIn: 53, toReview: 45 }, ladder, need: 'IN_PERSON', rows: [asha], total: 1, page: 0, pages: 1, late: 0, rule: null, ...over })
 
 function show(onStarted = vi.fn(), over: { jobId?: string; canStart?: boolean } = {}) {
   const fetch = fakeFetch([
@@ -110,6 +110,30 @@ describe('HiringFlowList (INT-54)', () => {
     // A figure for each person stands on their rung.
     expect([...steps.querySelectorAll('.ladder-stand')].map((r) => r.querySelectorAll('i').length)).toEqual([1, 2, 0, 1, 4, 45, 6, 30])
     expect(screen.getByText('Each figure is one person.')).toBeInTheDocument()
+  })
+
+  it('keeps who left the ladder in the talent pool, with the reason and the way back (INT-66)', async () => {
+    const mock = fakeFetch([
+      { path: '/hiring-flow?need=POOL', body: list({ need: 'POOL', rule: 'Nobody here is rejected.', rows: [{ ...ravi, step: 'Coding score 57, below 70', waitingOn: '—' }] }) },
+      { path: '/hiring-flow', body: list({}) },
+      { method: 'PATCH', path: '/applications/a2/stage', body: { ...row, id: 'a2', stage: 'SOURCED' } },
+    ])
+    render(
+      <MemoryRouter>
+        <HiringFlowList jobId="" canStart canMessage onStarted={vi.fn()} />
+      </MemoryRouter>,
+    )
+    const pool = await screen.findByRole('button', { name: 'Talent pool 3' })
+    expect(pool.querySelectorAll('i')).toHaveLength(3)
+    expect(screen.queryByRole('button', { name: /Put back on the ladder/ })).not.toBeInTheDocument()
+    await userEvent.click(pool)
+    expect(await screen.findByText(/Coding score 57, below 70/)).toBeInTheDocument()
+    expect(pool).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('Talent pool:').parentElement).toHaveTextContent('Nobody here is rejected.')
+    await userEvent.click(screen.getByRole('button', { name: 'Put back on the ladder: Ravi Sample' }))
+    expect(await screen.findByText('Ravi Sample is back on the ladder.')).toBeInTheDocument()
+    const sent = mock.mock.calls.find(([, init]) => init?.method === 'PATCH')
+    expect(JSON.parse(String(sent?.[1]?.body))).toEqual({ stage: 'SOURCED', note: 'Back on the ladder' })
   })
 
   it('lets a figure stand for more people when a step is crowded (INT-59)', async () => {
