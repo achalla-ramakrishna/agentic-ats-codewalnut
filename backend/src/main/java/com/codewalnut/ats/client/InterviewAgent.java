@@ -12,9 +12,9 @@ public interface InterviewAgent {
 
     /** The areas every interview is rated on, with their weight in the app's score. */
     enum Area {
-        TECHNICAL("Technical depth", 30),
+        TECHNICAL("Subject knowledge", 30),
         ARCHITECTURE("Architecture & design", 20),
-        COMMUNICATION("Communication", 20),
+        COMMUNICATION("Communication & articulation", 20),
         EXPERIENCE("Experience fit", 15),
         READINESS("Readiness to join", 15);
 

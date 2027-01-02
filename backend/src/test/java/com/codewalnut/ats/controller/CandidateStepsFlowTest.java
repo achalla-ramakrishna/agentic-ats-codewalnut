@@ -302,7 +302,7 @@ class CandidateStepsFlowTest {
     @Test
     void eachStepHasATimeLimit() throws Exception {
         String fresh = flow("RESUME");
-        assertThat((String) JsonPath.read(fresh, "$.rule")).contains("50% or more", "At most 7 days");
+        assertThat((String) JsonPath.read(fresh, "$.rule")).contains("75% or more", "At most 7 days");
         assertThat((Integer) JsonPath.read(fresh, "$.late")).isZero();
         assertThat((Boolean) JsonPath.read(fresh, "$.rows[0].late")).isFalse();
         jdbc.update("UPDATE application SET created_at = created_at - INTERVAL 8 DAY WHERE id = UUID_TO_BIN(?)", app);

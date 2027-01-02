@@ -749,8 +749,10 @@ public class AiInterviewService {
             return new ReviewWork(new InterviewAgent.Job(callJob.getTitle(), callJob.getDescription()), said);
         }
         Map<UUID, List<String>> given = inviteService.answers(invite);
-        Map<UUID, Integer> seconds = videoRepository.findByInviteId(inviteId).stream()
-                .collect(Collectors.toMap(InterviewVideo::getQuestionId, InterviewVideo::getDurationSeconds, (x, y) -> x));
+        Map<UUID, InterviewVideo> videos = videoRepository.findByInviteId(inviteId).stream()
+                .collect(Collectors.toMap(InterviewVideo::getQuestionId, v -> v, (x, y) -> x));
+        Map<UUID, Integer> seconds = new HashMap<>();
+        videos.forEach((q, v) -> seconds.put(q, v.getDurationSeconds()));
         Map<UUID, com.codewalnut.ats.domain.InterviewAnswerCheck> checks =
                 answerChecks.forInvites(List.of(inviteId)).getOrDefault(inviteId, Map.of());
         List<InterviewAgent.Answer> answers = new ArrayList<>();
@@ -764,7 +766,7 @@ public class AiInterviewService {
                     String transcript = g.size() > 1 ? g.get(1) : "";
                     answers.add(new InterviewAgent.Answer(phase, "VIDEO", asked,
                             !recorded ? "" : transcript.isBlank() ? "(answered on video; no transcript available)" : transcript,
-                            seconds.get(q.getId()), null, q.getExplanation(), signals(checks.get(q.getId()))));
+                            seconds.get(q.getId()), null, q.getExplanation(), heard(signals(checks.get(q.getId())), videos.get(q.getId()))));
                 }
                 case WRITTEN -> answers.add(new InterviewAgent.Answer(phase, "WRITTEN", asked, g.isEmpty() ? "" : g.get(0), null, null,
                         q.getExplanation()));
@@ -789,6 +791,19 @@ public class AiInterviewService {
         }
         JobOpening job = invite.getApplication().getJob();
         return new ReviewWork(new InterviewAgent.Job(job.getTitle(), job.getDescription()), answers);
+    }
+
+    /**
+     * AINT-43: how well the words were caught, for the review prompt: heard="low" when Google was unsure (below 75%) or only the browser
+     * transcribed it, so odd wording isn't held against the candidate.
+     */
+    static String heard(String signals, InterviewVideo v) {
+        boolean low = v != null && ("browser".equals(v.getTranscriptSource())
+                || (v.getTranscriptConfidence() != null && v.getTranscriptConfidence() < 0.75));
+        if (!low) {
+            return signals;
+        }
+        return (signals == null ? "" : signals + " ") + "heard=\"low\"";
     }
 
     /** The reading signals of one spoken answer as attributes for the review prompt, or null. */

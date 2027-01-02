@@ -26,6 +26,22 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     capability: 'MANAGE_JOBS',
   },
   {
+    id: '2027-01-02-strong-match-fair-review',
+    date: '2027-01-02',
+    title: '🎯 Strong matches only, and fairer AI interview scores',
+    summary: 'Scout now sends tests only to a Strong match (75%+ résumé or Naukri profile); others wait on hold for you. The AI review no longer marks people down for unclear transcripts and asks you to listen instead, and its areas now read Subject knowledge and Communication & articulation.',
+    steps: ['Open an AI interview review to see the new areas.'],
+    capability: 'MANAGE_JOBS',
+  },
+  {
+    id: '2027-01-02-both-tests',
+    date: '2027-01-02',
+    title: '⚡ Scout sends the AI interview and the coding assignment together',
+    summary: 'Whoever passes the résumé check now gets both tests straight away and can do either first. Each is scored as soon as it is handed in. The 15 min call still needs both to pass, and only candidates who pass the résumé check get tests.',
+    steps: ['Opening, then Settings, then Scout.'],
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2027-01-02-fixed-process',
     date: '2027-01-02',
     title: '🪜 One hiring process, tests first',

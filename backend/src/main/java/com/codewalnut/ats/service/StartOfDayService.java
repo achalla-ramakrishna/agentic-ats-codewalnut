@@ -60,7 +60,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class StartOfDayService {
 
     private static final int SHOWN = 20;
-    static final int GOOD_MATCH = 50;
+    /** INT-64: only a Strong match (75% or more) goes on to the tests; the rest wait on hold for a person. */
+    static final int GOOD_MATCH = 75;
     /** Someone spoken to isn't listed again for this long. */
     static final Duration QUIET = Duration.ofDays(2);
     /** What a candidate asked by email stays on top for this long, or until somebody was in touch with them. */

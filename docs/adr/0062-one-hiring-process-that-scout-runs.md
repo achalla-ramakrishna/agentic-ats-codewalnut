@@ -34,3 +34,8 @@ ADR-0061 says that Scout prepares and a person presses, and that letting it do s
   opening's log and in the digest, and the whole team can take anybody off hold.
 - A score is not the whole of a person: the numbers decide who is tested further, and people decide from the call on.
 - Code is scored by the AI as soon as it is handed in, which costs a few cents each.
+
+
+## Addendum (INT-63): both tests together
+
+Candidates didn't know which test they would do first, and waiting for the AI interview's score before the code added days. Scout now sends the coding assignment straight after the AI interview, while that isn't taken yet, and scores whichever arrives first. The pass marks and the order in which a person's time is spent don't change: the call needs both tests passed. The résumé check still comes first, so only candidates who pass it get tests.

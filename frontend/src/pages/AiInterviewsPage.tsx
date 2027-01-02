@@ -18,9 +18,9 @@ type Show = 'taken' | 'waiting' | 'all'
 
 const AREAS = ['TECHNICAL', 'ARCHITECTURE', 'COMMUNICATION', 'EXPERIENCE', 'READINESS']
 const AREA_NAME: Record<string, string> = {
-  TECHNICAL: 'Technical',
+  TECHNICAL: 'Subject knowledge',
   ARCHITECTURE: 'Design',
-  COMMUNICATION: 'Communication',
+  COMMUNICATION: 'Communication & articulation',
   EXPERIENCE: 'Experience',
   READINESS: 'Readiness',
 }

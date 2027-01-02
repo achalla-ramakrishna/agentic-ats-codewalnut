@@ -27,7 +27,7 @@ class HiringProcessTest {
     void everyStepSaysWhatPassesItAndHowLongItMayTake() {
         assertThat(OpeningDashboardService.PLACES).containsExactly("RESUME", "AI_INTERVIEW", "CODING", "CALL", "IN_PERSON", "HR", "OFFER");
         assertThat(OpeningDashboardService.PLACES.stream().map(HiringProcess::rule)).allMatch(r -> r.matches(".*At most \\d( working)? days\\.")).doesNotHaveDuplicates();
-        assertThat(HiringProcess.rule("RESUME")).contains("50% or more", "At most 7 days.");
+        assertThat(HiringProcess.rule("RESUME")).contains("75% or more", "At most 7 days.");
         assertThat(HiringProcess.rule("AI_INTERVIEW")).contains("60 or more passes", "At most 3 days.");
         assertThat(HiringProcess.rule("CODING")).contains("70 or more passes", "At most 3 days.");
         assertThat(HiringProcess.rule("CALL")).contains("passed both tests", "At most 2 working days.");
