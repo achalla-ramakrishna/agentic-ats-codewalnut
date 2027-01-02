@@ -196,6 +196,15 @@ button.ladder-row:hover {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.scout-doing summary {
+  cursor: pointer;
+}
+.scout-who {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0;
+  padding-left: var(--space-5);
+}
 /* INT-60: somebody has been at their step longer than it may take. */
 .late {
   color: var(--tone-stop-text);

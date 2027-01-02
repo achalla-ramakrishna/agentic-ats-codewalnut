@@ -31,6 +31,8 @@ import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.Comparator;
@@ -175,7 +177,7 @@ public class ScoutPlan {
         if (!active(a) || a.getCandidate().getEmail() == null || a.getCandidate().getEmail().isBlank() || at == null
                 || OpeningDashboardService.PLACES.indexOf(at) >= OpeningDashboardService.PLACES.indexOf(HiringStep.IN_PERSON.name())
                 || d.marks().getOrDefault(a.getId(), Map.of()).values().stream().anyMatch(m -> !m.getStatus().opensNext())
-                || HiringProcess.stands(a, d, HiringStep.CALL) == Stands.TO_DECIDE
+                || HiringProcess.stands(a, d, HiringStep.CALL) == Stands.TO_DECIDE || doubtful(a, d)
                 // Scout books the call within the hour; if it couldn't, a person picks the time.
                 || gaveTimes(a, d) != null && gaveTimes(a, d).getWindowsAt().isBefore(Instant.now().minus(Duration.ofHours(3)))) {
             return false;
@@ -264,6 +266,27 @@ public class ScoutPlan {
         return r != null && r.getInterviewId() == null && InterviewRequest.WINDOWS_GIVEN.equals(r.getStatus()) ? r : null;
     }
 
+    /** One of the times still fits the call, Monday to Friday from 9 to 6: Scout books no other (AutopilotEngine.slot). */
+    static boolean workable(List<Window> given, int minutes, Instant now) {
+        LocalDateTime earliest = LocalDateTime.ofInstant(now.plus(Duration.ofHours(3)), AutopilotEngine.INDIA);
+        return given.stream().filter(w -> w.date().getDayOfWeek() != DayOfWeek.SATURDAY && w.date().getDayOfWeek() != DayOfWeek.SUNDAY).anyMatch(w -> {
+            LocalDateTime from = Stream.of(w.date().atTime(w.from()), w.date().atTime(9, 0), earliest).max(Comparator.naturalOrder()).orElseThrow();
+            LocalDateTime to = w.to().isAfter(LocalTime.of(18, 0)) ? w.date().atTime(18, 0) : w.date().atTime(w.to());
+            return !from.plusMinutes(minutes).isAfter(to);
+        });
+    }
+
+    /**
+     * The AI interview was too low, or a reviewer said no to it, and still a meeting was arranged afterwards: whether they get the coding
+     * assignment is for the person who arranged it.
+     */
+    private static boolean doubtful(Application a, Data d) {
+        AssessmentInvite ai = OpeningDashboardService.ai(d, a);
+        return ai != null && OpeningDashboardService.taken(ai) && !HiringProcess.interviewPassed(a, d)
+                && OpeningDashboardService.marked(d, a, HiringStep.AI_INTERVIEW) == null && HiringProcess.stands(a, d, HiringStep.AI_INTERVIEW) == Stands.PASSED
+                && HiringProcess.stands(a, d, HiringStep.CODING) == Stands.NOT_STARTED;
+    }
+
     private Step due(Application a, Data d, Known k, Instant now) {
         UUID id = a.getId();
         String at = OpeningDashboardService.place(a, d);
@@ -275,7 +298,13 @@ public class ScoutPlan {
         }
         InterviewRequest times = gaveTimes(a, d);
         if (times != null) {
-            return new Step(id, a.getCandidate().getName(), BOOK_CALL, times.getId().toString(), "Booked the 15 min call", times.getId(), windows(times));
+            List<Window> given = windows(times);
+            if (workable(given, times.getDurationMinutes(), now)) {
+                return new Step(id, a.getCandidate().getName(), BOOK_CALL, times.getId().toString(), "Booked the 15 min call", times.getId(), given);
+            }
+            if (!k.did(id, "FLAG", times.getId() + ":times")) {
+                return step(a, "FLAG", times.getId() + ":times", "Needs a person: none of the times they gave for the 15 min call is still ahead on a working day", null);
+            }
         }
         if (HiringProcess.RESUME.equals(at)) {
             return resume(a, d, k, now);
@@ -332,6 +361,11 @@ public class ScoutPlan {
     private Step aiInterview(Application a, Data d, TakeHome h, Known k, Instant now) {
         AssessmentInvite ai = OpeningDashboardService.ai(d, a);
         if (HiringProcess.stands(a, d, HiringStep.AI_INTERVIEW) == Stands.NOT_STARTED) {
+            // Their code is already known to be too low: an hour of AI interview wouldn't change that.
+            if (h != null && !TakeHome.REVIEWED.equals(h.getStatus()) && d.codeScores().containsKey(h.getId())
+                    && HiringProcess.stands(a, d, HiringStep.CODING) == Stands.TO_DECIDE) {
+                return lowCode(a, d, h);
+            }
             return step(a, "SEND_AI_INTERVIEW", "ai", "Sent the AI interview", null);
         }
         if (!OpeningDashboardService.taken(ai)) {
@@ -372,13 +406,19 @@ public class ScoutPlan {
         Stands stands = HiringProcess.stands(a, d, HiringStep.CODING);
         if (stands == Stands.NOT_STARTED) {
             AssessmentInvite ai = OpeningDashboardService.ai(d, a);
-            return step(a, "SEND_CODING", "coding", "Sent the coding assignment" + (ai == null || ai.getAiScore() == null ? "" : " (AI interview " + ai.getAiScore() + ")"), null);
+            Step send = step(a, "SEND_CODING", "coding", "Sent the coding assignment" + (ai == null || ai.getAiScore() == null ? "" : " (AI interview " + ai.getAiScore() + ")"), null);
+            if (doubtful(a, d)) {
+                return withAPerson(a, d, k, send, now) ? null : step(a, "FLAG", ai.getId() + ":coding", "Needs a person: " + (d.verdicts().getOrDefault(ai.getId(), List.of()).isEmpty()
+                        ? "AI interview " + ai.getAiScore() + ", below " + HiringProcess.AI_PASS : "the reviewer of the AI interview said no")
+                        + ", but a meeting was arranged after it", null);
+            }
+            return send;
         }
         if (h == null || TakeHome.REVIEWED.equals(h.getStatus())) {
             return null; // a person reviewed it and said no
         }
         if (h.getSubmittedAt() != null) {
-            return stands == Stands.TO_DECIDE ? hold(a, h.getId() + ":score", "Coding score " + d.codeScores().get(h.getId()) + ", below " + HiringProcess.CODE_PASS) : null;
+            return stands == Stands.TO_DECIDE ? lowCode(a, d, h) : null;
         }
         if (h.getDueAt().isAfter(now)) {
             return h.getDueAt().isBefore(now.plus(Duration.ofDays(1))) ? step(a, REMIND_CODING, h.getId() + ":due", "Reminded: coding assignment due within a day", h.getId()) : null;
@@ -442,6 +482,10 @@ public class ScoutPlan {
         // Somebody who came back once can go on hold once more.
         long before = k.done().getOrDefault(a.getId(), List.of()).stream().filter(x -> BACK.equals(x.getKind())).count();
         return hold(a, before == 0 ? place : place + ":" + (before + 1), HiringProcess.heldBecause(place));
+    }
+
+    private static Step lowCode(Application a, Data d, TakeHome h) {
+        return hold(a, h.getId() + ":score", "Coding score " + d.codeScores().get(h.getId()) + ", below " + HiringProcess.CODE_PASS);
     }
 
     private static Step hold(Application a, String ref, String why) {

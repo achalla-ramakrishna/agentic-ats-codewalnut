@@ -53,6 +53,15 @@ final class ScoutWords {
         };
     }
 
+    /** Why it does this, for the list before Scout is on: "résumé match 62%", "AI interview 44, below 60". Null where the step says it all. */
+    static String why(AutopilotService.Step s) {
+        if (ScoutPlan.HOLD.equals(s.kind()) || "FLAG".equals(s.kind())) {
+            return s.detail().replaceFirst("^Needs a person: ", "");
+        }
+        int open = s.detail().indexOf('(');
+        return open < 0 || !s.detail().endsWith(")") ? null : s.detail().substring(open + 1, s.detail().length() - 1);
+    }
+
     private static String first(String name) {
         return name == null || name.isBlank() ? "there" : name.strip().split("\\s+")[0];
     }

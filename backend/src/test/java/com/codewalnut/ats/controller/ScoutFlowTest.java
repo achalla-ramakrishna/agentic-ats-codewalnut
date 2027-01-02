@@ -165,7 +165,9 @@ class ScoutFlowTest {
         fit(low, 31);
         String seen = ok(get("/api/v1/jobs/" + job + "/autopilot/preview"), null);
         assertThat((List<String>) JsonPath.read(seen, "$.doing[*].kind")).containsExactlyInAnyOrder("SEND_AI_INTERVIEW", "HOLD");
-        assertThat((List<List<String>>) JsonPath.read(seen, "$.doing[?(@.kind=='SEND_AI_INTERVIEW')].names")).containsExactly(List.of("Asha"));
+        assertThat((List<String>) JsonPath.read(seen, "$.doing[*].who[*].name")).containsExactlyInAnyOrder("Asha", "Lena");
+        assertThat((List<String>) JsonPath.read(seen, "$.doing[*].who[*].applicationId")).containsExactlyInAnyOrder(app, low);
+        assertThat((List<String>) JsonPath.read(seen, "$.doing[*].who[*].why")).containsExactlyInAnyOrder("résumé match 64%", "Résumé match 31%, below 50%");
         assertThat((List<String>) JsonPath.read(seen, "$.doing[*].label")).containsExactlyInAnyOrder("Send the AI interview", "Put on hold");
         assertThat((Integer) JsonPath.read(seen, "$.emails")).isEqualTo(1);
         assertThat((List<String>) JsonPath.read(seen, "$.rules[*].step")).containsExactly("RESUME", "AI_INTERVIEW", "CODING", "CALL", "IN_PERSON", "HR", "OFFER");
@@ -437,6 +439,78 @@ class ScoutFlowTest {
         assertThat(run()).isEqualTo(1);
         assertThat(said(app, "FLAG")).isEqualTo("Needs a person: you passed them, but there was no answer before the deadline of the AI interview");
         assertThat(stage(app)).isEqualTo("SOURCED");
+    }
+
+    /** Times on a weekend or in the past: Scout books none of them, says so once, and doesn't try again and again. */
+    @Test
+    void timesNobodyWorksAreLeftToAPerson() throws Exception {
+        on();
+        String app = candidate("Asha");
+        fit(app, 70);
+        mark(app, "AI_INTERVIEW", "PASSED");
+        mark(app, "CODING", "PASSED");
+        run();
+        assertThat(did(app)).containsExactly("ASK_FOR_CALL");
+        String link = JsonPath.read(ok(get("/api/v1/interview-requests?jobId=" + job), null), "$[0].candidateLink");
+        LocalDate sunday = LocalDate.now(ZoneId.of("Asia/Kolkata")).with(java.time.temporal.TemporalAdjusters.next(DayOfWeek.SUNDAY));
+        call(null, post("/api/v1/public/interview-window/" + link.substring(link.indexOf("interview-window/") + 17)),
+                "{\"windows\":[{\"date\":\"" + sunday + "\",\"from\":\"10:00\",\"to\":\"12:00\"}]}", 200);
+        assertThat(run()).isEqualTo(1);
+        assertThat(said(app, "FLAG")).isEqualTo("Needs a person: none of the times they gave for the 15 min call is still ahead on a working day");
+        assertThat(run()).isZero();
+        assertThat(did(app)).containsExactly("ASK_FOR_CALL", "FLAG");
+    }
+
+    /** Code that is already known to be too low: no AI interview for that. */
+    @Test
+    void whoseCodeIsTooLowIsNotSentTheAiInterview() throws Exception {
+        on();
+        String app = candidate("Asha");
+        fit(app, 70);
+        mark(app, "AI_INTERVIEW", "PASSED");
+        run();
+        handsIn(app);
+        codeScored(app, 69);
+        ok(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/applications/" + app + "/steps/AI_INTERVIEW"), null);
+        assertThat(run()).isEqualTo(1);
+        assertThat(did(app)).containsExactly("SEND_CODING", "HOLD");
+        assertThat(said(app, "HOLD")).isEqualTo("Coding score 69, below 70");
+    }
+
+    /** A low AI interview, or a reviewer's no, and still a meeting arranged after it: the coding assignment is for a person to send. */
+    @Test
+    void aMeetingAfterALowInterviewDoesNotSendTheAssignment() throws Exception {
+        on();
+        String low = candidate("Lena");
+        String no = candidate("Nora");
+        for (String app : List.of(low, no)) {
+            fit(app, 70);
+        }
+        run();
+        scored(low, 39);
+        scored(no, 64);
+        jdbc.update("INSERT INTO ai_interview_verdict (id, invite_id, reviewer_email, decision, created_at, updated_at, company_id) SELECT UUID_TO_BIN(UUID()), id, "
+                + "'reviewer@codewalnut.test', 'REJECT', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), company_id FROM assessment_invite WHERE application_id = UUID_TO_BIN(?)", no);
+        for (String app : List.of(low, no)) {
+            ok(post("/api/v1/interview-requests"), "{\"applicationIds\":[\"" + app + "\"],\"interviewerEmails\":[\"hiring.manager@codewalnut.test\"],\"durationMinutes\":20,"
+                    + "\"subject\":\"A short call\",\"round\":\"SCREENING\"}");
+        }
+        assertThat(run()).isZero(); // somebody asked them today
+
+        for (String app : List.of(low, no)) {
+            jdbc.update("UPDATE assessment_invite SET sent_at = sent_at - INTERVAL 10 DAY, submitted_at = submitted_at - INTERVAL 9 DAY WHERE application_id = UUID_TO_BIN(?)", app);
+            jdbc.update("UPDATE interview_request SET created_at = created_at - INTERVAL 8 DAY WHERE application_id = UUID_TO_BIN(?)", app);
+            jdbc.update("UPDATE application_event SET created_at = created_at - INTERVAL 8 DAY WHERE application_id = UUID_TO_BIN(?)", app);
+            jdbc.update("UPDATE message SET created_at = created_at - INTERVAL 8 DAY WHERE application_id = UUID_TO_BIN(?)", app);
+        }
+        assertThat(run()).isEqualTo(2);
+        assertThat(said(low, "FLAG")).isEqualTo("Needs a person: AI interview 39, below 60, but a meeting was arranged after it");
+        assertThat(said(no, "FLAG")).isEqualTo("Needs a person: the reviewer of the AI interview said no, but a meeting was arranged after it");
+        for (String app : List.of(low, no)) {
+            assertThat(did(app)).containsExactly("SEND_AI_INTERVIEW", "FLAG");
+            assertThat(stage(app)).isEqualTo("SOURCED");
+        }
+        assertThat(run()).isZero();
     }
 
     /** Good code and a low interview score, or the other way round: that isn't Scout's to settle. */

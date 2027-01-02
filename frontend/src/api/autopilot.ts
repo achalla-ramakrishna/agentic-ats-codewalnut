@@ -61,15 +61,21 @@ export interface AutopilotView {
   lastRun: string | null
 }
 
-/** INT-61: what Scout would do now, or did today; names: a few of them. */
+/** INT-61: what Scout did today; names: a few of them. */
 export interface ScoutDoing {
   kind: string
   label: string
   count: number
   names: string[]
 }
+/** What Scout would do now, with everyone it is for; why: what decides it. */
+export interface ScoutPlanned {
+  kind: string
+  label: string
+  who: { applicationId: string; name: string; why: string | null }[]
+}
 export interface ScoutPreview {
-  doing: ScoutDoing[]
+  doing: ScoutPlanned[]
   /** How many of it send an email, and how many a day at most. */
   emails: number
   perDay: number

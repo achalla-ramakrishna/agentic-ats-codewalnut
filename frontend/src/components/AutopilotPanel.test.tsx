@@ -1,5 +1,6 @@
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AutopilotView } from '../api/autopilot'
 import { fakeFetch } from '../test/fakeFetch'
@@ -58,7 +59,10 @@ describe('Hiring Autopilot (PIPE-43)', () => {
 describe('Scout runs the hiring process (INT-61)', () => {
   afterEach(() => vi.unstubAllGlobals())
   const preview = {
-    doing: [{ kind: 'SEND_AI_INTERVIEW', label: 'Send the AI interview', count: 7, names: ['Asha Sample', 'Ravi Sample'] }, { kind: 'HOLD', label: 'Put on hold', count: 1, names: ['Lena Sample'] }],
+    doing: [
+      { kind: 'SEND_AI_INTERVIEW', label: 'Send the AI interview', who: ['Asha', 'Ravi', 'Omar', 'Nora', 'Cara', 'Ivan', 'Hanna'].map((n) => ({ applicationId: `a-${n}`, name: n, why: null })) },
+      { kind: 'HOLD', label: 'Put on hold', who: [{ applicationId: 'a-Lena', name: 'Lena', why: 'AI interview 44, below 60' }] },
+    ],
     emails: 7, perDay: 200,
     rules: [{ step: 'RESUME', text: '50% or more goes on. At most 7 days.' }, { step: 'AI_INTERVIEW', text: '60 or more passes. At most 3 days.' }],
   }
@@ -69,7 +73,7 @@ describe('Scout runs the hiring process (INT-61)', () => {
       { path: '/jobs/j1/autopilot', method: 'PUT', body: v },
       { path: '/jobs/j1/autopilot', body: v },
     ])
-    render(<AutopilotPanel jobId="j1" />)
+    render(<MemoryRouter><AutopilotPanel jobId="j1" /></MemoryRouter>)
     return { mock, puts: () => mock.mock.calls.filter(([, i]) => i?.method === 'PUT').map(([, i]) => JSON.parse(String(i?.body))) }
   }
 
@@ -79,7 +83,13 @@ describe('Scout runs the hiring process (INT-61)', () => {
     expect(within(rules).getAllByRole('listitem').map((l) => l.textContent)).toEqual([
       'Step 1 - Résumé check50% or more goes on. At most 7 days.', 'Step 2 - AI interview60 or more passes. At most 3 days.'])
     expect(screen.getByText('What Scout would do now')).toBeInTheDocument()
-    expect(screen.getByRole('list', { name: 'What Scout does' })).toHaveTextContent('Send the AI interview: 7 Asha Sample, Ravi Sample and 5 more')
+    expect(screen.getByText(/^Send the AI interview/)).toHaveTextContent('Send the AI interview: 7 Asha, Ravi, Omar, Nora, Cara and 2 more')
+    // Everyone is in the list, with the reason and a way to look before saying yes.
+    await userEvent.click(screen.getByText(/^Put on hold/))
+    const held = screen.getByRole('list', { name: 'Put on hold' })
+    expect(held).toHaveTextContent('Lena AI interview 44, below 60')
+    expect(within(held).getByRole('link', { name: 'Lena' })).toHaveAttribute('href', '/candidates/a-Lena')
+    expect(screen.getByRole('link', { name: 'Hanna', hidden: true })).toBeInTheDocument()
     expect(screen.getByText(/7 emails to candidates, at most 200 a day/)).toBeInTheDocument()
     expect(puts()).toEqual([])
     await userEvent.click(screen.getByRole('button', { name: 'Turn Scout on' }))

@@ -16,6 +16,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2027-01-02-scout-names-everyone',
+    date: '2027-01-02',
+    title: '🧭 See everyone Scout would act on, and why',
+    summary:
+      'Before you turn Scout on, its list now names everyone, with the reason: who would get the AI interview, who would go on hold, and who needs you.',
+    steps: ['Open an opening, then Settings and Scout.', 'Press a line, such as “Put on hold”, to see all the names. Press a name to open that candidate.'],
+    link: { to: '/jobs', label: 'Open Openings' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2027-01-02-fixed-process',
     date: '2027-01-02',
     title: '🪜 One hiring process, tests first',

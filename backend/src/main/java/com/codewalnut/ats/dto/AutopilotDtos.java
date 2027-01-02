@@ -37,8 +37,13 @@ public final class AutopilotDtos {
     /** INT-60: what passes a step and how long it may take. step: its key. */
     public record StepRule(String step, String text) {}
 
-    /** emails: how many of it send something, at most perDay of them a day. rules: of every step, in order. */
-    public record Preview(List<Doing> doing, int emails, int perDay, List<StepRule> rules) {}
+    /** INT-61: one candidate Scout would do something for; why: what decides it, null where the step says it all. */
+    public record Who(UUID applicationId, String name, String why) {}
+
+    public record Planned(String kind, String label, List<Who> who) {}
+
+    /** doing: everyone it would do something for. emails: how many of it send something, at most perDay of them a day. rules: of every step, in order. */
+    public record Preview(List<Planned> doing, int emails, int perDay, List<StepRule> rules) {}
 
     public record RunResult(int done, int proposed, int failed, String message) {}
 }
