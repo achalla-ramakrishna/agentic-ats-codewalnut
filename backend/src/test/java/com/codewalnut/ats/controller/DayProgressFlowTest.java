@@ -382,6 +382,60 @@ class DayProgressFlowTest {
         assertThat(steps(glance("others", "Asha"))).contains("AI_INTERVIEW SKIPPED 45 of 100, skipped", "CODING DONE 78 of 100, passed", "IN_PERSON FAILED failed");
     }
 
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> anywhere(String name) throws Exception {
+        return ((List<Map<String, Object>>) JsonPath.read(day(), "$..people[?(@.name=='" + name + "')].glance")).getFirst();
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, String> links(String name) throws Exception {
+        Map<String, String> links = new java.util.HashMap<>();
+        ((List<Map<String, String>>) anywhere(name).get("steps")).forEach(s -> links.put(s.get("step"), s.get("link")));
+        return links;
+    }
+
+    private String id(String sql, String app) {
+        return jdbc.queryForObject(sql, String.class, app);
+    }
+
+    private void resume(String app, String kind, String file) {
+        jdbc.update("""
+                INSERT INTO candidate_document (id, candidate_id, kind, file_name, content_type, size_bytes, data, uploaded_by, uploaded_at, company_id)
+                SELECT UUID_TO_BIN(UUID()), candidate_id, ?, ?, 'application/pdf', 4, 'test', 'test', UTC_TIMESTAMP(6), company_id FROM application WHERE id = UUID_TO_BIN(?)""",
+                kind, file, app);
+    }
+
+    /** PIPE-78: each step leads to everything about it, and the résumé opens from the row; where there is nothing yet there is no link. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void everyStepAndTheResumeCanBeOpenedFromTheRow() throws Exception {
+        String app = candidate("Asha");
+        String call = held(app, "SCREENING", "admin");
+        assertThat(links("Asha")).containsEntry("CALL", "/interviews/" + call + "/feedback").containsEntry("AI_INTERVIEW", null).containsEntry("CODING", null)
+                .containsEntry("IN_PERSON", null).containsEntry("HR", null);
+        assertThat(anywhere("Asha")).containsEntry("resume", null);
+
+        tookAiInterview(app, 72, 0);
+        handedIn(app);
+        String ai = id("SELECT BIN_TO_UUID(id) FROM assessment_invite WHERE application_id = UUID_TO_BIN(?)", app);
+        String code = id("SELECT BIN_TO_UUID(id) FROM take_home WHERE application_id = UUID_TO_BIN(?)", app);
+        assertThat(links("Asha")).containsEntry("AI_INTERVIEW", "/ai-reviews/" + ai).as("no score yet: the work itself").containsEntry("CODING", "https://github.com/asha/work");
+        ok(recruiter, post("/api/v1/take-homes/code-reviews"), null);
+        assertThat(links("Asha")).containsEntry("CODING", "/api/v1/take-homes/" + code + "/score-sheet.pdf");
+
+        resume(app, "GENERATED_RESUME", "ATS Generated - Asha.pdf");
+        assertThat((Map<String, Object>) anywhere("Asha").get("resume")).containsEntry("made", true);
+        resume(app, "ORIGINAL_RESUME", "asha.pdf");
+        resume(app, "PAN", "pan.pdf");
+        Map<String, Object> own = (Map<String, Object>) anywhere("Asha").get("resume");
+        assertThat(own).containsEntry("made", false).containsEntry("id", id("SELECT BIN_TO_UUID(d.id) FROM candidate_document d JOIN application a ON a.candidate_id = d.candidate_id "
+                + "WHERE a.id = UUID_TO_BIN(?) AND d.kind = 'ORIGINAL_RESUME'", app));
+
+        // Pay isn't in the row: it is asked for on its own, by whoever may see it, and logged (CAND-13).
+        ok(recruiter, put("/api/v1/applications/" + app + "/joining"), "{\"currentPay\":\"14 LPA\",\"expectedPay\":\"20 LPA\"}");
+        assertThat(day()).doesNotContain("14 LPA").doesNotContain("20 LPA");
+    }
+
     /** PIPE-69: whoever has something to do or a meeting ahead is in the table too, for a week, until they are out. */
     @Test
     void whoIsUnderWayIsThereToo() throws Exception {

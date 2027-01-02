@@ -77,6 +77,8 @@ class ScoutFlowTest {
 
     @BeforeEach
     void anOpening() throws Exception {
+        // The database may outlive a run: what Scout sent in earlier ones doesn't count towards today's 200 emails.
+        jdbc.update("UPDATE autopilot_action SET created_at = created_at - INTERVAL 2 DAY WHERE created_at > UTC_TIMESTAMP(6) - INTERVAL 1 DAY");
         job = JsonPath.read(ok(post("/api/v1/jobs"), "{\"title\":\"Java Scout " + tag + "\",\"hiringType\":\"INTERNAL\",\"mustHaves\":\"Java, Spring Boot, React\"}"), "$.id");
     }
 
@@ -465,6 +467,23 @@ class ScoutFlowTest {
         assertThat(said(app, "FLAG")).isEqualTo("Needs a person: none of the times they gave for the 15 min call is still ahead on a working day");
         assertThat(run()).isZero();
         assertThat(did(app)).containsExactly("ASK_FOR_CALL", "FLAG");
+    }
+
+    /** INT-63: both tests go out while both can be taken: who let the deadline of the AI interview pass isn't sent the next test for it. */
+    @Test
+    void whoMissedTheAiInterviewGoesOnHoldAndIsNotSentTheAssignment() throws Exception {
+        on();
+        String app = candidate("Asha");
+        fit(app, 80);
+        assertThat(run()).isEqualTo(1);
+        assertThat(did(app)).containsExactly("SEND_AI_INTERVIEW");
+        jdbc.update("UPDATE assessment_invite SET sent_at = UTC_TIMESTAMP(6) - INTERVAL 4 DAY, due_at = UTC_TIMESTAMP(6) - INTERVAL 1 HOUR WHERE application_id = UUID_TO_BIN(?)", app);
+        assertThat(run()).as("a day late is still fine").isZero();
+        jdbc.update("UPDATE assessment_invite SET due_at = UTC_TIMESTAMP(6) - INTERVAL 2 DAY WHERE application_id = UUID_TO_BIN(?)", app);
+        assertThat(run()).isEqualTo(1);
+        assertThat(did(app)).containsExactly("SEND_AI_INTERVIEW", "HOLD");
+        assertThat(said(app, "HOLD")).isEqualTo("No answer before the deadline of the AI interview");
+        assertThat(mails("Asha")).hasSize(1);
     }
 
     /** Code that is already known to be too low: no AI interview for that. */

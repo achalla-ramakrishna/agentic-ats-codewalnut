@@ -61,12 +61,26 @@ public final class HomeDtos {
     /**
      * PIPE-74: steps: the five hiring steps in order, each with where it stands; background: years, role and place in one line, null: not
      * known; fits: why they suit the opening; risks: what to know before deciding; joins: how soon they can start, null: not known;
-     * best (PIPE-75): of 100, by résumé match, projects or code, and how soon they can join: only for the order.
+     * best (PIPE-75): of 100, by résumé match, projects or code, and how soon they can join: only for the order; resume: null without one.
      */
-    public record Glance(List<GlanceStep> steps, String background, List<String> fits, List<String> risks, String joins, int best) {}
+    public record Glance(List<GlanceStep> steps, String background, List<String> fits, List<String> risks, String joins, int best, ResumeFile resume) {}
 
-    /** state: DONE, NOW, NEXT, SKIPPED or FAILED; text: how the step stands, with the score when there is one. */
-    public record GlanceStep(String step, String state, String text) {}
+    /** PIPE-78: their résumé to open; made: the ATS wrote it from the job portal's details (INT-62). */
+    public record ResumeFile(UUID id, boolean made) {}
+
+    /**
+     * state: DONE, NOW, NEXT, SKIPPED or FAILED; text: how the step stands, with the score when there is one; link (PIPE-78): everything
+     * about it, a page or a file in ATS Grove or the work on GitHub, null: nothing to open yet.
+     */
+    public record GlanceStep(String step, String state, String text, String link) {
+        public GlanceStep(String step, String state, String text) {
+            this(step, state, text, null);
+        }
+
+        public GlanceStep withLink(String to) {
+            return new GlanceStep(step, state, text, to);
+        }
+    }
 
     /** label: the words on the button; start: the hiring step whose form it opens, else link: a page in ATS Grove; neither: the step was passed. */
     public record DayAction(String label, String start, String link) {}

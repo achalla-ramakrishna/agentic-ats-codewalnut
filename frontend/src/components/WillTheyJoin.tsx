@@ -15,6 +15,26 @@ const day = (at: string) => new Date(at).toLocaleDateString('en-IN', { day: 'num
 const message = (e: unknown, otherwise: string) => (e instanceof Error ? e.message : otherwise)
 const heard = (fact: Fact) => `From the ${fact.from}${fact.at ? `, ${day(fact.at)}` : ''}`
 
+const partsOf = (joining: Joining) => PARTS.filter((p) => !p.pay || joining.seesPay)
+
+/** Each part with where it was said; the salaries only for whoever may see them. Also on Home (PIPE-78). */
+export function JoiningAnswers({ joining }: { joining: Joining }) {
+  return (
+    <dl>
+      {partsOf(joining).map(({ key, label }) => {
+        const fact = joining[key]
+        return (
+          <div key={key}>
+            <dt>{label}</dt>
+            <dd className={fact ? undefined : 'muted'}>{fact ? fact.text : 'Not known yet'}</dd>
+            {fact?.from && <dd className="muted will-they-join-from">{heard(fact)}</dd>}
+          </div>
+        )
+      })}
+    </dl>
+  )
+}
+
 /** CAND-13: what tells us whether this candidate will join, highlighted at the top of their page. */
 export function WillTheyJoin({ applicationId, canEdit }: { applicationId: string; canEdit: boolean }) {
   const [joining, setJoining] = useState<Joining | null>(null)
@@ -61,7 +81,7 @@ export function WillTheyJoin({ applicationId, canEdit }: { applicationId: string
     }
   }
 
-  const shown = joining ? PARTS.filter((p) => !p.pay || joining.seesPay) : []
+  const shown = joining ? partsOf(joining) : []
   return (
     <section className="will-they-join" aria-labelledby="will-they-join">
       <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -80,18 +100,7 @@ export function WillTheyJoin({ applicationId, canEdit }: { applicationId: string
       {!joining && !failed && <p className="muted">Loading…</p>}
       {joining && !draft && (
         <>
-          <dl>
-            {shown.map(({ key, label }) => {
-              const fact = joining[key]
-              return (
-                <div key={key}>
-                  <dt>{label}</dt>
-                  <dd className={fact ? undefined : 'muted'}>{fact ? fact.text : 'Not known yet'}</dd>
-                  {fact?.from && <dd className="muted will-they-join-from">{heard(fact)}</dd>}
-                </div>
-              )
-            })}
-          </dl>
+          <JoiningAnswers joining={joining} />
           {joining.savedAt && joining.savedBy && (
             <p className="muted will-they-join-from">
               Written down by {joining.savedBy.split('@')[0]}, {day(joining.savedAt)}

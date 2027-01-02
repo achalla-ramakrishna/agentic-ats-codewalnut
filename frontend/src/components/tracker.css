@@ -1354,6 +1354,72 @@ button.ladder-row:hover {
 .day-notes > .row > .btn {
   padding-left: 0;
 }
+/* PIPE-78: a line of the notes with its details, which open over the columns beside it. */
+.peek {
+  position: relative;
+}
+.peek-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--color-primary);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.peek:hover > dd > .peek-open {
+  color: var(--color-primary);
+}
+.day-steps .peek-card {
+  position: absolute;
+  z-index: 5;
+  top: 100%;
+  right: 0;
+  left: 0;
+  display: grid;
+  gap: var(--space-2);
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+  color: var(--color-text);
+  font-weight: 400;
+}
+.peek-card ul,
+.peek-card dl,
+.peek-card dd {
+  margin: 0;
+}
+.peek-card ul {
+  padding-left: var(--space-4);
+}
+.peek-card > dl {
+  display: grid;
+  gap: var(--space-2);
+}
+.peek-card dd {
+  font-weight: 600;
+}
+.peek-card dd.muted {
+  font-weight: 400;
+}
+.peek-card .will-they-join-from {
+  font-size: var(--text-xs);
+}
+.peek-card > .peek-scores {
+  gap: 2px;
+}
+.peek-scores > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
 .day-update {
   display: grid;
   gap: 6px;
@@ -1392,6 +1458,17 @@ button.ladder-row:hover {
     background: var(--color-table-head);
     color: var(--color-table-head-text);
     font-weight: 700;
+  }
+  .day-steps .peek-card {
+    top: 0;
+    right: 100%;
+    left: auto;
+    width: 400px;
+    margin-right: var(--space-3);
+  }
+  .day-steps .peek-card.is-up {
+    top: auto;
+    bottom: 0;
   }
   .day-label {
     position: absolute;
