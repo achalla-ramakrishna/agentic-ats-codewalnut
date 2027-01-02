@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { previewScout, type ScoutPreview } from '../api/autopilot'
 import { stepName } from './hiringSteps'
 import { Badge, Button, Card } from './ui'
+
+/** So many names stand in the line itself; the whole list is one press away. */
+const A_FEW = 5
 
 /**
  * INT-61: Scout runs the hiring process of this opening: the rules of every step, what it would do now, and one button to turn it on or
@@ -72,11 +76,26 @@ export function ScoutProcess({
               <ul className="scout-doing" aria-label="What Scout does">
                 {preview.doing.map((d) => (
                   <li key={d.kind}>
-                    {d.label}: <strong>{d.count}</strong>{' '}
-                    <span className="muted">
-                      {d.names.join(', ')}
-                      {d.count > d.names.length && ` and ${d.count - d.names.length} more`}
-                    </span>
+                    <details>
+                      <summary>
+                        {d.label}: <strong>{d.who.length}</strong>{' '}
+                        <span className="muted">
+                          {d.who
+                            .slice(0, A_FEW)
+                            .map((w) => w.name)
+                            .join(', ')}
+                          {d.who.length > A_FEW && ` and ${d.who.length - A_FEW} more`}
+                        </span>
+                      </summary>
+                      <ul className="scout-who" aria-label={d.label}>
+                        {d.who.map((w) => (
+                          <li key={w.applicationId}>
+                            <Link to={`/candidates/${w.applicationId}`}>{w.name}</Link>
+                            {w.why && <span className="muted"> {w.why}</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
                   </li>
                 ))}
               </ul>

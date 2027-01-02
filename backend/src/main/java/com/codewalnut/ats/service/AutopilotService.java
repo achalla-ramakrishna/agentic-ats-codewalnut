@@ -213,9 +213,11 @@ public class AutopilotService {
         requireManage(actor);
         jobRepository.findById(jobId).orElseThrow(() -> new NotFoundException("Opening not found"));
         List<Step> steps = scout.steps(jobId, Instant.now());
-        Map<String, List<String>> by = new java.util.LinkedHashMap<>();
-        steps.forEach(x -> by.computeIfAbsent(x.kind(), k -> new ArrayList<>()).add(x.candidate()));
-        return new com.codewalnut.ats.dto.AutopilotDtos.Preview(by.entrySet().stream().map(e -> doing(e.getKey(), ScoutWords.plan(e.getKey()), e.getValue())).toList(),
+        Map<String, List<com.codewalnut.ats.dto.AutopilotDtos.Who>> by = new java.util.LinkedHashMap<>();
+        steps.forEach(x -> by.computeIfAbsent(x.kind(), k -> new ArrayList<>())
+                .add(new com.codewalnut.ats.dto.AutopilotDtos.Who(x.applicationId(), x.candidate(), ScoutWords.why(x))));
+        return new com.codewalnut.ats.dto.AutopilotDtos.Preview(
+                by.entrySet().stream().map(e -> new com.codewalnut.ats.dto.AutopilotDtos.Planned(e.getKey(), ScoutWords.plan(e.getKey()), e.getValue())).toList(),
                 (int) steps.stream().filter(x -> ScoutPlan.EMAILS.contains(x.kind())).count(), ScoutPlan.EMAILS_A_DAY,
                 OpeningDashboardService.PLACES.stream().map(p -> new com.codewalnut.ats.dto.AutopilotDtos.StepRule(p, HiringProcess.rule(p))).toList());
     }
