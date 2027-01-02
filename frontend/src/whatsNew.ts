@@ -16,6 +16,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2027-01-02-point-for-details',
+    date: '2027-01-02',
+    title: '🔎 Point at a step to see everything behind it',
+    summary:
+      'In Progress of the day, rest the mouse on the AI interview or the coding assignment to see the scores by area, what was good and what was missing. A press opens the answers or the scoring sheet. Résumé and Notice and salary are there too; only people who may see pay see the salaries.',
+    steps: ['On Home, go to Progress of the day.', 'Rest the mouse on an underlined line in Notes, or press it.'],
+    link: { to: '/', label: 'Open Home' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2027-01-02-scout-names-everyone',
     date: '2027-01-02',
     title: '🧭 See everyone Scout would act on, and why',

@@ -2,12 +2,14 @@ import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } fr
 import { Link } from 'react-router-dom'
 import { setStepStatus } from '../api/openingDashboard'
 import type { StartKey } from '../api/openingDashboard'
-import { addNote, getApplication, getDayProgress, moveStage, type ApplicationRow, type DayAction, type DayProgress as Progress, type Glance, type ProgressPerson, type Tone, type Turn } from '../api/tracker'
+import { addNote, documentUrl, getApplication, getDayProgress, moveStage, type ApplicationRow, type DayAction, type DayProgress as Progress, type Glance, type ProgressPerson, type Tone, type Turn } from '../api/tracker'
 import { StartStep } from './CandidateSteps'
 import { DailyUpdates } from './DailyUpdates'
 import { everyone, ORDER, type Order } from './dayOrder'
 import { HIRING_STEPS } from './hiringSteps'
 import { useSyncVersion } from './HiringSync'
+import { Peek } from './Peek'
+import { JoiningDetails, ResumeDetails, StepDetails } from './RowDetails'
 import { Button, Card } from './ui'
 
 /** How many are shown first. */
@@ -392,7 +394,7 @@ function Row({
       </div>
       <div className="day-notes">
         <span className="day-label">Notes</span>
-        <AtAGlance name={p.name} glance={p.glance} out={p.turn === 'OUT'} />
+        <AtAGlance id={p.applicationId} name={p.name} glance={p.glance} out={p.turn === 'OUT'} />
         {p.note && (
           <div>
             <b>Note:</b> {p.note.text}{' '}
@@ -421,17 +423,39 @@ function Row({
   )
 }
 
-/** PIPE-74: every hiring step with its score, then why they suit the opening, what to know first, and how soon they can join. */
-function AtAGlance({ name, glance: g, out }: { name: string; glance: Glance; out: boolean }) {
+/**
+ * PIPE-74: every hiring step with its score, then why they suit the opening, what to know first, and how soon they can join. PIPE-78: a step
+ * with something behind it, the résumé, and notice and salary show their details when you point at them.
+ */
+function AtAGlance({ id, name, glance: g, out }: { id: string; name: string; glance: Glance; out: boolean }) {
   return (
     <>
       <dl className="day-steps" aria-label={`Hiring steps of ${name}`}>
-        {g.steps.map((s) => (
-          <div key={s.step} className={`day-step-${s.state.toLowerCase()}`}>
-            <dt>{stepLabel(s.step)}</dt>
-            <dd>{s.text}</dd>
+        {g.steps.map((s) =>
+          s.state === 'NEXT' && !s.link ? (
+            <div key={s.step} className="day-step-next">
+              <dt>{stepLabel(s.step)}</dt>
+              <dd>{s.text}</dd>
+            </div>
+          ) : (
+            <Peek key={s.step} className={`day-step-${s.state.toLowerCase()}`} term={stepLabel(s.step)} label={s.text} title={`${stepLabel(s.step)}: ${name}`} to={s.link}>
+              <StepDetails applicationId={id} step={s.step} to={s.link} />
+            </Peek>
+          ),
+        )}
+        {g.resume ? (
+          <Peek term="Résumé" label={g.resume.made ? 'open (ATS Generated)' : 'open'} title={`Résumé: ${name}`} to={documentUrl(g.resume.id, true)}>
+            <ResumeDetails applicationId={id} />
+          </Peek>
+        ) : (
+          <div className="day-step-next">
+            <dt>Résumé</dt>
+            <dd>none yet</dd>
           </div>
-        ))}
+        )}
+        <Peek term="Notice and salary" label="show" title={`Notice and salary: ${name}`}>
+          <JoiningDetails applicationId={id} />
+        </Peek>
       </dl>
       {g.background && <div>{g.background}</div>}
       {g.fits.length > 0 && (

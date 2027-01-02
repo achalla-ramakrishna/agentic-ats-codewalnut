@@ -6,6 +6,7 @@ import com.codewalnut.ats.domain.Assessment;
 import com.codewalnut.ats.domain.AssessmentInvite;
 import com.codewalnut.ats.domain.CandidateInsight;
 import com.codewalnut.ats.domain.CodeReview;
+import com.codewalnut.ats.domain.DocumentKind;
 import com.codewalnut.ats.domain.HiringStep;
 import com.codewalnut.ats.domain.Interview;
 import com.codewalnut.ats.domain.InterviewFeedback;
@@ -16,7 +17,9 @@ import com.codewalnut.ats.domain.TakeHome;
 import com.codewalnut.ats.dto.CodeReviewDtos.Summary;
 import com.codewalnut.ats.dto.HomeDtos.Glance;
 import com.codewalnut.ats.dto.HomeDtos.GlanceStep;
+import com.codewalnut.ats.dto.HomeDtos.ResumeFile;
 import com.codewalnut.ats.dto.TrackerDtos.PortalProfile;
+import com.codewalnut.ats.repository.CandidateDocumentRepository;
 import com.codewalnut.ats.repository.CandidateInsightRepository;
 import com.codewalnut.ats.service.OpeningDashboardService.Data;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -65,6 +68,7 @@ class AtAGlance {
     private static final int RISKS = 3;
 
     private final CandidateInsightRepository insights;
+    private final CandidateDocumentRepository documents;
     private final JoiningService joining;
     private final InterviewReviews reviews;
     private final ObjectMapper objectMapper;
@@ -74,6 +78,7 @@ class AtAGlance {
         List<UUID> ids = people.stream().map(Application::getId).toList();
         Map<UUID, ResumeInsight> resumes = resumes(ids);
         Map<UUID, String> offers = joining.otherOffers(people, d);
+        Map<UUID, ResumeFile> files = files(people);
         LocalDate today = LocalDate.ofInstant(now, DayProgressService.INDIA);
         Map<UUID, Glance> out = new HashMap<>();
         for (Application a : people) {
@@ -88,7 +93,7 @@ class AtAGlance {
             Integer built = percent(code) != null ? percent(code) : projects == null ? null : projects.percent();
             StartOfDayService.Match match = StartOfDayService.match(a, d, p);
             out.put(a.getId(), new Glance(steps(a, d, code, now), background(r, p), fits(a, d, r, p), risks(a, d, r, code, days, offers.get(a.getId())), joins,
-                    BestFirst.points(match == null ? null : match.percent(), built, days)));
+                    BestFirst.points(match == null ? null : match.percent(), built, days), files.get(a.getCandidate().getId())));
         }
         return out;
     }
@@ -119,11 +124,47 @@ class AtAGlance {
         }
     }
 
+    /** PIPE-78: each candidate's résumé, the latest: their own, else the one the ATS made. */
+    private Map<UUID, ResumeFile> files(Collection<Application> people) {
+        Map<UUID, ResumeFile> files = new HashMap<>();
+        if (!people.isEmpty()) {
+            documents.findByCandidateIdInAndKindInOrderByUploadedAtAsc(people.stream().map(a -> a.getCandidate().getId()).collect(Collectors.toSet()),
+                    List.of(DocumentKind.ORIGINAL_RESUME, DocumentKind.GENERATED_RESUME)).forEach(f -> files.merge(f.getCandidateId(),
+                            new ResumeFile(f.getId(), f.getKind() == DocumentKind.GENERATED_RESUME), (before, next) -> next.made() && !before.made() ? before : next));
+        }
+        return files;
+    }
+
     // ---- the hiring steps ----
 
     private static List<GlanceStep> steps(Application a, Data d, Summary code, Instant now) {
-        return List.of(aiInterview(a, d, now), coding(a, d, code, now), call(a, d, now), round(a, d, HiringStep.IN_PERSON, InterviewRound.IN_PERSON, now),
-                round(a, d, HiringStep.HR, InterviewRound.HR, now));
+        return Stream.of(aiInterview(a, d, now), coding(a, d, code, now), call(a, d, now), round(a, d, HiringStep.IN_PERSON, InterviewRound.IN_PERSON, now),
+                round(a, d, HiringStep.HR, InterviewRound.HR, now)).map(s -> s.withLink(link(HiringStep.valueOf(s.step()), a, d, code))).toList();
+    }
+
+    /** PIPE-78: the answers of an AI interview, the scoring sheet or else the work itself, the page of a meeting with its feedback. */
+    private static String link(HiringStep step, Application a, Data d, Summary code) {
+        return switch (step) {
+            case AI_INTERVIEW -> answers(OpeningDashboardService.ai(d, a));
+            case CODING -> {
+                TakeHome h = OpeningDashboardService.coding(d, a);
+                yield h == null || h.getSubmittedAt() == null ? null : code != null && code.score() != null ? "/api/v1/take-homes/" + h.getId() + "/score-sheet.pdf" : h.getPrUrl();
+            }
+            case CALL -> {
+                String met = meeting(OpeningDashboardService.interview(d, a, InterviewRound.SCREENING));
+                yield met != null ? met : answers(OpeningDashboardService.chat(d, a));
+            }
+            case IN_PERSON -> meeting(OpeningDashboardService.interview(d, a, InterviewRound.IN_PERSON));
+            case HR -> meeting(OpeningDashboardService.interview(d, a, InterviewRound.HR));
+        };
+    }
+
+    private static String answers(AssessmentInvite i) {
+        return OpeningDashboardService.taken(i) ? "/ai-reviews/" + i.getId() : null;
+    }
+
+    private static String meeting(Interview i) {
+        return i == null ? null : "/interviews/" + i.getId() + "/feedback";
     }
 
     private static GlanceStep call(Application a, Data d, Instant now) {

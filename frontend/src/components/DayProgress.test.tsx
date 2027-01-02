@@ -7,10 +7,10 @@ import { DayProgress } from './DayProgress'
 
 const glance: Glance = {
   steps: [
-    { step: 'CALL', state: 'DONE', text: 'done on 29 Dec' }, { step: 'AI_INTERVIEW', state: 'NEXT', text: 'not sent' }, { step: 'CODING', state: 'NEXT', text: 'not sent' },
-    { step: 'IN_PERSON', state: 'NEXT', text: 'not yet' }, { step: 'HR', state: 'NEXT', text: 'not yet' },
+    { step: 'CALL', state: 'DONE', text: 'done on 29 Dec', link: '/interviews/i9/feedback' }, { step: 'AI_INTERVIEW', state: 'NEXT', text: 'not sent', link: null },
+    { step: 'CODING', state: 'NEXT', text: 'not sent', link: null }, { step: 'IN_PERSON', state: 'NEXT', text: 'not yet', link: null }, { step: 'HR', state: 'NEXT', text: 'not yet', link: null },
   ],
-  background: null, fits: [], risks: [], joins: null, best: 0,
+  background: null, fits: [], risks: [], joins: null, best: 0, resume: null,
 }
 const person = (name: string, more: Partial<ProgressPerson> = {}): ProgressPerson => ({
   applicationId: `a-${name}`, name, phone: null, jobTitle: 'Java Developer', status: '15 min call done', tone: 'WAIT', starts: null, what: ['15 min call at 3:00 PM, with ravi'], outcome: null, next: ['You decide: AI interview or reject'],
@@ -285,13 +285,14 @@ describe('Progress of the day (PIPE-65)', () => {
   it('PIPE-74: the notes show every hiring step with its score, why they suit, what to know first and how soon they can join', async () => {
     const steps = glance.steps.map((s) => (s.step === 'CODING' ? { ...s, state: 'DONE' as const, text: '82 of 100' } : s.step === 'HR' ? { ...s, state: 'FAILED' as const, text: 'failed' } : s))
     open(of(
-      person('Asha', { distance: 1, glance: { steps, background: '5 years · Java Developer · Pune', fits: ['Kafka in production', 'Mentored juniors'], risks: ['AI interview below 60', 'Long notice period'], joins: 'At once', best: 0 } }),
+      person('Asha', { distance: 1, glance: { steps, background: '5 years · Java Developer · Pune', fits: ['Kafka in production', 'Mentored juniors'], risks: ['AI interview below 60', 'Long notice period'], joins: 'At once', best: 0, resume: null } }),
       person('Omar', { distance: 2 }),
       person('Ravi', { distance: 3, turn: 'OUT', step: null }),
     ))
     const [asha, omar, ravi] = within(await screen.findByRole('list', { name: 'Candidates' })).getAllByRole('listitem')
     expect(within(asha).getAllByRole('term').map((t) => `${t.textContent}: ${t.nextElementSibling!.textContent}`)).toEqual([
       '15 min call: done on 29 Dec', 'AI interview: not sent', 'Coding assignment: 82 of 100', 'In person interview: not yet', 'HR round: failed',
+      'Résumé: none yet', 'Notice and salary: show',
     ])
     expect(asha).toHaveTextContent('5 years · Java Developer · Pune')
     expect(asha).toHaveTextContent('Why they suit: Kafka in production. Mentored juniors')
@@ -359,5 +360,106 @@ describe('Progress of the day (PIPE-65)', () => {
       </MemoryRouter>,
     )
     expect(await screen.findByRole('alert')).toBeInTheDocument()
+  })
+})
+
+describe('What is behind a line of the notes (PIPE-78)', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+  const steps = glance.steps.map((s) =>
+    s.step === 'AI_INTERVIEW' ? { ...s, state: 'DONE' as const, text: '66 of 100', link: '/ai-reviews/v1' } : s.step === 'CODING' ? { ...s, state: 'DONE' as const, text: '82 of 100', link: '/api/v1/take-homes/t1/score-sheet.pdf' } : s,
+  )
+  const note = { at: '2026-12-29T10:00:00Z', how: 'Email', in: true, who: null, text: 'The code is ready' }
+  const step = (key: string, more = {}) => ({ key, label: key, state: 'DONE', result: null, who: null, at: '2026-12-29T10:00:00Z', links: [], mark: null, notes: [], ...more })
+
+  async function row(seesPay = true) {
+    const mock = fakeFetch([
+      { path: '/home/progress', body: of(person('Asha', { glance: { ...glance, steps, resume: { id: 'd1', made: true } } })) },
+      { path: '/applications/a-Asha/journey', body: { steps: [
+        step('AI_INTERVIEW', { result: 'Taken, AI score 66', who: 'ravi@codewalnut.test', links: [{ label: 'See the answers', href: '/ai-reviews/v1', external: false }] }),
+        step('CODING', { result: 'Handed in', scorecard: 't1', notes: [{ ...note, in: false, text: 'Here is your assignment' }, note], links: [{ label: 'Pull request', href: 'https://github.com/asha/work/pull/1', external: true }] }),
+      ] } },
+      { path: '/take-homes/t1/scorecard', body: { problem: null, versions: [{ summary: 'Clean layers.', scores: [{ label: 'Backend', points: 21, most: 25 }, { label: 'AI use', points: 0, most: 0 }], strengths: [{ title: 'Good tests' }], gaps: [{ title: 'No paging' }] }] } },
+      { path: '/ai-reviews/v1', body: { detail: { review: { summary: 'Knows Spring.', areas: [{ label: 'Subject knowledge', rating: 4 }], strengths: ['Clear answers'], toCheck: ['Kafka'] } }, verdicts: [{ reviewerName: 'Ravi', decisionLabel: 'Select for next round', feedback: null }] } },
+      { path: '/applications/a-Asha/insight', body: { fitPercent: 78, headline: 'Java developer', profile: { strengths: ['Kafka in production'], gaps: ['MongoDB'], skills: ['Java', 'React'] } } },
+      { path: '/applications/a-Asha/joining', body: { availableFrom: null, noticePeriod: { text: '30 days', from: 'AI interview', at: null }, currentPay: seesPay ? { text: '14 LPA', from: null, at: null } : null, expectedPay: null, otherOffers: null, goodToKnow: null, seesPay, savedBy: null, savedAt: null } },
+    ])
+    render(
+      <MemoryRouter>
+        <DayProgress />
+      </MemoryRouter>,
+    )
+    return { asha: within(within(await screen.findByRole('list', { name: 'Candidates' })).getAllByRole('listitem')[0]), asked: () => mock.mock.calls.map(([u]) => String(u).slice('/api/v1'.length)) }
+  }
+
+  it('leads to the answers, the scoring sheet, the meeting and the résumé, and asks for nothing before you point', async () => {
+    const { asha, asked } = await row()
+    expect(asha.getByRole('link', { name: 'AI interview: 66 of 100' })).toHaveAttribute('href', '/ai-reviews/v1')
+    expect(asha.getByRole('link', { name: 'Coding assignment: 82 of 100' })).toHaveAttribute('href', '/api/v1/take-homes/t1/score-sheet.pdf')
+    expect(asha.getByRole('link', { name: '15 min call: done on 29 Dec' })).toHaveAttribute('href', '/interviews/i9/feedback')
+    expect(asha.getByRole('link', { name: 'Résumé: open (ATS Generated)' })).toHaveAttribute('href', '/api/v1/documents/d1?inline=true')
+    expect(asha.queryByRole('link', { name: /In person interview/ })).not.toBeInTheDocument()
+    expect(asked()).toEqual(['/home/progress'])
+  })
+
+  it('shows the scores of the code by area once the mouse rests on it, and closes when it leaves or with Escape', async () => {
+    const { asha } = await row()
+    const line = asha.getByRole('link', { name: 'Coding assignment: 82 of 100' })
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    fireEvent.pointerEnter(line.closest('.peek')!, { pointerType: 'mouse' })
+    vi.advanceTimersByTime(100)
+    fireEvent.pointerLeave(line.closest('.peek')!, { pointerType: 'mouse' })
+    vi.advanceTimersByTime(1000)
+    expect(asha.queryByRole('group')).not.toBeInTheDocument() // only passing by
+
+    fireEvent.pointerEnter(line.closest('.peek')!, { pointerType: 'mouse' })
+    vi.advanceTimersByTime(400)
+    const card = await asha.findByRole('group', { name: 'Coding assignment: Asha' })
+    await waitFor(() => expect(card).toHaveTextContent('Backend21/25'))
+    for (const text of ['Handed in', 'Clean layers.', 'AI useNot asked', 'Good tests', 'No paging', 'they wrote: The code is ready']) expect(card).toHaveTextContent(text)
+    expect(card).not.toHaveTextContent('Here is your assignment') // our own invitation
+    expect(within(card).getByRole('link', { name: 'Pull request' })).toHaveAttribute('href', 'https://github.com/asha/work/pull/1')
+    expect(within(card).getByRole('link', { name: 'Scoring sheet (PDF)' })).toHaveAttribute('href', '/api/v1/take-homes/t1/score-sheet.pdf')
+    fireEvent.pointerLeave(line.closest('.peek')!, { pointerType: 'mouse' })
+    await waitFor(() => expect(asha.queryByRole('group')).not.toBeInTheDocument())
+
+    fireEvent.focus(line)
+    expect(await asha.findByRole('group')).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(asha.queryByRole('group')).not.toBeInTheDocument()
+  })
+
+  it('shows the AI interview by area with what our reviewers said, and what the résumé shows', async () => {
+    const { asha } = await row()
+    fireEvent.focus(asha.getByRole('link', { name: 'AI interview: 66 of 100' }))
+    const ai = await asha.findByRole('group', { name: 'AI interview: Asha' })
+    await waitFor(() => expect(ai).toHaveTextContent('Subject knowledge4/5'))
+    for (const text of ['Taken, AI score 66 · ravi', 'Knows Spring.', 'Clear answers', 'Kafka', 'Ravi: Select for next round']) expect(ai).toHaveTextContent(text)
+    fireEvent.focus(asha.getByRole('link', { name: /^Résumé/ }))
+    const resume = await asha.findByRole('group', { name: 'Résumé: Asha' })
+    await waitFor(() => expect(resume).toHaveTextContent('78% match with the opening'))
+    for (const text of ['Kafka in production', 'MongoDB', 'Java, React']) expect(resume).toHaveTextContent(text)
+  })
+
+  it.each([[true], [false]])('shows notice and salary with a press; the salaries only to whoever may see them (%s)', async (seesPay) => {
+    const { asha } = await row(seesPay)
+    const show = asha.getByRole('button', { name: 'Notice and salary: show' })
+    fireEvent.click(show)
+    const card = await asha.findByRole('group', { name: 'Notice and salary: Asha' })
+    await waitFor(() => expect(card).toHaveTextContent('Notice period30 daysFrom the AI interview'))
+    if (seesPay) expect(card).toHaveTextContent('Current salary14 LPA')
+    else expect(card).not.toHaveTextContent(/salary(?!: Asha)/i)
+    fireEvent.click(show)
+    expect(asha.queryByRole('group')).not.toBeInTheDocument()
+  })
+
+  it('says so when the details can’t be loaded', async () => {
+    const { asha } = await row()
+    vi.unstubAllGlobals()
+    fakeFetch([])
+    fireEvent.click(asha.getByRole('button', { name: 'Notice and salary: show' }))
+    expect(await asha.findByRole('alert')).toHaveTextContent('No fake for GET')
   })
 })
