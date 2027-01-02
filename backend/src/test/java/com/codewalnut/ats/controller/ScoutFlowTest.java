@@ -170,7 +170,7 @@ class ScoutFlowTest {
         assertThat((List<String>) JsonPath.read(seen, "$.doing[*].who[*].name")).containsExactlyInAnyOrder("Asha", "Lena");
         assertThat((List<String>) JsonPath.read(seen, "$.doing[*].who[*].applicationId")).containsExactlyInAnyOrder(app, low);
         assertThat((List<String>) JsonPath.read(seen, "$.doing[*].who[*].why")).containsExactlyInAnyOrder("résumé match 84%", "Résumé match 31%, below 75%");
-        assertThat((List<String>) JsonPath.read(seen, "$.doing[*].label")).containsExactlyInAnyOrder("Send the AI interview", "Put on hold");
+        assertThat((List<String>) JsonPath.read(seen, "$.doing[*].label")).containsExactlyInAnyOrder("Send the AI interview", "Move to the talent pool");
         assertThat((Integer) JsonPath.read(seen, "$.emails")).isEqualTo(1);
         assertThat((List<String>) JsonPath.read(seen, "$.rules[*].step")).containsExactly("RESUME", "AI_INTERVIEW", "CODING", "CALL", "IN_PERSON", "HR", "OFFER");
         assertThat((String) JsonPath.read(seen, "$.rules[1].text")).contains("60 or more passes", "At most 3 days");
@@ -442,8 +442,11 @@ class ScoutFlowTest {
         assertThat(stage(app)).isEqualTo("SOURCED");
 
         jdbc.update("UPDATE interview SET start_at = UTC_TIMESTAMP(6) - INTERVAL 2 HOUR, end_at = UTC_TIMESTAMP(6) - INTERVAL 1 HOUR WHERE application_id = UUID_TO_BIN(?)", app);
-        assertThat(run()).isZero(); // nobody said yet how it went
+        assertThat(run()).isEqualTo(1); // nobody said yet how it went: only the reminder about their test (INT-65)
+        assertThat(did(app)).endsWith("REOPEN");
         mark(app, "CALL", "PASSED");
+        assertThat(run()).isZero();
+        overdue(app);
         assertThat(run()).isEqualTo(1);
         assertThat(said(app, "FLAG")).isEqualTo("Needs a person: you passed them, but there was no answer before the deadline of the AI interview");
         assertThat(stage(app)).isEqualTo("SOURCED");
@@ -478,12 +481,129 @@ class ScoutFlowTest {
         assertThat(run()).isEqualTo(1);
         assertThat(did(app)).containsExactly("SEND_AI_INTERVIEW");
         jdbc.update("UPDATE assessment_invite SET sent_at = UTC_TIMESTAMP(6) - INTERVAL 4 DAY, due_at = UTC_TIMESTAMP(6) - INTERVAL 1 HOUR WHERE application_id = UUID_TO_BIN(?)", app);
+        assertThat(run()).isEqualTo(1);
+        assertThat(did(app)).as("a reminder first (INT-65)").containsExactly("SEND_AI_INTERVIEW", "REOPEN");
+        assertThat(run()).as("no assignment on top of it, and no second reminder").isZero();
+        jdbc.update("UPDATE assessment_invite SET due_at = UTC_TIMESTAMP(6) - INTERVAL 1 HOUR WHERE application_id = UUID_TO_BIN(?)", app);
         assertThat(run()).as("a day late is still fine").isZero();
         jdbc.update("UPDATE assessment_invite SET due_at = UTC_TIMESTAMP(6) - INTERVAL 2 DAY WHERE application_id = UUID_TO_BIN(?)", app);
         assertThat(run()).isEqualTo(1);
-        assertThat(did(app)).containsExactly("SEND_AI_INTERVIEW", "HOLD");
+        assertThat(did(app)).containsExactly("SEND_AI_INTERVIEW", "REOPEN", "HOLD");
         assertThat(said(app, "HOLD")).isEqualTo("No answer before the deadline of the AI interview");
-        assertThat(mails("Asha")).hasSize(1);
+        assertThat(mails("Asha")).hasSize(2);
+    }
+
+    private void bothEnded(String app, int days) {
+        assertThat(jdbc.update("UPDATE assessment_invite SET sent_at = UTC_TIMESTAMP(6) - INTERVAL 20 DAY, due_at = UTC_TIMESTAMP(6) - INTERVAL ? DAY WHERE application_id = UUID_TO_BIN(?)", days, app)).isEqualTo(1);
+        jdbc.update("UPDATE take_home SET sent_at = UTC_TIMESTAMP(6) - INTERVAL 20 DAY, due_at = UTC_TIMESTAMP(6) - INTERVAL ? DAY WHERE application_id = UUID_TO_BIN(?)", days, app);
+    }
+
+    /** INT-65: the deadlines had passed before Scout came: both tests are open again, with one email about both. Only then the talent pool. */
+    @Test
+    void whoeverMissedBothTestsIsRemindedOnceBeforeTheTalentPool() throws Exception {
+        on();
+        String app = candidate("Asha");
+        fit(app, 80);
+        run();
+        run();
+        bothEnded(app, 12);
+        jdbc.update("UPDATE take_home SET outside = TRUE WHERE application_id = UUID_TO_BIN(?)", app); // sent from somebody's own mailbox
+        assertThat(run()).isEqualTo(1);
+        assertThat(did(app)).containsExactly("SEND_AI_INTERVIEW", "SEND_CODING", "REOPEN");
+        assertThat(said(app, "REOPEN")).isEqualTo("Reminded, and open for 3 more days (AI interview and coding assignment)");
+        assertThat(stage(app)).isEqualTo("SOURCED");
+        assertThat(mails("Asha")).hasSize(3);
+        MailClient.Email mail = mails("Asha").getLast();
+        String token = jdbc.queryForObject("SELECT token FROM take_home WHERE application_id = UUID_TO_BIN(?)", String.class, app);
+        assertThat(mail.subject()).startsWith("Reminder: your AI interview and coding assignment");
+        assertThat(mail.body()).contains("/tests/").contains("/assignment/" + token).contains("Both are open for you until").doesNotContain("engineer");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM assessment_invite i JOIN take_home t ON t.application_id = i.application_id WHERE i.application_id = UUID_TO_BIN(?) "
+                + "AND i.status = 'SENT' AND i.due_at > UTC_TIMESTAMP(6) + INTERVAL 2 DAY AND t.due_at > UTC_TIMESTAMP(6) + INTERVAL 2 DAY AND NOT t.outside", Integer.class, app)).isEqualTo(1);
+        assertThat(run()).isZero();
+
+        // What they hand in now counts like any other.
+        handsIn(app);
+        scored(app, 72);
+        codeScored(app, 81);
+        assertThat(run()).isEqualTo(1);
+        assertThat(did(app)).containsExactly("SEND_AI_INTERVIEW", "SEND_CODING", "REOPEN", "ASK_FOR_CALL");
+    }
+
+    /** INT-65: only the assignment is missing. Who was reminded of it while there was time has had their reminder. */
+    @Test
+    void aMissedAssignmentIsOpenedAgainUnlessScoutRemindedInTime() throws Exception {
+        on();
+        String late = candidate("Lena");
+        String told = candidate("Tara");
+        for (String app : List.of(late, told)) {
+            fit(app, 80);
+            mark(app, "AI_INTERVIEW", "PASSED");
+        }
+        run();
+        jdbc.update("UPDATE take_home SET due_at = UTC_TIMESTAMP(6) + INTERVAL 10 HOUR WHERE application_id = UUID_TO_BIN(?)", told);
+        assertThat(run()).isEqualTo(1);
+        for (String app : List.of(late, told)) {
+            jdbc.update("UPDATE take_home SET sent_at = UTC_TIMESTAMP(6) - INTERVAL 9 DAY, due_at = UTC_TIMESTAMP(6) - INTERVAL 6 DAY WHERE application_id = UUID_TO_BIN(?)", app);
+        }
+        jdbc.update("UPDATE hiring_step_mark SET marked_at = UTC_TIMESTAMP(6) - INTERVAL 10 DAY WHERE application_id IN (UUID_TO_BIN(?), UUID_TO_BIN(?))", late, told);
+        assertThat(run()).isEqualTo(2);
+        assertThat(did(late)).containsExactly("SEND_CODING", "REOPEN");
+        assertThat(mails("Lena").getLast().subject()).startsWith("Reminder: your coding assignment");
+        assertThat(mails("Lena").getLast().body()).doesNotContain("/tests/").contains("It is open for you until");
+        assertThat(did(told)).containsExactly("SEND_CODING", "REMIND_CODING", "HOLD");
+        assertThat(stage(told)).isEqualTo("ON_HOLD");
+    }
+
+    /** INT-65: a person moved them on, or nobody wrote how their call went: the reminder goes out, and the rest stays with that person. */
+    @Test
+    void whoAPersonMovedOnIsRemindedAndStaysWhereTheyAre() throws Exception {
+        on();
+        String picked = candidate("Pia");
+        String called = candidate("Cara");
+        String held = candidate("Hanna");
+        for (String app : List.of(picked, called, held)) {
+            fit(app, 80);
+        }
+        run();
+        run();
+        for (String app : List.of(picked, called, held)) {
+            bothEnded(app, 12);
+        }
+        ok(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/v1/applications/" + picked + "/stage"), "{\"stage\":\"SELECTED_FOR_INTERVIEW\"}");
+        ok(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/v1/applications/" + held + "/stage"), "{\"stage\":\"ON_HOLD\",\"note\":\"Back in March\"}");
+        ok(post("/api/v1/applications/" + called + "/interviews/log"), "{\"startAt\":\"" + java.time.Instant.now().minusSeconds(3600)
+                + "\",\"durationMinutes\":15,\"timeZone\":\"Asia/Kolkata\",\"interviewerEmails\":[\"recruiter@codewalnut.test\"],\"round\":\"SCREENING\"}");
+        assertThat(run()).isEqualTo(2);
+        for (String app : List.of(picked, called)) {
+            assertThat(did(app)).containsExactly("SEND_AI_INTERVIEW", "SEND_CODING", "REOPEN");
+            bothEnded(app, 3);
+        }
+        assertThat(did(held)).containsExactly("SEND_AI_INTERVIEW", "SEND_CODING");
+        assertThat(run()).as("no second reminder, and nobody is moved").isZero();
+        assertThat(stage(picked)).isEqualTo("SELECTED_FOR_INTERVIEW");
+        assertThat(stage(called)).isEqualTo("SOURCED");
+    }
+
+    /** INT-65: no reminder once the in person interview is arranged, or the team said the tests can be skipped. */
+    @Test
+    void nobodyIsRemindedOfTestsThatNoLongerMatter() throws Exception {
+        on();
+        String arranged = candidate("Arun");
+        String skipped = candidate("Sita");
+        for (String app : List.of(arranged, skipped)) {
+            fit(app, 80);
+        }
+        run();
+        run();
+        for (String app : List.of(arranged, skipped)) {
+            bothEnded(app, 12);
+            ok(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/v1/applications/" + app + "/stage"), "{\"stage\":\"SELECTED_FOR_INTERVIEW\"}");
+        }
+        ok(post("/api/v1/interview-requests"), "{\"applicationIds\":[\"" + arranged + "\"],\"interviewerEmails\":[\"hiring.manager@codewalnut.test\"],\"durationMinutes\":45,"
+                + "\"subject\":\"Interview\",\"round\":\"IN_PERSON\"}");
+        mark(skipped, "AI_INTERVIEW", "SKIPPED");
+        mark(skipped, "CODING", "SKIPPED");
+        assertThat(run()).isZero();
     }
 
     /** Code that is already known to be too low: no AI interview for that. */

@@ -27,6 +27,7 @@ public class RuleBasedAssistantClient implements AssistantClient {
         STAGE_WORDS.put("not selected", "REJECTED");
         STAGE_WORDS.put("withdr", "REJECTED");
         STAGE_WORDS.put("on hold", "ON_HOLD");
+        STAGE_WORDS.put("talent pool", "ON_HOLD");
         STAGE_WORDS.put("offer accepted", "OFFER_SENT");
         STAGE_WORDS.put("offer", "OFFER_SENT");
         STAGE_WORDS.put("joined", "JOINED");

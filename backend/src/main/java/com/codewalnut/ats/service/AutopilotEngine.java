@@ -71,6 +71,7 @@ public class AutopilotEngine {
     private final MessageService messages;
     private final CodeReviewService codeReviews;
     private final ProfileResumeService profileResumes;
+    private final TestsAgain testsAgain;
     private final String publicUrl;
 
     public AutopilotEngine(AutopilotService autopilot, AutopilotGoogle google, MailClient mailClient, AppUserRepository userRepository,
@@ -78,7 +79,7 @@ public class AutopilotEngine {
             AssessmentInviteService inviteService, TakeHomeService takeHomes, InterviewRequestService interviewRequests,
             TrackerService trackerService, InterviewerService interviewerService, ReviewAssignmentService reviewAssignments,
             FeedbackAskService feedbackAsks, MessageService messages, CodeReviewService codeReviews,
-            ProfileResumeService profileResumes, @Value("${ats.public-url:}") String publicUrl) {
+            ProfileResumeService profileResumes, TestsAgain testsAgain, @Value("${ats.public-url:}") String publicUrl) {
         this.autopilot = autopilot;
         this.google = google;
         this.mailClient = mailClient;
@@ -97,6 +98,7 @@ public class AutopilotEngine {
         this.messages = messages;
         this.codeReviews = codeReviews;
         this.profileResumes = profileResumes;
+        this.testsAgain = testsAgain;
         this.publicUrl = publicUrl;
     }
 
@@ -276,6 +278,10 @@ public class AutopilotEngine {
                 if (!sent.emailed()) {
                     throw new IllegalStateException("the email didn't go out");
                 }
+                yield step.detail();
+            }
+            case ScoutPlan.REOPEN -> {
+                testsAgain.open(owner, step.applicationId(), base);
                 yield step.detail();
             }
             case ScoutPlan.MAKE_RESUME -> {

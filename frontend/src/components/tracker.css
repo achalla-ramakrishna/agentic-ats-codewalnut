@@ -25,10 +25,13 @@
   color: var(--color-primary);
 }
 /* INT-59: the hiring steps as a ladder people stand on. Every row is as high as the next, so the slanted rails meet each rung. */
-.ladder {
+.ladder,
+.ladder-pool {
   --ladder-row: 74px;
   --ladder-name: 200px;
   --ladder-done: 104px;
+}
+.ladder {
   position: relative;
   max-width: 680px;
   padding-bottom: var(--space-3);
@@ -169,6 +172,23 @@ button.ladder-row:hover {
   font-size: var(--text-sm);
   pointer-events: none;
 }
+/* INT-66: who stepped off the ladder has a place of their own beside its foot. */
+.ladder-pool {
+  max-width: 680px;
+  height: auto;
+  min-height: var(--ladder-row);
+  margin-top: var(--space-2);
+  border: 1px dashed var(--color-text-muted);
+  border-radius: var(--radius-sm);
+}
+.ladder-pool .ladder-stand {
+  align-self: center;
+  border-bottom: 0;
+}
+.ladder-pool:not([aria-pressed='true']) .ladder-stand i::before,
+.ladder-pool:not([aria-pressed='true']) .ladder-stand i::after {
+  background: var(--color-text-muted);
+}
 .ladder-note {
   margin: var(--space-2) 0 0;
   font-size: var(--text-xs);
@@ -210,7 +230,8 @@ button.ladder-row:hover {
   color: var(--tone-stop-text);
 }
 @media (max-width: 560px) {
-  .ladder {
+  .ladder,
+  .ladder-pool {
     --ladder-row: 82px;
     --ladder-name: 112px;
     --ladder-done: 68px;

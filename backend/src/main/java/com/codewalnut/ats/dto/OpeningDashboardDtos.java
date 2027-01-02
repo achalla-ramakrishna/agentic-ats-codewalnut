@@ -23,15 +23,15 @@ public final class OpeningDashboardDtos {
             List<FunnelStep> funnel, List<Row> rows, int waitingOnCandidates, int waitingOnTeam, boolean autopilotOn) {}
 
     /**
-     * INT-54: a candidate on the Hiring steps page. next: the step the hiring team can start now; null while someone else has to act.
+     * INT-54: a candidate on the Hiring steps page. step: how they stand, or why they are in the talent pool (INT-66). next: the step the hiring team can start now; null while someone else has to act.
      * since, late (INT-60): how long they have been where they are, null while a meeting is coming up, and whether that is too long.
      */
     public record FlowRow(UUID applicationId, String name, UUID jobId, String jobTitle, Integer fit, String step, String waitingOn, String next,
             Instant lastActivity, Instant since, boolean late) {}
 
-    /** counts: how many candidates are at each step, OFFER last (in the chosen opening; with a search, of those found), in the order of the flow. late: how many at the chosen step are over its time limit. rule: what passes that step and how long it may take; null with a search (INT-60). */
+    /** counts: how many candidates are at each step, OFFER last (in the chosen opening; with a search, of those found), in the order of the flow. late: how many at the chosen step are over its time limit. rule: what passes that step and how long it may take; null with a search (INT-60). pool: how many are in the talent pool (INT-66). */
     public record Flow(java.util.Map<String, Integer> counts, String need, List<FlowRow> rows, int total, int page, int pages, FlowCoding coding,
-            FlowLadder ladder, int late, String rule) {}
+            FlowLadder ladder, int late, String rule, int pool) {}
 
     /**
      * INT-59: how many finished each step so far, people who left or went further included, and how many joined. seats: the positions to

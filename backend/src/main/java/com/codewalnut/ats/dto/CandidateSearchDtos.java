@@ -18,7 +18,7 @@ public final class CandidateSearchDtos {
     /** ACTIVE: in the process, so not out, on hold or joined. */
     public enum Status {
         ACTIVE("In the process"),
-        ON_HOLD("On hold"),
+        ON_HOLD("Talent pool"),
         REJECTED("Rejected"),
         ANY("Everyone");
 

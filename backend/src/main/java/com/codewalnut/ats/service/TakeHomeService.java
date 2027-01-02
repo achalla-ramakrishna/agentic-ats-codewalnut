@@ -294,6 +294,26 @@ public class TakeHomeService {
         return new SendResult(sent, skipped, message + (skipped.isEmpty() ? "" : " Skipped: " + String.join("; ", skipped) + "."));
     }
 
+    /**
+     * INT-65: an assignment nobody handed in yet may be handed in until then. One sent from somebody's own mailbox (ASMT-56) is from now on
+     * like any other: the candidate gets its page and its date, so it counts for where they are. The link to it; nothing is sent here.
+     */
+    @Transactional
+    String openAgain(AppUser actor, UUID id, Instant due, String baseUrl) {
+        accessPolicy.require(actor, Capability.MANAGE_JOBS);
+        TakeHome h = repository.findById(id).orElseThrow(() -> new NotFoundException("Assignment not found"));
+        if (h.getSubmittedAt() != null || TakeHome.CANCELLED.equals(h.getStatus())) {
+            throw new IllegalArgumentException("This assignment was handed in or cancelled");
+        }
+        if (due.isAfter(h.getDueAt())) {
+            h.setDueAt(due);
+        }
+        h.setOutside(false);
+        repository.save(h);
+        auditService.record(actor, AuditAction.TAKE_HOME_EXTENDED, "TakeHome", id, Map.of("due", h.getDueAt().toString()));
+        return baseUrl + "assignment/" + h.getToken();
+    }
+
     private String candidateBody(Application app, TakeHome h, TakeHomeTemplates.Template t, String baseUrl) {
         return "Hi " + first(app.getCandidate().getName()) + ",\n\n"
                 + "Thank you for your time so far on the " + app.getJob().getTitle() + " role at CodeWalnut. The next step is a "

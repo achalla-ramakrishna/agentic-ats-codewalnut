@@ -398,7 +398,7 @@ public class WorkflowService {
                             ? new NextStep("CLIENT_FOLLOW_UP", "Get the client's feedback or decision", stale)
                             : new NextStep("DECIDE", "Decide: go ahead to the offer or reject", stale);
             case OFFER_SENT -> new NextStep("OFFER_FOLLOW_UP", "Follow up on the offer and confirm the joining date", stale);
-            case ON_HOLD -> new NextStep("ON_HOLD", "On hold: check back with them",
+            case ON_HOLD -> new NextStep("ON_HOLD", "Talent pool: check back with them",
                     last == null || last.at().isBefore(now.minus(Duration.ofDays(14))));
             default -> null;
         };

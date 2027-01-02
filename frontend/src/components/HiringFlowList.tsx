@@ -3,13 +3,14 @@ import { Link } from 'react-router-dom'
 import {
   getHiringFlow,
   getJourney,
+  type FlowNeed,
   type FlowRow,
   type HiringFlow,
   type JourneyStep,
   type PlaceKey,
   type StartKey,
 } from '../api/openingDashboard'
-import { getApplication, type ApplicationRow } from '../api/tracker'
+import { getApplication, moveStage, type ApplicationRow } from '../api/tracker'
 import { CandidateSteps, START, StartStep } from './CandidateSteps'
 import { HIRING_STEPS, stepName } from './hiringSteps'
 import { useSyncVersion } from './HiringSync'
@@ -40,7 +41,7 @@ export function HiringFlowList({
   const [flow, setFlow] = useState<HiringFlow | null>(null)
   /** The numbers on the ladder; a search only counts whom it found, so it doesn't change these. */
   const [totals, setTotals] = useState<HiringFlow | null>(null)
-  const [need, setNeed] = useState<PlaceKey | null>(null)
+  const [need, setNeed] = useState<FlowNeed | null>(null)
   const [typed, setTyped] = useState('')
   const [q, setQ] = useState('')
   const [page, setPage] = useState(0)
@@ -90,6 +91,19 @@ export function HiringFlowList({
     load()
     onStarted()
   }
+
+  /** INT-66: out of the talent pool, to the step they were at. */
+  async function putBack(r: FlowRow) {
+    setError(null)
+    setNotice(null)
+    try {
+      await moveStage(r.applicationId, 'SOURCED', 'Back on the ladder')
+      setNotice(`${r.name} is back on the ladder.`)
+      changed()
+    } catch (e) {
+      setError(failed(e, 'Could not put this candidate back'))
+    }
+  }
   const chosen = flow?.need ?? null
   const coding = totals?.coding
 
@@ -107,7 +121,7 @@ export function HiringFlowList({
       />
       {flow?.rule && (
         <p className="ladder-rule">
-          <strong>{stepName(chosen)}:</strong> {flow.rule}{' '}
+          <strong>{chosen === 'POOL' ? 'Talent pool' : stepName(chosen)}:</strong> {flow.rule}{' '}
           {flow.late > 0 && (
             <strong className="late">
               {flow.late} {flow.late === 1 ? 'is' : 'are'} over the limit.
@@ -150,7 +164,7 @@ export function HiringFlowList({
       <ul className="list-rows" aria-label="Candidates">
         {!flow && !error && <li className="muted">Loading…</li>}
         {flow?.rows.length === 0 && (
-          <li className="muted">{flow.need ? 'Nobody is at this step.' : jobId ? 'No candidates found in this opening.' : 'No candidates found in the open openings.'}</li>
+          <li className="muted">{flow.need === 'POOL' ? 'Nobody is in the talent pool.' : flow.need ? 'Nobody is at this step.' : jobId ? 'No candidates found in this opening.' : 'No candidates found in the open openings.'}</li>
         )}
         {flow?.rows.map((r) => (
           <li key={r.applicationId} className="list-row">
@@ -189,6 +203,11 @@ export function HiringFlowList({
               {canStart && r.next && (
                 <Button size="sm" aria-label={`${START[r.next].button}: ${r.name}`} onClick={() => void start(r, r.next!)}>
                   {START[r.next].button}
+                </Button>
+              )}
+              {canStart && chosen === 'POOL' && (
+                <Button size="sm" variant="secondary" aria-label={`Put back on the ladder: ${r.name}`} onClick={() => void putBack(r)}>
+                  Put back on the ladder
                 </Button>
               )}
             </div>
@@ -247,10 +266,14 @@ const FINISHED: Record<PlaceKey, string> = {
 /** So few people per figure that a step never shows more than 60 of them. */
 const PER_FIGURE = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000]
 
-/** INT-59: the steps as a ladder people stand on, the goal at the top: how many are on each one now, and how many finished it. */
-function StepLadder({ totals, chosen, onChoose }: { totals: HiringFlow | null; chosen: PlaceKey | null; onChoose: (key: PlaceKey) => void }) {
+/**
+ * INT-59: the steps as a ladder people stand on, the goal at the top: how many are on each one now, and how many finished it. Beside its
+ * foot the talent pool (INT-66), for who stepped off it.
+ */
+function StepLadder({ totals, chosen, onChoose }: { totals: HiringFlow | null; chosen: FlowNeed | null; onChoose: (key: FlowNeed) => void }) {
   const ladder = totals?.ladder
-  const most = totals ? Math.max(...HIRING_STEPS.map((s) => totals.counts[s.key])) : 0
+  const pool = totals?.pool ?? 0
+  const most = totals ? Math.max(pool, ...HIRING_STEPS.map((s) => totals.counts[s.key])) : 0
   const each = PER_FIGURE.find((n) => most / n <= 60) ?? Math.ceil(most / 60)
   const figures = (count: number) => Array.from({ length: Math.ceil(count / each) }, (_, i) => <i key={i} />)
   // The ladder is wider at the foot: 36% of its column at the goal, 96% at the first step.
@@ -298,6 +321,19 @@ function StepLadder({ totals, chosen, onChoose }: { totals: HiringFlow | null; c
           </div>
         ))}
       </div>
+      <button type="button" className="ladder-row ladder-pool" aria-pressed={chosen === 'POOL'} onClick={() => onChoose('POOL')}>
+        <span>
+          Talent pool{' '}
+          <span className="ladder-count">
+            <strong>{totals ? pool : '…'}</strong>
+            <small aria-hidden="true"> off the ladder</small>
+          </span>
+        </span>
+        <span className="ladder-stand" aria-hidden="true">
+          {figures(pool)}
+        </span>
+        <small aria-hidden="true">not rejected</small>
+      </button>
       {most > 0 && (
         <p className="muted ladder-note">{each === 1 ? 'Each figure is one person.' : `Each figure is up to ${each} people.`}</p>
       )}

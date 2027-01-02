@@ -27,7 +27,7 @@ class UpdateWordsTest {
     @Test
     void theColourFollowsTheWords() {
         assertThat(List.of("Rejected", "15 min call not passed", "Not selected")).allMatch(s -> UpdateWords.tone(s).equals("STOP"));
-        assertThat(List.of("On hold", "Under review", "Coding assignment overdue", "15 min call didn't take place",
+        assertThat(List.of("On hold", "Talent pool", "Under review", "Coding assignment overdue", "15 min call didn't take place",
                 "15 min call done", "AI interview done, coding assignment overdue", "Decision pending")).allMatch(s -> UpdateWords.tone(s).equals("WAIT"));
         assertThat(List.of("Ready for the HR round", "Coding assignment received", "Offer stage", "Joined")).allMatch(s -> UpdateWords.tone(s).equals("GOOD"));
         assertThat(UpdateWords.tone("In person interview on 31 Dec, 3:00 PM")).isEqualTo("DATE");

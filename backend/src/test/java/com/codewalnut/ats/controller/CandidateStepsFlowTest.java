@@ -255,6 +255,27 @@ class CandidateStepsFlowTest {
         assertThat(finished()).containsEntry("OFFER", 1);
     }
 
+    /** INT-66: off the ladder, with the reason, and back on it. */
+    @Test
+    void whoDoesNotMakeTheCutIsInTheTalentPool() throws Exception {
+        assertThat((Integer) JsonPath.read(flow("POOL"), "$.pool")).isZero();
+        ok(RECRUITER, patch("/api/v1/applications/" + app + "/stage"), "{\"stage\":\"ON_HOLD\",\"note\":\"Scout: Coding score 57, below 70\"}");
+        String pool = flow("POOL");
+        assertThat((Integer) JsonPath.read(pool, "$.pool")).isEqualTo(1);
+        assertThat(((java.util.Map<String, Integer>) JsonPath.read(pool, "$.counts")).values()).as("nobody is on the ladder").containsOnly(0);
+        assertThat((List<String>) JsonPath.read(pool, "$.rows[*].applicationId")).containsExactly(app);
+        assertThat((String) JsonPath.read(pool, "$.rows[0].step")).isEqualTo("Coding score 57, below 70");
+        assertThat((String) JsonPath.read(pool, "$.rows[0].since")).isNotBlank();
+        assertThat((Object) JsonPath.read(pool, "$.rows[0].next")).isNull();
+        assertThat((String) JsonPath.read(pool, "$.need")).isEqualTo("POOL");
+        assertThat((String) JsonPath.read(pool, "$.rule")).contains("Nobody here is rejected");
+        refused(INTERVIEWER, get("/api/v1/hiring-flow").param("need", "POOL"), null, 403);
+
+        ok(RECRUITER, patch("/api/v1/applications/" + app + "/stage"), "{\"stage\":\"SOURCED\",\"note\":\"Back on the ladder\"}");
+        assertThat((Integer) JsonPath.read(flow("POOL"), "$.pool")).isZero();
+        assertThat(at()).isEqualTo("RESUME");
+    }
+
     /** INT-59: who took the AI interview stays counted when it is sent to them again. */
     @Test
     void anAiInterviewSentAgainStillCountsAsTaken() throws Exception {

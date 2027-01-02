@@ -79,15 +79,21 @@ public class ScoutPlan {
     static final String REVIEW_CODE = "REVIEW_CODE";
     static final String ASK_FOR_CALL = "ASK_FOR_CALL";
     static final String BOOK_CALL = "BOOK_CALL";
+    /** INT-65: the tests they didn't finish are open again, with one reminder about both. */
+    static final String REOPEN = "REOPEN";
+    static final int MORE_DAYS = 3;
     static final String HOLD = "HOLD";
     static final String BACK = "BACK";
 
     /** What sends the candidate something, the nearest to an offer first. */
-    static final List<String> EMAILS = List.of(BOOK_CALL, ASK_FOR_CALL, "SEND_CODING", ASK_ACCESS, REMIND_CODING, "REMIND", "SECOND_CHANCE", "SEND_AI_INTERVIEW",
+    static final List<String> EMAILS = List.of(BOOK_CALL, ASK_FOR_CALL, "SEND_CODING", ASK_ACCESS, REMIND_CODING, "REMIND", REOPEN, "SECOND_CHANCE", "SEND_AI_INTERVIEW",
             ASK_RESUME);
 
     /** What goes on while somebody of the team deals with them: the tests and the code they have. */
     private static final Set<String> MEANWHILE = Set.of("REMIND", REMIND_CODING, REVIEW_CODE, ASK_ACCESS, "FLAG", BOOK_CALL);
+
+    /** INT-65: what goes on where a person decides everything else. */
+    private static final Set<String> REMINDERS = Set.of("REMIND", REMIND_CODING, REOPEN);
 
     private final OpeningDashboardService dashboards;
     private final StartOfDayService startOfDay;
@@ -131,7 +137,7 @@ public class ScoutPlan {
 
     /** The whole plan, whatever the hour: what is left out now is done later. Call inside a transaction. */
     List<Step> steps(UUID jobId, Instant now) {
-        List<Application> mine = applications.inOpenings(JobStatus.OPEN, jobId, null).stream().filter(a -> active(a) || a.getStage() == Stage.ON_HOLD).toList();
+        List<Application> mine = applications.inOpenings(JobStatus.OPEN, jobId, null).stream().filter(a -> active(a) || picked(a) || a.getStage() == Stage.ON_HOLD).toList();
         if (mine.isEmpty()) {
             return List.of();
         }
@@ -166,6 +172,11 @@ public class ScoutPlan {
     /** Picked for an interview by hand, interviewed, shortlisted: people decide from there. */
     private static boolean active(Application a) {
         return a.getStage().current() == Stage.SOURCED;
+    }
+
+    /** Picked for an interview that is still to be booked. */
+    private static boolean picked(Application a) {
+        return a.getStage().current() == Stage.SELECTED_FOR_INTERVIEW;
     }
 
     /**
@@ -253,7 +264,7 @@ public class ScoutPlan {
             return true;
         }
         Instant wrote = k.byHand(a.getId());
-        return Set.of("SEND_CODING", ASK_FOR_CALL, HOLD).contains(s.kind()) && wrote != null && wrote.isAfter(HiringProcess.lastResult(a, d, now)) && recent(wrote, now);
+        return Set.of("SEND_CODING", ASK_FOR_CALL, REOPEN, HOLD).contains(s.kind()) && wrote != null && wrote.isAfter(HiringProcess.lastResult(a, d, now)) && recent(wrote, now);
     }
 
     private static boolean recent(Instant at, Instant now) {
@@ -290,11 +301,14 @@ public class ScoutPlan {
     private Step due(Application a, Data d, Known k, Instant now) {
         UUID id = a.getId();
         String at = OpeningDashboardService.place(a, d);
-        // A question or "I want to withdraw" needs a person's answer first; so does a "no" somebody gave, and a call nobody wrote about.
-        if (at == null || OpeningDashboardService.PLACES.indexOf(at) >= OpeningDashboardService.PLACES.indexOf(HiringStep.IN_PERSON.name()) || k.waiting().contains(id)
-                || d.marks().getOrDefault(id, Map.of()).values().stream().anyMatch(m -> !m.getStatus().opensNext())
-                || HiringProcess.stands(a, d, HiringStep.CALL) == Stands.TO_DECIDE) {
+        // A question or "I want to withdraw" needs a person's answer first; so does a "no" somebody gave.
+        if (at == null || k.waiting().contains(id) || d.marks().getOrDefault(id, Map.of()).values().stream().anyMatch(m -> !m.getStatus().opensNext())) {
             return null;
+        }
+        // Further on, or a call nobody wrote about: a person decides, but the tests they have are still theirs to finish.
+        if (!active(a) || OpeningDashboardService.PLACES.indexOf(at) >= OpeningDashboardService.PLACES.indexOf(HiringStep.IN_PERSON.name())
+                || HiringProcess.stands(a, d, HiringStep.CALL) == Stands.TO_DECIDE) {
+            return onlyReminds(a, d, k, now);
         }
         InterviewRequest times = gaveTimes(a, d);
         if (times != null) {
@@ -395,8 +409,8 @@ public class ScoutPlan {
      * to pass. One reminder for the code while it is open.
      */
     private Step alongside(Application a, Data d, TakeHome h, Known k, Instant now) {
-        if (!d.marks().getOrDefault(a.getId(), Map.of()).isEmpty()) {
-            return null; // the team has taken a step with them by hand: leave the tests to them
+        if (!d.marks().getOrDefault(a.getId(), Map.of()).isEmpty() || k.did(a.getId(), REOPEN, null)) {
+            return null; // the team has taken a step with them by hand, or Scout opened what they missed: no more tests on top
         }
         if (HiringProcess.stands(a, d, HiringStep.CODING) == Stands.NOT_STARTED) {
             return step(a, "SEND_CODING", "coding", "Sent the coding assignment alongside the AI interview", null);
@@ -414,13 +428,72 @@ public class ScoutPlan {
         if (ai.getDueAt() == null || ai.getDueAt().isAfter(now)) {
             boolean soon = ai.getDueAt() != null && ai.getDueAt().isBefore(now.plus(Duration.ofDays(1)));
             boolean unopened = ai.getStatus() == AssessmentInvite.Status.SENT && ai.getSentAt() != null && ai.getSentAt().isBefore(now.minus(Duration.ofDays(2)));
-            return ai.getReminderCount() == 0 && ai.getStatus() == AssessmentInvite.Status.SENT && (soon || unopened)
+            return ai.getReminderCount() == 0 && ai.getStatus() == AssessmentInvite.Status.SENT && (soon || unopened) && !k.did(id, REOPEN, null)
                     ? step(a, "REMIND", ai.getId() + ":due", "Reminded: AI interview " + (soon ? "due within a day" : "not started yet"), ai.getId()) : null;
         }
         if (k.did(id, BACK, null) && !k.did(id, "SECOND_CHANCE", ai.getId().toString()) && ai.getStatus() != AssessmentInvite.Status.STARTED) {
             return step(a, "SECOND_CHANCE", ai.getId().toString(), "Back from hold: the AI interview is open for 2 more days", ai.getId());
         }
-        return ai.getDueAt().plus(GRACE).isBefore(now) ? unanswered(a, d, HiringStep.AI_INTERVIEW.name(), ai.getSentAt(), k) : null;
+        Step again = reopen(a, d, k, now);
+        return again != null ? again : ai.getDueAt().plus(GRACE).isBefore(now) ? unanswered(a, d, HiringStep.AI_INTERVIEW.name(), since(id, ai.getSentAt(), k), k) : null;
+    }
+
+    /** INT-65: a test they can't finish any more, or that nobody is waiting for: the AI interview whose link ended, the assignment not handed in. */
+    record Missed(AssessmentInvite ai, TakeHome code) {}
+
+    /** Null: nothing ended. The assignment comes along when it is the AI interview that ended, also one sent from somebody's own mailbox. */
+    static Missed missed(Application a, Data d, Instant now) {
+        AssessmentInvite ai = OpeningDashboardService.ai(d, a);
+        boolean ended = ai != null && OpeningDashboardService.marked(d, a, HiringStep.AI_INTERVIEW) == null && ai.getDueAt() != null && !ai.getDueAt().isAfter(now)
+                && (ai.getStatus() == AssessmentInvite.Status.SENT || ai.getStatus() == AssessmentInvite.Status.EXPIRED);
+        TakeHome h = OpeningDashboardService.coding(d, a);
+        if (h == null && ended) {
+            h = d.coding().getOrDefault(a.getId(), List.of()).stream().filter(x -> x.isUnanswered() && !TakeHome.CANCELLED.equals(x.getStatus()))
+                    .max(Comparator.comparing(TakeHome::getSentAt)).orElse(null);
+        }
+        if (h != null && (h.getSubmittedAt() != null || TakeHome.REVIEWED.equals(h.getStatus()) || OpeningDashboardService.marked(d, a, HiringStep.CODING) != null
+                || !ended && h.getDueAt().isAfter(now))) {
+            h = null;
+        }
+        return ended || h != null ? new Missed(ended ? ai : null, h) : null;
+    }
+
+    /**
+     * INT-65: everybody hears from Scout once before they leave the process, also when the deadline had passed before Scout came: what they
+     * didn't finish is open for three more days. Not after a reminder from Scout while it was open: one is enough.
+     */
+    private static Step reopen(Application a, Data d, Known k, Instant now) {
+        Missed m = missed(a, d, now);
+        UUID id = a.getId();
+        if (m == null || k.did(id, REOPEN, null) || m.ai() != null && (k.did(id, "REMIND", m.ai().getId() + ":due") || k.did(id, "SECOND_CHANCE", m.ai().getId().toString()))
+                || m.ai() == null && k.did(id, REMIND_CODING, m.code().getId() + ":due")) {
+            return null;
+        }
+        UUID about = m.ai() != null ? m.ai().getId() : m.code().getId();
+        String what = m.ai() == null ? "coding assignment" : m.code() == null ? "AI interview" : "AI interview and coding assignment";
+        return step(a, REOPEN, about.toString(), "Reminded, and open for " + MORE_DAYS + " more days (" + what + ")", about);
+    }
+
+    /** From when on an answer counts: after the tests were opened again, what they wrote before doesn't. */
+    private static Instant since(UUID id, Instant sent, Known k) {
+        AutopilotAction again = k.last(id, REOPEN, null);
+        return again == null || again.getCreatedAt().isBefore(sent) ? sent : again.getCreatedAt();
+    }
+
+    /**
+     * INT-65: a person decides how they go on (picked for an interview, or nobody wrote how the call went), but a test they were sent is
+     * still theirs to finish: Scout reminds them, and does nothing else. Not once the in person interview is arranged.
+     */
+    private Step onlyReminds(Application a, Data d, Known k, Instant now) {
+        if (!active(a) && !picked(a) || d.offers().containsKey(a.getId()) || OpeningDashboardService.started(d, a, InterviewRound.IN_PERSON)
+                || OpeningDashboardService.started(d, a, InterviewRound.HR) || OpeningDashboardService.decided(d, a, HiringStep.IN_PERSON) != null) {
+            return null;
+        }
+        AssessmentInvite ai = OpeningDashboardService.ai(d, a);
+        TakeHome h = OpeningDashboardService.coding(d, a);
+        Step s = ai != null && !OpeningDashboardService.taken(ai) && OpeningDashboardService.marked(d, a, HiringStep.AI_INTERVIEW) == null ? open(a, d, ai, k, now)
+                : h != null && h.getSubmittedAt() == null && OpeningDashboardService.marked(d, a, HiringStep.CODING) == null ? coding(a, d, h, k, now) : null;
+        return s != null && REMINDERS.contains(s.kind()) ? s : null;
     }
 
     private Step coding(Application a, Data d, TakeHome h, Known k, Instant now) {
@@ -442,9 +515,10 @@ public class ScoutPlan {
             return stands == Stands.TO_DECIDE ? lowCode(a, d, h) : null;
         }
         if (h.getDueAt().isAfter(now)) {
-            return h.getDueAt().isBefore(now.plus(Duration.ofDays(1))) ? step(a, REMIND_CODING, h.getId() + ":due", "Reminded: coding assignment due within a day", h.getId()) : null;
+            return h.getDueAt().isBefore(now.plus(Duration.ofDays(1))) && !k.did(a.getId(), REOPEN, null) ? step(a, REMIND_CODING, h.getId() + ":due", "Reminded: coding assignment due within a day", h.getId()) : null;
         }
-        return h.getDueAt().plus(GRACE).isBefore(now) ? unanswered(a, d, HiringStep.CODING.name(), h.getSentAt(), k) : null;
+        Step again = reopen(a, d, k, now);
+        return again != null ? again : h.getDueAt().plus(GRACE).isBefore(now) ? unanswered(a, d, HiringStep.CODING.name(), since(a.getId(), h.getSentAt(), k), k) : null;
     }
 
     /** They handed in code that has no score yet. */

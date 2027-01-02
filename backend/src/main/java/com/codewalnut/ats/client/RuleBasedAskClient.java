@@ -19,7 +19,7 @@ public class RuleBasedAskClient implements AskClient {
             Map.entry("interviewed", "INTERVIEWED"), Map.entry("shortlisted", "SHORTLISTED"),
             Map.entry("submitted", "SHORTLISTED"), Map.entry("selected", "OFFER_SENT"),
             Map.entry("offer", "OFFER_SENT"), Map.entry("joined", "JOINED"), Map.entry("rejected", "REJECTED"),
-            Map.entry("on hold", "ON_HOLD"));
+            Map.entry("on hold", "ON_HOLD"), Map.entry("talent pool", "ON_HOLD"));
     private static final Pattern STOP = Pattern.compile(
             "(?i)\\b(who|whom|what|which|is|are|the|a|an|of|in|for|about|show|me|list|find|tell|candidate|candidates|"
                     + "status|details|stage|please|any|all|do|does|we|have|has|with|and|how|many)\\b");

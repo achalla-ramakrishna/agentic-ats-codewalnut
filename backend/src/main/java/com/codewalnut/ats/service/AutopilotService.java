@@ -859,11 +859,12 @@ public class AutopilotService {
             case ScoutPlan.ASK_RESUME -> "📄 Résumé asked";
             case ScoutPlan.MAKE_RESUME -> "📄 ATS Generated résumé made";
             case ScoutPlan.REMIND_CODING -> "⏰ Coding reminder";
+            case ScoutPlan.REOPEN -> "⏰ Reminder, tests open again";
             case ScoutPlan.ASK_ACCESS -> "🔓 Asked to open up the code";
             case ScoutPlan.REVIEW_CODE -> "🔎 Code sent for scoring";
             case ScoutPlan.ASK_FOR_CALL -> "📞 Call times asked";
             case ScoutPlan.BOOK_CALL -> "📅 15 min call booked";
-            case ScoutPlan.HOLD -> "⏸️ Put on hold";
+            case ScoutPlan.HOLD -> "🌱 Moved to the talent pool";
             case ScoutPlan.BACK -> "↩️ Back in the process";
             default -> kind;
         };

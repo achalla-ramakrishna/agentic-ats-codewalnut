@@ -97,7 +97,7 @@ flowchart LR
   OF --> H[Hired / Placed]
 ```
 
-Any stage can exit to Rejected (reason required), Withdrawn or On hold. Stage
+Any stage can exit to Rejected (reason required), Withdrawn or Talent pool. Stage
 templates, rules and SLAs are in [pipeline.md](features/pipeline.md).
 
 ## Features

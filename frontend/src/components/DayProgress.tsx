@@ -20,20 +20,20 @@ const LEGEND: [Tone, string][] = [
   ['WORK', 'Under way'],
   ['GOOD', 'Work received or step passed'],
   ['DATE', 'Interview booked'],
-  ['WAIT', 'Needs action or on hold'],
+  ['WAIT', 'Needs action or in the talent pool'],
   ['STOP', 'Rejected'],
 ]
 const Dot = ({ tone }: { tone: Tone }) => (tone === 'PLAIN' ? null : <span className={`day-dot day-dot-${tone.toLowerCase()}`} aria-hidden="true" />)
 
 /**
- * PIPE-73: what a person's status can become in the row: a hiring step they passed or failed, in the order of the steps, or on hold or
- * rejected. Failing a step rejects them (PIPE-70), so it needs a reason too.
+ * PIPE-73: what a person's status can become in the row: a hiring step they passed or failed, in the order of the steps, or the talent
+ * pool (INT-66) or rejected. Failing a step rejects them (PIPE-70), so it needs a reason too.
  */
 const STEPS = HIRING_STEPS.flatMap(({ key, label }) => (key === 'RESUME' || key === 'OFFER' ? [] : [{ key, label }]))
 type Status = `${StartKey} ${'passed' | 'failed'}` | 'ON_HOLD' | 'REJECTED'
 const stepLabel = (key: StartKey) => STEPS.find((s) => s.key === key)!.label
 const parts = (s: Status) => s.split(' ') as [StartKey, 'passed' | 'failed']
-const statusName = (s: Status) => (s === 'ON_HOLD' ? 'On hold' : s === 'REJECTED' ? 'Rejected' : `${stepLabel(parts(s)[0])} ${parts(s)[1]}`)
+const statusName = (s: Status) => (s === 'ON_HOLD' ? 'Talent pool' : s === 'REJECTED' ? 'Rejected' : `${stepLabel(parts(s)[0])} ${parts(s)[1]}`)
 const rejects = (s: Status | '') => s === 'REJECTED' || s.endsWith(' failed')
 
 /** PIPE-72: who has to act, as the filter says it. */
@@ -41,7 +41,7 @@ const TURNS: [Turn, string][] = [
   ['US', 'Needs you'],
   ['CANDIDATE', 'Waiting for the candidate'],
   ['BOOKED', 'Interview booked'],
-  ['OUT', 'On hold or rejected'],
+  ['OUT', 'Talent pool or rejected'],
 ]
 
 const words = (p: ProgressPerson) =>
