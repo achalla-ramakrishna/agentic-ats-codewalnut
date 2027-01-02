@@ -197,6 +197,12 @@ public class InterviewRequestService {
                 + "We'll confirm one of them with a calendar invite.\n\nBest regards,\nThe CodeWalnut hiring team";
     }
 
+    /** INT-61: who takes it and how long it is, for finding a free time. */
+    @Transactional(readOnly = true)
+    public InterviewRequest request(UUID id) {
+        return requestRepository.findById(id).orElseThrow(() -> new NotFoundException("Not found"));
+    }
+
     private String teamBody(AppUser actor, AppUser to, AppUser scheduler, List<AppUser> interviewers, List<Application> apps,
             List<InterviewRequest> made, CreateRequest r, String baseUrl) {
         boolean isScheduler = scheduler != null && scheduler.getId().equals(to.getId()) && !interviewers.contains(to);

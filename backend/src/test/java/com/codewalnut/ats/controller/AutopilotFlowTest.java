@@ -389,7 +389,7 @@ class AutopilotFlowTest {
         assertThat((List<Integer>) JsonPath.read(dash, "$.funnel[?(@.key=='recommend')].count")).containsExactly(1);
         assertThat((List<Integer>) JsonPath.read(dash, "$.funnel[?(@.key=='codingHire')].count")).containsExactly(1);
         assertThat((String) JsonPath.read(dash, "$.rows[0].interview")).isEqualTo("Accepted");
-        assertThat((String) JsonPath.read(dash, "$.rows[0].waitingOn")).isEqualTo("HR (book the round)");
+        assertThat((String) JsonPath.read(dash, "$.rows[0].waitingOn")).isEqualTo("You (book the HR round)");
         String journey = ok(RECRUITER, get("/api/v1/applications/" + meera + "/journey"), null);
         assertThat((List<String>) JsonPath.read(journey, "$.events[*].title")).contains("AI interview sent", "AI interview taken: AI score 82",
                 "Coding assignment sent", "Asked for in person interview times", "In person interview booked");

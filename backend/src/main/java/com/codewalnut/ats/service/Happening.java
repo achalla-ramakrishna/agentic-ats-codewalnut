@@ -45,13 +45,14 @@ final class Happening {
             return a.getStage().getLabel() + (reached == null ? " before the first step" : " at " + name(reached));
         }
         String at = OpeningDashboardService.place(a, d);
-        String how = at.equals(OpeningDashboardService.nextStep(a, d)) ? toStart(at) + before(a, d, at) : OFFER.equals(at) ? offer(a, d) : underWay(a, d, at, score, now);
+        String how = HiringProcess.RESUME.equals(at) ? (d.fit().containsKey(a.getId()) ? "résumé match " + d.fit().get(a.getId()) + "%, AI interview not sent yet" : "no résumé read yet")
+                : at.equals(OpeningDashboardService.nextStep(a, d)) ? toStart(at) + before(a, d, at) : OFFER.equals(at) ? offer(a, d) : underWay(a, d, at, score, now);
         return name(at) + ": " + how + alsoOpen(a, d, at, now);
     }
 
     /** "Step 3 - Coding assignment", as on every page. */
     static String name(String step) {
-        return "Step " + (PLACES.indexOf(step) + 1) + " - " + (OFFER.equals(step) ? "Offer" : HiringStep.valueOf(step).getLabel());
+        return "Step " + (PLACES.indexOf(step) + 1) + " - " + (OFFER.equals(step) ? "Offer" : HiringProcess.RESUME.equals(step) ? "Résumé check" : HiringStep.valueOf(step).getLabel());
     }
 
     /** The furthest step that began for someone who is out. */
@@ -74,8 +75,10 @@ final class Happening {
 
     /** What brought them here: " (AI interview passed, score 78)". */
     private static String before(Application a, Data d, String at) {
-        for (int i = PLACES.indexOf(at) - 1; i >= 0; i--) {
-            HiringStep step = HiringStep.values()[i];
+        for (HiringStep step : List.of(HiringStep.values()).reversed()) {
+            if (step.name().equals(at)) {
+                continue;
+            }
             StepStatus mark = OpeningDashboardService.decided(d, a, step);
             if (mark == StepStatus.SKIPPED || mark == null && !done(a, d, step)) {
                 continue;
@@ -93,7 +96,7 @@ final class Happening {
             case AI_INTERVIEW -> OpeningDashboardService.taken(OpeningDashboardService.ai(d, a));
             case CODING -> {
                 TakeHome h = OpeningDashboardService.coding(d, a);
-                yield h != null && TakeHome.REVIEWED.equals(h.getStatus());
+                yield h != null && (TakeHome.REVIEWED.equals(h.getStatus()) || HiringProcess.stands(a, d, step) == HiringProcess.Stands.PASSED);
             }
             case IN_PERSON -> AutopilotService.hire(OpeningDashboardService.feedback(d, a, InterviewRound.IN_PERSON));
             case HR -> AutopilotService.hire(OpeningDashboardService.feedback(d, a, InterviewRound.HR));
@@ -104,10 +107,10 @@ final class Happening {
         return switch (step) {
             case CALL -> OpeningDashboardService.started(d, a, InterviewRound.SCREENING) ? "accepted" : "taken with the AI"
                     + points(OpeningDashboardService.chat(d, a));
-            case AI_INTERVIEW -> (OpeningDashboardService.selected(d, a) ? "passed" : "taken") + points(OpeningDashboardService.ai(d, a));
+            case AI_INTERVIEW -> (HiringProcess.stands(a, d, step) == HiringProcess.Stands.PASSED ? "passed" : "taken") + points(OpeningDashboardService.ai(d, a));
             case CODING -> {
                 TakeHome h = OpeningDashboardService.coding(d, a);
-                yield h.getVerdict() == null ? "reviewed" : lower(h.verdictLabel());
+                yield h.getVerdict() != null ? lower(h.verdictLabel()) : d.codeScores().containsKey(h.getId()) ? "handed in, coding score " + d.codeScores().get(h.getId()) : "handed in";
             }
             case IN_PERSON, HR -> "accepted";
         };
@@ -174,7 +177,8 @@ final class Happening {
                     yield "taken, being scored";
                 }
                 List<AiInterviewVerdict> said = d.verdicts().getOrDefault(i.getId(), List.of());
-                yield "taken" + points(i) + (i.getAssessment().getFormat() == Assessment.Format.CALL ? "" : said.isEmpty() ? ", waiting for review"
+                yield "taken" + points(i) + (i.getAssessment().getFormat() == Assessment.Format.CALL ? "" : said.isEmpty()
+                        ? (i.getAiScore() != null && i.getAiScore() < HiringProcess.AI_PASS ? ", below " + HiringProcess.AI_PASS + ", someone has to decide" : ", waiting for review")
                         : ", reviewed as " + said.stream().map(v -> v.getDecision().label()).distinct().collect(Collectors.joining(" and "))
                                 + ", someone has to decide");
             }
@@ -187,7 +191,7 @@ final class Happening {
     private static String coding(TakeHome h, String score, Instant now) {
         return switch (h.getStatus()) {
             case TakeHome.REVIEWED -> "reviewed" + (h.getVerdict() == null ? "" : " as " + h.verdictLabel()) + ", someone has to decide";
-            case TakeHome.SUBMITTED -> "handed in" + (score == null ? "" : ", coding score " + score) + ", waiting for review";
+            case TakeHome.SUBMITTED -> "handed in" + (score == null ? ", waiting for review" : ", coding score " + score + ", below " + HiringProcess.CODE_PASS + ", someone has to decide");
             default -> h.getDueAt().isBefore(now) ? "not handed in, it was due " + day(h.getDueAt()) : "sent, not handed in yet, due " + day(h.getDueAt());
         };
     }
@@ -198,7 +202,17 @@ final class Happening {
         if ("CODING".equals(at) && ai != null && !OpeningDashboardService.taken(ai) && OpeningDashboardService.marked(d, a, HiringStep.AI_INTERVIEW) == null) {
             return "; AI interview " + invite(d, ai, now);
         }
-        if (PLACES.indexOf(at) < PLACES.indexOf("CODING") && OpeningDashboardService.coding(d, a) == null) {
+        TakeHome h = OpeningDashboardService.coding(d, a);
+        HiringProcess.Stands call = PLACES.indexOf(at) < PLACES.indexOf("CALL") ? HiringProcess.stands(a, d, HiringStep.CALL) : null;
+        if (h == null && OpeningDashboardService.started(d, a, InterviewRound.SCREENING) && OpeningDashboardService.decided(d, a, HiringStep.CALL) == null
+                && (call == HiringProcess.Stands.UNDER_WAY || call == HiringProcess.Stands.TO_DECIDE)) {
+            return "; 15 min call " + round(a, d, InterviewRound.SCREENING, now);
+        }
+        if ("AI_INTERVIEW".equals(at) && h != null && OpeningDashboardService.marked(d, a, HiringStep.CODING) == null) {
+            Integer code = d.codeScores().get(h.getId());
+            return "; coding assignment " + (h.getSubmittedAt() != null ? "handed in" + (code == null ? "" : ", coding score " + code) : coding(h, null, now));
+        }
+        if (PLACES.indexOf(at) < PLACES.indexOf("CODING") && h == null) {
             return d.coding().getOrDefault(a.getId(), List.of()).stream().map(TakeHome::getSentAt).max(Instant::compareTo)
                     .map(sent -> "; coding assignment emailed on " + day(sent) + ", nothing handed in").orElse("");
         }

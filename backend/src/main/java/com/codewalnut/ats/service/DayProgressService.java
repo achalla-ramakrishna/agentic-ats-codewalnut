@@ -158,8 +158,10 @@ public class DayProgressService {
         Map<UUID, String> starts = joining.starts(listed, d);
         Map<UUID, Glance> glances = atAGlance.of(listed, d, scores, starts, now);
         String codingPage = startOfDay.codingPage(actor);
+        Set<UUID> byScout = startOfDay.byScout();
         Function<Application, Row> row = a -> row(a, d, new Known(did.getOrDefault(a.getId(), List.of()), near.get(a.getId()), closed.get(a.getId()), notes.get(a.getId()),
-                starts.get(a.getId()), asked.get(a.getId()), percent(OpeningDashboardService.coding(d, a), scores), codingPage, glances.get(a.getId())), from, now);
+                starts.get(a.getId()), asked.get(a.getId()), percent(OpeningDashboardService.coding(d, a), scores), codingPage, glances.get(a.getId()),
+                byScout.contains(a.getJob().getId()) && ScoutPlan.alone(a, d)), from, now);
         List<Row> rows = Stream.concat(today.stream().map(row).sorted(Comparator.comparing(Row::at).reversed()), more.stream().map(row)).toList();
         return new Progress(day, calls, (int) taken.stream().filter(i -> !i.getSubmittedAt().isBefore(from)).count(),
                 people(handedIn.stream().filter(h -> !h.getSubmittedAt().isBefore(from)).toList()), (int) takeHomes.peopleSentSince(from),
@@ -278,21 +280,26 @@ public class DayProgressService {
 
     /** What the row of one person is made from. */
     private record Known(List<Did> did, Near near, NextStep.Closed closed, DayNote note, String starts, AutopilotAction asked, Integer score, String codingPage,
-            Glance glance) {}
+            Glance glance, boolean scout) {}
 
     private static Row row(Application a, Data d, Known k, Instant from, Instant now) {
         List<Did> all = k.did();
         boolean over = over(a);
         Comparator<Did> furthest = Comparator.comparing(Did::step).thenComparing(Did::at);
-        Did open = over ? null : all.stream().filter(Did::open).max(furthest).orElse(null);
+        Did open = over || k.scout() ? null : all.stream().filter(Did::open).max(furthest).orElse(null);
         Did last = open != null ? open : all.stream().max(furthest).orElse(null);
         String outcome = over ? a.getStage().getLabel() : last == null ? null : last.outcome();
         Instant at = all.stream().map(Did::at).max(Instant::compareTo).orElse(a.getUpdatedAt() == null ? from : a.getUpdatedAt());
         String status = UpdateWords.status(a, d, false, now);
         // Somebody nothing happened to yet: the step they are at, so a result that came another way can be said in the row.
-        String place = last == null ? OpeningDashboardService.place(a, d) : last.step().name();
+        String at0 = OpeningDashboardService.place(a, d);
+        String place = last != null ? last.step().name() : HiringProcess.RESUME.equals(at0) ? HiringStep.AI_INTERVIEW.name() : at0;
+        HiringProcess.Clock clock = HiringProcess.clock(a, d, null, now);
         List<NextStep.Next> moves = NextStep.moves(a, d, open != null ? open.step() : k.near() == null ? null : k.near().missing(), k.closed(), now);
-        boolean asked = k.asked() != null && !moves.isEmpty();
+        if (k.scout()) {
+            moves = moves.stream().map(NextStep::byScout).distinct().toList();
+        }
+        boolean asked = k.asked() != null && (!moves.isEmpty() || a.getStage() == Stage.ON_HOLD);
         if (asked) {
             moves = Stream.concat(Stream.of(NextStep.answer(a, k.asked().getDetail())), moves.stream()).toList();
         }
@@ -304,7 +311,7 @@ public class DayProgressService {
                 UpdateWords.tone(status), what, outcome, moves.stream().map(NextStep.Next::text).toList(),
                 over || OpeningDashboardService.OFFER.equals(place) || d.offers().containsKey(a.getId()) ? null : place, open == null ? null : open.form(), k.starts(),
                 k.note(), actions, moves.stream().anyMatch(NextStep.Next::decide), NextStep.turn(moves).name(), NextStep.distance(a, d, now), asked, k.score(), since,
-                Stream.of(HiringStep.values()).filter(s -> OpeningDashboardService.marked(d, a, s) == StepStatus.PASSED).map(HiringStep::name).toList(), k.glance()),
+                Stream.of(HiringStep.values()).filter(s -> OpeningDashboardService.marked(d, a, s) == StepStatus.PASSED).map(HiringStep::name).toList(), k.glance(), clock != null && clock.late()),
                 open != null, at);
     }
 
@@ -353,13 +360,14 @@ public class DayProgressService {
         return new Did(step, i.getSubmittedAt(), (call ? "AI Coffee Chat" : "AI interview") + on(i.getSubmittedAt(), from) + (!scored ? " taken, not scored yet"
                 : i.getAiScore() == null ? " taken" : ": " + i.getAiScore() + " out of 100"),
                 marked(d, a, step, said.isEmpty() ? null : said.stream().map(v -> v.getDecision().label()).distinct().collect(Collectors.joining(", "))),
-                scored && said.isEmpty() && !further && nobodyDecided(d, a, step), null);
+                scored && said.isEmpty() && !further && nobodyDecided(d, a, step, i.getSubmittedAt())
+                        && (call || i.getAiScore() == null || i.getAiScore() < HiringProcess.AI_PASS), null); // INT-60: a passing score needs nobody
     }
 
     private static Did assignment(TakeHome h, Summary s, Application a, Data d, Instant from) {
         String score = s == null ? "" : s.score() != null ? ": coding score " + s.total() : CodeReview.BLOCKED.equals(s.status()) ? ", but the code can't be opened" : "";
         return new Did(HiringStep.CODING, h.getSubmittedAt(), "Coding assignment handed in" + on(h.getSubmittedAt(), from) + score, marked(d, a, HiringStep.CODING, h.verdictLabel()),
-                !TakeHome.REVIEWED.equals(h.getStatus()) && nobodyDecided(d, a, HiringStep.CODING), null);
+                !TakeHome.REVIEWED.equals(h.getStatus()) && nobodyDecided(d, a, HiringStep.CODING, h.getSubmittedAt()) && d.codeScores().getOrDefault(h.getId(), 0) < HiringProcess.CODE_PASS, null);
     }
 
     /** The team said today how a step of another day went. */
@@ -377,9 +385,10 @@ public class DayProgressService {
         return m == null ? recorded : m.getStatus().getLabel();
     }
 
-    /** Neither this step nor a later one has a result, and no interview with a person was arranged after it. */
-    private static boolean nobodyDecided(Data d, Application a, HiringStep step) {
-        return d.marks().getOrDefault(a.getId(), Map.of()).keySet().stream().noneMatch(s -> s.compareTo(step) >= 0)
+    /** This step has no result, no later one got one since, and no interview with a person was arranged after it. A call before the tests decides nothing about them. */
+    private static boolean nobodyDecided(Data d, Application a, HiringStep step, Instant since) {
+        return d.marks().getOrDefault(a.getId(), Map.of()).entrySet().stream()
+                .noneMatch(m -> m.getKey() == step || m.getKey().compareTo(step) > 0 && m.getValue().getMarkedAt().isAfter(since))
                 && !OpeningDashboardService.started(d, a, InterviewRound.IN_PERSON) && !OpeningDashboardService.started(d, a, InterviewRound.HR);
     }
 }

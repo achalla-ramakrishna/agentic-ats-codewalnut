@@ -15,7 +15,7 @@ const glance: Glance = {
 const person = (name: string, more: Partial<ProgressPerson> = {}): ProgressPerson => ({
   applicationId: `a-${name}`, name, phone: null, jobTitle: 'Java Developer', status: '15 min call done', tone: 'WAIT', starts: null, what: ['15 min call at 3:00 PM, with ravi'], outcome: null, next: ['You decide: AI interview or reject'],
   step: 'CALL', feedback: null, note: null, jobId: 'j1', actions: [{ label: 'Send AI interview', start: 'AI_INTERVIEW', link: null }], reject: true, turn: 'US',
-  distance: 15, asked: false, score: null, passed: [], since: '2026-12-30T09:30:00Z', glance, ...more,
+  late: false, distance: 15, asked: false, score: null, passed: [], since: '2026-12-30T09:30:00Z', glance, ...more,
 })
 const day: Progress = {
   day: '2026-12-30', calls: 9, aiInterviews: 2, handedIn: 1, assignmentsSent: 4, rejected: 1,
@@ -226,12 +226,12 @@ describe('Progress of the day (PIPE-65)', () => {
     const list = await screen.findByRole('combobox', { name: 'Change the status of Asha' })
     expect(within(list).getAllByRole<HTMLOptionElement>('option').map((o) => [o.textContent, o.disabled])).toEqual([
       ['Change status', false],
-      ['15 min call passed ✓', true],
-      ['15 min call failed', false],
       ['AI interview passed', false],
       ['AI interview failed', false],
       ['Coding assignment passed ✓', true],
       ['Coding assignment failed', false],
+      ['15 min call passed ✓', true],
+      ['15 min call failed', false],
       ['In person interview passed', false],
       ['In person interview failed', false],
       ['HR round passed', false],
@@ -239,6 +239,12 @@ describe('Progress of the day (PIPE-65)', () => {
       ['On hold', false],
       ['Rejected', false],
     ])
+  })
+
+  it('INT-60: says who has been at their step for too long', async () => {
+    open(of(person('Asha', { late: true }), person('Ravi')))
+    expect(await screen.findAllByText('Over the time limit')).toHaveLength(1)
+    expect(screen.getByText('Over the time limit').closest('li')).toHaveTextContent('Asha')
   })
 
   it('PIPE-73: saves the step that was chosen, whatever step they are at, and the button follows', async () => {

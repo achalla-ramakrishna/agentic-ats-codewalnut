@@ -16,6 +16,26 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2027-01-02-fixed-process',
+    date: '2027-01-02',
+    title: '🪜 One hiring process, tests first',
+    summary:
+      'Every opening now has the same seven steps: résumé check, AI interview, coding assignment, 15 min call, in person interview, HR round, offer. A match of 50%, 60 in the AI interview and 70 for the code pass by themselves, so your first call is with somebody who passed both tests. Each step has a time limit, and you see who is over it.',
+    steps: ['Open Hiring steps and press a step: the line under the ladder says what passes it and how long it may take.', 'Names in the list say how long they have been there, in red when that is too long.'],
+    link: { to: '/interviews', label: 'Open Hiring steps' },
+    capability: 'VIEW_CANDIDATES',
+  },
+  {
+    id: '2027-01-02-scout-runs-the-process',
+    date: '2027-01-02',
+    title: '🧭 Scout can run the steps before your call',
+    summary:
+      'Turn Scout on for an opening, and it sends the tests and reminders, moves people on by their scores, puts on hold who scores too low or doesn’t answer, and books your 15 min calls. Who sent no résumé but fits gets an ATS Generated one from their Naukri details. Scout never rejects anyone, and it is off until you turn it on.',
+    steps: ['Open an opening, then Settings and Scout: read the rules and what Scout would do now, with names.', 'Press “Turn Scout on” when you agree. Home then says what it did today.'],
+    link: { to: '/jobs', label: 'Open Openings' },
+    capability: 'MANAGE_JOBS',
+  },
+  {
     id: '2027-01-01-ladder-picture',
     date: '2027-01-01',
     title: '🚩 See your candidates climb the ladder',

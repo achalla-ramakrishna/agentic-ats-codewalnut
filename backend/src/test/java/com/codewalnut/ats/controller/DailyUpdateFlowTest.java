@@ -221,7 +221,7 @@ class DailyUpdateFlowTest {
         Map<String, Object> made = update(lotus);
         assertThat(each(made, "name")).containsExactly("Mira", "Gopal");
         assertThat(each(made, "status")).containsExactly("15 min call done", "Rejected");
-        assertThat(each(made, "next")).containsExactly("CodeWalnut: decide on the next step", "None");
+        assertThat(each(made, "next")).containsExactly("CodeWalnut: send the AI interview", "None"); // INT-60: the tests come next
         assertThat(each(made, "notes")).as("our notes stay with us").containsExactly("", "");
         assertThat(each(made, "phone")).containsOnlyNulls();
         assertThat(each(made, "jobTitle")).containsOnlyNulls();

@@ -67,7 +67,8 @@ describe('Openings page (JOB-13)', () => {
     expect(within(cards).queryByText('Data Engineer')).not.toBeInTheDocument()
     const reached = await within(cards).findByRole('list', { name: 'Where they are' })
     expect(within(reached).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      'Step 1 - 15 min call 7', 'Step 2 - AI interview 0', 'Step 3 - Coding assignment 2', 'Step 4 - In person interview 0', 'Step 5 - HR round 0', 'Step 6 - Offer 0',
+      'Step 1 - Résumé check 0', 'Step 2 - AI interview 0', 'Step 3 - Coding assignment 2', 'Step 4 - 15 min call 7', 'Step 5 - In person interview 0', 'Step 6 - HR round 0',
+      'Step 7 - Offer 0',
     ])
     expect(cards).toHaveTextContent('13 candidates · 3 needed')
   })

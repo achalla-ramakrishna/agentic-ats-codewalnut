@@ -58,7 +58,7 @@ export function StartOfDay({ openings, version = 0 }: { openings: { id: string; 
     <Card>
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
         <h2 className="list-title">
-          New people to call first{day && day.fresh.total > 0 && <span className="muted"> ({day.fresh.total})</span>}
+          New people to start with{day && day.fresh.total > 0 && <span className="muted"> ({day.fresh.total})</span>}
         </h2>
         {openings.length > 1 && (
           <select className="select" aria-label="Opening" value={jobId} onChange={(e) => setJobId(e.target.value)} style={{ maxWidth: '100%' }}>
@@ -72,8 +72,8 @@ export function StartOfDay({ openings, version = 0 }: { openings: { id: string; 
         )}
       </div>
       <p className="muted" style={{ margin: '4px 0 0' }}>
-        Nobody has called them yet. In order of résumé match, good projects and who can join soonest. Nothing goes to a candidate until you
-        send it.
+        Nothing was started with them yet. In order of résumé match, good projects and who can join soonest. Nothing goes to a candidate
+        until you send it.
       </p>
       {notice && (
         <div role="status" className="alert alert-info">
@@ -130,7 +130,7 @@ function PeopleList({
   if (total === 0) return <p className="muted day-list">Nobody new with a good match.</p>
   return (
     <section className="day-list">
-      <ol className="list-rows" aria-label="New people to call first">
+      <ol className="list-rows" aria-label="New people to start with">
         {(all ? people : people.slice(0, SHOWN)).map((p, i) => (
           <li key={p.applicationId} className="list-row">
             <span className="day-no" aria-hidden="true">
@@ -161,9 +161,15 @@ function PeopleList({
                   Spoke to them
                 </Button>
               )}
-              <Button size="sm" aria-label={`${p.action}: ${p.name}`} onClick={() => onStart(p)}>
-                {p.action}
-              </Button>
+              {p.next ? (
+                <Button size="sm" aria-label={`${p.action}: ${p.name}`} onClick={() => onStart(p)}>
+                  {p.action}
+                </Button>
+              ) : (
+                <Link className="btn btn-primary btn-sm" aria-label={`${p.action}: ${p.name}`} to={p.link ?? `/candidates/${p.applicationId}`}>
+                  {p.action}
+                </Link>
+              )}
             </div>
           </li>
         ))}

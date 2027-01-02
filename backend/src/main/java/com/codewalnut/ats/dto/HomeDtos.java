@@ -51,11 +51,12 @@ public final class HomeDtos {
      * PIPE-72: actions: what to press for what comes next, the most important first; reject: rejecting them is the other way on; turn: who has
      * to act, US, CANDIDATE, BOOKED, NOBODY or OUT; distance: how far from an offer, the nearest lowest; asked: they wait for an answer to an
      * email; score: the AI's for their code, of 100, null: none; since: when they started to wait;
-     * passed (PIPE-73): the hiring steps somebody said they passed; glance (PIPE-74): what a decision about them needs.
+     * passed (PIPE-73): the hiring steps somebody said they passed; glance (PIPE-74): what a decision about them needs;
+     * late (INT-60): they have been at their step longer than it may take.
      */
     public record DayPerson(UUID applicationId, String name, String phone, UUID jobId, String jobTitle, String status, String tone, List<String> what, String outcome,
             List<String> next, String step, String feedback, String starts, DayNote note, List<DayAction> actions, boolean reject, String turn, int distance,
-            boolean asked, Integer score, Instant since, List<String> passed, Glance glance) {}
+            boolean asked, Integer score, Instant since, List<String> passed, Glance glance, boolean late) {}
 
     /**
      * PIPE-74: steps: the five hiring steps in order, each with where it stands; background: years, role and place in one line, null: not

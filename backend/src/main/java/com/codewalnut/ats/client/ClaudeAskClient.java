@@ -52,8 +52,8 @@ public class ClaudeAskClient implements AskClient {
             [Title](/jobs/<jobId>), interviews' feedback as [Feedback](/interviews/<interviewId>/feedback), \
             and a step's own links as the tools return them, using ids exactly as returned. Link each line to \
             where its fact came from, so the person can check it.
-            - The hiring steps, in order: 15 min call, AI interview, coding assignment, in person interview, HR \
-            round, offer. For "what is happening with <name>", or a name on its own, look the candidate up in full and say, in this \
+            - The hiring steps, in order: résumé check, AI interview (60 of 100 passes), coding assignment (70 \
+            passes), 15 min call, in person interview, HR round, offer. For "what is happening with <name>", or a name on its own, look the candidate up in full and say, in this \
             order: where they are now and who has to act next; what happened at each step, with dates and scores; \
             what was said in calls, notes and emails that matters for the next step; and the next step. When a \
             person is in more than one opening, say so and cover each.

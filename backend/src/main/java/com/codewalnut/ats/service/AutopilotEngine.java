@@ -48,8 +48,10 @@ import org.springframework.util.StringUtils;
 @Service
 public class AutopilotEngine {
 
-    private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
+    static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
     private static final int MAX_PER_RUN = 40;
+    /** Most of these only put somebody on hold; the emails have their own limit (INT-61). */
+    private static final int MAX_BY_SCOUT = 300;
 
     private final AutopilotService autopilot;
     private final AutopilotGoogle google;
@@ -66,13 +68,17 @@ public class AutopilotEngine {
     private final InterviewerService interviewerService;
     private final ReviewAssignmentService reviewAssignments;
     private final FeedbackAskService feedbackAsks;
+    private final MessageService messages;
+    private final CodeReviewService codeReviews;
+    private final ProfileResumeService profileResumes;
     private final String publicUrl;
 
     public AutopilotEngine(AutopilotService autopilot, AutopilotGoogle google, MailClient mailClient, AppUserRepository userRepository,
             ApplicationRepository applicationRepository, Members members, AccessPolicy accessPolicy, AiTechInterviewService techInterviews,
             AssessmentInviteService inviteService, TakeHomeService takeHomes, InterviewRequestService interviewRequests,
             TrackerService trackerService, InterviewerService interviewerService, ReviewAssignmentService reviewAssignments,
-            FeedbackAskService feedbackAsks, @Value("${ats.public-url:}") String publicUrl) {
+            FeedbackAskService feedbackAsks, MessageService messages, CodeReviewService codeReviews,
+            ProfileResumeService profileResumes, @Value("${ats.public-url:}") String publicUrl) {
         this.autopilot = autopilot;
         this.google = google;
         this.mailClient = mailClient;
@@ -88,6 +94,9 @@ public class AutopilotEngine {
         this.interviewerService = interviewerService;
         this.reviewAssignments = reviewAssignments;
         this.feedbackAsks = feedbackAsks;
+        this.messages = messages;
+        this.codeReviews = codeReviews;
+        this.profileResumes = profileResumes;
         this.publicUrl = publicUrl;
     }
 
@@ -136,7 +145,7 @@ public class AutopilotEngine {
         int proposed = 0;
         int failed = 0;
         try {
-            List<AutopilotService.Step> steps = plan.steps().stream().limit(MAX_PER_RUN).toList();
+            List<AutopilotService.Step> steps = plan.steps().stream().limit(plan.setting().isFixedProcess() ? MAX_BY_SCOUT : MAX_PER_RUN).toList();
             for (AutopilotService.Step step : steps) {
                 String status;
                 String detail = step.detail();
@@ -188,9 +197,10 @@ public class AutopilotEngine {
                 yield step.detail();
             }
             case "SEND_CODING" -> {
-                var r = takeHomes.send(owner, new SendRequest(one, s.getCodingTemplate(), s.getCodingRevision(),
-                        com.codewalnut.ats.bank.TakeHomeTemplates.of(s.getCodingTemplate()).defaultHours(), 5,
-                        s.getCodingReviewer(), null, true), base);
+                String template = s.isFixedProcess() ? "GREENFIELD" : s.getCodingTemplate();
+                var r = takeHomes.send(owner, new SendRequest(one, template, s.isFixedProcess() ? "main" : s.getCodingRevision(),
+                        com.codewalnut.ats.bank.TakeHomeTemplates.of(template).defaultHours(), s.isFixedProcess() ? ScoutPlan.DAYS : 5,
+                        s.isFixedProcess() ? null : s.getCodingReviewer(), null, true), base);
                 if (r.sent() == 0) {
                     throw new IllegalStateException(r.message());
                 }
@@ -259,6 +269,48 @@ public class AutopilotEngine {
                 yield step.detail();
             }
             case "FLAG" -> step.detail();
+            case ScoutPlan.ASK_RESUME, ScoutPlan.REMIND_CODING, ScoutPlan.ASK_ACCESS -> {
+                ScoutWords.Mail mail = ScoutWords.of(step.kind(), applicationRepository.findById(step.applicationId()).orElseThrow());
+                var sent = messages.post(owner, step.applicationId(), new com.codewalnut.ats.dto.MessageDtos.PostMessageRequest(
+                        com.codewalnut.ats.domain.MessageChannel.CANDIDATE, mail.body(), mail.subject(), true, false, mail.template()), base);
+                if (!sent.emailed()) {
+                    throw new IllegalStateException("the email didn't go out");
+                }
+                yield step.detail();
+            }
+            case ScoutPlan.MAKE_RESUME -> {
+                profileResumes.make(owner, step.applicationId());
+                yield step.detail();
+            }
+            case ScoutPlan.REVIEW_CODE -> {
+                codeReviews.run(owner, step.ref(), null);
+                yield step.detail();
+            }
+            case ScoutPlan.ASK_FOR_CALL -> {
+                var r = interviewRequests.create(owner, new CreateRequest(one, List.of(owner.getEmail()), null, ScoutPlan.CALL_MINUTES,
+                        "15 min call: " + step.candidate() + " for " + plan.jobTitle(), null, com.codewalnut.ats.domain.InterviewRound.SCREENING), base);
+                if (r.created() == 0) {
+                    throw new IllegalStateException(r.message());
+                }
+                yield step.detail();
+            }
+            case ScoutPlan.BOOK_CALL -> {
+                com.codewalnut.ats.domain.InterviewRequest asked = interviewRequests.request(step.ref());
+                LocalDateTime start = slot(AutopilotService.split(asked.getInterviewers()), asked.getDurationMinutes(), step.windows(), true);
+                if (start == null) {
+                    throw new IllegalStateException("no free slot on a working day in the times they gave; pick one under Hiring steps");
+                }
+                String notice = interviewRequests.schedule(owner, step.ref(), start, base).notice();
+                yield step.detail() + " for " + start.toLocalDate() + " " + start.toLocalTime() + " (India time)" + (notice == null ? "" : ". " + notice);
+            }
+            case ScoutPlan.HOLD -> {
+                trackerService.moveStage(owner, step.applicationId(), new com.codewalnut.ats.dto.TrackerDtos.MoveStageRequest(Stage.ON_HOLD, "Scout: " + step.detail()));
+                yield step.detail();
+            }
+            case ScoutPlan.BACK -> {
+                trackerService.moveStage(owner, step.applicationId(), new com.codewalnut.ats.dto.TrackerDtos.MoveStageRequest(Stage.SOURCED, "Scout: " + step.detail()));
+                yield step.detail();
+            }
             default -> throw new IllegalStateException("unknown step " + step.kind());
         };
     }
@@ -303,16 +355,21 @@ public class AutopilotEngine {
 
     /** The first start inside the candidate's windows, at least 3 hours ahead, when the interviewers are free. */
     LocalDateTime slot(AutopilotSetting s, List<Window> windows) {
+        return slot(AutopilotService.split(s.getInterviewers()), s.getInterviewMinutes(), windows, false);
+    }
+
+    /** workingHours: only Monday to Friday, 9 to 6. */
+    LocalDateTime slot(List<String> who, int minutes, List<Window> windows, boolean workingHours) {
         if (windows == null || windows.isEmpty()) {
             return null;
         }
         Instant earliest = Instant.now().plus(Duration.ofHours(3));
         Instant from = windows.stream().map(w -> w.date().atTime(w.from()).atZone(INDIA).toInstant()).min(Instant::compareTo).orElse(earliest);
         Instant to = windows.stream().map(w -> w.date().atTime(w.to()).atZone(INDIA).toInstant()).max(Instant::compareTo).orElse(earliest);
-        List<String> people = new ArrayList<>(AutopilotService.split(s.getInterviewers()));
+        List<String> people = new ArrayList<>(who);
         List<Instant[]> busy = mailClient instanceof com.codewalnut.ats.client.GmailClient && to.isAfter(earliest)
                 ? google.busy(google.accessToken(), people, from.isBefore(earliest) ? earliest : from, to) : List.of();
-        Duration length = Duration.ofMinutes(s.getInterviewMinutes());
+        Duration length = Duration.ofMinutes(minutes);
         for (Window w : windows.stream().sorted(java.util.Comparator.comparing(Window::date).thenComparing(Window::from)).toList()) {
             LocalDateTime t = w.date().atTime(w.from());
             LocalDateTime end = w.date().atTime(w.to());
@@ -320,7 +377,8 @@ public class AutopilotEngine {
                 Instant start = t.atZone(INDIA).toInstant();
                 Instant finish = start.plus(length);
                 boolean clash = busy.stream().anyMatch(b -> start.isBefore(b[1]) && finish.isAfter(b[0]));
-                if (!start.isBefore(earliest) && !clash) {
+                boolean off = workingHours && (t.getDayOfWeek().getValue() > 5 || t.getHour() < 9 || t.plus(length).isAfter(t.toLocalDate().atTime(18, 0)));
+                if (!start.isBefore(earliest) && !clash && !off) {
                     return t;
                 }
                 t = t.plusMinutes(30);
@@ -402,14 +460,15 @@ public class AutopilotEngine {
     private void digest(AutopilotService.Plan plan, AppUser owner, String base, Instant runStart) {
         AutopilotSetting s = plan.setting();
         Instant since = s.getLastDigestAt() == null ? runStart.minus(Duration.ofDays(1)) : s.getLastDigestAt();
-        if (s.getLastDigestAt() != null && s.getLastDigestAt().isAfter(runStart.minus(Duration.ofHours(3)))) {
+        // Scout writes once a day.
+        if (s.getLastDigestAt() != null && s.getLastDigestAt().isAfter(runStart.minus(Duration.ofHours(s.isFixedProcess() ? 20 : 3)))) {
             return;
         }
-        List<Action> news = autopilot.since(s.getJobId(), since);
+        List<Action> news = autopilot.since(s.getJobId(), since).stream().filter(a -> !s.isFixedProcess() || !"READ_EMAIL".equals(a.kind())).toList();
         if (news.isEmpty()) {
             return;
         }
-        StringBuilder b = new StringBuilder("Hi,\n\nThe hiring Autopilot for ").append(plan.jobTitle()).append(" since the last update:\n\n");
+        StringBuilder b = new StringBuilder("Hi,\n\n" + (s.isFixedProcess() ? "Scout's work on " : "The hiring Autopilot for ")).append(plan.jobTitle()).append(" since the last update:\n\n");
         Map<String, Long> counts = news.stream().collect(java.util.stream.Collectors.groupingBy(Action::label, java.util.LinkedHashMap::new,
                 java.util.stream.Collectors.counting()));
         counts.forEach((k, v) -> b.append("• ").append(k).append(": ").append(v).append('\n'));
@@ -419,15 +478,17 @@ public class AutopilotEngine {
             news.stream().filter(a -> AutopilotAction.PROPOSED.equals(a.status()))
                     .forEach(a -> b.append("  – ").append(a.candidateName()).append(" (").append(a.detail().replaceFirst("^Proposed: ", "")).append(")\n"));
         }
-        news.stream().filter(a -> "SCHEDULE_INTERVIEW".equals(a.kind()) && AutopilotAction.DONE.equals(a.status()))
+        news.stream().filter(a -> s.isFixedProcess() && "FLAG".equals(a.kind()))
+                .forEach(a -> b.append("\n👀 ").append(a.candidateName()).append(": ").append(a.detail()));
+        news.stream().filter(a -> ("SCHEDULE_INTERVIEW".equals(a.kind()) || ScoutPlan.BOOK_CALL.equals(a.kind())) && AutopilotAction.DONE.equals(a.status()))
                 .forEach(a -> b.append("\n📅 ").append(a.candidateName()).append(": ").append(a.detail()));
         news.stream().filter(a -> AutopilotAction.FAILED.equals(a.status()))
                 .forEach(a -> b.append("\n⚠ ").append(a.candidateName()).append(": ").append(a.detail()));
-        b.append("\n\nOpen the Autopilot: ").append(base).append("jobs/").append(s.getJobId()).append("?tab=autopilot\n");
+        b.append(s.isFixedProcess() ? "\n\nSee it in ATS Grove: " : "\n\nOpen the Autopilot: ").append(base).append("jobs/").append(s.getJobId()).append("?tab=autopilot\n");
         try {
             asAccount(() -> {
                 for (String to : AutopilotService.split(s.getNotifyEmails())) {
-                    mailClient.send(new MailClient.Email(to, "Hiring Autopilot: " + plan.jobTitle(), b.toString()));
+                    mailClient.send(new MailClient.Email(to, (s.isFixedProcess() ? "Scout today: " : "Hiring Autopilot: ") + plan.jobTitle(), b.toString()));
                 }
                 return null;
             });

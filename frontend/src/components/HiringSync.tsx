@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { autopilotConnectUrl } from '../api/autopilot'
+import { autopilotConnectUrl, scoutToday, type ScoutDoing } from '../api/autopilot'
 import { getHiringSync, startHiringSync, type SyncState } from '../api/hiringSync'
 import { useCan } from '../auth/AuthContext'
 import { Button } from './ui'
@@ -84,10 +84,16 @@ function ago(at: string) {
   return `${days} day${days === 1 ? '' : 's'} ago`
 }
 
-/** One line on Home and Interviews: when the emails and meetings were last checked, and what that changed. */
+/** One line on Home and Interviews: when the emails and meetings were last checked, and what that changed. INT-61: and what Scout did today. */
 export function HiringSyncLine() {
   const { state, checkNow } = useContext(SyncContext)
   const { pathname } = useLocation()
+  const [did, setDid] = useState<ScoutDoing[]>([])
+  const checked = state?.connected ? state.checkedAt : undefined
+  useEffect(() => {
+    if (checked === undefined) return
+    scoutToday().then((d) => setDid(Array.isArray(d) ? d : []), () => undefined)
+  }, [checked])
   if (!state || (!state.connected && !state.available)) return null
   const connect = (label: string) => (
     <a className="btn btn-sm btn-primary" href={autopilotConnectUrl(pathname, true)}>
@@ -117,6 +123,11 @@ export function HiringSyncLine() {
           Check now
         </Button>
       </div>
+      {did.length > 0 && (
+        <p className="muted" style={{ margin: 0 }}>
+          <strong>Scout today:</strong> {did.map((d) => `${d.label}: ${d.count}`).join(' · ')}
+        </p>
+      )}
       {(!state.readsMail || !state.seesMeets) && (
         <div className="alert alert-info row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
           <span>

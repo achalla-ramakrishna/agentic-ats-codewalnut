@@ -30,6 +30,10 @@ public class AutopilotSetting extends CompanyOwned {
     @Column(nullable = false)
     private boolean enabled;
 
+    /** INT-61: Scout runs the hiring process up to the 15 min call; the rules below then don't count. The owner makes the calls. */
+    @Column(name = "fixed_process", nullable = false)
+    private boolean fixedProcess;
+
     /** Who the Autopilot acts as (permissions, notes); the hiring-team member who turned it on. */
     @Column(name = "owner_email", nullable = false, length = 254)
     private String ownerEmail;

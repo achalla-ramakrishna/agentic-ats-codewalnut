@@ -8,12 +8,14 @@ import com.codewalnut.ats.domain.Application;
 import com.codewalnut.ats.domain.ApplicationEventType;
 import com.codewalnut.ats.domain.AssessmentInvite;
 import com.codewalnut.ats.domain.AutopilotAction;
+import com.codewalnut.ats.domain.AutopilotSetting;
 import com.codewalnut.ats.domain.HiringStep;
 import com.codewalnut.ats.domain.Interview;
 import com.codewalnut.ats.domain.InterviewFeedback;
 import com.codewalnut.ats.domain.InterviewRequest;
 import com.codewalnut.ats.domain.InterviewRound;
 import com.codewalnut.ats.domain.JobStatus;
+import com.codewalnut.ats.domain.Stage;
 import com.codewalnut.ats.domain.StepMark;
 import com.codewalnut.ats.domain.StepStatus;
 import com.codewalnut.ats.domain.TakeHome;
@@ -25,6 +27,7 @@ import com.codewalnut.ats.dto.TrackerDtos.PortalProfile;
 import com.codewalnut.ats.repository.ApplicationEventRepository;
 import com.codewalnut.ats.repository.ApplicationRepository;
 import com.codewalnut.ats.repository.AutopilotActionRepository;
+import com.codewalnut.ats.repository.AutopilotSettingRepository;
 import com.codewalnut.ats.repository.MessageRepository;
 import com.codewalnut.ats.repository.TakeHomeRepository;
 import com.codewalnut.ats.security.AccessPolicy;
@@ -57,14 +60,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class StartOfDayService {
 
     private static final int SHOWN = 20;
-    /**
-     * From this score on someone is worth a person's time. Not the Autopilot's bars (PIPE-43): it goes on by itself above those, so
-     * the people just below them are the ones who need a person to look.
-     */
-    static final int GOOD_AI = 60;
     static final int GOOD_MATCH = 50;
-    /** From this AI score for the coding assignment on, of 100, the next move is to speak to them (PIPE-71). */
-    static final int GOOD_CODE = 70;
     /** Someone spoken to isn't listed again for this long. */
     static final Duration QUIET = Duration.ofDays(2);
     /** What a candidate asked by email stays on top for this long, or until somebody was in touch with them. */
@@ -77,6 +73,7 @@ public class StartOfDayService {
     private final ApplicationRepository applications;
     private final ApplicationEventRepository events;
     private final AutopilotActionRepository actions;
+    private final AutopilotSettingRepository autopilot;
     private final MessageRepository messages;
     private final TakeHomeRepository takeHomes;
     private final InterviewReviews reviews;
@@ -86,7 +83,7 @@ public class StartOfDayService {
 
     /** Why someone is on the list, nearest to an offer first. contact: the next move is to speak to them. */
     enum Reason {
-        ASKED(false), GAVE_TIMES(false), HR(true), IN_PERSON(true), GOOD_CODE(true), CODE_REVIEW(false), CODING(true), AI_REVIEW(false), AI_INTERVIEW(true), CALL(true);
+        ASKED(false), GAVE_TIMES(false), HR(true), IN_PERSON(true), CALL(true), GOOD_CODE(false), CODE_REVIEW(false), CODING(true), AI_INTERVIEW(true), NEW(true);
 
         private final boolean contact;
 
@@ -100,12 +97,12 @@ public class StartOfDayService {
         /** Who has waited longest comes first; of equally good new résumés the latest, who are most likely still looking. */
         private long turn() {
             long at = row.since() == null ? 0 : row.since().toEpochMilli();
-            return reason == Reason.CALL ? -at : at;
+            return reason == Reason.NEW ? -at : at;
         }
 
         /** Of equally good new people those nobody wrote to yet come before those who had an email and didn't get further (PIPE-71). */
         private boolean written() {
-            return reason == Reason.CALL && row.emailedAt() != null;
+            return reason == Reason.NEW && row.emailedAt() != null;
         }
     }
 
@@ -123,7 +120,7 @@ public class StartOfDayService {
      */
     List<Found> closest(AppUser actor, List<Application> all, Data d, Map<UUID, AutopilotAction> asked) {
         Set<UUID> listed = new HashSet<>();
-        return found(actor, all, d, asked).stream().filter(f -> f.reason() != Reason.CALL).sorted(Comparator.comparing(Found::reason))
+        return found(actor, all, d, asked).stream().filter(f -> f.reason() != Reason.NEW).sorted(Comparator.comparing(Found::reason))
                 .filter(f -> listed.add(f.who().getCandidate().getId())).toList();
     }
 
@@ -133,10 +130,14 @@ public class StartOfDayService {
                 .collect(Collectors.toMap(AutopilotAction::getApplicationId, AutopilotAction::getCreatedAt, (x, y) -> x.isAfter(y) ? x : y));
         String codingPage = codingPage(actor);
 
-        List<Application> inPlay = all.stream().filter(a -> !a.getStage().isExit() && !(maybeOut.containsKey(a.getId()) && nothingSince(maybeOut.get(a.getId()), a, d))).toList();
+        // Somebody on hold isn't told (INT-60), so they ask: that still needs an answer.
+        List<Application> inPlay = all.stream().filter(a -> (!a.getStage().isExit() || a.getStage() == Stage.ON_HOLD && asked.containsKey(a.getId()))
+                && !(maybeOut.containsKey(a.getId()) && nothingSince(maybeOut.get(a.getId()), a, d))).toList();
         Map<UUID, Summary> scores = codeReviews.summaries(inPlay.stream().map(a -> OpeningDashboardService.coding(d, a))
                 .filter(h -> h != null && TakeHome.SUBMITTED.equals(h.getStatus())).toList());
-        return inPlay.stream().map(a -> asked.containsKey(a.getId()) ? asked(a, d, asked.get(a.getId())) : find(a, d, scores, codingPage))
+        Set<UUID> byScout = byScout();
+        return inPlay.stream().map(a -> asked.containsKey(a.getId()) ? asked(a, d, asked.get(a.getId()))
+                        : byScout.contains(a.getJob().getId()) && ScoutPlan.alone(a, d) ? null : find(a, d, scores, codingPage))
                 .filter(Objects::nonNull).toList();
     }
 
@@ -153,6 +154,12 @@ public class StartOfDayService {
         Stream<Instant> passed = d.marks().getOrDefault(a.getId(), Map.of()).values().stream().filter(m -> m.getStatus() == StepStatus.PASSED).map(StepMark::getMarkedAt);
         return Stream.of(Stream.ofNullable(h == null ? null : h.getSubmittedAt()), work, meetings, passed).flatMap(x -> x)
                 .noneMatch(at -> at != null && at.isAfter(suggested));
+    }
+
+    /** INT-61: the openings where Scout runs the process: whom it goes on with by itself isn't asked of anybody. */
+    Set<UUID> byScout() {
+        return autopilot.findByEnabledTrue().stream().filter(AutopilotSetting::isFixedProcess)
+                .map(AutopilotSetting::getJobId).collect(Collectors.toSet());
     }
 
     String codingPage(AppUser actor) {
@@ -176,12 +183,12 @@ public class StartOfDayService {
 
     /** PIPE-75: new people by résumé match, good projects and how soon they can join; the row says what is known of each. */
     private List<Found> bestFirst(List<Found> found, Data d) {
-        List<Application> fresh = found.stream().filter(f -> f.reason() == Reason.CALL).map(Found::who).toList();
+        List<Application> fresh = found.stream().filter(f -> f.reason() == Reason.NEW).map(Found::who).toList();
         Map<UUID, ResumeInsight> resumes = atAGlance.resumes(fresh.stream().map(Application::getId).toList());
         Map<UUID, String> starts = joining.starts(fresh, d);
         LocalDate today = LocalDate.now(DayProgressService.INDIA);
         return found.stream().map(f -> {
-            if (f.reason() != Reason.CALL) {
+            if (f.reason() != Reason.NEW) {
                 return f;
             }
             UUID id = f.who().getId();
@@ -195,13 +202,13 @@ public class StartOfDayService {
 
     /** Most new people got a first email already: whoever calls them should know. */
     private List<Found> withLastEmail(List<Found> found) {
-        List<UUID> ids = found.stream().filter(f -> f.reason() == Reason.CALL).map(f -> f.who().getId()).toList();
+        List<UUID> ids = found.stream().filter(f -> f.reason() == Reason.NEW).map(f -> f.who().getId()).toList();
         if (ids.isEmpty()) {
             return found;
         }
         Map<UUID, Instant> at = Stream.of(messages.lastEmailed(ids), takeHomes.lastEmailed(ids), events.lastEmailed(ids)).flatMap(List::stream)
                 .collect(Collectors.toMap(r -> (UUID) r[0], r -> (Instant) r[1], (a, b) -> a.isAfter(b) ? a : b));
-        return found.stream().map(f -> f.reason() == Reason.CALL ? new Found(f.who(), f.reason(), f.score(), f.row().emailed(at.get(f.who().getId()))) : f).toList();
+        return found.stream().map(f -> f.reason() == Reason.NEW ? new Found(f.who(), f.reason(), f.score(), f.row().emailed(at.get(f.who().getId()))) : f).toList();
     }
 
     static StartOfDay ranked(List<Found> found, Set<UUID> spokenTo) {
@@ -218,7 +225,7 @@ public class StartOfDayService {
             if (f.reason().contact && spokenTo.contains(f.who().getId())) {
                 contacted++;
             } else {
-                (f.reason() == Reason.CALL ? fresh : closest).add(f.row());
+                (f.reason() == Reason.NEW ? fresh : closest).add(f.row());
             }
         }
         return new StartOfDay(first(closest), first(fresh), contacted);
@@ -239,76 +246,84 @@ public class StartOfDayService {
             }
         }
         String next = OpeningDashboardService.nextStep(a, d);
-        if (next != null) {
-            return ready(a, d, HiringStep.valueOf(next));
-        }
         TakeHome h = OpeningDashboardService.coding(d, a);
+        boolean unscored = h != null && TakeHome.SUBMITTED.equals(h.getStatus()) && !d.codeScores().containsKey(h.getId()) && !later(a, d, HiringStep.CODING);
+        if (next != null && !unscored) {
+            return HiringProcess.RESUME.equals(OpeningDashboardService.place(a, d)) ? fresh(a, d) : ready(a, d, HiringStep.valueOf(next));
+        }
+        AssessmentInvite ai = OpeningDashboardService.ai(d, a);
+        Integer code = h == null ? null : d.codeScores().get(h.getId());
+        // INT-60: the two scores disagree, so somebody has to look.
+        if (code != null && code >= HiringProcess.CODE_PASS && OpeningDashboardService.taken(ai) && ai.getAiScore() != null && verdicts(d, ai).isEmpty()
+                && HiringStep.AI_INTERVIEW.name().equals(OpeningDashboardService.place(a, d))) {
+            return page(a, d, Reason.GOOD_CODE, code, h.getSubmittedAt(), "Coding score " + code + ", but below " + HiringProcess.AI_PASS + " in the AI interview",
+                    "See the answers", "/ai-reviews/" + ai.getId());
+        }
+        Interview call = OpeningDashboardService.interview(d, a, InterviewRound.SCREENING);
+        if (HiringStep.CALL.name().equals(OpeningDashboardService.place(a, d)) && call != null && call.getEndAt().isBefore(Instant.now())
+                && !OpeningDashboardService.missed(d, call) && OpeningDashboardService.decided(d, a, HiringStep.CALL) == null) {
+            return start(a, d, Reason.CALL, code == null ? 0 : code, new Said("The 15 min call took place, no result yet", call.getEndAt()),
+                    HiringStep.IN_PERSON, "Book interview");
+        }
         if (h != null && OpeningDashboardService.decided(d, a, HiringStep.CODING) == null) {
             // The last days' work waits in the progress of the day, right above (PIPE-67).
             boolean waits = TakeHome.SUBMITTED.equals(h.getStatus()) && !later(a, d, HiringStep.CODING)
                     && !DayProgressService.tracked(h.getSubmittedAt(), Instant.now());
             return waits ? coded(a, d, h, scores.get(h.getId()), codingPage) : null;
         }
-        AssessmentInvite ai = OpeningDashboardService.ai(d, a);
-        if (OpeningDashboardService.taken(ai) && ai.getAiScore() != null && ai.getAiScore() >= GOOD_AI && verdicts(d, ai).isEmpty()
-                && !later(a, d, HiringStep.AI_INTERVIEW) && !DayProgressService.tracked(ai.getSubmittedAt(), Instant.now())) {
-            return page(a, d, Reason.AI_REVIEW, ai.getAiScore(), ai.getSubmittedAt(), "Did well in the AI interview, "
-                    + reviewedBy(ai.getAssignedReviewerEmail()), "See the answers", "/ai-reviews/" + ai.getId());
-        }
         return null;
     }
 
-    /** PIPE-71: once the AI scored the work, a good score means speaking to them, not waiting for somebody to review it. */
+    /** INT-60: nothing was sent to them yet. A résumé that fits gets the AI interview; a good profile without one is asked for it. */
+    private Found fresh(Application a, Data d) {
+        Match match = match(a, d, PortalProfile.read(a.getPortalProfile()));
+        if (match == null || match.percent() < GOOD_MATCH) {
+            return null;
+        }
+        return d.fit().containsKey(a.getId())
+                ? start(a, d, Reason.NEW, match.percent(), new Said(match.text(), a.getCreatedAt()), HiringStep.AI_INTERVIEW, "Send AI interview")
+                : page(a, d, Reason.NEW, match.percent(), a.getCreatedAt(), match.text(), NextStep.ASK_RESUME, NextStep.write(a, "resume_request"));
+    }
+
+    /** PIPE-71: work without a score, or with one that is too low to go on by itself. */
     private Found coded(Application a, Data d, TakeHome h, Summary s, String codingPage) {
         if (s == null || s.score() == null) {
             return page(a, d, Reason.CODE_REVIEW, 0, h.getSubmittedAt(), "Handed in the coding assignment, "
                     + (s != null && s.problem() != null ? "but the AI couldn't review it" : reviewedBy(h.getReviewerEmail())), "Open the review", codingPage);
         }
         int score = s.most() == null || s.most() == 0 ? s.score() : Math.round(100f * s.score() / s.most());
-        String why = "Coding assignment " + s.total() + " from the AI";
-        if (score < GOOD_CODE) {
-            return page(a, d, Reason.CODE_REVIEW, score, h.getSubmittedAt(), why, "Open the review", codingPage);
-        }
-        InterviewRequest asked = OpeningDashboardService.request(d, a, InterviewRound.SCREENING);
-        Interview call = OpeningDashboardService.interview(d, a, InterviewRound.SCREENING);
-        if (OpeningDashboardService.decided(d, a, HiringStep.CALL) == null
-                && (asked != null && asked.getInterviewId() == null && !InterviewRequest.CANCELLED.equals(asked.getStatus())
-                || call != null && call.getEndAt().isAfter(Instant.now()))) {
-            return null; // the call is being arranged or booked
-        }
-        boolean spoken = OpeningDashboardService.decided(d, a, HiringStep.CALL) != null || OpeningDashboardService.taken(OpeningDashboardService.chat(d, a))
-                || call != null && !OpeningDashboardService.missed(d, call);
-        return start(a, d, Reason.GOOD_CODE, score, new Said(why + (spoken ? "" : ", nobody has spoken to them"), h.getSubmittedAt()),
-                spoken ? HiringStep.IN_PERSON : HiringStep.CALL, spoken ? "Book interview" : "Arrange the call");
+        return score >= HiringProcess.CODE_PASS ? null : page(a, d, Reason.CODE_REVIEW, score, h.getSubmittedAt(),
+                "Coding assignment " + s.total() + " from the AI", "Open the review", codingPage);
     }
 
     /** The hiring team can start this step now. */
     private Found ready(Application a, Data d, HiringStep next) {
         AssessmentInvite chat = OpeningDashboardService.chat(d, a);
         AssessmentInvite ai = OpeningDashboardService.ai(d, a);
+        TakeHome h = OpeningDashboardService.coding(d, a);
+        Integer code = h == null ? null : d.codeScores().get(h.getId());
         return switch (next) {
             case HR -> start(a, d, Reason.HR, 0, passed(d, a, HiringStep.IN_PERSON, "the in person interview",
                     given(d, a, InterviewRound.IN_PERSON)), next, "Book HR round");
             case IN_PERSON -> {
-                TakeHome h = OpeningDashboardService.coding(d, a);
-                Said said = passed(d, a, HiringStep.CODING, "the coding assignment", h == null ? null
+                Said call = passed(d, a, HiringStep.CALL, "the 15 min call", given(d, a, InterviewRound.SCREENING));
+                Said said = call != null ? call : passed(d, a, HiringStep.CODING, "the coding assignment", h == null || h.getVerdict() == null ? null
                         : new Said("Coding review: " + h.verdictLabel(), h.getReviewedAt()));
                 yield start(a, d, Reason.IN_PERSON, 0, said != null ? said : new Said("Selected for interview", a.getUpdatedAt()), next, "Book interview");
             }
-            case CODING -> start(a, d, Reason.CODING, 0, passed(d, a, HiringStep.AI_INTERVIEW, "the AI interview", ai == null ? null : chosen(d, ai)),
+            case CODING -> start(a, d, Reason.CODING, ai == null || ai.getAiScore() == null ? 0 : ai.getAiScore(), passed(d, a, HiringStep.AI_INTERVIEW, "the AI interview", ai == null ? null : chosen(d, ai) != null ? chosen(d, ai) : ai.getAiScore() == null ? null
+                    : new Said("AI interview " + ai.getAiScore() + " of 100", ai.getSubmittedAt())),
                     next, "Send assignment");
             case AI_INTERVIEW -> {
                 Said said = passed(d, a, HiringStep.CALL, "the 15 min call", chat == null ? given(d, a, InterviewRound.SCREENING)
                         : new Said("Took the AI Coffee Chat" + (chat.getAiScore() == null ? "" : " (" + chat.getAiScore() + ")"), chat.getSubmittedAt()));
                 boolean weak = OpeningDashboardService.decided(d, a, HiringStep.CALL) == null && chat != null && chat.getAiScore() != null
-                        && chat.getAiScore() < GOOD_AI;
-                yield weak ? null : start(a, d, Reason.AI_INTERVIEW, 0, said, next, "Send AI interview");
+                        && chat.getAiScore() < HiringProcess.AI_PASS;
+                yield weak ? null : start(a, d, Reason.AI_INTERVIEW, code == null ? 0 : code,
+                        code != null ? new Said("Coding score " + code, h.getSubmittedAt()) : said, next, "Send AI interview");
             }
-            case CALL -> {
-                Match match = match(a, d, PortalProfile.read(a.getPortalProfile()));
-                yield match == null || match.percent() < GOOD_MATCH ? null
-                        : start(a, d, Reason.CALL, match.percent(), new Said(match.text(), a.getCreatedAt()), next, "Arrange the call");
-            }
+            case CALL -> start(a, d, Reason.CALL, code == null ? 0 : code, code == null ? new Said("Passed both tests", a.getUpdatedAt())
+                    : new Said("Coding score " + code + ", and nobody has spoken to them", h.getSubmittedAt()), next, "Arrange the call");
         };
     }
 
@@ -361,7 +376,7 @@ public class StartOfDayService {
 
     /** They are past this step already: a later one was started or decided, or they were moved on. */
     private static boolean later(Application a, Data d, HiringStep than) {
-        return a.getStage().current() != com.codewalnut.ats.domain.Stage.SOURCED && than == HiringStep.AI_INTERVIEW
+        return a.getStage().current() != Stage.SOURCED && than == HiringStep.AI_INTERVIEW
                 || d.offers().containsKey(a.getId())
                 || Stream.of(HiringStep.values()).filter(s -> s.compareTo(than) >= 0).anyMatch(s -> OpeningDashboardService.decided(d, a, s) != null)
                 || Stream.of(InterviewRound.IN_PERSON, InterviewRound.HR).anyMatch(r -> OpeningDashboardService.started(d, a, r))

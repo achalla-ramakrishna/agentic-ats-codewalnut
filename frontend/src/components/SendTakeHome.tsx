@@ -9,7 +9,7 @@ export function SendTakeHome({ applicationIds, onDone }: { applicationIds: strin
   const [template, setTemplate] = useState('REPAIR')
   const [revision, setRevision] = useState('main')
   const [hours, setHours] = useState(6)
-  const [days, setDays] = useState(5)
+  const [days, setDays] = useState(3)
   const [reviewer, setReviewer] = useState('')
   const [github, setGithub] = useState('')
   const [email, setEmail] = useState(true)

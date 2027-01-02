@@ -21,8 +21,13 @@ import org.springframework.util.StringUtils;
 @Component
 public class BrandedResumeRenderer {
 
-    /** showEmail: print the candidate's email under their name. screening: lines for "CodeWalnut screening". */
-    public record Options(boolean showEmail, List<String> screening, String footer) {}
+    /** showEmail: print the candidate's email under their name. screening: lines for "CodeWalnut screening". kicker: the line above the name. */
+    public record Options(boolean showEmail, List<String> screening, String footer, String kicker) {
+
+        public Options(boolean showEmail, List<String> screening, String footer) {
+            this(showEmail, screening, footer, "CODE WALNUT / TALENT PROFILE");
+        }
+    }
 
     // Colours from CodeWalnut's résumé template.
     private static final String TEXT = "293140";
@@ -86,7 +91,7 @@ public class BrandedResumeRenderer {
         h.append("<div class=\"footer\"><table><tr><td>").append(esc(o.footer()))
                 .append("</td><td style=\"text-align: right;\"><span class=\"pageno\"></span></td></tr></table></div>");
         h.append("<div class=\"bar\"></div><div class=\"page\">");
-        h.append("<table class=\"top\"><tr><td><div class=\"kicker\">CODE WALNUT / TALENT PROFILE</div><h1>")
+        h.append("<table class=\"top\"><tr><td><div class=\"kicker\">").append(esc(o.kicker())).append("</div><h1>")
                 .append(esc(r.name())).append("</h1>");
         if (StringUtils.hasText(r.headline())) {
             h.append("<div class=\"headline\">").append(esc(r.headline())).append("</div>");

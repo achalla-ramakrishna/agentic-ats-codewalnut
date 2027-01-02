@@ -86,6 +86,9 @@ public class DocumentService {
         if (kind.isSensitive()) {
             accessPolicy.require(actor, Capability.VIEW_ID_DOCUMENTS);
         }
+        if (kind == DocumentKind.GENERATED_RESUME) {
+            throw new IllegalArgumentException("kind: only the ATS makes this one. Upload the candidate's own résumé instead");
+        }
         requireCandidate(candidateId);
         CandidateDocument saved = store(candidateId, kind, file, actor.getEmail());
         fulfil(candidateId, kind);

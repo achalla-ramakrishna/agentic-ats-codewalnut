@@ -122,7 +122,7 @@ class AtAGlance {
     // ---- the hiring steps ----
 
     private static List<GlanceStep> steps(Application a, Data d, Summary code, Instant now) {
-        return List.of(call(a, d, now), aiInterview(a, d, now), coding(a, d, code, now), round(a, d, HiringStep.IN_PERSON, InterviewRound.IN_PERSON, now),
+        return List.of(aiInterview(a, d, now), coding(a, d, code, now), call(a, d, now), round(a, d, HiringStep.IN_PERSON, InterviewRound.IN_PERSON, now),
                 round(a, d, HiringStep.HR, InterviewRound.HR, now));
     }
 
@@ -248,11 +248,11 @@ class AtAGlance {
     private static List<String> risks(Application a, Data d, ResumeInsight r, Summary code, Integer days, String otherOffers) {
         List<String> all = new ArrayList<>();
         AssessmentInvite ai = OpeningDashboardService.ai(d, a);
-        if (OpeningDashboardService.taken(ai) && ai.getAiScore() != null && ai.getAiScore() < StartOfDayService.GOOD_AI) {
-            all.add("AI interview below " + StartOfDayService.GOOD_AI);
+        if (OpeningDashboardService.taken(ai) && ai.getAiScore() != null && ai.getAiScore() < HiringProcess.AI_PASS) {
+            all.add("AI interview below " + HiringProcess.AI_PASS);
         }
-        if (percent(code) != null && percent(code) < StartOfDayService.GOOD_CODE) {
-            all.add("Code below " + StartOfDayService.GOOD_CODE);
+        if (percent(code) != null && percent(code) < HiringProcess.CODE_PASS) {
+            all.add("Code below " + HiringProcess.CODE_PASS);
         }
         if (StringUtils.hasText(otherOffers)) {
             all.addAll(lines(List.of("Other offers: " + otherOffers), 1));

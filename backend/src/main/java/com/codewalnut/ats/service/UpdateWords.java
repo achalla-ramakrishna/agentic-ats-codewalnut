@@ -33,11 +33,12 @@ final class UpdateWords {
         if (OpeningDashboardService.OFFER.equals(at)) {
             return "Offer stage";
         }
-        HiringStep step = HiringStep.valueOf(at);
+        boolean fresh = HiringProcess.RESUME.equals(at);
+        HiringStep step = fresh ? HiringStep.AI_INTERVIEW : HiringStep.valueOf(at);
         TakeHome open = OpeningDashboardService.marked(d, a, HiringStep.CODING) == null ? NextStep.open(a, d) : null;
         AssessmentInvite ai = OpeningDashboardService.ai(d, a);
         boolean aiSent = ai != null && !OpeningDashboardService.taken(ai) && !NextStep.over(ai, now) && OpeningDashboardService.marked(d, a, HiringStep.AI_INTERVIEW) == null;
-        boolean toStart = at.equals(OpeningDashboardService.nextStep(a, d));
+        boolean toStart = fresh || at.equals(OpeningDashboardService.nextStep(a, d));
         // Some are sent both at once, and some before anybody called them.
         if (step == HiringStep.AI_INTERVIEW || step == HiringStep.CODING || step == HiringStep.CALL && toStart) {
             if (open != null) {
@@ -55,8 +56,20 @@ final class UpdateWords {
                 return "AI interview sent";
             }
         }
+        if (toStart && step.compareTo(HiringStep.CALL) < 0) {
+            // What they did out of turn says more than what comes next.
+            TakeHome work = OpeningDashboardService.coding(d, a);
+            if (step == HiringStep.AI_INTERVIEW && work != null && work.getSubmittedAt() != null && OpeningDashboardService.marked(d, a, HiringStep.CODING) == null) {
+                return coding(work, now);
+            }
+            HiringProcess.Stands call = HiringProcess.stands(a, d, HiringStep.CALL);
+            if (OpeningDashboardService.started(d, a, InterviewRound.SCREENING) && OpeningDashboardService.marked(d, a, HiringStep.CALL) == null
+                    && (call == HiringProcess.Stands.UNDER_WAY || call == HiringProcess.Stands.TO_DECIDE)) {
+                return round(a, d, InterviewRound.SCREENING, now);
+            }
+        }
         if (toStart) {
-            return step == HiringStep.CALL ? "New profile" : "Ready for the " + name(step);
+            return fresh ? "New profile" : "Ready for the " + name(step);
         }
         StepStatus mark = OpeningDashboardService.decided(d, a, step);
         if (mark == StepStatus.NOT_PASSED) {

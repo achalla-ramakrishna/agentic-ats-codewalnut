@@ -12,6 +12,8 @@ export type JobStatus = 'OPEN' | 'ON_HOLD' | 'CLOSED'
 export type DocumentKind =
   | 'ORIGINAL_RESUME'
   | 'CODEWALNUT_RESUME'
+  /** INT-62: made by the ATS from the Naukri details of somebody who sent no résumé. */
+  | 'GENERATED_RESUME'
   | 'AADHAAR'
   | 'PAN'
   | 'DEGREE_CERTIFICATE'
@@ -243,6 +245,8 @@ export interface ProgressPerson {
   /** Rejecting them is the other way on. */
   reject: boolean
   turn: Turn
+  /** INT-60: they have been at their step longer than it may take. */
+  late: boolean
   /** How far from an offer: the nearest has the lowest. */
   distance: number
   /** They asked something by email and wait for an answer. */
@@ -364,6 +368,7 @@ export const documentUrl = (id: string, inline = false) => `/api/v1/documents/${
 export const DOCUMENT_LABELS: Record<DocumentKind, string> = {
   ORIGINAL_RESUME: 'Original résumé',
   CODEWALNUT_RESUME: 'CodeWalnut résumé',
+  GENERATED_RESUME: 'ATS Generated résumé',
   AADHAAR: 'Aadhaar card (masked)',
   PAN: 'PAN card',
   DEGREE_CERTIFICATE: 'Degree certificate / marksheet',
